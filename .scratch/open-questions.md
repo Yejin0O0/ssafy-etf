@@ -12,7 +12,6 @@
 
 | # | 질문 | 관련 | 위치 | 담당 | 언제까지 |
 |---|---|---|---|---|---|
-| A2 | 위험 한도(`riskLimit`) 값과 계산식. 유형 한도와 기간 한도 중 더 안전한 쪽을 쓰기로 했고, 한도값은 미정 | MVP-T04, MVP-L06 | [risk-profile.md](../docs/requirements/risk-profile.md) T04 | 투자성향 테스트 | T04·추천 카드 시작 전 |
 | A14 | BE 품질 도구 구성은 정했다(2026-12-04). 남은 것: Spotless Eclipse 포매터가 Java 25 새 문법을 처리하는지 실제 실행으로 확인 | 공통 | [backend.md](../docs/conventions/backend.md) 2절 "도입할 때 확인할 것" | BE | BE 프로젝트 생성 때 |
 
 ## B. 시연 전에 정해야 하는 것 (배포·운영)

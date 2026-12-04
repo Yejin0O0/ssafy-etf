@@ -25,6 +25,7 @@ ETF에 처음 투자하는 사람이 자신에게 맞는 ETF를 찾도록 돕는
 | ETF 데이터 수집·배치 | [docs/design/data-pipeline.md](docs/design/data-pipeline.md), [docs/data/](docs/data/sources.md) |
 | ETF 분류 컬럼 | [docs/data/classification.md](docs/data/classification.md) |
 | 추천 점수·AI 추천 카드 | [docs/requirements/etf-list.md](docs/requirements/etf-list.md)의 MVP-L03~L06 |
+| 위험 수준·위험 한도 계산 | [docs/design/risk-level.md](docs/design/risk-level.md) |
 | 기능 개발 흐름·완료 기준, 브랜치·커밋·PR·리뷰 | [CONTRIBUTING.md](CONTRIBUTING.md), 템플릿은 [.github/](.github/) |
 
 ## 개발 흐름

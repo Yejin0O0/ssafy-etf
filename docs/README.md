@@ -44,6 +44,7 @@
 | [design/architecture.md](design/architecture.md) | 유지 | 기술 구성, 실행·배포 환경, 요청 처리 흐름 |
 | [design/auth.md](design/auth.md) | 유지 | 인증·보안 설계 |
 | [design/data-pipeline.md](design/data-pipeline.md) | 유지 | ETF 데이터 수집 배치 규칙 |
+| [design/risk-level.md](design/risk-level.md) | 유지 | 위험 수준 6단계 경계·대체 기준, 위험 한도값, 계산 예 |
 | [design/erd.md](design/erd.md) | 임시 | 테이블 정의. Flyway 마이그레이션이 생기면 그쪽이 원본 |
 | [data/sources.md](data/sources.md) | 유지 | 데이터 출처, 이용 조건, 갱신 주기 |
 | [data/fields.md](data/fields.md) | 유지 | 출처별 응답 필드 |
