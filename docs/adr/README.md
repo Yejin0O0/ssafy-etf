@@ -1,0 +1,37 @@
+# 결정 기록 (ADR)
+
+되돌리기 어렵거나 이유를 남겨야 하는 결정을 한 파일에 하나씩 적는다. 결정을 바꿀 때는 기존 파일을 고치지 않고 새 ADR을 쓴 뒤, 기존 ADR의 상태를 `Superseded by NNNN`으로 바꾼다. 문구를 맞추는 정도의 개정은 기존 파일의 "변경 이력"에 적는다.
+
+- 새 ADR은 [template.md](template.md)를 복사해 다음 번호로 만든다. 파일 이름은 `NNNN-영문-요약.md`.
+- 상태: `Proposed`(제안) → `Reviewing`(검토 중) → `Accepted`(채택) / `Superseded by NNNN`(대체됨)
+- 영역: 제품 · Architecture · FE · BE · 데이터
+- ADR을 추가하거나 상태를 바꾸면 아래 목록도 같은 PR에서 고친다.
+
+## 목록
+
+| 번호 | 제목 | 상태 | 영역 | 날짜 |
+|---|---|---|---|---|
+| [0001](0001-search-result-screen-separate-from-list.md) | 검색 결과 화면은 일반 목록과 분리한다 | Superseded by 0004 | 제품 | 2026-12-02 |
+| [0002](0002-natural-language-search-via-same-search-box.md) | 자연어 검색은 같은 검색창과 같은 API로 들어온다 | Accepted | 제품 | 2026-12-02 |
+| [0003](0003-email-and-kakao-accounts-not-linked.md) | 이메일 계정과 카카오 계정은 연결하지 않는다 | Accepted | 제품 | 2026-12-02 |
+| [0004](0004-search-narrows-general-list.md) | 검색은 일반 목록을 좁힌다 | Accepted (0001을 대체한다) | 제품 | 2026-12-02 |
+| [0005](0005-tech-stack-vue-spring-mysql.md) | 기술 스택 : Vue 3 · Spring Boot · MySQL | Accepted | Architecture | 2026-11-30 |
+| [0006](0006-single-spring-boot-with-scheduled-batch.md) | 서버 구성 : 단일 Spring Boot + @Scheduled 배치 | Accepted | Architecture | 2026-11-30 |
+| [0007](0007-single-server-docker-compose.md) | 배포 구성 : 서버 1대 + docker compose | Accepted | Architecture | 2026-12-03 |
+| [0008](0008-mybatis-for-data-access.md) | BE 데이터 접근 : MyBatis | Accepted | BE | 2026-11-30 |
+| [0009](0009-jwt-refresh-token-rotation.md) | 인증 : JWT + Refresh 토큰 DB 저장 + Rotation | Accepted | Architecture | 2026-11-30 |
+| [0010](0010-code-first-api-spec.md) | API 명세 작성 방식 : 코드 우선 + 구현 PR 하나 | Accepted | Architecture | 2026-11-30 |
+| [0011](0011-no-success-response-wrapper.md) | API 성공 응답 : 공통 래퍼 없이 반환 | Accepted | Architecture | — |
+| [0012](0012-rfc9457-problem-details.md) | API 오류 응답 : RFC 9457 Problem Details + 문자열 오류 코드 | Accepted | Architecture | — |
+| [0013](0013-page-size-pagination.md) | 목록 페이지네이션 : page/size 방식 | Accepted | Architecture | — |
+| [0014](0014-npm-package-manager.md) | FE 패키지 매니저 : npm | Accepted | FE | — |
+| [0015](0015-tanstack-query-server-state.md) | FE 서버 상태 관리 : TanStack Query | Accepted | FE | 2026-11-30 |
+| [0016](0016-openapi-typescript-axios.md) | FE API 호출 : openapi-typescript + axios | Accepted | FE | — |
+| [0017](0017-vite-proxy-relative-api-path.md) | 개발 환경 연결 : Vite 프록시 + /api 상대 경로 | Reviewing | FE | 2026-11-30 |
+| [0018](0018-guest-data-in-session-storage.md) | 비회원 진행 데이터 보관 : sessionStorage 보관 후 로그인 직후 전송 | Accepted | FE | 2026-11-30 |
+| [0019](0019-risk-profile-naming.md) | 투자성향 기능 이름 : 개발은 투자성향(riskProfile), 사용자 노출은 투자 스타일 | Accepted | Architecture | 2026-12-01 |
+| [0020](0020-risk-profile-separate-test-be-scoring.md) | 투자성향 입력 방식 : 홈 3문항 칩 대신 별도 테스트 + BE 채점 | Accepted | Architecture | 2026-12-01 |
+| [0021](0021-risk-level-direction.md) | 위험 수준 방향 : 금투협과 같은 방향(1 = 가장 위험), 한도는 '위험 한도'로 부르고 비교는 함수로만 | Proposed | Architecture | 2026-12-02 |
+| [0022](0022-general-list-no-exclusion.md) | 일반 목록은 어떤 ETF도 빼거나 묶거나 내리지 않는다 | Accepted | 제품 | 2026-12-02 |
+| [0023](0023-ai-card-excludes-stale-data.md) | AI 추천 카드는 5거래일 이상 오래된 데이터의 ETF를 뺀다 | Accepted | 제품 | 2026-12-03 |
+| [0024](0024-embedding-mysql-in-memory-gms.md) | ETF 임베딩 : SSAFY GMS의 text-embedding-3-small + MySQL 저장 + 메모리 계산 | Accepted | Architecture | 2026-12-04 |

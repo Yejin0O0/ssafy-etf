@@ -1,0 +1,332 @@
+# API 규약
+
+> 원본: 노션 「API 규약」 (2026-12-03 내보내기에서 이전)
+
+> FE·BE가 반드시 똑같이 지키는 약속이다. 모든 API에 공통으로 적용하고, 개별 API의 요청·응답은 API 명세(Swagger)에 적는다.
+결정 이유는 기술 결정(ADR)에 따로 적고, 여기에는 링크만 건다.
+
+## 1. URL·메서드
+
+- 모든 API는 `/api/v1`로 시작한다. 인증 API도 같다. (`/api/v1/auth/...`)
+- 지금은 v1만 쓴다. FE·BE를 함께 배포해 API와 사용처를 한 번에 바꿀 수 있으므로, 따로 배포되는 클라이언트(모바일 앱 등)가 생기기 전까지 v2를 만들지 않는다.
+- 리소스 이름은 복수 명사로 쓰고, 여러 단어면 kebab-case로 쓴다. (`/etfs`, `/risk-profiles`)
+- URL에 동사를 넣지 않는다. 어떤 동작인지는 HTTP 메서드로 나타낸다.
+- 리소스 식별자는 경로에, 조회 조건은 쿼리 파라미터에 둔다. 쿼리 파라미터 이름은 camelCase로 쓴다.
+- 로그인한 사용자 본인의 리소스는 `me`로 나타낸다. (`/members/me/interest-etfs`)
+
+| 메서드 | 용도 | 예시 |
+| --- | --- | --- |
+| `GET` | 조회 | `GET /api/v1/etfs/000000` |
+| `POST` | 생성 | `POST /api/v1/members` |
+| `PATCH` | 일부 수정 | `PATCH /api/v1/members/me` |
+| `PUT` | 멱등 추가·전체 교체 | `PUT /api/v1/members/me/interest-etfs/000000` |
+| `DELETE` | 삭제 | `DELETE /api/v1/members/me/interest-etfs/000000` |
+- `PUT`은 리소스 전체를 교체할 때와, 경로로 식별되는 항목을 멱등하게 추가할 때(이미 있어도 성공, 예: 관심 ETF 추가 MVP-W01)만 쓴다.
+- ETF는 종목코드(`ticker`)로 식별한다.
+
+## 2. 요청·응답 공통
+
+- 요청과 응답 본문은 JSON으로 주고받는다. 필드 이름은 camelCase로 쓰고, 도메인 용어의 표기는 [용어집](../../GLOSSARY.md)을 따른다.
+- 성공 응답은 `{ success, data }` 같은 공통 래퍼로 감싸지 않는다. 성공인지 실패인지는 HTTP 상태 코드로 판단한다. → [API 성공 응답 : 공통 래퍼 없이 반환](../adr/0011-no-success-response-wrapper.md)
+- 인증이 필요한 API는 `Authorization: Bearer {Access 토큰}` 헤더로 호출한다. 자세한 규칙은 9번을 따른다.
+- FE는 API를 `/api`로 시작하는 상대 경로로 호출한다. 로컬은 Vite 프록시, 배포는 Nginx가 BE로 넘긴다.
+- 단건 조회는 객체를 그대로 반환한다.
+- 목록은 배열을 최상위에 두지 않고 `items`로 감싼다. 페이지가 없는 목록도 같다. 나중에 메타 정보를 추가해도 응답 구조가 깨지지 않게 하기 위해서다.
+
+```json
+// GET /api/v1/etfs/000000
+{ "ticker": "000000", "name": "테스트ETF", "issuer": "테스트운용" }
+
+// GET /api/v1/members/me/interest-etfs
+{ "items": [ { "ticker": "000000", "name": "테스트ETF", "addedAt": "2026-12-03T09:00:00+09:00" } ] }
+```
+
+## 3. 목록·페이지네이션
+
+- 페이지네이션은 `page`, `size` 쿼리 파라미터로 요청한다. `page`는 0부터 시작한다. → [목록 페이지네이션 : page/size 방식](../adr/0013-page-size-pagination.md)
+- `size`의 기본값은 20, 최댓값은 100이다. 최댓값을 넘기면 400을 반환한다.
+- 정렬은 `sort=필드,방향` 형식으로 요청한다. (`sort=netAssets,desc`)
+- 서버는 정렬 기준 마지막에 항상 고유 키(`ticker`)를 덧붙인다. 정렬값이 같은 항목끼리 순서가 바뀌어 무한 스크롤에서 중복이나 누락이 생기지 않게 하기 위해서다.
+- FE는 무한 스크롤로 받은 목록을 `ticker` 기준으로 중복 제거한다.
+
+```json
+// GET /api/v1/etfs?page=0&size=20&sort=netAssets,desc
+{
+  "items": [ ... ],
+  "page": { "number": 0, "size": 20, "hasNext": true, "totalCount": 1012 }
+}
+```
+
+- 결과가 없으면 `items: []`로 반환한다. `null`이나 404로 반환하지 않는다.
+
+### 기준일 확인
+
+- 목록 응답에 종가 스냅샷 기준일 `baseDate`를 담는다.
+- FE는 두 번째 페이지부터 첫 페이지에서 받은 `baseDate`를 쿼리 파라미터로 함께 보낸다. (`GET /api/v1/etfs?page=1&size=20&sort=netAssets,desc&baseDate=2026-12-03`)
+- 서버 기준일과 다르면 409 `ETF_LIST_BASE_DATE_CHANGED`를 반환한다. 항목은 담지 않는다.
+- FE는 보이는 목록을 그대로 두고 더 붙이지 않으며 '새 종가가 나왔어요 · 새로 보기'를 띄운다. 4xx이므로 자동으로 다시 요청하지 않는다. → [ADR 0013](../adr/0013-page-size-pagination.md) 보완 절
+
+## 4. 데이터 표현
+
+### 누락값
+
+- 값이 없으면 필드를 생략하지 않고 `null`로 내려준다. 필드가 아예 없으면 FE는 값이 없는 건지 서버가 빠뜨린 건지 구분할 수 없다.
+- 값이 없는 것을 `0`, 빈 문자열, `-` 같은 값으로 대신하지 않는다. 0과 데이터 없음은 다른 뜻이다.
+- 빈 목록은 `null`이 아니라 `[]`로 내려준다.
+
+### 날짜·시각
+
+- 날짜는 `YYYY-MM-DD`로 쓴다. (`"2026-11-27"`)
+- 시각은 ISO 8601 형식에 타임존 오프셋을 붙여 쓴다. (`"2026-11-30T09:00:00+09:00"`)
+- 타임존이 없는 시각 문자열은 쓰지 않는다.
+
+### 비율
+
+- 수익률, 보수, 괴리율 같은 비율은 소수로 내려준다. 0.45%는 `0.0045`다. 계산에 쓰는 원본 값은 BE가, 표시 형식은 FE가 맡아서 화면마다 ×100을 할지 말지 달라지는 실수를 막는다.
+- 퍼센트로 바꿔 표시하는 일은 FE의 `shared/format`에서만 한다.
+
+### 금액
+
+- 금액은 원(KRW) 단위 숫자로 내려준다. 다른 통화가 필요하면 `currency` 필드를 함께 둔다.
+- BE는 금액과 비율을 `BigDecimal`로 처리하고, `float`과 `double`을 쓰지 않는다.
+- 순자산총액은 조 단위라도 JS가 숫자를 정확히 표현할 수 있는 범위(약 9천조) 안에 있으므로 JSON 숫자로 내려준다.
+
+### 기준일·출처
+
+- ETF 데이터는 기준일(`baseDate`)과 출처(`source`)가 같은 값끼리 묶어서 내려준다. 가격과 보수처럼 기준일이 다를 수 있는 값을 하나의 기준일로 표시하지 않는다.
+- `source`는 상태값 규칙대로 코드로 내려준다. (`KRX`, `ETFRO`, `SERVICE`(서비스 산출값)) 화면 출처 문구('한국거래소 통계정보', '제로인(ETFro)')는 FE가 매핑한다.
+
+```json
+{
+  "ticker": "000000",
+  "price": {
+    "close": 10234.5,
+    "nav": 10230.12,
+    "premiumDiscountRate": 0.0004,
+    "baseDate": "2026-11-27",
+    "source": "KRX"
+  },
+  "cost": {
+    "totalFeeRate": 0.0015,
+    "totalExpenseRatio": null,
+    "baseDate": "2026-10-31",
+    "source": "ETFRO"
+  }
+}
+```
+
+### 상태값
+
+- 상태처럼 정해진 값만 오는 필드는 UPPER_SNAKE_CASE 문자열로 쓴다. (`"LISTED"`, `"DELISTED"`)
+- 숫자 코드(`1`, `2`)로 상태를 나타내지 않는다.
+
+### 필드의 뜻
+
+- 한 번 정한 필드의 뜻은 바꾸지 않는다. 뜻이 달라지면 새 필드를 만든다. (`returnRate`가 1년 수익률이었다면 3개월 수익률은 `returnRate3m`) 이름과 타입이 그대로면 `type-check`가 잡지 못하기 때문이다.
+
+## 5. HTTP 상태 코드
+
+| 상태 | 쓰는 경우 |
+| --- | --- |
+| `200 OK` | 조회·수정 성공 |
+| `201 Created` | 생성 성공. 생성된 리소스를 본문에 담는다 |
+| `204 No Content` | 삭제 성공. 본문 없음 |
+| `400 Bad Request` | 요청 형식 오류, 입력값 검증 실패 |
+| `401 Unauthorized` | 로그인이 필요하거나 인증 정보가 유효하지 않음 |
+| `403 Forbidden` | 로그인했지만 권한이 없음 |
+| `404 Not Found` | 리소스가 없음 |
+| `409 Conflict` | 현재 상태와 충돌 (이미 가입된 이메일, 이미 담은 관심 ETF) |
+| `500 Internal Server Error` | 예상하지 못한 서버 오류 |
+| `502 Bad Gateway` | 외부 서비스(데이터 출처, AI API) 호출 실패 |
+- 검증 오류에 `422`를 쓰지 않고 `400`으로 통일한다.
+- 오류를 `200`과 본문의 실패 표시로 내려주지 않는다.
+- FE는 4xx는 다시 요청하지 않고, 5xx와 네트워크 오류만 1회 다시 요청한다. 단, `AUTH_TOKEN_EXPIRED`·`AUTH_REFRESH_RETRY`는 예외로 9번의 재발급 흐름을 따른다. ([FE](frontend.md) 컨벤션 7번)
+
+## 6. 오류 응답
+
+- 오류 응답은 RFC 9457 Problem Details 형식을 따르고, `code`와 `errors` 필드를 확장해서 쓴다. → [API 오류 응답 : RFC 9457 Problem Details + 문자열 오류 코드](../adr/0012-rfc9457-problem-details.md)
+- `Content-Type`은 `application/problem+json`이다.
+- BE는 Spring의 `ProblemDetail`로 오류 응답을 만든다.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Bad Request",
+  "status": 400,
+  "detail": "요청한 값이 올바르지 않습니다.",
+  "instance": "/api/v1/members",
+  "code": "INVALID_INPUT",
+  "errors": [
+    { "field": "email", "code": "INVALID_FORMAT", "reason": "이메일 형식이 아닙니다." }
+  ]
+}
+```
+
+| 필드 | 설명 |
+| --- | --- |
+| `type`, `title`, `status`, `instance` | RFC 9457 표준 필드. `type`은 `about:blank`로 둔다 |
+| `detail` | 개발자가 원인을 파악하기 위한 설명. FE는 화면에 그대로 띄우지 않는다 |
+| `code` | 오류 코드. FE는 이 값으로 사용자 메시지를 정한다 (`shared/api/errorMessages.ts`) |
+| `errors` | 필드별 검증 오류 목록. 항상 포함하고, 없으면 `[]`다 |
+- `errors`의 각 항목은 `field`, `code`, `reason`을 가진다. FE는 `code`로 메시지를 정해 해당 입력 필드 아래에 표시한다.
+- `errors`에 사용자가 입력한 값을 다시 담지 않는다. 비밀번호 같은 민감정보가 응답과 로그에 남을 수 있기 때문이다.
+- 500 오류의 `detail`은 고정 문구로 둔다. 예외 메시지, 스택 트레이스, SQL 같은 내부 정보를 담지 않는다.
+- 인증·인가 오류(401, 403)도 같은 형식으로 반환한다. BE는 Spring Security의 인증·인가 실패 핸들러에서 따로 처리한다. ([BE](backend.md) 컨벤션 6번)
+
+## 7. 오류 코드
+
+- 오류 코드는 UPPER_SNAKE_CASE 문자열로 쓴다. 숫자 코드를 쓰지 않는다.
+- 도메인 오류는 `도메인_상황` 형식으로 쓴다. (`ETF_NOT_FOUND`, `MEMBER_EMAIL_DUPLICATED`)
+- 여러 도메인에서 쓰는 공통 오류는 접두사 없이 쓴다.
+- 한 번 정한 코드의 의미는 바꾸지 않는다. 의미가 달라지면 새 코드를 만든다.
+- 코드를 추가하거나 바꾸면 API 명세와 FE `errorMessages.ts`를 함께 갱신한다.
+
+### 공통 오류 코드
+
+| 코드 | 상태 | 상황 |
+| --- | --- | --- |
+| `INVALID_INPUT` | 400 | 입력값 검증 실패. `errors`에 필드별 내용을 담는다 |
+| `MALFORMED_REQUEST` | 400 | JSON 형식 오류, 파라미터 타입 불일치 |
+| `UNAUTHORIZED` | 401 | 로그인이 필요한 API를 인증 정보 없이 호출. 토큰 만료·위조는 아래 인증 오류 코드를 쓴다 |
+| `FORBIDDEN` | 403 | 권한 없음 |
+| `RESOURCE_NOT_FOUND` | 404 | 존재하지 않는 URL |
+| `METHOD_NOT_ALLOWED` | 405 | 지원하지 않는 HTTP 메서드 |
+| `TOO_MANY_REQUESTS` | 429 | 정해진 간격보다 자주 요청함(인증 코드·비밀번호 재설정 메일 1분 간격 등) |
+| `EXTERNAL_SERVICE_ERROR` | 502 | 외부 데이터 출처, AI API 호출 실패 |
+| `INTERNAL_ERROR` | 500 | 예상하지 못한 서버 오류 |
+
+### 인증 오류 코드
+
+FE가 재발급할지, 로그아웃할지 구분할 수 있도록 401을 나눠 쓴다. 처리 흐름은 9번을 따른다.
+
+| 코드 | 상태 | 상황 | FE 처리 |
+| --- | --- | --- | --- |
+| `AUTH_TOKEN_EXPIRED` | 401 | Access 토큰 만료 | 재발급 후 원래 요청 재시도 |
+| `AUTH_TOKEN_INVALID` | 401 | 서명·형식이 올바르지 않은 Access 토큰 | 로그아웃 |
+| `AUTH_REFRESH_INVALID` | 401 | Refresh 토큰이 없거나 만료됨 | 로그아웃 (앱 시작 시에는 비로그인 상태로 시작) |
+| `AUTH_REFRESH_RETRY` | 401 | 동시에 들어온 재발급 요청 | 재발급을 한 번 더 시도 |
+| `AUTH_REFRESH_REUSED` | 401 | 이미 사용한 Refresh 토큰 재사용(탈취 의심) | 로그아웃 + 다시 로그인 안내 |
+| `AUTH_LOGIN_FAILED` | 401 | 이메일 또는 비밀번호 불일치. 어느 쪽이 틀렸는지는 구분하지 않는다 | 입력 화면에 안내 |
+| `AUTH_LOGIN_LOCKED` | 429 | 같은 이메일로 5번 연속 실패해 10분 동안 잠김(MVP-A02). 가입하지 않은 이메일도 같은 규칙으로 잠긴다 | '로그인 시도가 많아요. 10분 뒤 다시 시도해 주세요' 안내 |
+| `AUTH_OAUTH_FAILED` | - | 카카오 로그인 실패·동의 취소. 응답 본문이 아니라 FE 로그인 화면으로 리다이렉트할 때 쿼리로 전달한다 | 로그인 화면에 안내 |
+- 로그인이 필요한 API를 토큰 없이 호출하면 `UNAUTHORIZED`, 권한이 없으면 `FORBIDDEN`, 이미 가입된 이메일은 `MEMBER_EMAIL_DUPLICATED`를 쓴다
+
+### 필드 검증 오류 코드 (`errors[].code`)
+
+| 코드 | 상황 |
+| --- | --- |
+| `REQUIRED` | 필수값 누락 |
+| `INVALID_FORMAT` | 형식 오류 (이메일 등) |
+| `TOO_SHORT` / `TOO_LONG` | 길이 범위를 벗어남 |
+| `OUT_OF_RANGE` | 숫자 범위를 벗어남 |
+
+### 도메인 오류 코드
+
+- 도메인 오류 코드는 기능을 구현하면서 추가하고, API 명세에 기록한다.
+
+| 코드 | 상태 | 상황 |
+| --- | --- | --- |
+| `ETF_NOT_FOUND` | 404 | 해당 종목코드의 ETF가 없음 |
+| `ETF_LIST_BASE_DATE_CHANGED` | 409 | 목록 다음 페이지 요청의 `baseDate`가 서버 기준일과 다름(새 종가 반영됨, MVP-L01·L08·S02) |
+| `MEMBER_EMAIL_DUPLICATED` | 409 | 이미 가입된 이메일 |
+| `MEMBER_NICKNAME_DUPLICATED` | 409 | 이미 쓰는 닉네임(영문 대소문자 무시, MVP-A01) |
+| `AUTH_VERIFICATION_CODE_EXPIRED` | 410 | 이메일 인증 코드가 만료됐거나 5번 틀려 무효(MVP-A01) |
+| `INTEREST_ETF_LIMIT_EXCEEDED` | 409 | 관심 ETF 30개 초과(MVP-W01). 이미 담은 ETF를 다시 추가하는 것은 오류가 아니다(멱등) |
+
+## 8. API 만드는 방법
+
+- API 명세는 코드에서 자동 생성하고, API는 구현 PR 하나로 만든다. 명세만 먼저 합의하는 PR을 따로 두지 않는다. → [API 명세 작성 방식 : 코드 우선 + 구현 PR 하나](../adr/0010-code-first-api-spec.md)
+
+### 명세 단계
+
+| 단계 | 시점 | 내용 | 위치 |
+| --- | --- | --- | --- |
+| API 목록 | 개발 착수 전에 전체를 잡고, 작업하면서 보완 | 메서드, URL, 한 줄 설명, 요구사항 ID | 이슈 초안·GitHub Issue 본문 ([issue-tracker.md](../agents/issue-tracker.md)). 담당자·상태는 Issue에서 본다 |
+| 상세 명세 | 기능을 구현할 때 | 요청·응답 필드, 검증 조건, 오류 코드 | 구현 PR → Swagger UI |
+
+- 이슈에는 API 목록만 적고, 요청·응답 필드를 따로 적지 않는다. 상세 명세는 Swagger UI에서 본다.
+
+### 작업 순서
+
+1. 기능을 API 하나씩으로 쪼갠다. API를 만들 때는 그 API를 쓰는 화면도 함께 만든다. (예: 관심 ETF는 목록 조회, 추가, 삭제로 나눈다)
+2. 쪼갠 API를 API 목록에서 확인한다. 목록에 없거나 다르면 추가하거나 고치고, 상태를 `구현 중`으로 바꾼다.
+3. BE를 만든다. 명세 어노테이션까지 같이 쓴다.
+4. `npm run gen:api`로 타입을 만들고 FE를 만든다. 작업 중에 BE DTO를 바꾸면 그때마다 다시 돌린다.
+5. PR을 올리기 직전에 `gen:api`를 한 번 더 돌려 `schema.d.ts`가 최신인지 확인한다. 다른 화면이 깨졌으면 같은 PR에서 고친다.
+6. PR을 올리고 「🔌 API 변경」을 채운다. PR이 너무 커서 BE를 먼저 올리더라도 5번은 BE PR에서 한다.
+7. 리뷰어는 「🔌 API 변경」 체크리스트와 DTO·`schema.d.ts`의 diff로 규약을 지켰는지 확인한다. 병합하면 API 목록의 상태를 `완료`로 바꾼다.
+
+```java
+// 명세 어노테이션 예시
+@Operation(summary = "관심 ETF 추가")
+@ApiResponse(responseCode = "200", description = "추가 성공 (이미 담겨 있어도 성공)")
+@ApiResponse(responseCode = "409", description = "INTEREST_ETF_LIMIT_EXCEEDED")
+@PutMapping("/api/v1/members/me/interest-etfs/{ticker}")
+public ResponseEntity<InterestEtfResponse> add(
+        @PathVariable String ticker,
+        @Valid @RequestBody(required = false) InterestEtfAddRequest request) {   // 되돌리기 때만 addedAt을 보낸다
+    return ResponseEntity.ok(interestEtfService.add(ticker, request));
+}
+
+record InterestEtfAddRequest(OffsetDateTime addedAt) {}
+record InterestEtfResponse(String ticker, String name, OffsetDateTime addedAt) {}
+```
+
+### PR 체크리스트
+
+API를 추가하거나 바꾼 PR은 [PR 템플릿](../../.github/pull_request_template.md)의 「🔌 API 변경」을 채운다. 리뷰어도 같은 항목으로 확인한다.
+
+- URL·메서드·상태 코드·오류 코드가 API 규약을 따른다.
+- null·비율·날짜 표현이 4번을 따른다.
+- 기존 필드의 뜻을 바꾸지 않았다.
+- `schema.d.ts`를 다시 생성했고, 깨진 사용처를 같은 PR에서 고쳤다.
+
+### 명세 작성 기준
+
+Controller와 DTO에 아래 내용을 반드시 적는다. 빠지면 Swagger에 URL과 필드 이름만 남는다.
+
+| 대상 | 적는 것 | 방법 |
+| --- | --- | --- |
+| Controller | 도메인 묶음 | `@Tag(name = "etf")` |
+| API 메서드 | 한 줄 설명 | `@Operation(summary = ...)` |
+| API 메서드 | 성공 상태 코드, 반환할 수 있는 오류 상태와 오류 코드 | `@ApiResponse` — 오류는 `description`에 오류 코드를 적는다 |
+| 요청 DTO | 검증 조건 | `@NotBlank`, `@Size` 등 검증 어노테이션. springdoc이 필수 여부로 읽는다 |
+| 응답 DTO | `null`이 될 수 있는 필드, 단위가 헷갈리는 필드 | `@Schema`에 null 가능 여부와 예시를 적는다 (예: 비율 `0.0045`) |
+
+### 명세 확인·타입 생성
+
+- BE는 springdoc-openapi를 쓴다. Spring Boot 4에서는 springdoc-openapi 3.x를 써야 한다. 버전 세대가 맞지 않으면 문서 주소가 404가 된다.
+- 서버를 실행한 뒤 `/swagger-ui.html`에서 명세를 확인한다. OpenAPI 문서(JSON)는 `/v3/api-docs`에 있다.
+- FE는 `npm run gen:api`로 `/v3/api-docs`에서 타입 파일을 생성해 커밋한다. API 변경이 PR diff에 타입 변경으로 보이고, 영향받는 FE 코드는 `type-check`에서 걸린다. `openapi.yaml`은 따로 커밋하지 않는다.
+- FE의 타입 생성 도구와 호출 방법은 [FE](frontend.md) 컨벤션 6번을 따른다.
+
+### 변경
+
+- 필드 추가는 기존 코드를 깨뜨리지 않으므로 필요할 때 바로 한다.
+- 필드 이름·타입을 바꾸거나 삭제하면, `type-check`가 알려준 사용처를 같은 PR에서 함께 고친다. 다른 도메인의 코드를 고쳤다면 그 도메인 담당자를 리뷰어로 지정해 승인받는다.
+- FE·BE를 한 저장소에서 함께 배포하므로, 새 필드를 추가하고 옛 필드를 나중에 지우는 병행 변경은 쓰지 않는다.
+- 공통 구조(인증, 공통 오류 응답, 페이지네이션)를 바꿀 때는 구현 전에 팀 채널에 공유한다.
+
+## 9. 인증·인가
+
+- 인증이 필요한 API는 `Authorization: Bearer {Access 토큰}` 헤더로 호출한다.
+- 인증 API는 `/api/v1/auth` 아래에 둔다. (로그인 `POST /api/v1/auth/login`, 재발급 `POST /api/v1/auth/refresh`, 로그아웃 `POST /api/v1/auth/logout`, 카카오 로그인 시작 `/api/v1/auth/oauth2/authorization/kakao`)
+- Access 토큰은 응답 본문으로 받아 FE 메모리(Pinia)에만 둔다. localStorage·sessionStorage에 저장하지 않는다.
+- Refresh 토큰은 HttpOnly 쿠키로 오가며, FE 코드는 이 쿠키를 읽거나 쓰지 않는다. 같은 출처에서 호출하므로 쿠키는 브라우저가 자동으로 보낸다.
+- FE는 `AUTH_TOKEN_EXPIRED`를 받으면 재발급을 한 번만 요청하고, 성공하면 원래 요청을 다시 보낸다. 동시에 받은 요청은 그 재발급 결과를 기다린다. `AUTH_REFRESH_RETRY`를 받으면 재발급을 한 번 더 시도한다. 그 밖의 인증 오류는 로그아웃 처리한다. (5번의 "4xx는 다시 요청하지 않는다"의 예외)
+- 앱을 시작할 때 재발급을 한 번 호출한다. 실패하면 오류로 띄우지 않고 비로그인 상태로 시작한다.
+- 로그인한 사용자 본인의 리소스는 `me`로만 접근한다. 요청 경로나 본문으로 회원 ID를 받아 권한을 판단하지 않는다.
+- 역할은 `USER`, `ADMIN`이다. 권한이 없으면 403 `FORBIDDEN`을 반환한다.
+- 로그인이 필요한 API는 명세에 `@SecurityRequirement`로 표시한다.
+- 로그인 범위는 requirements의 접근권한을 따르며, 세 가지로 나눈다.
+  - 인증 필수: `/api/v1/me/**` 전체와 ETF 평가 작성(MVP-D08). 회원 전용 기능(내 정보·탈퇴·계정 연결·비밀번호 변경, 관심 ETF, 회원 결과 저장·다시 보기)은 모두 `me` 아래에 둔다. 토큰이 없으면 401.
+  - 인증 선택: 목록과 AI 추천 카드 API. 토큰이 있으면 관심 ETF 유사도(MVP-L04)까지 반영하고, 없으면 기본 추천을 준다. 토큰이 없다고 401을 내지 않는다. 토큰이 있는데 만료됐으면 `AUTH_TOKEN_EXPIRED`를 준다.
+  - 그 밖(인증 API, 목록 외 ETF 조회·검색·상세, 평가 결과 보기, 투자성향 테스트, 공유 화면)은 로그인 없이 쓴다.
+- 인증 오류 코드는 7번 '인증 오류 코드'를 따른다.
+- 토큰 발급·재발급·탈취 감지 방식과 결정 이유는 [인증 및 보안 설계](../design/auth.md) 를 따른다.
+
+## 10. request ID
+
+- 지금은 도입하지 않는다. 동시 요청의 로그를 구분하기 어려워지면 도입한다. ([BE](backend.md) 컨벤션 7번)
+- 도입하면 응답 헤더 `X-Request-Id`로 돌려준다. 서비스가 하나라 분산 추적 표준(`traceparent`)은 쓰지 않는다.
+- 본문에 담지 않는다. ([ADR 0011](../adr/0011-no-success-response-wrapper.md))

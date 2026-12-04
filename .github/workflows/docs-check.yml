@@ -1,0 +1,32 @@
+# 문서 검사: PR에서 마크다운의 내부 링크와 형식을 검사한다.
+# 외부 링크(https://...)는 검사하지 않는다. 규칙은 CONTRIBUTING.md의 "문서 검사"를 본다.
+name: Docs check
+
+on:
+  pull_request:
+    paths:
+      - "**/*.md"
+      - ".markdownlint-cli2.jsonc"
+      - "lychee.toml"
+      - ".github/workflows/docs-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  links:
+    name: 내부 링크
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: lycheeverse/lychee-action@v2
+        with:
+          args: --config lychee.toml --no-progress "./**/*.md"
+          fail: true
+
+  lint:
+    name: 마크다운 형식
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: DavidAnson/markdownlint-cli2-action@v19

@@ -1,0 +1,6 @@
+<type>: <작업 내용>
+
+# 제목은 type: 작업 내용 형식으로 작성합니다.
+# type: feat | fix | design | refactor | docs | test | chore | style | perf
+# type은 영문 소문자로 작성합니다.
+# 추가 설명이 필요하면 제목과 한 줄 띄워 본문에 작성합니다.

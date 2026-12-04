@@ -1,0 +1,9 @@
+# 링크 검사 설정 (.github/workflows/docs-check.yml)
+# 레포 안 파일 링크만 검사한다. 외부 링크는 검사하지 않는다.
+offline = true
+
+# 메일 주소 링크는 검사하지 않는다.
+include_mail = false
+
+# 상대 경로는 각 파일 위치를 기준으로 푼다.
+exclude_path = ["node_modules", "frontend/node_modules", "backend/target"]

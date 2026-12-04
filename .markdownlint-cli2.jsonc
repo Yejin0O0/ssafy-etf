@@ -1,0 +1,17 @@
+// 마크다운 형식 검사 설정 (.github/workflows/docs-check.yml)
+// 규칙 목록: https://github.com/DavidAnson/markdownlint/blob/main/doc/Rules.md
+{
+  "config": {
+    "default": true,
+    // 한국어 문서는 한 문단을 한 줄로 쓴다.
+    "MD013": false,
+    // 템플릿의 <!-- --> 안내 주석을 허용한다.
+    "MD033": false,
+    // Issue 템플릿과 이슈 초안은 frontmatter로 시작한다.
+    "MD041": false,
+    // 같은 이름의 제목은 같은 단계 안에서만 막는다. (ADR·이슈의 "결과", "수용 기준" 등)
+    "MD024": { "siblings_only": true }
+  },
+  "globs": ["**/*.md"],
+  "ignores": ["**/node_modules/**", "backend/target/**"]
+}

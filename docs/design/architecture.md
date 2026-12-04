@@ -1,0 +1,84 @@
+# 시스템 아키텍처
+
+> 원본: 노션 「시스템 설계 · ERD · API」 (2026-12-03 내보내기에서 이전)
+
+> 배포 방식은 [0007 배포 구성](../adr/0007-single-server-docker-compose.md), 데이터 수집 배치는 [data-pipeline.md](data-pipeline.md)를 따른다.
+
+## 구성도
+
+```mermaid
+flowchart LR
+  FE["사용자 브라우저<br/>Vue 3 · Pinia · TanStack Query"] -->|HTTPS| NGINX["Nginx<br/>정적 파일 · /api 프록시"]
+  NGINX -->|REST JSON| API
+  subgraph SB["Spring Boot (단일 애플리케이션)"]
+    API["API"]
+    BATCH["수집 배치<br/>@Scheduled"]
+  end
+  API -->|MyBatis| DB[(MySQL)]
+  BATCH -->|저장| DB
+  BATCH -->|매일 수집| EXT["외부 데이터 공급자<br/>KRX · ETFro"]
+  BATCH -.->|대조용| PUB["공공데이터포털"]
+  API -->|OAuth 로그인| KAKAO["카카오 로그인"]
+  API -.->|미정| LLM["AI · LLM (미정)"]
+  API -.->|추후 도입| REDIS[("Redis<br/>Refresh 토큰 · 캐시")]
+```
+
+**원칙**: 외부 API → 백엔드 → DB → 프론트엔드. FE는 외부 API를 직접 호출하지 않으며, 외부 API 인증정보는 서버에서만 관리합니다.
+
+- FE ↔ BE: REST JSON, `/api/v1` 경로로 통신. 세부 규칙은 [API 규약](../conventions/api.md) 참고
+- 인증: JWT + 카카오 로그인. 세부 내용은 [인증 및 보안 설계](auth.md) 참고
+
+## 기술 구성
+
+| 영역 | 선택 | 상태 |
+| --- | --- | --- |
+| FE | Vue 3 + Pinia + TanStack Query | 확정 |
+| BE | Spring Boot + MyBatis | 확정 |
+| DB | MySQL | 확정 |
+| 서버 구성 | Spring Boot 하나에 API와 수집 배치(@Scheduled)를 함께 둠. 배치 서버는 분리하지 않음 | 확정 |
+| 웹 서버 | Nginx (배포 환경만). Vue 정적 파일 서빙, /api 프록시, HTTPS | 확정 |
+| 인증 | JWT (Access 메모리 + Refresh HttpOnly 쿠키, Refresh는 DB 저장) + 카카오 로그인 (Spring Security OAuth2 Client) | 확정 |
+| Redis | Refresh 토큰 저장·캐시 용도 | 추후 도입 |
+| AI(LLM) | 모델, 호출 위치 | 미정 |
+| 임베딩 | SSAFY GMS 경유 `text-embedding-3-small`. MySQL 저장 + 메모리에서 유사도 계산, 벡터 DB 없음 ([ADR 0024](../adr/0024-embedding-mysql-in-memory-gms.md)) | 확정 |
+| 외부 데이터 공급자 | KRX Open API, ETFro, 공공데이터포털 (확장: 한국투자증권) | 비공개 시연에 한해 허용 |
+
+> 데이터별 출처와 갱신 주기는 [데이터 정리본 v0.1](../data/sources.md) 을 기준으로 합니다.
+
+## 실행·배포 환경
+
+**로컬** : Vite 개발 서버(`/api` → proxy) → Spring Boot → MySQL(docker-compose)
+
+**배포** : Nginx(HTTPS, Vue 정적 파일, `/api` 프록시) → Spring Boot(API + @Scheduled 배치) → MySQL
+
+- 개발 환경 연결은 **Vite 프록시**. FE는 항상 `/api` 상대 경로로 호출 (`localhost:8080` 직접 호출 시 쿠키가 붙지 않음)
+- 수집 코드는 `batch` 패키지에 모아, 필요해지면 별도 애플리케이션으로 분리할 수 있게 둔다
+- 수집이 빠진 날짜는 서버 시작 시와 매일 배치 시작 시 채운다 (02 ①의 누락분 채우기 참고)
+- 단일 인스턴스 전제. 서버를 여러 대로 늘리면 @Scheduled 중복 실행 방지가 필요하다
+- ngrok은 본 배포가 아니라 개발 중 공유·외부 콜백 테스트용 보조 도구로만 사용
+- 시연은 노트북에서 Nginx를 거쳐 `http://localhost`로 한다. CI(GitHub Actions)는 지금 붙이고, 서버·도메인·HTTPS·CD는 서버로 옮길 때 정한다 ([ADR 0007](../adr/0007-single-server-docker-compose.md))
+- 환경마다 다른 주소(카카오 리다이렉트, FE 주소)는 코드에 넣지 않고 환경변수로 둔다
+- 환경 분리(local / prod 프로필)는 [BE 컨벤션](../conventions/backend.md) 9절에서 정했다
+
+**결정 필요**
+
+- 시연 서버 접근 제한과 비밀 값 관리는 [인증 및 보안 설계](auth.md) 의 '06. 보안 운영'에서 다룬다
+- [x]  시연 서버 주소 고정: 노트북 시연이라 `http://localhost`로 고정된다. 카카오에 이 주소를 등록한다. 서버로 옮기면 도메인을 정해 추가 등록한다 (ngrok처럼 바뀌는 주소로는 시연하지 않는다)
+
+## ② 사용자 흐름 (요청 처리)
+
+1. 사용자가 성향 테스트에서 목표·투자 정보를 입력 → FE가 BE API로 전송해 결과를 받는다
+    - 비회원: BE는 채점 결과를 응답에 resultId(UUID)와 함께 돌려준다(MVP-T04). FE는 결과와 resultId를 sessionStorage에 보관한다(탭을 닫으면 사라짐)
+    - 로그인·가입 직후 FE가 resultId로 결과를 계정에 옮긴다(claim, MVP-T12). 서버가 채점해 둔 값을 옮기므로 FE가 결과를 조작할 수 없다. 이미 옮긴 id나 24시간 지난 id는 거부한다
+2. BE가 답변으로 유형·투자 기간·관심 분야와 위험 한도(riskLimit)를 산출하고, 회원이면 회원당 최신 1건만 덮어써 저장하고(이력은 쌓지 않음) 추천에 사용
+3. BE가 DB에 저장된 ETF 데이터로 AI 추천 카드 후보를 골라 반환 (요청 시 외부 API는 호출하지 않음)
+    - 추천 점수 = 0.5 × 성향 점수 + 0.5 × 유사도 점수(소프트 점수, MVP-L03~L05). 카드 안전 필터와 같은 기초지수 1개 규칙을 적용해 상위 3개(MVP-L06)
+    - 일반 목록은 추천 점수와 무관하게 사용자가 고른 정렬대로 반환(MVP-L01·L08)
+    - 추천 선정은 BE의 규칙 기반 로직이 담당 (AI는 선정에 관여하지 않음). 유사도 점수용 임베딩만 미리 만들어 둔다(MVP-L09)
+    - 추천 이유 문장 생성(MVP-L07)은 Next. 도입하면 LLM이 실제 선정에 쓴 값으로만 문장을 만들고, 실패·타임아웃 시 규칙 기반 문구로 대체
+4. 사용자가 목록·검색·상세에서 ETF를 탐색하고 관심 ETF로 저장
+
+### 결정 필요 (LLM 도입 후, MVP-L07은 Next)
+
+- [ ]  LLM 동기 호출 vs 미리 생성해 저장
+- [ ]  타임아웃과 대체 문구 전환 조건

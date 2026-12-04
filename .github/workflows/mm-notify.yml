@@ -1,0 +1,158 @@
+name: Mattermost Notify
+
+on:
+  issues:
+    types: [opened, closed, reopened, assigned]
+  pull_request:
+    types: [opened, closed, reopened, ready_for_review, review_requested]
+  pull_request_review:
+    types: [submitted]
+
+permissions: {}
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send to Mattermost
+        env:
+          WEBHOOK_URL: ${{ secrets.MM_WEBHOOK_URL }}
+          # {"깃헙아이디":"MM아이디", ...}  (Settings > Secrets and variables > Actions > Variables)
+          USER_MAP: ${{ vars.MM_USER_MAP }}
+          EVENT: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -u
+          E="$GITHUB_EVENT_PATH"
+          MAP="${USER_MAP:-}"
+          [ -z "$MAP" ] && MAP='{}'
+          ZW=$(printf '\342\200\213')   # zero-width space
+
+          j() { jq -r "$1 // empty" "$E"; }
+          # 외부 입력의 @ 무력화 (@channel, @all 같은 단체 멘션 방지)
+          safe() { local s="$1"; echo "${s//@/@$ZW}"; }
+          # 알림 가는 멘션: 매핑 있으면 @MM아이디, 없으면 깃헙 아이디만 표시
+          ping() {
+            local mm; mm=$(jq -r --arg u "$1" '.[$u] // empty' <<<"$MAP")
+            if [ -n "$mm" ]; then echo "@$mm"; else echo "\`$(safe "$1")\`"; fi
+          }
+          # 표시만 (알림 X)
+          name() {
+            local mm; mm=$(jq -r --arg u "$1" '.[$u] // empty' <<<"$MAP")
+            safe "${mm:-$1}"
+          }
+          # 여러 명 멘션 (jq 경로로 깃헙 아이디 목록)
+          pings() { local out=""; for u in $(jq -r "$1" "$E"); do out+="$(ping "$u") "; done; echo "${out% }"; }
+          # 라벨 → 해시태그 (영문/숫자/한글 외 문자는 _ 로)
+          tags() {
+            jq -r "$1[]?.name" "$E" | while IFS= read -r l; do
+              t=$(printf '%s' "$l" | sed -E 's/[^[:alnum:]가-힣]+/_/g; s/^_+|_+$//g')
+              [ -n "$t" ] && printf '#%s ' "$t"
+            done
+          }
+
+          ACTION=$(j .action)
+          ACTOR=$(name "$(j .sender.login)")
+          REPO_NAME="${REPO#*/}"
+          ICON=""; LABEL=""; COLOR="#57606A"; TARGET=""; BRANCH=""; WRITER=""; ASSIGNEES=""; TAGS=""
+
+          case "$EVENT" in
+            issues)
+              NUM=$(j .issue.number); TITLE=$(safe "$(j .issue.title)"); URL=$(j .issue.html_url)
+              TAGS=$(tags .issue.labels)
+              WRITER=$(name "$(j .issue.user.login)")
+              case "$ACTION" in
+                opened)
+                  ICON=":memo:"; LABEL="새 이슈"; COLOR="#2F81F7"
+                  # 생성 때 지정된 담당자는 윗줄에서 멘션 (알림 가도록)
+                  TARGET=$(pings '.issue.assignees[]?.login') ;;
+                closed)   ICON=":white_check_mark:"; LABEL="이슈 닫힘"; COLOR="#8250DF" ;;
+                reopened) ICON=":repeat:"; LABEL="이슈 다시 열림"; COLOR="#2F81F7" ;;
+                assigned)
+                  # 이슈 생성과 동시에 지정된 담당자는 "새 이슈" 알림에서 이미 멘션됨 → 중복 방지
+                  AGE=$(jq -r '((.issue.updated_at|fromdate) - (.issue.created_at|fromdate))' "$E")
+                  if [ "$AGE" -lt 15 ]; then exit 0; fi
+                  ICON=":point_right:"; LABEL="이슈 담당자 지정"; COLOR="#2F81F7"; TARGET=$(ping "$(j .assignee.login)") ;;
+              esac ;;
+
+            pull_request)
+              NUM=$(j .pull_request.number); TITLE=$(safe "$(j .pull_request.title)"); URL=$(j .pull_request.html_url)
+              DRAFT=$(jq -r '.pull_request.draft' "$E")
+              AUTHOR=$(j .pull_request.user.login)
+              SENDER=$(j .sender.login)
+              TAGS=$(tags .pull_request.labels)
+              WRITER=$(name "$AUTHOR")
+              BRANCH="\`$(safe "$(j .pull_request.head.ref)") → $(safe "$(j .pull_request.base.ref)")\`"
+              case "$ACTION" in
+                opened|ready_for_review)
+                  if [ "$ACTION" = opened ] && [ "$DRAFT" = true ]; then exit 0; fi
+                  ICON=":rocket:"; COLOR="#2F81F7"
+                  if [ "$ACTION" = opened ]; then LABEL="새 PR"; else LABEL="PR 리뷰 준비 완료"; fi
+                  # 리뷰어는 윗줄 멘션으로 (알림 가도록), 담당자는 카드 필드로
+                  TARGET=$(pings '.pull_request.requested_reviewers[]?.login')
+                  ASSIGNEES=$(pings '.pull_request.assignees[]?.login') ;;
+                review_requested)
+                  if [ "$DRAFT" = true ]; then exit 0; fi
+                  R=$(j .requested_reviewer.login)
+                  if [ -z "$R" ]; then exit 0; fi   # 팀 단위 리뷰 요청은 생략
+                  # PR 생성과 동시에 지정된 리뷰어는 "새 PR" 알림에서 이미 멘션됨 → 중복 방지
+                  AGE=$(jq -r '((.pull_request.updated_at|fromdate) - (.pull_request.created_at|fromdate))' "$E")
+                  if [ "$AGE" -lt 15 ]; then exit 0; fi
+                  ICON=":eyes:"; LABEL="리뷰 요청"; COLOR="#D4A72C"; TARGET=$(ping "$R") ;;
+                closed)
+                  if [ "$(j .pull_request.merged)" = true ]; then
+                    ICON=":tada:"; LABEL="PR 머지됨"; COLOR="#8250DF"
+                    if [ "$SENDER" != "$AUTHOR" ]; then TARGET=$(ping "$AUTHOR"); fi
+                  else
+                    ICON=":x:"; LABEL="PR 닫힘"; COLOR="#6E7781"
+                  fi ;;
+                reopened) ICON=":repeat:"; LABEL="PR 다시 열림"; COLOR="#2F81F7" ;;
+              esac ;;
+
+            pull_request_review)
+              NUM=$(j .pull_request.number); TITLE=$(safe "$(j .pull_request.title)"); URL=$(j .review.html_url)
+              AUTHOR=$(j .pull_request.user.login); REVIEWER=$(j .review.user.login)
+              ACTOR=$(name "$REVIEWER")
+              WRITER=$(name "$AUTHOR")
+              TAGS=$(tags .pull_request.labels)
+              case "$(jq -r '.review.state // "" | ascii_downcase' "$E")" in
+                approved)          ICON=":white_check_mark:"; LABEL="리뷰 승인"; COLOR="#1F883D" ;;
+                changes_requested) ICON=":warning:"; LABEL="변경 요청"; COLOR="#D97706" ;;
+                commented)
+                  if [ "$REVIEWER" = "$AUTHOR" ]; then exit 0; fi   # 작성자 본인 답글은 생략
+                  ICON=":speech_balloon:"; LABEL="리뷰 코멘트"; COLOR="#57606A" ;;
+              esac
+              if [ "$REVIEWER" != "$AUTHOR" ]; then TARGET=$(ping "$AUTHOR"); fi ;;
+          esac
+
+          if [ -z "$LABEL" ]; then exit 0; fi
+
+          # 윗줄(본문): 멘션·해시태그는 본문에 있어야 알림/검색이 동작함
+          HEAD="$ICON **$LABEL**"
+          if [ -n "$TARGET" ]; then HEAD+=" → $TARGET"; fi
+          TAGS="${TAGS% }"
+          if [ -n "$TAGS" ]; then HEAD+="  $TAGS"; fi
+
+          # 카드 본문
+          BODY="by $ACTOR"
+          if [ -n "$BRANCH" ]; then BODY+=" · $BRANCH"; fi
+
+          jq -n \
+            --arg text "$HEAD" --arg color "$COLOR" \
+            --arg title "[$REPO_NAME#$NUM] $TITLE" --arg link "$URL" --arg body "$BODY" \
+            --arg writer "$WRITER" --arg assignees "$ASSIGNEES" '
+            {
+              username: "GitHub",
+              text: $text,
+              attachments: [{
+                fallback: ($text + " " + $title),
+                color: $color,
+                title: $title,
+                title_link: $link,
+                text: $body,
+                fields: (
+                  [ (if $writer != "" then {short: true, title: "작성자", value: $writer} else empty end),
+                    (if $assignees != "" then {short: true, title: "담당", value: $assignees} else empty end) ]
+                )
+              }]
+            }' | curl -sS --fail -X POST -H 'Content-Type: application/json' -d @- "$WEBHOOK_URL"
