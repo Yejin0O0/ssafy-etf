@@ -1,6 +1,6 @@
 # 0017. 개발 환경 연결 : Vite 프록시 + /api 상대 경로
 
-- 상태: Reviewing
+- 상태: Accepted
 - 날짜: 2026-11-30
 - 영역: FE
 - 담당: 윤예진
@@ -13,15 +13,15 @@
 
 - 로컬에서 FE는 Vite 개발 서버, BE는 Spring Boot(`localhost:8080`)로 따로 뛴다. 포트가 달라 브라우저 기준으로 다른 출처다.
 - 배포 환경에서는 Nginx가 Vue 정적 파일과 `/api`를 같은 도메인으로 내보낸다. 즉 배포에서는 FE와 API가 같은 출처다.
-- Refresh 토큰은 HttpOnly 쿠키(`Path=/api/auth`)로 주고받는다. ([인증 : JWT + Refresh 토큰 DB 저장 + Rotation](0009-jwt-refresh-token-rotation.md))
+- Refresh 토큰은 HttpOnly 쿠키(`Path=/api/v1/auth`)로 주고받는다. ([인증 : JWT + Refresh 토큰 DB 저장 + Rotation](0009-jwt-refresh-token-rotation.md))
 - FE가 `localhost:8080`을 직접 호출하면 다른 출처 요청이 되어, 쿠키를 주고받으려면 FE의 `withCredentials`와 BE의 CORS 자격 증명 허용 설정이 필요하다. 이 설정은 배포 환경에서는 필요 없어 개발과 배포의 동작이 달라진다.
 
 ## 결정
 
 로컬 개발에서는 Vite 개발 서버의 프록시로 `/api` 요청을 Spring Boot에 넘긴다. FE는 어느 환경에서든 `/api` 상대 경로로만 호출한다.
 
-- axios 인스턴스의 기본 경로는 `/api`로 두고, 코드에 `localhost:8080` 같은 절대 주소를 적지 않는다.
-- 프록시 설정은 `vite.config.ts` 한 곳에서만 관리한다.
+- axios 인스턴스에는 `baseURL`을 설정하지 않는다. 각 API 요청에 `/api/v1/...` 전체 상대 경로를 명시하고, 코드에 `localhost:8080` 같은 절대 주소를 적지 않는다([FE 규약](../conventions/frontend.md)). 예: `http.get("/api/v1/etfs")`는 프록시에서 같은 경로로 BE에 전달된다.
+- 프록시 설정은 `vite.config.ts` 한 곳에서만 관리한다. 로컬 공유 링크 `/share/{code}`도 BE로 전달하고 FE 공유 화면 `/test/shared/{code}`는 FE가 처리한다(MVP-T09).
 - BE는 개발용 CORS 허용 설정을 두지 않는다.
 
 ## 검토한 선택지
@@ -49,3 +49,5 @@
 
 - 2026-11-30: 초안 작성
 - 2026-12-03: 노션에서 레포로 옮김. 머리말 형식을 맞춤
+- 2026-12-06: 상태를 Accepted로 바꿈(ADR 0007 Nginx 같은 출처 배포, Refresh 쿠키 경로와 맞음)
+- 2026-12-06: 기준선 이전 결정 변경. 이전: axios 기본 경로 `/api`. 현재: `baseURL`을 두지 않고 요청마다 `/api/v1/...` 전체 상대 경로를 쓰며, 로컬 `/share/{code}`도 BE로 프록시한다. 이유: API 경로에 버전이 들어가고 공유 링크를 BE가 처리하기 때문이다(FE 규약, MVP-T09)

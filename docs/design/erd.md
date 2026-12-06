@@ -13,8 +13,9 @@
 | `member` | `id`, `nickname`, `role`(USER / ADMIN), `created_at`, `updated_at` | 로그인 수단과 무관한 회원 공통 정보. 닉네임 UNIQUE(영문 대소문자 무시, MVP-A01) |
 | `local_account` | `member_id`(PK, FK → member), `email`, `password_hash`, `created_at` | `email` UNIQUE. 이메일 회원만 존재 |
 | `social_account` | `id`, `member_id`(FK → member), `provider`(KAKAO), `provider_user_id`, `created_at` | UNIQUE(`provider`, `provider_user_id`). 소셜 회원만 존재. 카카오 이메일은 받지 않는다(MVP-A01) |
-| `refresh_token` | `id`, `member_id`(FK → member), `family_id`, `token_hash`, `used_at`(NULL 허용), `expires_at`, `created_at` | `token_hash` UNIQUE, `family_id` 인덱스 |
-- 탈퇴는 완전 삭제이므로 회원을 참조하는 테이블(로그인 수단, Refresh 토큰, 관심 ETF, 투자 성향 결과)은 `ON DELETE CASCADE`
+| `login_session` | `family_id`(PK), `member_id`(FK → member), `revoked_at`(NULL 허용), `created_at` | 로그인별 family 상태. 인증 요청 시 회원·활성 여부 확인. 종료 기록은 기발급 Access의 유효기간 동안 판정 가능해야 함. 하루 한 번 정리: 종료 후 30분이 지난 행과 남은 `refresh_token`이 없는 활성 행을 지운다([auth.md](auth.md) 03절) |
+| `refresh_token` | `id`, `member_id`(FK → member), `family_id`(FK → login_session), `token_hash`, `used_at`(NULL 허용), `expires_at`, `created_at` | `token_hash` UNIQUE, `family_id` 인덱스 |
+- 탈퇴는 완전 삭제이므로 회원을 참조하는 테이블(로그인 수단, 로그인 family·Refresh 토큰, 관심 ETF, 투자 성향 결과)은 `ON DELETE CASCADE`
 - 예외: 테스트 응답 로그(MVP-T10)는 사용자 ID만 지우고 익명 기록으로 남긴다(`ON DELETE SET NULL`). ETF 평가는 집계에서 제외한다(MVP-D08)
 - 아직 테이블이 없는 요구사항: 이메일 인증 코드(MVP-A01), 로그인 실패 횟수·잠금(MVP-A02), 비밀번호 재설정 링크(MVP-A04)
 - 나중에 계정을 연결할 때는 한 `member`에 `local_account`와 `social_account`를 함께 붙이면 되므로 테이블 구조는 바뀌지 않음
@@ -24,3 +25,5 @@
 수집 배치 설계에서 나온 목록이다.
 
 시세 이력, 상위 10종목 스냅샷, 전체 구성종목, 보수, 보수 변경 이벤트, 분배금, 위험 수준, 수집 이력(`batch_run_log`), 실패 종목(`batch_failed_item`), 휴장일(`market_holiday`), ETF 기본 정보(상장폐지 상태 포함)
+
+- ETF 임베딩(`etf_embedding`): 종목 식별자, 벡터, 입력 텍스트 해시, 모델, 생성 시각을 보관한다. 갱신 실패 시 마지막 성공 벡터와 해당 해시·모델·생성 시각을 유지한다([ADR 0024](../adr/0024-embedding-mysql-in-memory-gms.md)). 상세 스키마는 구현 시 정한다.

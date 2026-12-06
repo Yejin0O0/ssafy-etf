@@ -11,7 +11,7 @@
 1. grill 등으로 정한 내용을 requirements, [GLOSSARY](../../GLOSSARY.md), [ADR](../adr/)에 반영한다.
 2. 구현 단위를 `.scratch/<기능>/issues/<NN>-<slug>.md` 초안으로 쓴다.
 3. 작업을 시작할 때 GitHub Issue로 올리고 초안 파일을 지운다(같은 PR에서 지워도 된다).
-4. 브랜치는 [CONTRIBUTING.md](../../CONTRIBUTING.md)의 `<라벨>/<Issue 번호>-<작업 내용>`을 따른다.
+4. 브랜치는 [CONTRIBUTING.md](../../CONTRIBUTING.md)의 `<브랜치 종류>/<Issue 번호>-<작업 내용>`을 따른다. `develop`에서 만드는 작업은 모두 `feature/*`다.
 5. 수용 기준으로 테스트를 쓰고 구현한다.
 6. PR 본문에 `Closes #N`을 적어 머지 때 이슈가 닫히게 한다.
 
@@ -58,7 +58,12 @@ _blocked_by: [01]
 ## 상태와 관계
 
 - 초안의 트리아지 상태는 `_status`에 적는다(값은 [triage-labels.md](triage-labels.md)).
-- 선행 작업은 `_blocked_by`에 같은 폴더의 초안 번호로 적는다. 선행 초안이 GitHub Issue로 올라가면 `#N`으로 바꾼다.
+- 선행 작업은 `_blocked_by`에 적는다. 표기는 세 가지다.
+  - 같은 폴더의 초안: `01`
+  - 다른 폴더의 초안: `"etf-list/01"`
+  - 이미 GitHub Issue로 올라간 것: `"#12"`. YAML에서 `#`은 주석이 되므로 따옴표로 감싼다.
+  - 예: `_blocked_by: [03, "etf-list/01", "#12"]`
+- 선행 초안이 GitHub Issue로 올라가면 그 초안을 가리키는 표기를 `"#N"`으로 바꾼다.
 - `wontfix`로 정한 초안은 지우고, 이유를 ADR에 남긴다(예: [0022](../adr/0022-general-list-no-exclusion.md), [0023](../adr/0023-ai-card-excludes-stale-data.md)).
 
 ## GitHub Issue로 올리기
@@ -83,14 +88,3 @@ gh issue create --title "[Feat] <기능>" --label feat --body-file <본문 파�
 ## 스킬이 "fetch the relevant ticket"이라고 할 때
 
 경로가 주어지면 초안 파일을 읽고, `#N`이 주어지면 `gh issue view N`으로 읽는다.
-
-## Wayfinding
-
-`/wayfinder`가 사용한다.
-
-- **Map**: `.scratch/<effort>/map.md` (Notes / Decisions-so-far / Fog 본문)
-- **Child**: `.scratch/<effort>/issues/NN-<slug>.md`. frontmatter `_type`에 `research`/`prototype`/`grilling`/`task`, `_status`에 `claimed`/`resolved`.
-- **Blocking**: `_blocked_by: [NN, NN]`. 모두 `resolved`이면 진행할 수 있다.
-- **Frontier**: 열려 있고, 막혀 있지 않고, 아무도 맡지 않은 파일 중 번호가 가장 작은 것.
-- **Claim**: 시작 전에 `_status: claimed`로 바꾼다.
-- **Resolve**: `## Answer`에 답을 적고 `_status: resolved`로 바꾼 뒤, `map.md`의 Decisions-so-far에 요점과 링크를 덧붙인다. 결정이 규칙이면 requirements·GLOSSARY·ADR에도 반영한다.

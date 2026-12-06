@@ -3,8 +3,8 @@
 ETF 테이블의 분류 컬럼을 ETFro 원본 필드에서 만드는 규칙이다. 용어 뜻은 [GLOSSARY](../../GLOSSARY.md), 쓰는 곳은 [MVP-D02](../requirements/etf-detail.md)·[MVP-L03·L06](../requirements/etf-list.md), 원본 필드는 [fields.md](fields.md)의 ETFro 절을 본다.
 
 - 하루 1회 배치에서 계산해 ETF 테이블 컬럼으로 저장한다([data-pipeline.md](../design/data-pipeline.md)).
-- 계산에 쓴 ETFro 원본 필드(`asset_path`, `market_path`, `theme_code`, `yield_multiple`)를 함께 저장한다. 규칙이 바뀌면 원본으로 다시 계산한다.
-- 값을 정할 수 없으면 비워 두지 않고 아래 표의 기본값(기타, 빈 배열, 거짓)을 쓴다.
+- 계산에 쓴 ETFro 원본 필드(`asset_path`, `market_path`, `theme_code`, `yield_multiple`)를 함께 저장한다(상품명은 KRX 원본에 있다). 규칙이 바뀌면 원본으로 다시 계산한다.
+- '기타'·빈 배열·거짓은 원본으로 확인된 경우에만 쓴다. 판정에 필요한 원본이 없어 정할 수 없으면 `null`(미확인)로 둔다. 원본 결측을 확인된 값처럼 저장하지 않는다. 컬럼별 처리는 아래 [결측 처리](#결측-처리)를 따른다.
 
 ## 컬럼별 규칙
 
@@ -15,6 +15,7 @@ ETF 테이블의 분류 컬럼을 ETFro 원본 필드에서 만드는 규칙이�
 | `themes` (`themes`) | JSON 배열 (반도체 · AI·기술 · 2차전지 등) | 상품명·기초지수명을 [테마 키워드 사전](#테마-키워드-사전)에 대조. 걸리지 않으면 빈 배열 | 상세 태그('서비스 분류' 표시) |
 | `is_market_representative` (`isMarketRepresentative`) | 참/거짓 | `asset_path` 둘째 칸이 '시장대표'이고 `yield_multiple`이 1이며, 상품명에 '커버드콜'이 없다 | 보여주지 않음 |
 | `is_short_term_cash` (`isShortTermCash`) | 참/거짓 | `theme_code`가 0108001(단기금리)·0108002(MMF)·0108003(초단기채권)·0102004(단기채)이거나 `asset_path`가 '채권 > 국공채 > 단기' 또는 '채권 > 혼합 > 단기' | 보여주지 않음 |
+| `currency_hedged` (`currencyHedged`) | 참/거짓/`null` | `region`이 국내면 `null`(해당 없음). 해외(미국·기타 해외)면 상품명(KRX `ISU_NM`)에 `(H)` 표기(`(합성 H)` 포함)가 있으면 참, 없으면 거짓. `region`은 자산 유형과 관계없이 판정에 쓴다 | 상세 태그만. 참 '환헤지', 거짓 '환노출', `null`은 태그 없음 |
 
 주의할 점:
 
@@ -22,16 +23,35 @@ ETF 테이블의 분류 컬럼을 ETFro 원본 필드에서 만드는 규칙이�
 - `theme_code` 0101999(종합주식)는 반도체 같은 업종 ETF도 포함하므로 시장대표 판정에 쓰지 않는다.
 - 레버리지·인버스도 `asset_path`가 '시장대표' 경로라서 `yield_multiple`로 걸러 낸다.
 - 단기금리 ETF(CD금리·KOFR)는 `asset_path`가 '기타 > 기타'라서 자산 유형이 기타가 된다.
+- `currency_hedged`는 상품명으로 추정한 값이다. 원본에 대응 필드가 없어서다. 그래서 상세 태그로만 쓰고 점수·카드·필터에는 쓰지 않는다. `(H)` 말고 다른 표기가 있는지는 첫 수집 때 전체 상품명으로 확인한다([미결 목록](../../etf-docs-open-items.md#2-미결-목록) C7).
 - `themes`의 반도체 · AI·기술 · 2차전지는 관심 분야(`interestTopic`) 선택지와 글자까지 같아야 한다. 한 글자라도 다르면 추천 일치로 보지 않는다.
 
 ## 쓰는 곳
 
 | 값 | 쓰는 곳 |
 |---|---|
-| `isMarketRepresentative` | 담는 방식 M 일치(추천 점수), AI 추천 카드의 M 유형 자리 배정 |
+| `isMarketRepresentative` | 담는 방식 M 일치(추천 점수) |
 | `isShortTermCash` | AI 추천 카드 안전 필터(후보에서 뺀다). 일반 목록·검색에서는 빼지 않는다([ADR 0022](../adr/0022-general-list-no-exclusion.md)) |
 | `themes` | 관심 분야 일치(추천 점수), 담는 방식 T 판정(테마가 하나 이상), 상세 태그 |
 | `assetClass` · `region` | 상세 태그, AI 추천 카드 항목 |
+| `currencyHedged` | 상세 태그만 |
+
+## 결측 처리
+
+원본의 키 없음·`null`·빈 문자열은 없는 값으로 본다([필드 매핑의 공통 결측 규칙](field-mapping.md#공통-결측-규칙)). ETFro 종목 실패로 ETFro 데이터가 아예 없는 ETF도 같은 처리를 한다([data-pipeline.md](../design/data-pipeline.md) 'ETFro 종목 실패').
+
+| 컬럼 | 원본이 없을 때 | 화면 표시 | 쓰는 곳의 처리 |
+|---|---|---|---|
+| `asset_class` | `asset_path`가 없으면 `null`. '기타'는 원본 첫 칸이 '기타'이거나 표에 없는 값일 때만 | `-` (미확인) | 위험 수준 대체 기준이 필요하면 위험 수준 `null`([risk-level.md](../design/risk-level.md) 1-4) |
+| `region` | `market_path`가 없으면 `null` | 자산 유형이 주식이면 `-`, 주식이 아니면 숨김(해당 없음) | 점수에 쓰지 않음 |
+| `yield_multiple` (추종 배수) | 없거나 숫자가 아니면 `null` | 레버리지·인버스 배지를 붙이지 않음 | AI 추천 카드 안전 필터에서 제외. 위험 수준 대체 기준이 필요하면 위험 수준 `null` |
+| `is_market_representative` | `asset_path`·`yield_multiple` 중 하나라도 없으면 `null` | 보여주지 않음 | 담는 방식 M 불일치 |
+| `is_short_term_cash` | 있는 값만으로 참 조건을 충족하면 참. 참이 아닌데 `theme_code`나 `asset_path`가 없으면 `null` | 보여주지 않음 | AI 추천 카드 안전 필터에서 제외. 위험 수준 대체 기준에서는 단기 자금용 줄을 건너뜀 |
+| `currency_hedged` | 국내는 `null`(해당 없음). `region`이 `null`이면 `null`(미확인) | 태그 없음 | 쓰지 않음 |
+| `themes` | 상품명(KRX `ISU_NM`)은 배치 검증상 항상 있으므로 기초지수명이 없어도 상품명만으로 판정. 걸리지 않으면 `[]` | 태그 없음 | 변경 없음 |
+
+- 결측 사유와 표시는 [GLOSSARY](../../GLOSSARY.md)의 결측 사유와 [FE 규약](../conventions/frontend.md) 빈 값·누락값 표시를 따른다.
+- 미확인 값은 성향 점수에서 불일치로, 카드 안전 필터에서는 제외로 처리한다. 모르면 더 안전한 쪽(추천하지 않는 쪽)으로 둔다.
 
 ## 테마 키워드 사전
 

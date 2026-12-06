@@ -2,6 +2,8 @@
 
 되돌리기 어렵거나 이유를 남겨야 하는 결정을 한 파일에 하나씩 적는다. 결정을 바꿀 때는 기존 파일을 고치지 않고 새 ADR을 쓴 뒤, 기존 ADR의 상태를 `Superseded by NNNN`으로 바꾼다. 문구를 맞추는 정도의 개정은 기존 파일의 "변경 이력"에 적는다.
 
+**기준선.** 2차 문서 검토 정리를 마친 커밋을 기준선으로 한다(커밋 후 해시를 적는다). 기준선 이전의 수정은 초기 작성으로 보고, 결정이 바뀐 경우 변경 이력에 "기준선 이전 결정 변경: 이전 → 현재, 이유"를 한 줄 남긴다. 기준선 이후에는 위 규칙대로 새 ADR을 쓴다.
+
 - 새 ADR은 [template.md](template.md)를 복사해 다음 번호로 만든다. 파일 이름은 `NNNN-영문-요약.md`.
 - 상태: `Proposed`(제안) → `Reviewing`(검토 중) → `Accepted`(채택) / `Superseded by NNNN`(대체됨)
 - 영역: 제품 · Architecture · FE · BE · 데이터
@@ -27,11 +29,11 @@
 | [0014](0014-npm-package-manager.md) | FE 패키지 매니저 : npm | Accepted | FE | — |
 | [0015](0015-tanstack-query-server-state.md) | FE 서버 상태 관리 : TanStack Query | Accepted | FE | 2026-11-30 |
 | [0016](0016-openapi-typescript-axios.md) | FE API 호출 : openapi-typescript + axios | Accepted | FE | — |
-| [0017](0017-vite-proxy-relative-api-path.md) | 개발 환경 연결 : Vite 프록시 + /api 상대 경로 | Reviewing | FE | 2026-11-30 |
-| [0018](0018-guest-data-in-session-storage.md) | 비회원 진행 데이터 보관 : sessionStorage 보관 후 로그인 직후 전송 | Accepted | FE | 2026-11-30 |
+| [0017](0017-vite-proxy-relative-api-path.md) | 개발 환경 연결 : Vite 프록시 + /api 상대 경로 | Accepted | FE | 2026-11-30 |
+| [0018](0018-guest-data-in-session-storage.md) | 비회원 테스트 결과 보관과 로그인 후 처리 | Accepted | FE | 2026-11-30 |
 | [0019](0019-risk-profile-naming.md) | 투자성향 기능 이름 : 개발은 투자성향(riskProfile), 사용자 노출은 투자 스타일 | Accepted | Architecture | 2026-12-01 |
 | [0020](0020-risk-profile-separate-test-be-scoring.md) | 투자성향 입력 방식 : 홈 3문항 칩 대신 별도 테스트 + BE 채점 | Accepted | Architecture | 2026-12-01 |
-| [0021](0021-risk-level-direction.md) | 위험 수준 방향 : 금투협과 같은 방향(1 = 가장 위험), 한도는 '위험 한도'로 부르고 비교는 함수로만 | Proposed | Architecture | 2026-12-02 |
+| [0021](0021-risk-level-direction.md) | 위험 수준 방향 : 금투협과 같은 방향(1 = 가장 위험), 한도는 '위험 한도'로 부르고 비교는 함수로만 | Accepted | Architecture | 2026-12-02 |
 | [0022](0022-general-list-no-exclusion.md) | 일반 목록은 어떤 ETF도 빼거나 묶거나 내리지 않는다 | Accepted | 제품 | 2026-12-02 |
 | [0023](0023-ai-card-excludes-stale-data.md) | AI 추천 카드는 5거래일 이상 오래된 데이터의 ETF를 뺀다 | Accepted | 제품 | 2026-12-03 |
 | [0024](0024-embedding-mysql-in-memory-gms.md) | ETF 임베딩 : SSAFY GMS의 text-embedding-3-small + MySQL 저장 + 메모리 계산 | Accepted | Architecture | 2026-12-04 |

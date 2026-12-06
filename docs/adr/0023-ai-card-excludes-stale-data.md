@@ -30,7 +30,7 @@
 ## 결과
 
 - grill 이슈 `etf-recommendation` 11(오래된 데이터의 추천 제외 여부)은 이 결정으로 닫았다.
-- 배치 지연이 5거래일을 넘기지 않도록 수집 실패 알림이 필요하다([data-pipeline.md](../design/data-pipeline.md)).
+- 별도의 수집 실패 알림은 현재 두지 않는다. 담당자가 수집 이력과 로그를 확인하며, 시연 전에 이력을 확인한다([data-pipeline.md](../design/data-pipeline.md)). 알림 도입은 이후 운영 방식에 따라 검토한다.
 
 ## 다시 검토할 조건
 
@@ -39,3 +39,4 @@
 ## 변경 이력
 
 - 2026-12-03: 작성
+- 2026-12-06: 결과의 수집 실패 알림을 '현재 두지 않고 담당자가 수집 이력을 확인'으로 고쳤다([data-pipeline.md](../design/data-pipeline.md)). 결정은 그대로

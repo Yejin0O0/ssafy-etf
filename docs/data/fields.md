@@ -12,6 +12,8 @@
 
 확인 기준 2026-11-19 · ETFro는 실제 응답, KRX·한투는 공식/오픈소스 예제 코드, SEC는 공식 스펙 기준 · ⚠ = 실제 호출로 한 번 더 확인 필요 · KRX·한투는 숫자도 문자열로 옴 (KRX는 "1,234"처럼 콤마 포함)
 
+> 실제 배치의 KRX Open API 및 ETFro 원본 Key와 MVP 기능 연결은 [MVP 데이터 필드 매핑](field-mapping.md)을 우선 참고한다. 아래 KRX 웹 응답과 Open API는 별개다.
+
 ## KRX 정보데이터시스템 · JSON
 
 `{ "output": [ {…}, … ] }`  요청마다 bld 값이 다름
@@ -108,6 +110,8 @@
 | quote.cu_unit · listed_stocks | CU · 상장 좌수 |  |
 | **보수 · 분류 · 수익률** |  |  |
 | fees_pct.ter | 총보수+기타비용 (%) | 0.1234 |
+| fees_pct.ter_excluding_other_costs | 총보수 (기타비용 제외, %) |  |
+| fees_pct.trading_cost | 거래비용 (%) |  |
 | fees_pct.components.운용보수 등 | 보수 항목별 (%) | 키가 한글 |
 | classification.asset_path | 자산 분류 경로 | 주식 > 시장대표 > 시장대표 |
 | classification.market_path | 시장 분류 | 해외 > 북미 > 미국 |
@@ -126,7 +130,8 @@
 | holdings.top[] | 상위 10개 | items와 같은 구조 |
 | holdings.turnover.added · removed | 편입 · 편출 |  |
 | **분배금 · 자금 흐름 · 기타** |  |  |
-| distributions.recent[] | 분배금 이력 | payment_ymd · distribution |
+| distributions.recent[] | 분배금 이력 | payment_ymd(지급기준일) · actual_ymd(실지급일) · distribution(주당 분배금) |
+| distributions.ttm_pay_count | 최근 12개월 지급 횟수 |  |
 | distributions.ttm_distribute_rt_pct | 12개월 분배율 (%) |  |
 | flows.periods.1D ~ 1Y | 자금 순유입 (원) |  |
 | pension.* | 연금 계좌 적격 | true / false |

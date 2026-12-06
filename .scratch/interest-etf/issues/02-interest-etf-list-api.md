@@ -9,7 +9,7 @@
 접근권한: "로그인 사용자"
 기획범위: "MVP"
 _status: ready-for-agent
-_blocked_by: [01]
+_blocked_by: [01, "etf-recommendation/01"]
 ---
 
 # 관심 ETF 목록 조회 API
@@ -32,4 +32,4 @@ _blocked_by: [01]
 
 ## Comments
 
-- 추천 01에 상장폐지 여부 필드가 추가되어야 상장폐지 정렬과 표시가 동작한다(폴더가 달라 `_blocked_by`에 적지 않음).
+- 추천 01에 상장폐지 여부 필드가 추가되어야 상장폐지 정렬과 표시가 동작한다(`_blocked_by`에 `"etf-recommendation/01"`로 적었다).

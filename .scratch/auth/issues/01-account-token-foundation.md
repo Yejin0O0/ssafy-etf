@@ -17,11 +17,11 @@ _blocked_by: []
 인증 방식은 [ADR 0009](../../../docs/adr/0009-jwt-refresh-token-rotation.md)와 [인증 설계](../../../docs/design/auth.md)를 따른다.
 
 ## 무엇을 만드는가
-- 계정 저장소: `member`, `local_account`, `social_account`, `refresh_token` 테이블([ERD](../../../docs/design/erd.md)). 닉네임, 이메일 계정의 정규화된 이메일과 비밀번호 해시, 카카오 계정의 카카오 회원번호, 동의한 약관 버전과 시각, 가입 시각을 저장한다.
+- 계정 저장소: `member`, `local_account`, `social_account`, `login_session`, `refresh_token` 테이블([ERD](../../../docs/design/erd.md)). 닉네임, 이메일 계정의 정규화된 이메일과 비밀번호 해시, 카카오 계정의 카카오 회원번호, 동의한 약관 버전과 시각, 가입 시각을 저장한다.
 - 이메일 정규화: 앞뒤 공백 제거, 소문자 변환. 정규화된 이메일, 카카오 회원번호, 소문자로 맞춘 닉네임은 각각 유일하다.
 - 로그인 토큰 발급: 로그인하면 Access 토큰(본문, 30분)과 Refresh 토큰(HttpOnly 세션 쿠키, 만료 시각 없음)을 내려준다. Refresh는 DB에 해시로 저장하고 재발급마다 바꾼다(Rotation).
 - `POST /api/v1/auth/refresh`: Refresh 쿠키로 새 Access·Refresh를 발급한다. 오류 코드는 API 규약의 인증 오류 코드를 따른다.
-- 계정별 로그인 종료: 비밀번호 재설정(09)과 회원 탈퇴(11)가 그 계정의 Refresh 토큰을 모두 지울 수 있게 한다.
+- 계정별 로그인 종료: 비밀번호 재설정(09)은 그 계정의 모든 로그인 family를 종료(`revoked_at`)하고, 회원 탈퇴(11)는 family와 Refresh 토큰을 지울 수 있게 한다. 하루 한 번 정리 작업은 [인증 설계](../../../docs/design/auth.md) 03절을 따른다.
 - `GET /api/v1/members/me`: 현재 회원의 닉네임, 로그인 방식과(이메일 계정이면) 이메일.
 - `GET /api/v1/auth/nicknames/availability?nickname=`: 닉네임 사용 가능 여부. 규칙 위반이면 그 이유를 함께 준다. 가입(03, 05)이 같은 규칙과 중복 확인을 쓴다.
 - 회원 전용 API들(관심 ETF 01·02 등)은 `Authorization: Bearer {Access 토큰}`으로 현재 회원을 판별한다.
@@ -33,6 +33,11 @@ _blocked_by: []
 - [ ] 같은 이메일의 이메일 계정, 같은 회원번호의 카카오 계정은 하나만 만들어진다.
 - [ ] 비밀번호 원문이 어디에도 저장·기록되지 않는다.
 - [ ] Refresh 쿠키에 Expires/Max-Age가 없고 HttpOnly, Secure, SameSite=Strict다.
-- [ ] 계정별로 Refresh 토큰을 모두 지운 뒤 그 계정의 기존 Refresh 쿠키로 재발급하면 `AUTH_REFRESH_INVALID`다.
+- [ ] 계정의 모든 family를 종료한 뒤 그 계정의 기존 Refresh 쿠키로 재발급하면 `AUTH_REFRESH_INVALID`이고, 기존 Access로 인증 요청을 하면 `AUTH_TOKEN_INVALID`다.
 - [ ] 로그인 상태에서 `GET /api/v1/members/me`가 닉네임과 로그인 방식을 돌려준다. 토큰 없이 부르면 401 `UNAUTHORIZED`다.
 - [ ] 1자·11자·공백·특수문자 닉네임은 쓸 수 없고, `Etf`가 있으면 `etf`도 쓸 수 없다.
+
+## Comments
+
+
+- 2026-12-06: 2차 문서 검토 N11. Refresh 삭제 대신 family 종료(`revoked_at`)로 맞추고 `login_session`을 더했다.

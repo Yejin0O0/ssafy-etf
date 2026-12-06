@@ -26,13 +26,14 @@ ETF에 처음 투자하는 사람이 자신에게 맞는 ETF를 찾도록 돕는
 | ETF 분류 컬럼 | [docs/data/classification.md](docs/data/classification.md) |
 | 추천 점수·AI 추천 카드 | [docs/requirements/etf-list.md](docs/requirements/etf-list.md)의 MVP-L03~L06 |
 | 위험 수준·위험 한도 계산 | [docs/design/risk-level.md](docs/design/risk-level.md) |
+| 투자 스타일 테스트 문항·유형 문구 | [docs/design/risk-profile-content.md](docs/design/risk-profile-content.md) |
 | 기능 개발 흐름·완료 기준, 브랜치·커밋·PR·리뷰 | [CONTRIBUTING.md](CONTRIBUTING.md), 템플릿은 [.github/](.github/) |
 
 ## 개발 흐름
 
 1. requirements에서 규칙과 수용 기준을 확인한다. 불명확하면 임의로 정하지 않고 묻는다.
 2. `.scratch` 초안을 GitHub Issue로 올리고 초안을 지운다.
-3. 브랜치 `<라벨>/<Issue 번호>-<작업 내용>`을 만든다.
+3. 브랜치 `feature/<Issue 번호>-<작업 내용>`을 만든다(긴급 수정만 `hotfix/*`).
 4. 수용 기준으로 테스트를 먼저 쓰고 구현한다.
 5. 규칙이 바뀌었으면 requirements·GLOSSARY·ADR을 같은 PR에서 고친다.
 6. PR 본문에 `Closes #N`을 적고 `develop`으로 Squash merge한다.

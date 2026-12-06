@@ -108,9 +108,10 @@ Issue/PR의 GitHub Label과 Commit Message의 타입은 아래 공통 분류를 
 ```jsx
 작업 브랜치는
 
-**<라벨>/<Issue 번호>-<작업 내용>**
+**<브랜치 종류>/<Issue 번호>-<작업 내용>**
 
 형식으로 작성합니다.
+브랜치 종류는 위 표의 `feature`, `hotfix` 두 가지입니다. `develop`에서 만드는 작업은 기능·버그·문서·설정 모두 `feature`, `main`에서 만드는 긴급 수정만 `hotfix`입니다. 작업 유형(feat·fix·docs 등)은 Issue 라벨과 커밋 타입으로 구분합니다.
 작업 내용은 영문 소문자로 쓰고, 단어 사이는 하이픈(-)으로 구분합니다.
 
 - 기능 개발 — `feature/12-user-login`

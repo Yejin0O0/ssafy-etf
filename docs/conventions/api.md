@@ -45,7 +45,8 @@
 
 - 페이지네이션은 `page`, `size` 쿼리 파라미터로 요청한다. `page`는 0부터 시작한다. → [목록 페이지네이션 : page/size 방식](../adr/0013-page-size-pagination.md)
 - `size`의 기본값은 20, 최댓값은 100이다. 최댓값을 넘기면 400을 반환한다.
-- 정렬은 `sort=필드,방향` 형식으로 요청한다. (`sort=netAssets,desc`)
+- 정렬은 기본적으로 `sort=필드,방향` 형식으로 요청한다. (`sort=netAssets,desc`) 검색 중 관련도순은 예외로 `sort=relevance`를 사용한다([ADR 0004](../adr/0004-search-narrows-general-list.md)).
+- 정렬 기준값이 `null`인 항목은 정렬 방향과 관계없이 값이 있는 항목 뒤에 둔다.
 - 서버는 정렬 기준 마지막에 항상 고유 키(`ticker`)를 덧붙인다. 정렬값이 같은 항목끼리 순서가 바뀌어 무한 스크롤에서 중복이나 누락이 생기지 않게 하기 위해서다.
 - FE는 무한 스크롤로 받은 목록을 `ticker` 기준으로 중복 제거한다.
 
@@ -53,6 +54,7 @@
 // GET /api/v1/etfs?page=0&size=20&sort=netAssets,desc
 {
   "items": [ ... ],
+  "baseDate": "2026-12-03",
   "page": { "number": 0, "size": 20, "hasNext": true, "totalCount": 1012 }
 }
 ```
@@ -72,7 +74,8 @@
 
 - 값이 없으면 필드를 생략하지 않고 `null`로 내려준다. 필드가 아예 없으면 FE는 값이 없는 건지 서버가 빠뜨린 건지 구분할 수 없다.
 - 값이 없는 것을 `0`, 빈 문자열, `-` 같은 값으로 대신하지 않는다. 0과 데이터 없음은 다른 뜻이다.
-- 빈 목록은 `null`이 아니라 `[]`로 내려준다.
+- 빈 목록은 `null`이 아니라 `[]`로 내려준다. 단 외부 출처에서 받은 목록 값은 '확인된 없음'일 때만 `[]`이고, 의미를 확인하지 못했으면 `null`이다([필드 매핑의 공통 결측 규칙](../data/field-mapping.md#공통-결측-규칙)).
+- 결측 사유(미확인·미공개·해당 없음·확인 중)는 응답에 따로 담지 않는다. FE가 필드별 규칙으로 정한다([FE 규약](frontend.md) 빈 값·누락값 표시).
 
 ### 날짜·시각
 
@@ -135,7 +138,7 @@
 | `401 Unauthorized` | 로그인이 필요하거나 인증 정보가 유효하지 않음 |
 | `403 Forbidden` | 로그인했지만 권한이 없음 |
 | `404 Not Found` | 리소스가 없음 |
-| `409 Conflict` | 현재 상태와 충돌 (이미 가입된 이메일, 이미 담은 관심 ETF) |
+| `409 Conflict` | 현재 상태와 충돌 (이미 가입된 이메일) |
 | `500 Internal Server Error` | 예상하지 못한 서버 오류 |
 | `502 Bad Gateway` | 외부 서비스(데이터 출처, AI API) 호출 실패 |
 - 검증 오류에 `422`를 쓰지 않고 `400`으로 통일한다.
@@ -202,8 +205,8 @@ FE가 재발급할지, 로그아웃할지 구분할 수 있도록 401을 나눠 
 | 코드 | 상태 | 상황 | FE 처리 |
 | --- | --- | --- | --- |
 | `AUTH_TOKEN_EXPIRED` | 401 | Access 토큰 만료 | 재발급 후 원래 요청 재시도 |
-| `AUTH_TOKEN_INVALID` | 401 | 서명·형식이 올바르지 않은 Access 토큰 | 로그아웃 |
-| `AUTH_REFRESH_INVALID` | 401 | Refresh 토큰이 없거나 만료됨 | 로그아웃 (앱 시작 시에는 비로그인 상태로 시작) |
+| `AUTH_TOKEN_INVALID` | 401 | 서명·형식이 올바르지 않거나 회원·로그인 family가 유효하지 않은 Access 토큰 | 로그아웃 |
+| `AUTH_REFRESH_INVALID` | 401 | Refresh 토큰이 없거나 만료됐거나, 종료된 family의 Refresh | 로그아웃 (앱 시작 시에는 비로그인 상태로 시작) |
 | `AUTH_REFRESH_RETRY` | 401 | 동시에 들어온 재발급 요청 | 재발급을 한 번 더 시도 |
 | `AUTH_REFRESH_REUSED` | 401 | 이미 사용한 Refresh 토큰 재사용(탈취 의심) | 로그아웃 + 다시 로그인 안내 |
 | `AUTH_LOGIN_FAILED` | 401 | 이메일 또는 비밀번호 불일치. 어느 쪽이 틀렸는지는 구분하지 않는다 | 입력 화면에 안내 |
@@ -262,13 +265,10 @@ FE가 재발급할지, 로그아웃할지 구분할 수 있도록 401을 나눠 
 @ApiResponse(responseCode = "200", description = "추가 성공 (이미 담겨 있어도 성공)")
 @ApiResponse(responseCode = "409", description = "INTEREST_ETF_LIMIT_EXCEEDED")
 @PutMapping("/api/v1/members/me/interest-etfs/{ticker}")
-public ResponseEntity<InterestEtfResponse> add(
-        @PathVariable String ticker,
-        @Valid @RequestBody(required = false) InterestEtfAddRequest request) {   // 되돌리기 때만 addedAt을 보낸다
-    return ResponseEntity.ok(interestEtfService.add(ticker, request));
+public ResponseEntity<InterestEtfResponse> add(@PathVariable String ticker) {
+    return ResponseEntity.ok(interestEtfService.add(ticker));
 }
 
-record InterestEtfAddRequest(OffsetDateTime addedAt) {}
 record InterestEtfResponse(String ticker, String name, OffsetDateTime addedAt) {}
 ```
 
@@ -309,18 +309,19 @@ Controller와 DTO에 아래 내용을 반드시 적는다. 빠지면 Swagger에 
 
 ## 9. 인증·인가
 
-- 인증이 필요한 API는 `Authorization: Bearer {Access 토큰}` 헤더로 호출한다.
+- 인증이 필요한 API는 `Authorization: Bearer {Access 토큰}` 헤더로 호출한다. 서버는 서명·만료뿐 아니라 회원 존재와 로그인 family 활성 상태를 확인한다. 종료된 family의 Access는 유효기간이 남아 있어도 이후 요청에서 거부한다([인증 설계](../design/auth.md)).
 - 인증 API는 `/api/v1/auth` 아래에 둔다. (로그인 `POST /api/v1/auth/login`, 재발급 `POST /api/v1/auth/refresh`, 로그아웃 `POST /api/v1/auth/logout`, 카카오 로그인 시작 `/api/v1/auth/oauth2/authorization/kakao`)
 - Access 토큰은 응답 본문으로 받아 FE 메모리(Pinia)에만 둔다. localStorage·sessionStorage에 저장하지 않는다.
 - Refresh 토큰은 HttpOnly 쿠키로 오가며, FE 코드는 이 쿠키를 읽거나 쓰지 않는다. 같은 출처에서 호출하므로 쿠키는 브라우저가 자동으로 보낸다.
-- FE는 `AUTH_TOKEN_EXPIRED`를 받으면 재발급을 한 번만 요청하고, 성공하면 원래 요청을 다시 보낸다. 동시에 받은 요청은 그 재발급 결과를 기다린다. `AUTH_REFRESH_RETRY`를 받으면 재발급을 한 번 더 시도한다. 그 밖의 인증 오류는 로그아웃 처리한다. (5번의 "4xx는 다시 요청하지 않는다"의 예외)
+- FE는 `AUTH_TOKEN_EXPIRED`를 받으면 재발급을 한 번만 요청하고, 성공하면 원래 요청을 다시 보낸다. 동시에 받은 요청은 그 재발급 결과를 기다린다. `AUTH_REFRESH_RETRY`를 받으면 재발급을 최대 1회 더 시도하고, 실패하면 추가 반복 없이 재로그인을 안내한다([인증 설계](../design/auth.md)). 그 밖의 401은 7번 인증 오류 코드표에 따라 처리한다. `AUTH_TOKEN_INVALID`와 `AUTH_REFRESH_INVALID`·`AUTH_REFRESH_REUSED`는 인증 상태를 정리하고, `AUTH_LOGIN_FAILED`는 입력 화면에 안내하며, 인증 정보가 없는 `UNAUTHORIZED`는 로그인 안내를 한다. 로그인 API의 401은 재발급 대상으로 처리하지 않는다. (5번의 "4xx는 다시 요청하지 않는다"의 예외)
 - 앱을 시작할 때 재발급을 한 번 호출한다. 실패하면 오류로 띄우지 않고 비로그인 상태로 시작한다.
-- 로그인한 사용자 본인의 리소스는 `me`로만 접근한다. 요청 경로나 본문으로 회원 ID를 받아 권한을 판단하지 않는다.
+- 로그인한 사용자 본인의 회원 리소스는 `members/me`로 접근한다. `me`는 인증된 본인을 가리키는 경로일 뿐 인증을 자동 적용하지 않는다. 서버는 토큰에서 회원을 식별하고 본인 데이터의 접근을 확인한다. 요청 경로나 본문으로 받은 회원 ID를 인증 근거로 삼지 않는다.
+- `members/me` 경로 자체와 모든 하위 경로의 인증 여부를 서버 보안 설정과 구현 테스트로 확인한다. 별도 경로의 회원 전용 메서드도 빠짐없이 인증을 적용하고 비회원 읽기·회원가입 등 공개 API는 명세의 접근권한을 유지한다.
 - 역할은 `USER`, `ADMIN`이다. 권한이 없으면 403 `FORBIDDEN`을 반환한다.
 - 로그인이 필요한 API는 명세에 `@SecurityRequirement`로 표시한다.
 - 로그인 범위는 requirements의 접근권한을 따르며, 세 가지로 나눈다.
-  - 인증 필수: `/api/v1/me/**` 전체와 ETF 평가 작성(MVP-D08). 회원 전용 기능(내 정보·탈퇴·계정 연결·비밀번호 변경, 관심 ETF, 회원 결과 저장·다시 보기)은 모두 `me` 아래에 둔다. 토큰이 없으면 401.
-  - 인증 선택: 목록과 AI 추천 카드 API. 토큰이 있으면 관심 ETF 유사도(MVP-L04)까지 반영하고, 없으면 기본 추천을 준다. 토큰이 없다고 401을 내지 않는다. 토큰이 있는데 만료됐으면 `AUTH_TOKEN_EXPIRED`를 준다.
+  - 인증 필수: `/api/v1/members/me`와 그 하위 경로 전체, 그리고 다른 경로의 회원 전용 API(예: ETF 평가 작성 MVP-D08). 내 정보·탈퇴·계정 연결·비밀번호 변경·관심 ETF·회원 결과 저장·다시 보기는 `members/me` 아래에 둔다. 평가처럼 ETF 중심 경로에 있는 회원 전용 쓰기 API는 해당 메서드에 별도로 인증을 적용한다. 토큰이 없으면 401. 회원가입 `POST /api/v1/members` 등 공개 API와 평가 결과 조회는 공개 정책을 따른다.
+  - 인증 선택: 목록과 AI 추천 카드 API. 비회원은 같은 탭에 테스트 결과가 있으면 해당 성향을 반영하고, 없으면 ETF 카드 대신 테스트 안내를 표시한다. 회원은 계정에 저장된 테스트 결과와 관심 ETF를 각각 확인해 보유한 추천 요소를 반영한다. 관심 ETF 계산에는 필요한 임베딩이 준비돼야 하며 누락 시 MVP-L04·L09 정책을 따른다. 추천 점수와 화면별 후보 규칙은 MVP-L03~L06을 따른다. 토큰이 없다고 401을 내지 않는다. 토큰이 있는데 만료됐으면 `AUTH_TOKEN_EXPIRED`를 준다.
   - 그 밖(인증 API, 목록 외 ETF 조회·검색·상세, 평가 결과 보기, 투자성향 테스트, 공유 화면)은 로그인 없이 쓴다.
 - 인증 오류 코드는 7번 '인증 오류 코드'를 따른다.
 - 토큰 발급·재발급·탈취 감지 방식과 결정 이유는 [인증 및 보안 설계](../design/auth.md) 를 따른다.
