@@ -16,9 +16,21 @@
 | `login_session` | `family_id`(PK), `member_id`(FK → member), `revoked_at`(NULL 허용), `created_at` | 로그인별 family 상태. 인증 요청 시 회원·활성 여부 확인. 종료 기록은 기발급 Access의 유효기간 동안 판정 가능해야 함. 하루 한 번 정리: 종료 후 30분이 지난 행과 남은 `refresh_token`이 없는 활성 행을 지운다([auth.md](auth.md) 03절) |
 | `refresh_token` | `id`, `member_id`(FK → member), `family_id`(FK → login_session), `token_hash`, `used_at`(NULL 허용), `expires_at`, `created_at` | `token_hash` UNIQUE, `family_id` 인덱스 |
 - 탈퇴는 완전 삭제이므로 회원을 참조하는 테이블(로그인 수단, 로그인 family·Refresh 토큰, 관심 ETF, 투자 성향 결과)은 `ON DELETE CASCADE`
-- 예외: 테스트 응답 로그(MVP-T10)는 사용자 ID만 지우고 익명 기록으로 남긴다(`ON DELETE SET NULL`). ETF 평가는 집계에서 제외한다(MVP-D08)
+- 예외: 테스트 응답 로그(MVP-T10)는 사용자 ID만 지우고 익명 기록으로 남긴다(`ON DELETE SET NULL`). ETF 평가는 집계에서 제외한다(MVP-D08). 커뮤니티 게시글·댓글도 작성자 ID만 지우고 남긴다(`ON DELETE SET NULL`, 아래 커뮤니티 테이블)
 - 아직 테이블이 없는 요구사항: 이메일 인증 코드(MVP-A01), 로그인 실패 횟수·잠금(MVP-A02), 비밀번호 재설정 링크(MVP-A04)
 - 나중에 계정을 연결할 때는 한 `member`에 `local_account`와 `social_account`를 함께 붙이면 되므로 테이블 구조는 바뀌지 않음
+
+## 커뮤니티 테이블
+
+규칙은 [requirements/community.md](../requirements/community.md)(MVP-C01~C10)가 기준이다. 칼럼 이름과 인덱스는 구현할 때 확정한다.
+
+| 테이블 | 칼럼 | 제약 |
+| --- | --- | --- |
+| `post` | `id`, `member_id`(FK → member, NULL 허용), `title`, `content`, `etf_ticker`(NULL 허용), `created_at`, `updated_at`(NULL 허용), `deleted_at`(NULL 허용) | 제목 1~50자, 본문 1~2,000자. `etf_ticker`는 6자리 문자열(앞자리 0 보존)이고 ETF 기본 정보를 가리킨다. 탈퇴하면 `member_id`를 비운다(`ON DELETE SET NULL`). `updated_at`이 있으면 '(수정됨)'. 소프트 삭제는 `deleted_at`. 목록은 `deleted_at IS NULL`을 최신순으로 읽는다 |
+| `comment` | `id`, `post_id`(FK → post), `member_id`(FK → member, NULL 허용), `content`, `created_at`, `updated_at`(NULL 허용), `deleted_at`(NULL 허용) | 본문 1~500자. 탈퇴하면 `member_id`를 비운다(`ON DELETE SET NULL`). 글이 소프트 삭제되면 딸린 댓글도 보이지 않는다(글의 `deleted_at`으로 판정). 댓글 수는 삭제되지 않은 댓글 수 |
+
+- 작성자 캐릭터(MVP-C10)는 따로 저장하지 않고, 조회할 때 회원의 현재 투자 성향 결과에서 유형 코드를 읽는다.
+- 연타해도 1건만 등록하는 방법(MVP-C03·C07)은 구현할 때 정한다.
 
 ## 추가 예정 테이블
 
