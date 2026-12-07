@@ -25,6 +25,8 @@ public class EmailVerificationService {
 	static final Duration RESEND_INTERVAL = Duration.ofMinutes(1);
 	static final int MAX_FAILURES = 5;
 	static final Duration PROOF_TTL = Duration.ofMinutes(30);
+	/** 코드가 틀렸을 때 응답 본문에 담는 남은 횟수 */
+	static final String REMAINING_ATTEMPTS = "remainingAttempts";
 
 	private static final SecureRandom RANDOM = new SecureRandom();
 	private static final int PROOF_BYTES = 32;
@@ -65,9 +67,11 @@ public class EmailVerificationService {
 	}
 
 	/**
-	 * 코드를 확인하고 인증 증표를 준다.
+	 * 코드를 확인하고 인증 증표를 준다. 틀린 횟수는 오류를 던져도 남겨야 하므로 롤백하지 않는다.
 	 *
 	 * @return 인증 증표 원문. 서버는 해시만 둔다
+	 * @throws BusinessException 틀리면 {@code AUTH_VERIFICATION_CODE_MISMATCH}(남은 횟수 {@code remainingAttempts}).
+	 *     만료, 5번째 오답, 다시 보내 무효가 된 코드, 이미 확인한 코드는 {@code AUTH_VERIFICATION_CODE_EXPIRED}
 	 */
 	@Transactional(noRollbackFor = BusinessException.class)
 	public String confirm(String rawEmail, String code) {
@@ -81,7 +85,13 @@ public class EmailVerificationService {
 			throw codeExpired();
 		}
 		if (!verification.matchesCode(code)) {
-			throw new BusinessException(AuthErrorCode.AUTH_VERIFICATION_CODE_MISMATCH, "인증 코드가 맞지 않습니다.");
+			int failCount = verification.failCount() + 1;
+			emailVerificationMapper.updateFailCount(email.value(), failCount);
+			if (failCount >= MAX_FAILURES) {
+				throw codeExpired();
+			}
+			throw new BusinessException(AuthErrorCode.AUTH_VERIFICATION_CODE_MISMATCH, "인증 코드가 맞지 않습니다.",
+				Map.of(REMAINING_ATTEMPTS, MAX_FAILURES - failCount));
 		}
 		String proof = newProof();
 		emailVerificationMapper.markVerified(email.value(), now, SecretHash.of(proof), now.plus(PROOF_TTL));

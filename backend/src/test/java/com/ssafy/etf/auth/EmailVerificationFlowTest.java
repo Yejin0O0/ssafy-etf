@@ -100,6 +100,54 @@ class EmailVerificationFlowTest {
 		assertThat(service.confirm(EMAIL, newCode)).isNotBlank();
 	}
 
+	@Test
+	@DisplayName("4번 틀리는 동안 남은 횟수를 4, 3, 2, 1로 주고, 그 뒤 맞는 코드는 성공한다")
+	void confirmsAfterFourWrongCodes() {
+		service.send(EMAIL);
+		String code = mailSender.lastCode();
+
+		for (int remaining = 4; remaining >= 1; remaining--) {
+			BusinessException ex = confirmFails(EMAIL, wrongCode(code));
+			assertThat(ex.getErrorCode()).isEqualTo(AuthErrorCode.AUTH_VERIFICATION_CODE_MISMATCH);
+			assertThat(ex.getProperties()).containsEntry(EmailVerificationService.REMAINING_ATTEMPTS, remaining);
+		}
+
+		assertThat(service.confirm(EMAIL, code)).isNotBlank();
+	}
+
+	@Test
+	@DisplayName("5번째로 틀리면 410이고, 그 뒤에는 맞는 코드도 410이다")
+	void expiresCodeAfterFiveWrongCodes() {
+		service.send(EMAIL);
+		String code = mailSender.lastCode();
+		for (int i = 0; i < 4; i++) {
+			confirmFails(EMAIL, wrongCode(code));
+		}
+
+		assertThat(confirmFails(EMAIL, wrongCode(code)).getErrorCode())
+			.isEqualTo(AuthErrorCode.AUTH_VERIFICATION_CODE_EXPIRED);
+		assertThat(confirmFails(EMAIL, code).getErrorCode()).isEqualTo(AuthErrorCode.AUTH_VERIFICATION_CODE_EXPIRED);
+	}
+
+	@Test
+	@DisplayName("다시 보내면 틀린 횟수를 0부터 센다")
+	void countsFailuresPerCode() {
+		service.send(EMAIL);
+		for (int i = 0; i < 4; i++) {
+			confirmFails(EMAIL, wrongCode(mailSender.lastCode()));
+		}
+		clock.advance(Duration.ofMinutes(1));
+		service.send(EMAIL);
+
+		assertThat(confirmFails(EMAIL, wrongCode(mailSender.lastCode())).getProperties())
+			.containsEntry(EmailVerificationService.REMAINING_ATTEMPTS, 4);
+	}
+
+	/** 맞는 코드와 다른 6자리 코드 */
+	private static String wrongCode(String code) {
+		return code.equals("000000") ? "000001" : "000000";
+	}
+
 	private BusinessException confirmFails(String email, String code) {
 		return catchThrowableOfType(BusinessException.class, () -> service.confirm(email, code));
 	}
