@@ -9,6 +9,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -27,6 +28,77 @@ class AuthControllerTest {
 	private LoginTokenService loginTokenService;
 	@MockitoBean
 	private MemberService memberService;
+	@MockitoBean
+	private LoginService loginService;
+
+	@Test
+	@DisplayName("로그인하면 Access를 본문에, Refresh를 세션 쿠키로 준다")
+	void loginSetsRefreshCookieAndReturnsAccessToken() throws Exception {
+		given(loginService.login("user@example.com", "password1!")).willReturn(new LoginTokens("access", "refresh"));
+
+		mockMvc.perform(post("/api/v1/auth/login")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"email\":\"user@example.com\",\"password\":\"password1!\"}"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.accessToken").value("access"))
+			.andExpect(header().string(HttpHeaders.SET_COOKIE, allOf(
+				org.hamcrest.Matchers.startsWith("refreshToken=refresh"), containsString("HttpOnly"))));
+	}
+
+	@Test
+	@DisplayName("로그인 실패는 401 AUTH_LOGIN_FAILED 오류 응답이고 쿠키를 주지 않는다")
+	void loginFailedReturns401Problem() throws Exception {
+		given(loginService.login(anyString(), anyString()))
+			.willThrow(new BusinessException(AuthErrorCode.AUTH_LOGIN_FAILED, "불일치"));
+
+		mockMvc.perform(post("/api/v1/auth/login")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"email\":\"user@example.com\",\"password\":\"wrong\"}"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+			.andExpect(jsonPath("$.code").value("AUTH_LOGIN_FAILED"))
+			.andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+	}
+
+	@Test
+	@DisplayName("잠긴 이메일의 로그인은 429 AUTH_LOGIN_LOCKED 오류 응답이다")
+	void loginLockedReturns429Problem() throws Exception {
+		given(loginService.login(anyString(), anyString()))
+			.willThrow(new BusinessException(AuthErrorCode.AUTH_LOGIN_LOCKED, "잠김"));
+
+		mockMvc.perform(post("/api/v1/auth/login")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"email\":\"user@example.com\",\"password\":\"password1!\"}"))
+			.andExpect(status().isTooManyRequests())
+			.andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+			.andExpect(jsonPath("$.code").value("AUTH_LOGIN_LOCKED"));
+	}
+
+	@Test
+	@DisplayName("이메일이나 비밀번호가 비어 있으면 400 INVALID_INPUT이고 로그인을 시도하지 않는다")
+	void loginRejectsBlankEmail() throws Exception {
+		mockMvc.perform(post("/api/v1/auth/login")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"email\":\" \",\"password\":\"\"}"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+
+		then(loginService).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("320자를 넘는 이메일은 400 INVALID_INPUT이고 로그인을 시도하지 않는다")
+	void loginRejectsTooLongEmail() throws Exception {
+		String email = "a".repeat(309) + "@example.com";
+
+		mockMvc.perform(post("/api/v1/auth/login")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"email\":\"" + email + "\",\"password\":\"password1!\"}"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+
+		then(loginService).shouldHaveNoInteractions();
+	}
 
 	@Test
 	@DisplayName("재발급하면 새 Access를 본문에, 새 Refresh를 세션 쿠키(HttpOnly, Secure, SameSite=Strict)로 준다")

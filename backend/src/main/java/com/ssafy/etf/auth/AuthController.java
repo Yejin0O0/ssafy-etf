@@ -5,6 +5,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -14,20 +15,39 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 
 /**
- * 로그인 토큰 재발급과 닉네임 확인 (MVP-A01·A02). 둘 다 로그인 없이 부른다.
+ * 이메일 로그인, 로그인 토큰 재발급, 닉네임 확인 (MVP-A01·A02). 모두 로그인 없이 부른다.
  */
 @Tag(name = "auth")
 @RestController
 public class AuthController {
 
 	private final LoginTokenService loginTokenService;
+	private final LoginService loginService;
 	private final MemberService memberService;
 
-	public AuthController(LoginTokenService loginTokenService, MemberService memberService) {
+	public AuthController(LoginTokenService loginTokenService, LoginService loginService,
+		MemberService memberService) {
 		this.loginTokenService = loginTokenService;
+		this.loginService = loginService;
 		this.memberService = memberService;
+	}
+
+	@Operation(summary = "이메일 로그인", description = "Access(본문)와 Refresh(쿠키)를 준다. "
+		+ "같은 이메일로 5번 연속 틀리면 10분 동안 잠긴다(가입하지 않은 이메일도 같다).")
+	@ApiResponse(responseCode = "200", description = "로그인 성공. Set-Cookie로 Refresh를 준다")
+	@ApiResponse(responseCode = "400", description = "INVALID_INPUT(이메일·비밀번호 없음)")
+	@ApiResponse(responseCode = "401", description = "AUTH_LOGIN_FAILED(이메일 또는 비밀번호 불일치)")
+	@ApiResponse(responseCode = "429", description = "AUTH_LOGIN_LOCKED(5번 연속 실패, 10분 잠금)")
+	@PostMapping("/api/v1/auth/login")
+	public ResponseEntity<AccessTokenResponse> login(
+		@Valid
+		@RequestBody
+		LoginRequest request) {
+		LoginTokens tokens = loginService.login(request.email(), request.password());
+		return withRefreshCookie(tokens);
 	}
 
 	@Operation(summary = "로그인 토큰 재발급", description = "Refresh 쿠키로 새 Access(본문)와 새 Refresh(쿠키)를 준다. "
@@ -39,10 +59,7 @@ public class AuthController {
 		@Parameter(hidden = true)
 		@CookieValue(name = RefreshTokenCookie.NAME, required = false)
 		String refreshToken) {
-		LoginTokens tokens = loginTokenService.refresh(refreshToken);
-		return ResponseEntity.ok()
-			.header(HttpHeaders.SET_COOKIE, RefreshTokenCookie.of(tokens.refreshToken()).toString())
-			.body(new AccessTokenResponse(tokens.accessToken()));
+		return withRefreshCookie(loginTokenService.refresh(refreshToken));
 	}
 
 	@Operation(summary = "닉네임 사용 가능 여부", description = "2~10자 한글(완성형)·영문·숫자, 영문 대소문자 무시 중복 불가")
@@ -53,5 +70,11 @@ public class AuthController {
 		@RequestParam
 		String nickname) {
 		return NicknameAvailabilityResponse.from(memberService.checkNickname(nickname));
+	}
+
+	private static ResponseEntity<AccessTokenResponse> withRefreshCookie(LoginTokens tokens) {
+		return ResponseEntity.ok()
+			.header(HttpHeaders.SET_COOKIE, RefreshTokenCookie.of(tokens.refreshToken()).toString())
+			.body(new AccessTokenResponse(tokens.accessToken()));
 	}
 }

@@ -15,6 +15,9 @@ const ERROR_MESSAGES: Record<string, string> = {
   MEMBER_NICKNAME_DUPLICATED: '이미 쓰는 닉네임이에요.',
   MEMBER_KAKAO_ACCOUNT_DUPLICATED: '이미 가입한 카카오 계정이에요. 다시 로그인해 주세요.',
   MEMBER_NOT_FOUND: '회원 정보를 찾을 수 없어요. 다시 로그인해 주세요.',
+  // 이메일 로그인 (MVP-A02). 로그인 화면이 입력 아래에 보여준다. 가입 여부를 드러내지 않게 실패 문구는 하나다
+  AUTH_LOGIN_FAILED: '이메일 또는 비밀번호가 맞지 않아요',
+  AUTH_LOGIN_LOCKED: '로그인 시도가 많아요. 10분 뒤 다시 시도해 주세요',
   // 로그인 토큰 (API 규약 9절). 재발급 흐름이 먼저 처리하고, 화면에는 다시 로그인 안내만 남는다
   AUTH_TOKEN_INVALID: '로그인이 끝났어요. 다시 로그인해 주세요.',
   AUTH_REFRESH_INVALID: '로그인이 끝났어요. 다시 로그인해 주세요.',

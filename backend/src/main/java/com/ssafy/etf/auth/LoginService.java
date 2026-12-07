@@ -1,0 +1,88 @@
+package com.ssafy.etf.auth;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Optional;
+
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.ssafy.etf.global.exception.BusinessException;
+import com.ssafy.etf.member.Email;
+import com.ssafy.etf.member.LocalAccount;
+import com.ssafy.etf.member.MemberMapper;
+
+/**
+ * 이메일 로그인과 로그인 잠금 (MVP-A02, 인증 설계 04).
+ */
+@Service
+public class LoginService {
+
+	static final int MAX_FAILURES = 5;
+	static final Duration LOCK_DURATION = Duration.ofMinutes(10);
+	static final Duration FAILURE_RETENTION = Duration.ofDays(1);
+
+	private final MemberMapper memberMapper;
+	private final LoginFailureMapper loginFailureMapper;
+	private final PasswordEncoder passwordEncoder;
+	private final LoginTokenService loginTokenService;
+	private final Clock clock;
+	/** 계정이 없을 때도 비밀번호를 한 번 비교해, 응답 시간으로 가입 여부가 드러나지 않게 한다 */
+	private final String dummyPasswordHash;
+
+	public LoginService(MemberMapper memberMapper, LoginFailureMapper loginFailureMapper,
+		PasswordEncoder passwordEncoder, LoginTokenService loginTokenService, Clock clock) {
+		this.memberMapper = memberMapper;
+		this.loginFailureMapper = loginFailureMapper;
+		this.passwordEncoder = passwordEncoder;
+		this.loginTokenService = loginTokenService;
+		this.clock = clock;
+		this.dummyPasswordHash = passwordEncoder.encode("not-a-member-password");
+	}
+
+	/**
+	 * 이메일 계정으로 로그인하고 새 로그인 묶음의 토큰을 준다. 잠금은 가입 여부와 관계없이 정규화한 이메일로 센다.
+	 * 같은 이메일의 시도는 {@code login_failure} 행 잠금으로 줄 세워, 동시에 보내도 5번을 넘겨 비교하지 않는다.
+	 * 실패 기록은 오류를 던져도 남겨야 하므로 롤백하지 않는다.
+	 *
+	 * @throws BusinessException {@code AUTH_LOGIN_FAILED} 또는 {@code AUTH_LOGIN_LOCKED}
+	 */
+	@Transactional(noRollbackFor = BusinessException.class)
+	public LoginTokens login(String rawEmail, String password) {
+		Email email = Email.of(rawEmail);
+		Instant now = clock.instant();
+		loginFailureMapper.insertIfAbsent(email.value(), now);
+		LoginFailure failure = loginFailureMapper.findForUpdate(email.value());
+		if (failure.isLocked(now)) {
+			throw new BusinessException(AuthErrorCode.AUTH_LOGIN_LOCKED, "로그인 시도가 많아 잠긴 이메일입니다.");
+		}
+		Optional<LocalAccount> account = memberMapper.findLocalAccountByEmail(email.value());
+		String passwordHash = account.map(LocalAccount::passwordHash).orElse(dummyPasswordHash);
+		if (!passwordEncoder.matches(password, passwordHash) || account.isEmpty()) {
+			int failCount = failure.nextFailCount(now);
+			Instant lockedUntil = failCount >= MAX_FAILURES ? now.plus(LOCK_DURATION) : null;
+			loginFailureMapper.updateFailure(email.value(), failCount, lockedUntil, now);
+			throw new BusinessException(AuthErrorCode.AUTH_LOGIN_FAILED, "이메일 또는 비밀번호가 맞지 않습니다.");
+		}
+		loginFailureMapper.delete(email.value());
+		return loginTokenService.issue(account.get().memberId(), account.get().role());
+	}
+
+	/**
+	 * 이메일의 실패 횟수와 잠금을 지운다. 비밀번호 재설정(MVP-A04)이 쓴다.
+	 */
+	@Transactional
+	public void unlock(Email email) {
+		loginFailureMapper.delete(email.value());
+	}
+
+	/**
+	 * 하루 한 번 정리 (ERD 1. 인증). 마지막 실패에서 하루가 지난 기록을 지운다. 잠금은 10분이라 이미 풀려 있다.
+	 */
+	@Transactional
+	public void cleanUp() {
+		loginFailureMapper.deleteFailedBefore(clock.instant().minus(FAILURE_RETENTION));
+	}
+}

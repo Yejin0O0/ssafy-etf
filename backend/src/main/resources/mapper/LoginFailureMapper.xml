@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.etf.auth.LoginFailureMapper">
+
+	<!--
+		INSERT IGNORE는 이미 있는 행에 공유 잠금을 걸어, 뒤의 FOR UPDATE로 올릴 때 동시 요청끼리 교착이 난다.
+		ON DUPLICATE KEY UPDATE는 처음부터 배타 잠금을 걸어 같은 이메일의 요청이 차례로 지나간다.
+	-->
+	<insert id="insertIfAbsent">
+		INSERT INTO login_failure (email, fail_count, locked_until, last_failed_at)
+		VALUES (#{email}, 0, NULL, #{now})
+		ON DUPLICATE KEY UPDATE email = email
+	</insert>
+
+	<resultMap id="loginFailure" type="com.ssafy.etf.auth.LoginFailure">
+		<constructor>
+			<arg column="fail_count" javaType="_int"/>
+			<arg column="locked_until" javaType="java.time.Instant"/>
+		</constructor>
+	</resultMap>
+
+	<select id="findForUpdate" resultMap="loginFailure">
+		SELECT fail_count, locked_until FROM login_failure WHERE email = #{email} FOR UPDATE
+	</select>
+
+	<update id="updateFailure">
+		UPDATE login_failure
+		SET fail_count = #{failCount}, locked_until = #{lockedUntil}, last_failed_at = #{failedAt}
+		WHERE email = #{email}
+	</update>
+
+	<delete id="delete">
+		DELETE FROM login_failure WHERE email = #{email}
+	</delete>
+
+	<delete id="deleteFailedBefore">
+		DELETE FROM login_failure WHERE last_failed_at &lt;= #{before}
+	</delete>
+</mapper>
