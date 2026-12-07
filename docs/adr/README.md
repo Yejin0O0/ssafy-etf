@@ -37,3 +37,5 @@
 | [0022](0022-general-list-no-exclusion.md) | 일반 목록은 어떤 ETF도 빼거나 묶거나 내리지 않는다 | Accepted | 제품 | 2026-12-02 |
 | [0023](0023-ai-card-excludes-stale-data.md) | AI 추천 카드는 5거래일 이상 오래된 데이터의 ETF를 뺀다 | Accepted | 제품 | 2026-12-03 |
 | [0024](0024-embedding-mysql-in-memory-gms.md) | ETF 임베딩 : SSAFY GMS의 text-embedding-3-small + MySQL 저장 + 메모리 계산 | Accepted | Architecture | 2026-12-04 |
+| [0025](0025-tailwind-css-v4.md) | FE 스타일링 : Tailwind CSS v4 + 디자인 토큰 | Proposed | FE | 2026-12-06 |
+| [0026](0026-storybook-ui-catalog.md) | FE UI 확인 : Storybook으로 토큰과 공통 컴포넌트를 보여준다 | Proposed | FE | 2026-12-06 |
