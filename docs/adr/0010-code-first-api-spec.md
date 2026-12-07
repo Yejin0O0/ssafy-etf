@@ -5,7 +5,7 @@
 - 영역: Architecture
 - 담당: 윤예진
 - 관련: —
-- 참고: https://springdoc.org
+- 참고: <https://springdoc.org>
 
 > 원본: 노션 「API 명세 작성 방식 코드 우선 + 구현 PR 하나」 (2026-12-03 내보내기에서 이전)
 

@@ -17,6 +17,7 @@ _blocked_by: []
 인증 방식은 [ADR 0009](../../../docs/adr/0009-jwt-refresh-token-rotation.md)와 [인증 설계](../../../docs/design/auth.md)를 따른다.
 
 ## 무엇을 만드는가
+
 - 계정 저장소: `member`, `local_account`, `social_account`, `login_session`, `refresh_token` 테이블([ERD](../../../docs/design/erd.md)). 닉네임, 이메일 계정의 정규화된 이메일과 비밀번호 해시, 카카오 계정의 카카오 회원번호, 동의한 약관 버전과 시각, 가입 시각을 저장한다.
 - 이메일 정규화: 앞뒤 공백 제거, 소문자 변환. 정규화된 이메일, 카카오 회원번호, 소문자로 맞춘 닉네임은 각각 유일하다.
 - 로그인 토큰 발급: 로그인하면 Access 토큰(본문, 30분)과 Refresh 토큰(HttpOnly 세션 쿠키, 만료 시각 없음)을 내려준다. Refresh는 DB에 해시로 저장하고 재발급마다 바꾼다(Rotation).
@@ -29,7 +30,8 @@ _blocked_by: []
 이메일 계정과 카카오 계정을 연결하지 않는 이유는 ADR 0003에 있다.
 
 ## 수용 기준
-- [ ] `User@Example.com `과 `user@example.com`이 같은 이메일로 취급된다.
+
+- [ ] `User@Example.com`과 `user@example.com`이 같은 이메일로 취급된다.
 - [ ] 같은 이메일의 이메일 계정, 같은 회원번호의 카카오 계정은 하나만 만들어진다.
 - [ ] 비밀번호 원문이 어디에도 저장·기록되지 않는다.
 - [ ] Refresh 쿠키에 Expires/Max-Age가 없고 HttpOnly, Secure, SameSite=Strict다.
@@ -38,6 +40,5 @@ _blocked_by: []
 - [ ] 1자·11자·공백·특수문자 닉네임은 쓸 수 없고, `Etf`가 있으면 `etf`도 쓸 수 없다.
 
 ## Comments
-
 
 - 2026-12-06: 2차 문서 검토 N11. Refresh 삭제 대신 family 종료(`revoked_at`)로 맞추고 `login_session`을 더했다.

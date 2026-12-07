@@ -63,6 +63,7 @@ KRX 정보데이터시스템(웹)은 조사 시트에 있지만 로그인 세션
 | 총보수·TER·거래비용 | ETFro | - | 비용 항목별 내역 제공 |
 | 분배금 | ETFro | - | 최근 12건과 12개월 분배율 제공 |
 | 장중 시세 | 한국투자증권 (확장) | - | MVP는 확정 종가로 시작 |
+
 - ETFro 종목 JSON에는 기간 시계열이 없습니다(사이트 안내 기준). 원본 시트의 'HTML 안 2년 시계열'은 화면 구조에 의존해 깨지기 쉬우므로 시세 이력 출처로 쓰지 않고 KRX로 받습니다.
 - 공공데이터포털은 V2 주소(`GetSecuritiesProductInfoService_V2/getETFPriceInfo_V2`)를 씁니다. V1 주소는 '등록되지 않은 서비스키'(코드 30) 오류가 납니다.
 - 원본 탭: [KRX](https://docs.google.com/spreadsheets/d/1hBHgumF0I8smPHXVyoHenwRbZlOV-9YqpR_rrFff4-w/edit#gid=2032274337) · [ETFro](https://docs.google.com/spreadsheets/d/1hBHgumF0I8smPHXVyoHenwRbZlOV-9YqpR_rrFff4-w/edit#gid=339209642) · [공공데이터포털](https://docs.google.com/spreadsheets/d/1hBHgumF0I8smPHXVyoHenwRbZlOV-9YqpR_rrFff4-w/edit#gid=2058885878)
@@ -131,6 +132,7 @@ API를 호출하는 시점과 제공 데이터의 기준일은 다를 수 있습
 | 미국 기업 프로필 | 필요할 때 백엔드가 FMP 조회; 조건 허용 시 캐시 또는 DB 저장 | 백엔드 API로 조회 | 자주 사용하지 않는 데이터는 요청 시 수집. 저장·표시 권한과 갱신 주기 확인 |
 | 미국 ETF 공시 구성 | 확장 시 백엔드가 SEC 공시 수집 후 DB 저장 | 백엔드 API로 조회 | 보고 기준일·공시일 기록. 실시간 국내 ETF 구성으로 대체 금지 |
 | 관심 ETF·성향 답변 | 서비스 백엔드가 자체 DB에 저장 | 프론트엔드가 서비스 API로 생성·조회·수정 | 회원·비회원 연결은 claim(MVP-T12), 보관 기간은 MVP-T10·T12 |
+
 - 수집 실패 시 마지막 성공 데이터를 사용하고 기준일·지연 상태를 표시합니다. 기대 기준일보다 1거래일 이상 오래되면 '지연' 표시, 5거래일 이상 오래되면 추천에서 제외합니다(2026-11-30 확정, 세부 기준은 시스템 설계의 '데이터 유효기간').
 - 정기 수집·캐시 만료는 제공처 갱신 시각과 실제 데이터 기준일을 확인해 설정합니다. 초기에는 별도 캐시 서버 없이 시작하고 필요할 때 도입할 수 있습니다.
 

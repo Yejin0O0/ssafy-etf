@@ -5,7 +5,7 @@
 - 영역: Architecture
 - 담당: 윤예진
 - 관련: ADR 0006, ADR 0008, ADR 0009, ADR 0010, ADR 0015, ADR 0016, ADR 0017
-- 참고: https://vuejs.org/guide/introduction.html
+- 참고: <https://vuejs.org/guide/introduction.html>
 
 > 원본: 노션 「기술 스택 Vue 3 · Spring Boot · MySQL」 (2026-12-03 내보내기에서 이전)
 

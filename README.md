@@ -13,7 +13,7 @@ Vue 3 + Pinia + TanStack Query / Spring Boot + MyBatis / MySQL / Nginx + docker 
 
 ## 폴더 구조
 
-```
+```text
 .
 ├── frontend/      Vue 화면과 FE 코드
 ├── backend/       Spring Boot API와 BE 코드

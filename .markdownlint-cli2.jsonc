@@ -10,7 +10,11 @@
     // Issue 템플릿과 이슈 초안은 frontmatter로 시작한다.
     "MD041": false,
     // 같은 이름의 제목은 같은 단계 안에서만 막는다. (ADR·이슈의 "결과", "수용 기준" 등)
-    "MD024": { "siblings_only": true }
+    "MD024": { "siblings_only": true },
+    // 문서 머리의 상태·출처 안내와 리뷰 댓글 예시는 따로 떨어진 인용문을 연달아 쓴다.
+    "MD028": false,
+    // 굵은 글씨 소제목(예: user-flow의 ① 홈)을 목차에 넣지 않으려고 일부러 쓴다.
+    "MD036": false
   },
   "globs": ["**/*.md"],
   "ignores": ["**/node_modules/**", "backend/target/**"]

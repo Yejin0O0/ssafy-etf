@@ -5,7 +5,7 @@
 - 영역: FE
 - 담당: 윤예진
 - 관련: ADR 0009
-- 참고: https://vite.dev/config/server-options#server-proxy
+- 참고: <https://vite.dev/config/server-options#server-proxy>
 
 > 원본: 노션 「개발 환경 연결 Vite 프록시 + api 상대 경로」 (2026-12-03 내보내기에서 이전)
 

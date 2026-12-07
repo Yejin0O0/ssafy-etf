@@ -23,6 +23,7 @@
 | 빌드 결과 정리 | `./mvnw clean` | `.\mvnw.cmd clean` |
 | 검증 | `./mvnw verify` | `.\mvnw.cmd verify` |
 | 형식 자동 수정 | `./mvnw spotless:apply` | `.\mvnw.cmd spotless:apply` |
+
 - 실제 프로젝트의 Maven Wrapper와 Spring Boot Maven 플러그인 설정을 확인한다.
 - `verify`는 형식 검사(`spotless:check`), Checkstyle, SpotBugs, 테스트(ArchUnit 포함), JaCoCo 리포트를 한 번에 실행한다. 도구 구성은 2절을 따른다.
 - 로컬 실행에 필요한 환경변수를 먼저 설정한다.
@@ -30,7 +31,7 @@
 ## 2. 코드 스타일
 
 - Java 코드 스타일은 [캠퍼스 핵데이 Java 코딩 컨벤션 v1.2.0](https://naver.github.io/hackday-conventions-java/)을 따른다.
-    - Github : https://github.com/naver/hackday-conventions-java
+  - Github : <https://github.com/naver/hackday-conventions-java>
 - 포매터·검사 설정 : `backend/config/`에 핵데이 [rule-config](https://github.com/naver/hackday-conventions-java/tree/master/rule-config) 파일을 복사해 커밋한다. 네트워크 URL로 참조하지 않는다.
 - 검사 명령 : `verify` (1절 실행 명령). 형식은 `spotless:apply`로 고친다.
 - 팀 예외 : 없음. 생기면 규칙과 변경 내용을 여기에 적는다.
@@ -50,10 +51,10 @@
 
 - ArchUnit으로 5절의 규칙을 강제한다: Controller에서 Repository 직접 호출 금지, 도메인 간 Service 순환 의존 금지.
 - SpotBugs 경고는 그냥 두지 않는다. 쌓이면 진짜 문제가 묻힌다.
-    - 먼저 코드를 확인하고, 진짜 문제면 고친다.
-    - 여러 곳에서 반복되는 오탐 규칙은 `backend/config/spotbugs-exclude.xml`에 왜 껐는지 주석과 함께 제외한다. 예: Spring 생성자 주입과 DTO·record 필드 반환에 걸리는 `EI_EXPOSE_REP`, `EI_EXPOSE_REP2`. 미리 끄지 않고 실제로 경고가 나오면 추가한다.
-    - 한 곳에서만 나는 오탐은 `@SuppressFBWarnings`에 `justification`(이유)을 적는다. `spotbugs-annotations` 의존성이 필요하다.
-    - 제외 파일에 규칙을 추가하는 것도 PR 리뷰 대상이다.
+  - 먼저 코드를 확인하고, 진짜 문제면 고친다.
+  - 여러 곳에서 반복되는 오탐 규칙은 `backend/config/spotbugs-exclude.xml`에 왜 껐는지 주석과 함께 제외한다. 예: Spring 생성자 주입과 DTO·record 필드 반환에 걸리는 `EI_EXPOSE_REP`, `EI_EXPOSE_REP2`. 미리 끄지 않고 실제로 경고가 나오면 추가한다.
+  - 한 곳에서만 나는 오탐은 `@SuppressFBWarnings`에 `justification`(이유)을 적는다. `spotbugs-annotations` 의존성이 필요하다.
+  - 제외 파일에 규칙을 추가하는 것도 PR 리뷰 대상이다.
 - PMD와 SonarQube는 쓰지 않는다. SpotBugs와 겹치고 SonarQube는 서버 운영이 필요하다.
 - `google-java-format`을 쓰지 않는다. 핵데이는 하드탭을 쓰므로 충돌한다.
 - 실행 환경: 로컬에서 커밋 전 `spotless:apply`, PR마다 CI에서 `verify`를 돌리고 실패하면 병합하지 않는다.
@@ -95,7 +96,7 @@
 
 - 도메인 내부를 계층별 하위 패키지로 나누지 않아 관련 파일을 한곳에서 찾기 쉽다.
 
-```
+```text
 com.example
 ├── member/
 │   ├── Member.java
@@ -118,7 +119,7 @@ com.example
 
 - 도메인 내부의 파일이 많아지면 필요한 하위 패키지를 만들어 역할별로 나눈다.
 
-```
+```text
 com.example
 ├── member/
 │   ├── controller/
@@ -141,8 +142,8 @@ com.example
 
 - Java 기본 네이밍은 [캠퍼스 핵데이 Java 코딩 컨벤션 v1.2.0](https://naver.github.io/hackday-conventions-java/)을 따른다.
 - 프로젝트에서 사용하는 접미사와 약어는 아래에 명시한다.
-    - 요청 DTO는 `Request`, 응답 DTO는 `Response`로 끝낸다. (`InterestEtfAddRequest`, `EtfDetailResponse`) springdoc은 DTO 클래스 이름을 명세의 스키마 이름으로 쓰고, FE 타입 이름도 여기서 생성된다.
-    - 서로 다른 도메인에 같은 이름의 DTO를 두지 않는다. 스키마 이름이 겹치면 명세에서 하나가 덮어써진다.
+  - 요청 DTO는 `Request`, 응답 DTO는 `Response`로 끝낸다. (`InterestEtfAddRequest`, `EtfDetailResponse`) springdoc은 DTO 클래스 이름을 명세의 스키마 이름으로 쓰고, FE 타입 이름도 여기서 생성된다.
+  - 서로 다른 도메인에 같은 이름의 DTO를 두지 않는다. 스키마 이름이 겹치면 명세에서 하나가 덮어써진다.
 
 ## 5. 계층별 책임
 
@@ -153,10 +154,11 @@ com.example
 | Repository | 데이터 조회·저장을 담당한다. | 비즈니스 흐름을 판단하거나 HTTP 응답을 생성하지 않는다. |
 | Domain | 도메인 데이터와 핵심 규칙을 담당한다. | Controller나 HTTP 요청·응답에 의존하지 않는다. |
 | DTO | 필요한 데이터를 전달한다. | 비즈니스 흐름이나 DB 접근을 담당하지 않는다. |
+
 - Controller에서 Repository를 직접 호출하지 않는다.
 - 데이터 변경을 처리하는 Service 메서드에 `@Transactional`을 적용한다. 여러 변경이 하나의 작업이라면 함께 성공하거나 실패하도록 같은 트랜잭션에서 처리한다.
 - 다른 도메인의 데이터를 변경하거나 해당 도메인의 비즈니스 규칙이 필요한 경우, 해당 도메인이 제공하는 Service를 통해 처리한다. **단순 조회는 필요에 따라 Repository를 직접 참조**할 수 있다.
-    - 도메인 간 Service가 서로를 참조하는 순환 의존이 생기지 않도록 한다.
+  - 도메인 간 Service가 서로를 참조하는 순환 의존이 생기지 않도록 한다.
 
 ### 데이터 검증
 
@@ -166,6 +168,7 @@ com.example
 | **업무 처리 조건** | 이미 가입된 이메일인지, 주문 가능한 회원인지 | Service |
 | **도메인 자체의 규칙** | 주문 수량은 1 이상, 잔액은 음수가 될 수 없음 | Domain 객체 |
 | **데이터 무결성** | 이메일 중복 방지, 필수 컬럼 | DB 제약 조건 |
+
 - Spring에서는 보통 요청 DTO에 검증 조건을 선언하고 Controller에서 `@Valid`로 실행함. Service의 중복 확인은 이해하기 쉬운 오류를 반환하는 데 도움이 되지만, 동시 요청까지 고려하면 DB 제약도 필요
 - ex) 회원 가입의 경우,
     1. **요청 DTO**에서 이메일이 비어 있지 않고 형식이 맞는지 확인합니다.
@@ -187,7 +190,7 @@ com.example
 ## 6. 예외 처리
 
 - 업무 규칙을 만족하지 못하면, 발생한 문제를 예외 이름이나 오류 코드로 구분할 수 있도록 한다.
-    
+
     ```java
     # 예외 이름과 위치는 해당 도메인에 맞게 결정
     # ex) 회원을 조회했는데 해당 회원이 없을 때:
@@ -195,10 +198,10 @@ com.example
     throw new RuntimeException("오류 발생"); ( X )
     throw new MemberNotFoundException(); ( O )
     ```
-    
+
 - MVC 요청 처리 중 발생한 예외는 `@RestControllerAdvice`의 `@ExceptionHandler`에서 처리한다.
 - 핸들러는 예외를 상황에 맞는 HTTP 상태 코드와 공통 오류 응답으로 변환한다.
-    - 오류 응답 형식과 오류 코드 체계는 [API 규약](api.md)을 따른다.
+  - 오류 응답 형식과 오류 코드 체계는 [API 규약](api.md)을 따른다.
 - **요청값 검증**에 실패하면, 클라이언트가 수정할 수 있도록 검증 오류 정보도 공통 오류 응답 형식에 맞춰 반환한다. ( 검증 오류 정보 - 클라이언트가 무엇을 고쳐야 하는지 알 수 있도록 전달하는 내용 )
 - 예상하지 못한 서버 오류는 서버에 기록하고, 클라이언트에는 내부 구현 정보나 스택 트레이스를 노출하지 않는다.
 - 예외를 처리하지 않고 무시하거나, 모든 예외를 같은 상태 코드로 변환하지 않는다.
@@ -250,11 +253,11 @@ com.example
 - 테스트 메서드 이름은 영문 camelCase로 쓰고, 무엇을 확인하는지는 `@DisplayName`에 한국어로 적는다. 한글 메서드 이름은 Checkstyle(`MethodName`)이 막는다.
 - 작업을 마치기 전에 관련 테스트를 실행한다.
 - 테스트 도구 : `spring-boot-starter-test`(JUnit 6, AssertJ, Mockito)와 `spring-boot-starter-webmvc-test`(`@WebMvcTest`). Spring Boot 4부터 `@WebMvcTest`는 별도 스타터에 있다.
-    - Service·Domain은 스프링 없이 단위 테스트하고, 의존 객체는 Mockito로 대신한다.
-    - Controller는 `@WebMvcTest`로 웹 계층만 띄워 검증 실패(400), 오류 응답 형식, 인증 필요 여부를 확인한다. Mock 빈은 `@MockitoBean`을 쓴다(`@MockBean`은 Boot 4에서 제거됨).
-    - 인증 기능을 만들 때 `spring-boot-starter-security-test`를 추가한다.
-    - DB 테스트: 필요해지면(SQL이 복잡해질 때) Testcontainers MySQL과 `@MybatisTest`를 도입한다. H2는 쓰지 않는다. 그 전에는 Service 테스트에서 Mapper를 Mockito로 대신한다.
-    - 외부 API(KRX, ETFro, AI)는 테스트에서 실제로 호출하지 않는다.
+  - Service·Domain은 스프링 없이 단위 테스트하고, 의존 객체는 Mockito로 대신한다.
+  - Controller는 `@WebMvcTest`로 웹 계층만 띄워 검증 실패(400), 오류 응답 형식, 인증 필요 여부를 확인한다. Mock 빈은 `@MockitoBean`을 쓴다(`@MockBean`은 Boot 4에서 제거됨).
+  - 인증 기능을 만들 때 `spring-boot-starter-security-test`를 추가한다.
+  - DB 테스트: 필요해지면(SQL이 복잡해질 때) Testcontainers MySQL과 `@MybatisTest`를 도입한다. H2는 쓰지 않는다. 그 전에는 Service 테스트에서 Mapper를 Mockito로 대신한다.
+  - 외부 API(KRX, ETFro, AI)는 테스트에서 실제로 호출하지 않는다.
 - 테스트 실행 명령 : `.\mvnw.cmd test` (macOS·Linux는 `./mvnw test`). 클래스 하나만 돌릴 때는 `-Dtest=클래스명`을 붙인다.
 
 ## 9. 설정·시크릿
@@ -286,7 +289,7 @@ spring:
     default: local
 ```
 
-```
+```text
 # backend/.env.example — 실제 값 없이 공유
 DB_PASSWORD=
 EXTERNAL_API_KEY=

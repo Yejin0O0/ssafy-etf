@@ -5,7 +5,7 @@
 - 영역: FE
 - 담당: 윤예진
 - 관련: MVP-A03, MVP-W01, MVP-T10, MVP-T12
-- 참고: https://developer.mozilla.org/ko/docs/Web/API/Window/sessionStorage
+- 참고: <https://developer.mozilla.org/ko/docs/Web/API/Window/sessionStorage>
 
 > 원본: 노션 「비회원 진행 데이터 보관 sessionStorage 보관 후 로그인 직후 전송」 (2026-12-03 내보내기에서 이전)
 

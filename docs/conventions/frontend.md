@@ -66,6 +66,7 @@
 | `eslint-config-prettier` | Prettier와 겹치는 규칙을 끔 |
 | `eslint-plugin-import-x` | `import-x/no-extraneous-dependencies`로 `package.json`에 없는 패키지 import를 금지. recommended에 포함되지 않아 직접 켠다 |
 | `eslint-import-resolver-typescript` | `@/` 같은 경로 별칭을 해석해 외부 패키지로 잘못 판단하지 않게 함 |
+
 - `@vue/eslint-config-typescript`는 버전에 따라 설정 헬퍼 이름이 다르다(`defineConfigWithVueTs`, `withVueTs`). 설정을 고칠 때는 설치된 버전의 README를 기준으로 한다. `eslint-plugin-import-x`도 같다.
 
 ### 자동 검사
@@ -116,7 +117,7 @@ import EtfSummaryCard from '@/features/etf/components/EtfSummaryCard.vue'   // X
 
 - 도메인 안의 하위 폴더(`api/`, `components/`, `composables/`, `stores/`)는 필요할 때 만든다. 빈 폴더를 미리 만들지 않는다.
 
-```
+```text
 frontend/src/
 ├── main.ts
 ├── App.vue
@@ -164,6 +165,7 @@ frontend/src/
 | 폴더 | 소문자, 여러 단어면 kebab-case | `features/etf`, `shared/format` |
 | 상수 | UPPER_SNAKE_CASE | `MAX_INTEREST_ETF_COUNT` |
 | boolean 변수 | `is` / `has` / `can` 접두사 | `isSelected` |
+
 - 템플릿에서 컴포넌트는 PascalCase 태그로 쓴다. (`<EtfSummaryCard />`)
 - 약어는 한 단어처럼 쓴다. `ETFDetail`이 아니라 `EtfDetail`, `APIClient`가 아니라 `ApiClient`로 쓴다.
 - 도메인 용어의 영문 표기는 용어집을 따른다. (예: 총보수, 추적오차, 기준일) : [GLOSSARY.md](../../GLOSSARY.md)
@@ -190,6 +192,7 @@ frontend/src/
 | 서버 상태 | ETF 목록, ETF 상세, 비교 데이터 | TanStack Query — `features/*/api/`의 컴포저블 |
 | 여러 화면이 공유하는 화면 상태 | 비교 목록에 담은 ETF, 투자성향 검사 결과 | Pinia — `features/*/stores/` |
 | 한 컴포넌트 안의 상태 | 모달 열림 여부, 입력 중인 값 | `ref` / `reactive` |
+
 - 서버에서 받은 데이터를 Pinia에 복사해 저장하지 않는다.
 - `useQuery`, `useMutation`은 `features/*/api/`의 컴포저블 안에서만 호출한다. 컴포넌트에서 직접 호출하지 않는다.
 - query key는 도메인마다 key 객체를 하나 두고 거기서만 만든다. 컴포넌트나 컴포저블에서 key 배열을 직접 적지 않는다.
@@ -416,12 +419,12 @@ export function useEtfDetail(ticker: MaybeRef<string>) {
 
 - Access 토큰은 요청 인터셉터가 `Authorization: Bearer` 헤더로 붙인다. 컴포넌트나 도메인 API 함수에서 헤더를 직접 넣지 않는다.
 - 401은 응답의 `code`로 나눠 처리한다. (API 규약 7·9번)
-    - `AUTH_TOKEN_EXPIRED` : `/api/v1/auth/refresh`로 재발급한 뒤 원래 요청을 1회 다시 보낸다. 재발급도 실패하면 로그아웃 처리한다.
-    - `AUTH_TOKEN_INVALID` : 재발급하지 않고 바로 로그아웃 처리한다.
-    - `UNAUTHORIZED` : 재발급하지 않고 화면에서 로그인을 안내한다.
-    - `AUTH_LOGIN_FAILED` : 재발급하지 않고 로그인 입력 화면에 오류를 안내한다.
-    - `AUTH_REFRESH_INVALID`·`AUTH_REFRESH_REUSED` : 인증 상태를 정리하고 API 오류 코드표에 따라 안내한다.
-    - 그 밖의 코드는 API 규약의 인증 오류 코드표에 따른다.
+  - `AUTH_TOKEN_EXPIRED` : `/api/v1/auth/refresh`로 재발급한 뒤 원래 요청을 1회 다시 보낸다. 재발급도 실패하면 로그아웃 처리한다.
+  - `AUTH_TOKEN_INVALID` : 재발급하지 않고 바로 로그아웃 처리한다.
+  - `UNAUTHORIZED` : 재발급하지 않고 화면에서 로그인을 안내한다.
+  - `AUTH_LOGIN_FAILED` : 재발급하지 않고 로그인 입력 화면에 오류를 안내한다.
+  - `AUTH_REFRESH_INVALID`·`AUTH_REFRESH_REUSED` : 인증 상태를 정리하고 API 오류 코드표에 따라 안내한다.
+  - 그 밖의 코드는 API 규약의 인증 오류 코드표에 따른다.
 - `AUTH_REFRESH_RETRY`를 받으면 `authStore.refresh()`에서 재발급을 최대 1회 더 시도한다. 새 쿠키가 전달되지 않아 재시도도 실패한 경우 추가 반복 없이 재로그인을 안내한다. 동시 요청·여러 탭·응답 유실에 대해 이 동작을 검증한다.
 - 여러 요청이 동시에 401을 받아도 재발급 요청은 하나만 보내고, 나머지는 그 결과를 기다렸다가 다시 보낸다. Refresh Rotation에서는 사용한 토큰의 재사용이 감지되면 해당 로그인 family가 폐기될 수 있기 때문이다.
 - `/api/v1/auth/`로 시작하는 요청은 재발급 대상에서 뺀다. 재발급 요청 자체가 401을 받을 때 무한 반복되지 않게 하고, 로그인 실패(`AUTH_LOGIN_FAILED`)가 재발급으로 이어지지 않게 하기 위해서다.
@@ -474,6 +477,7 @@ const queryClient = new QueryClient({
 | 오류 | `isError` | `BaseErrorState`와 다시 시도 버튼(`refetch`) |
 | 빈 상태 | 성공했지만 데이터가 없음 | `BaseEmptyState`와 다음 행동 안내(예: 필터 초기화) |
 | 성공 | 데이터가 있음 | 정상 화면 |
+
 - 조회 화면은 네 가지 상태를 모두 처리한다. 하나라도 빠지면 완료로 보지 않는다. 빈 상태의 다음 행동 안내는 기본 규칙이며, 관심 ETF 빈 목록처럼 기능 명세가 별도로 정한 화면은 해당 명세를 우선한다.
 - 조회 요청(`queries`)은 4xx 오류를 다시 요청하지 않고, 5xx와 네트워크 오류만 1회 다시 요청한다. 이 설정은 `QueryClient` 기본값에서 한 번만 정하고 화면별로 바꾸지 않는다. 데이터 변경 요청은 일괄 자동 재시도를 적용하지 않고 각 기능의 중복 처리·실패·재시도 규칙을 따른다. 인증 재발급은 별도 인증 규칙을 따른다.
 
@@ -502,8 +506,8 @@ const queryClient = new QueryClient({
 - 개발 중에 쓴 `console.log`는 커밋하지 않는다. (`no-console`이 막는다)
 - 커밋하는 로그는 예상하지 못한 오류의 `console.error`뿐이다. 4xx나 빈 결과처럼 예상할 수 있는 실패는 기록하지 않는다.
 - 오류는 아래 두 곳에서만 기록하고, 컴포넌트나 컴포저블에서 같은 오류를 다시 기록하지 않는다.
-    - 서버 조회 오류 : `QueryCache`의 `onError`
-    - 그 외 처리되지 않은 오류 : `app.config.errorHandler`
+  - 서버 조회 오류 : `QueryCache`의 `onError`
+  - 그 외 처리되지 않은 오류 : `app.config.errorHandler`
 - **토큰, 투자성향 검사 답변 같은 사용자 입력, API 응답 전체를 로그로 출력하지 않는다.**
 
 ### 추후 확장 고려
@@ -529,6 +533,7 @@ const queryClient = new QueryClient({
 | 필수 | 수정한 버그 | 버그를 재현하는 테스트를 먼저 추가하고 고친다 |
 | 권장 | 규칙이 있는 스토어·컴포저블 | 비교 목록에 담을 수 있는 최대 개수, 중복 추가 방지 |
 | 선택 | 조건에 따라 화면이 달라지는 컴포넌트 | 조회 화면의 네 가지 상태 |
+
 - API 호출 자체, TanStack Query 동작, 단순히 값을 보여주기만 하는 컴포넌트는 테스트하지 않는다.
 - E2E 테스트는 MVP 범위에서 쓰지 않는다. 필요해지면 Playwright를 검토한다.
 
