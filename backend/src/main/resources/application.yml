@@ -8,6 +8,19 @@ spring:
   flyway:
     # 스키마는 Flyway로 관리한다 (ADR 0007). 마이그레이션 파일은 src/main/resources/db/migration/
     locations: classpath:db/migration
+  # 인증 메일. 팀 Gmail 계정의 SMTP와 앱 비밀번호 (인증 설계 01 메일 발송). 값은 환경변수로만 넣는다.
+  # 비워 두면 서버는 뜨지만 인증 메일 발송이 502(EXTERNAL_SERVICE_ERROR)로 실패한다
+  mail:
+    host: smtp.gmail.com
+    port: 587
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
 
 mybatis:
   # SQL은 Mapper XML에만 쓴다 (BE 컨벤션 5절)

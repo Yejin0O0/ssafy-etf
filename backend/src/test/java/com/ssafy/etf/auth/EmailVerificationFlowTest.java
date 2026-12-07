@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assumptions.*;
 import java.time.Duration;
 import java.time.Instant;
 
+import javax.sql.DataSource;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -13,6 +15,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.etf.global.exception.BusinessException;
 import com.ssafy.etf.global.exception.CommonErrorCode;
@@ -42,6 +47,8 @@ class EmailVerificationFlowTest {
 	private MutableClock clock;
 	@Autowired
 	private MemberMapper memberMapper;
+	@Autowired
+	private DataSource dataSource;
 
 	@BeforeEach
 	void setUp() {
@@ -208,6 +215,24 @@ class EmailVerificationFlowTest {
 		service.send(EMAIL);
 
 		assertThat(useProofFails(proof).getErrorCode()).isEqualTo(AuthErrorCode.AUTH_VERIFICATION_PROOF_EXPIRED);
+	}
+
+	@Test
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	@DisplayName("메일을 보내지 못하면 EXTERNAL_SERVICE_ERROR이고 기록이 남지 않아 바로 다시 보낼 수 있다")
+	void rollsBackWhenMailFails() {
+		String email = "mail-fail@example.com";
+		try {
+			mailSender.failNext(true);
+			BusinessException ex = catchThrowableOfType(BusinessException.class, () -> service.send(email));
+			assertThat(ex.getErrorCode()).isEqualTo(CommonErrorCode.EXTERNAL_SERVICE_ERROR);
+
+			mailSender.failNext(false);
+			service.send(email);
+			assertThat(mailSender.sent()).hasSize(1);
+		} finally {
+			new JdbcTemplate(dataSource).update("DELETE FROM email_verification WHERE email = ?", email);
+		}
 	}
 
 	/** 코드를 보내고 맞혀 인증 증표를 받는다 */

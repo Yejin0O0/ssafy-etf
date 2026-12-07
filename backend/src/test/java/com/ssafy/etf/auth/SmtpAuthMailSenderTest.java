@@ -1,0 +1,47 @@
+package com.ssafy.etf.auth;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.BDDMockito.*;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.mail.MailSendException;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSender;
+
+import com.ssafy.etf.member.Email;
+
+class SmtpAuthMailSenderTest {
+
+	private final JavaMailSender javaMailSender = mock(JavaMailSender.class);
+	private final SmtpAuthMailSender sender = new SmtpAuthMailSender(javaMailSender, "team@example.com");
+
+	@Test
+	@DisplayName("인증 코드를 본문에 담아 받는 사람에게 보낸다")
+	void sendsCodeToRecipient() {
+		sender.sendVerificationCode(Email.of("user@example.com"), "123456");
+
+		ArgumentCaptor<SimpleMailMessage> message = ArgumentCaptor.forClass(SimpleMailMessage.class);
+		then(javaMailSender).should().send(message.capture());
+		assertThat(message.getValue().getTo()).containsExactly("user@example.com");
+		assertThat(message.getValue().getFrom()).isEqualTo("team@example.com");
+		assertThat(message.getValue().getText()).contains("123456");
+	}
+
+	@Test
+	@DisplayName("SMTP가 실패하면 MailDeliveryException을 던진다")
+	void wrapsSmtpFailure() {
+		willThrow(new MailSendException("down")).given(javaMailSender).send(any(SimpleMailMessage.class));
+
+		assertThatThrownBy(() -> sender.sendVerificationCode(Email.of("user@example.com"), "123456"))
+			.isInstanceOf(MailDeliveryException.class);
+	}
+
+	@Test
+	@DisplayName("로그용 받는 사람은 첫 글자와 도메인만 남긴다")
+	void masksRecipient() {
+		assertThat(SmtpAuthMailSender.mask(Email.of("user@example.com"))).isEqualTo("u***@example.com");
+	}
+}

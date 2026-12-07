@@ -50,7 +50,8 @@ public class EmailVerificationService {
 	 * 같은 이메일의 발송은 {@code email_verification} 행 잠금으로 줄 세워, 동시에 보내도 1분에 한 통만 간다.
 	 *
 	 * @throws BusinessException 이메일 계정으로 가입한 이메일이면 {@code MEMBER_EMAIL_DUPLICATED}(메일을 보내지 않는다).
-	 *     1분 안에 다시 보내면 {@code TOO_MANY_REQUESTS}(남은 초 {@code retryAfterSeconds})
+	 *     1분 안에 다시 보내면 {@code TOO_MANY_REQUESTS}(남은 초 {@code retryAfterSeconds}).
+	 *     메일을 보내지 못하면 {@code EXTERNAL_SERVICE_ERROR}
 	 */
 	@Transactional
 	public void send(String rawEmail) {
@@ -68,7 +69,12 @@ public class EmailVerificationService {
 		}
 		String code = newCode();
 		emailVerificationMapper.overwriteCode(email.value(), SecretHash.of(code), now, now.plus(CODE_TTL));
-		mailSender.sendVerificationCode(email, code);
+		try {
+			mailSender.sendVerificationCode(email, code);
+		} catch (MailDeliveryException ex) {
+			// 롤백해 새 코드 기록을 남기지 않는다. 그래야 1분을 기다리지 않고 바로 다시 보낼 수 있다
+			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_ERROR, "인증 메일을 보내지 못했습니다.");
+		}
 	}
 
 	/**
