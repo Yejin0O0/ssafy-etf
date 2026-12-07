@@ -11,8 +11,7 @@ final class RefreshTokenCookie {
 	static final String NAME = "refreshToken";
 	static final String PATH = "/api/v1/auth";
 
-	private RefreshTokenCookie() {
-	}
+	private RefreshTokenCookie() {}
 
 	static ResponseCookie of(String refreshToken) {
 		return ResponseCookie.from(NAME, refreshToken)

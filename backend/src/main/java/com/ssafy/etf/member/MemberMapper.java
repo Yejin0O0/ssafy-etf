@@ -16,12 +16,26 @@ public interface MemberMapper {
 	void insertMember(NewMemberRow row);
 
 	/** 같은 이메일이 있으면 {@code DuplicateKeyException}. {@code email}은 정규화한 값이다 */
-	void insertLocalAccount(@Param("memberId") long memberId, @Param("email") String email,
-		@Param("passwordHash") String passwordHash, @Param("createdAt") Instant createdAt);
+	void insertLocalAccount(
+		@Param("memberId")
+		long memberId,
+		@Param("email")
+		String email,
+		@Param("passwordHash")
+		String passwordHash,
+		@Param("createdAt")
+		Instant createdAt);
 
 	/** 같은 제공자·회원번호가 있으면 {@code DuplicateKeyException} */
-	void insertSocialAccount(@Param("memberId") long memberId, @Param("provider") SocialProvider provider,
-		@Param("providerUserId") String providerUserId, @Param("createdAt") Instant createdAt);
+	void insertSocialAccount(
+		@Param("memberId")
+		long memberId,
+		@Param("provider")
+		SocialProvider provider,
+		@Param("providerUserId")
+		String providerUserId,
+		@Param("createdAt")
+		Instant createdAt);
 
 	/** 영문 대소문자를 무시하고 본다 */
 	boolean existsByNickname(String nickname);

@@ -10,8 +10,7 @@ import java.util.HexFormat;
  */
 final class RefreshTokenHash {
 
-	private RefreshTokenHash() {
-	}
+	private RefreshTokenHash() {}
 
 	static String of(String refreshToken) {
 		try {

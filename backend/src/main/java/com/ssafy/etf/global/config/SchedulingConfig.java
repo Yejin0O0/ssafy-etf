@@ -8,5 +8,4 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  */
 @Configuration(proxyBeanMethods = false)
 @EnableScheduling
-public class SchedulingConfig {
-}
+public class SchedulingConfig {}

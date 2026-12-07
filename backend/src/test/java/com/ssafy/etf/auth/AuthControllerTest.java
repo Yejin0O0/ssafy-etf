@@ -1,0 +1,97 @@
+package com.ssafy.etf.auth;
+
+import static org.hamcrest.Matchers.*;
+import static org.mockito.BDDMockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import com.ssafy.etf.global.exception.BusinessException;
+import com.ssafy.etf.member.MemberService;
+import com.ssafy.etf.member.NicknameAvailability;
+import com.ssafy.etf.member.NicknameUnavailableReason;
+import com.ssafy.etf.support.ApiSliceTest;
+
+@ApiSliceTest(AuthController.class)
+class AuthControllerTest {
+
+	@Autowired
+	private MockMvc mockMvc;
+	@Autowired
+	private LoginTokenService loginTokenService;
+	@MockitoBean
+	private MemberService memberService;
+
+	@Test
+	@DisplayName("재발급하면 새 Access를 본문에, 새 Refresh를 세션 쿠키(HttpOnly, Secure, SameSite=Strict)로 준다")
+	void refreshesTokens() throws Exception {
+		given(loginTokenService.refresh("old-refresh")).willReturn(new LoginTokens("new-access", "new-refresh"));
+
+		mockMvc.perform(post("/api/v1/auth/refresh")
+			.cookie(new jakarta.servlet.http.Cookie("refreshToken", "old-refresh")))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.accessToken").value("new-access"))
+			.andExpect(header().string(HttpHeaders.SET_COOKIE, allOf(
+				org.hamcrest.Matchers.startsWith("refreshToken=new-refresh"), containsString("Path=/api/v1/auth"),
+				containsString("HttpOnly"), containsString("Secure"), containsString("SameSite=Strict"),
+				not(containsString("Max-Age")), not(containsString("Expires")))));
+	}
+
+	@Test
+	@DisplayName("Refresh 쿠키가 없으면 401 AUTH_REFRESH_INVALID")
+	void rejectsMissingRefreshCookie() throws Exception {
+		given(loginTokenService.refresh(null))
+			.willThrow(new BusinessException(AuthErrorCode.AUTH_REFRESH_INVALID, "없음"));
+
+		mockMvc.perform(post("/api/v1/auth/refresh"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+			.andExpect(jsonPath("$.code").value("AUTH_REFRESH_INVALID"))
+			.andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+	}
+
+	@Test
+	@DisplayName("만료된 Access를 함께 보내도 재발급은 막지 않는다")
+	void refreshIgnoresExpiredAccessToken() throws Exception {
+		given(loginTokenService.authenticate("expired"))
+			.willThrow(new BusinessException(AuthErrorCode.AUTH_TOKEN_EXPIRED, "만료"));
+		given(loginTokenService.refresh("old-refresh")).willReturn(new LoginTokens("new-access", "new-refresh"));
+
+		mockMvc.perform(post("/api/v1/auth/refresh")
+			.header(HttpHeaders.AUTHORIZATION, "Bearer expired")
+			.cookie(new jakarta.servlet.http.Cookie("refreshToken", "old-refresh")))
+			.andExpect(status().isOk());
+	}
+
+	@Test
+	@DisplayName("닉네임 사용 가능 여부: 쓸 수 있으면 available true, Etf가 있으면 etf는 DUPLICATED")
+	void checksNicknameAvailability() throws Exception {
+		given(memberService.checkNickname("투자자")).willReturn(NicknameAvailability.AVAILABLE);
+		given(memberService.checkNickname("etf"))
+			.willReturn(NicknameAvailability.unavailable(NicknameUnavailableReason.DUPLICATED));
+
+		mockMvc.perform(get("/api/v1/auth/nicknames/availability").param("nickname", "투자자"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.available").value(true))
+			.andExpect(jsonPath("$.reason").isEmpty());
+		mockMvc.perform(get("/api/v1/auth/nicknames/availability").param("nickname", "etf"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.available").value(false))
+			.andExpect(jsonPath("$.reason").value("DUPLICATED"));
+	}
+
+	@Test
+	@DisplayName("nickname 파라미터가 없으면 400 INVALID_INPUT")
+	void requiresNicknameParam() throws Exception {
+		mockMvc.perform(get("/api/v1/auth/nicknames/availability"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+			.andExpect(jsonPath("$.errors[0].field").value("nickname"));
+	}
+}

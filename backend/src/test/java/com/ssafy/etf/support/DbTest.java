@@ -25,5 +25,4 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("test")
 @Import(TestDatabaseConfig.class)
 @ExtendWith(TestDatabaseCondition.class)
-public @interface DbTest {
-}
+public @interface DbTest{}
