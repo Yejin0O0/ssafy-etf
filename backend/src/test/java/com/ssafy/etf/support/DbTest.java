@@ -25,4 +25,7 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("test")
 @Import(TestDatabaseConfig.class)
 @ExtendWith(TestDatabaseCondition.class)
-public @interface DbTest{}
+// @formatter:off (팀 포매터는 어노테이션 타입의 { 앞 공백과 빈 본문 줄바꿈을 지워 Checkstyle과 맞지 않는다)
+public @interface DbTest {
+}
+// @formatter:on

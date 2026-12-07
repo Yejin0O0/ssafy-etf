@@ -24,7 +24,9 @@ import com.ssafy.etf.auth.SecurityConfig;
 @Import(SecurityConfig.class)
 @MockitoBean(types = LoginTokenService.class)
 @ActiveProfiles("test")
-public @interface ApiSliceTest{
+// @formatter:off (DbTest와 같은 이유)
+public @interface ApiSliceTest {
+// @formatter:on
 
 	/** 올릴 Controller. 비우면 모든 Controller */
 	@AliasFor(annotation = WebMvcTest.class, attribute = "controllers")

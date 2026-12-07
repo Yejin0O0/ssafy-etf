@@ -11,7 +11,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  */
 public record NicknameAvailabilityResponse(
 	boolean available,
-	@Schema(nullable = true, description = "쓸 수 없는 이유. 쓸 수 있으면 null", example = "DUPLICATED") NicknameUnavailableReason reason) {
+	@Schema(nullable = true, example = "DUPLICATED") NicknameUnavailableReason reason) {
 
 	static NicknameAvailabilityResponse from(NicknameAvailability availability) {
 		return new NicknameAvailabilityResponse(availability.available(), availability.reason());

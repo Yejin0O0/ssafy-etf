@@ -12,7 +12,9 @@ public final class NicknameRule {
 	static final int MAX_LENGTH = 10;
 	private static final Pattern ALLOWED = Pattern.compile("[가-힣A-Za-z0-9]+");
 
-	private NicknameRule() {}
+	private NicknameRule() {
+		// 인스턴스를 만들지 않는다
+	}
 
 	/**
 	 * @return 규칙에 맞지 않으면 그 이유. 맞으면 비어 있다. 중복은 여기서 보지 않는다

@@ -10,7 +10,9 @@ import java.util.HexFormat;
  */
 final class RefreshTokenHash {
 
-	private RefreshTokenHash() {}
+	private RefreshTokenHash() {
+		// 인스턴스를 만들지 않는다
+	}
 
 	static String of(String refreshToken) {
 		try {

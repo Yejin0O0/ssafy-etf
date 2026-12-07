@@ -8,4 +8,6 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  */
 @Configuration(proxyBeanMethods = false)
 @EnableScheduling
-public class SchedulingConfig {}
+public class SchedulingConfig {
+	// 설정은 어노테이션뿐이다
+}

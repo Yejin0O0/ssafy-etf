@@ -33,7 +33,7 @@ public class AuthController {
 	@Operation(summary = "로그인 토큰 재발급", description = "Refresh 쿠키로 새 Access(본문)와 새 Refresh(쿠키)를 준다. "
 		+ "쓴 Refresh는 다시 쓸 수 없다(Rotation).")
 	@ApiResponse(responseCode = "200", description = "재발급 성공. Set-Cookie로 새 Refresh를 준다")
-	@ApiResponse(responseCode = "401", description = "AUTH_REFRESH_INVALID, AUTH_REFRESH_RETRY(한 번 더 시도), AUTH_REFRESH_REUSED")
+	@ApiResponse(responseCode = "401", description = "AUTH_REFRESH_INVALID, AUTH_REFRESH_RETRY, AUTH_REFRESH_REUSED")
 	@PostMapping("/api/v1/auth/refresh")
 	public ResponseEntity<AccessTokenResponse> refresh(
 		@Parameter(hidden = true)
