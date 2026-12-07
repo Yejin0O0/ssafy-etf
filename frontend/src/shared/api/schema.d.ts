@@ -24,6 +24,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 이메일 로그인
+         * @description Access(본문)와 Refresh(쿠키)를 준다. 같은 이메일로 5번 연속 틀리면 10분 동안 잠긴다(가입하지 않은 이메일도 같다).
+         */
+        post: operations["login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/members/me": {
         parameters: {
             query?: never;
@@ -89,6 +109,11 @@ export interface components {
             /** @description Access 토큰(JWT, 30분 유효) */
             accessToken?: string;
         };
+        LoginRequest: {
+            /** @example user@example.com */
+            email: string;
+            password: string;
+        };
         MyInfoResponse: {
             /** @example 투자자 */
             nickname?: string;
@@ -107,7 +132,6 @@ export interface components {
         NicknameAvailabilityResponse: {
             available?: boolean;
             /**
-             * @description 쓸 수 없는 이유. 쓸 수 있으면 null
              * @example DUPLICATED
              * @enum {string|null}
              */
@@ -140,8 +164,59 @@ export interface operations {
                     "*/*": components["schemas"]["AccessTokenResponse"];
                 };
             };
-            /** @description AUTH_REFRESH_INVALID, AUTH_REFRESH_RETRY(한 번 더 시도), AUTH_REFRESH_REUSED */
+            /** @description AUTH_REFRESH_INVALID, AUTH_REFRESH_RETRY, AUTH_REFRESH_REUSED */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AccessTokenResponse"];
+                };
+            };
+        };
+    };
+    login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginRequest"];
+            };
+        };
+        responses: {
+            /** @description 로그인 성공. Set-Cookie로 Refresh를 준다 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AccessTokenResponse"];
+                };
+            };
+            /** @description INVALID_INPUT(이메일·비밀번호 없음) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AccessTokenResponse"];
+                };
+            };
+            /** @description AUTH_LOGIN_FAILED(이메일 또는 비밀번호 불일치) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AccessTokenResponse"];
+                };
+            };
+            /** @description AUTH_LOGIN_LOCKED(5번 연속 실패, 10분 잠금) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
