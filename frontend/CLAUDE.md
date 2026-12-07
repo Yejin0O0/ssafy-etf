@@ -11,6 +11,7 @@ Vue 3 + Vite + TypeScript FE다. 규칙 원본은 [FE 컨벤션](../docs/convent
 | 단위 테스트 1회 | `npm run test:unit -- --run` |
 | 타입 검사 · 린트 | `npm run type-check`, `npm run lint` (CI와 같은 검사: `npm run check:lint`) |
 | Storybook | `npm run storybook` |
+| API 타입 생성 | `npm run gen:api` (BE를 `localhost:8080`에 띄운 뒤. `src/shared/api/schema.d.ts`를 커밋한다) |
 
 작업을 마치기 전에 `npm run lint`와 `npm run type-check`, 관련 테스트를 실행한다.
 
@@ -18,6 +19,7 @@ Vue 3 + Vite + TypeScript FE다. 규칙 원본은 [FE 컨벤션](../docs/convent
 
 - `pages/`는 라우트 진입점, `features/<도메인>/`에 도메인 코드, 두 도메인 이상이 쓰는 코드는 `shared/`.
 - 다른 도메인은 `@/features/<도메인>`(그 도메인의 `index.ts`)으로만 import한다. 안쪽 파일을 직접 import하지 않는다.
+- API는 `@/shared/api`의 `http`와 `apiPath`로만 호출한다. 요청·응답 타입은 `schema.d.ts`에서 가져오고 직접 정의하지 않는다. `useQuery`·`useMutation`은 `features/*/api/`의 컴포저블에서만 쓴다.
 - 공통 컴포넌트는 `shared/components/BaseXxx.vue`, 같은 폴더에 `BaseXxx.spec.ts`와 `BaseXxx.stories.ts`. 화면을 짜기 전에 Storybook 「공통」과 `shared/format`에 있는 것부터 쓴다.
 
 ## 꼭 지킬 것

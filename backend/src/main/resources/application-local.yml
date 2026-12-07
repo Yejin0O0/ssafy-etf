@@ -1,0 +1,8 @@
+# 개발자 PC. backend/.env를 설정 파일로 읽는다 (BE 컨벤션 9절). 작업 폴더는 backend/
+spring:
+  config:
+    import: optional:file:.env[.properties]
+  datasource:
+    url: jdbc:mysql://localhost:3306/etf?serverTimezone=Asia/Seoul&characterEncoding=UTF-8
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}

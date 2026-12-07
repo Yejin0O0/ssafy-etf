@@ -72,6 +72,7 @@ API 명세의 원본은 Swagger UI(`/swagger-ui.html`)다 ([0010](adr/0010-code-
 | [conventions/frontend.md](conventions/frontend.md) | 유지 | FE 컨벤션 |
 | [conventions/backend.md](conventions/backend.md) | 유지 | BE 컨벤션 |
 | [conventions/github-notify.md](conventions/github-notify.md) | 유지 | GitHub 이슈·PR 알림 연동 |
+| [conventions/local-db.md](conventions/local-db.md) | 유지 | 로컬 MySQL의 DB·계정 공통값과 구축 순서 |
 | [agents/](agents/) | 유지 | 에이전트 스킬용 규칙 (이슈 트래커, 트리아지 라벨, 도메인 문서) |
 
 ## 아직 확정되지 않은 것
