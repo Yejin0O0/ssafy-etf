@@ -112,6 +112,20 @@ class MemberServiceTest {
 	}
 
 	@Test
+	@DisplayName("동시에 같은 카카오 회원번호로 가입해 DB 제약에 걸리면 MEMBER_KAKAO_ACCOUNT_DUPLICATED")
+	void mapsKakaoUniqueViolation() {
+		givenInsertedMemberId(1L);
+		willThrow(new DuplicateKeyException("Duplicate entry 'KAKAO-1234567890'")).given(memberMapper)
+			.insertSocialAccount(anyLong(), any(), anyString(), any());
+
+		assertThatThrownBy(() -> memberService.createKakaoMember(new NewKakaoMember("1234567890", "투자자", "v1")))
+			.isInstanceOfSatisfying(BusinessException.class, ex -> {
+				assertThat(ex.getErrorCode()).isEqualTo(MemberErrorCode.MEMBER_KAKAO_ACCOUNT_DUPLICATED);
+				assertThat(ex.getMessage()).doesNotContain("1234567890");
+			});
+	}
+
+	@Test
 	@DisplayName("형식이 틀린 닉네임으로는 가입할 수 없다(INVALID_INPUT)")
 	void rejectsInvalidNicknameOnCreate() {
 		assertThatThrownBy(() -> memberService.createKakaoMember(new NewKakaoMember("1234567890", "a", "v1")))

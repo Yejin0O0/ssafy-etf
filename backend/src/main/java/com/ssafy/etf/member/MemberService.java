@@ -59,7 +59,12 @@ public class MemberService {
 	public long createKakaoMember(NewKakaoMember newMember) {
 		Instant now = clock.instant();
 		long memberId = insertMember(newMember.nickname(), newMember.termsVersion(), now);
-		memberMapper.insertSocialAccount(memberId, SocialProvider.KAKAO, newMember.kakaoUserId(), now);
+		try {
+			memberMapper.insertSocialAccount(memberId, SocialProvider.KAKAO, newMember.kakaoUserId(), now);
+		} catch (DuplicateKeyException ex) {
+			// 회원번호가 든 DB 메시지는 남기지 않는다
+			throw new BusinessException(MemberErrorCode.MEMBER_KAKAO_ACCOUNT_DUPLICATED, "이미 가입한 카카오 계정입니다.");
+		}
 		return memberId;
 	}
 

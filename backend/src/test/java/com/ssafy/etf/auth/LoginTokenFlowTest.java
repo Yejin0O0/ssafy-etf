@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.*;
 import java.time.Duration;
 import java.time.Instant;
 
+import javax.sql.DataSource;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -13,6 +15,9 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.etf.member.MemberMapper;
 import com.ssafy.etf.member.MemberRole;
@@ -40,6 +45,8 @@ class LoginTokenFlowTest {
 	private MutableClock clock;
 	@Autowired
 	private LoginTokenMapper loginTokenMapper;
+	@Autowired
+	private DataSource dataSource;
 
 	@Test
 	@DisplayName("재발급하면 새 토큰을 주고, 새 Access로 인증된다")
@@ -125,6 +132,26 @@ class LoginTokenFlowTest {
 		assertThat(loginTokenService.refresh(alive.refreshToken())).isNotNull();
 		assertThatThrownBy(() -> loginTokenService.refresh(expiring.refreshToken()))
 			.satisfies(hasCode(AuthErrorCode.AUTH_REFRESH_INVALID));
+	}
+
+	@Test
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	@DisplayName("재사용으로 끝낸 묶음은 AUTH_REFRESH_REUSED를 던진 뒤에도 커밋돼 남는다")
+	void keepsRevocationAfterReuseError() {
+		long memberId = insertMember("커밋확인");
+		try {
+			LoginTokens stolen = loginTokenService.issue(memberId, MemberRole.USER);
+			String familyId = loginTokenService.authenticate(stolen.accessToken()).familyId();
+			loginTokenService.refresh(stolen.refreshToken());
+			clock.advance(Duration.ofSeconds(10));
+
+			assertThatThrownBy(() -> loginTokenService.refresh(stolen.refreshToken()))
+				.satisfies(hasCode(AuthErrorCode.AUTH_REFRESH_REUSED));
+			assertThat(store.isFamilyActive(familyId, memberId)).isFalse();
+		} finally {
+			// 트랜잭션 밖이라 직접 지운다. 회원을 지우면 묶음과 토큰도 함께 지워진다(ON DELETE CASCADE)
+			new JdbcTemplate(dataSource).update("DELETE FROM member WHERE id = ?", memberId);
+		}
 	}
 
 	private long insertMember(String nickname) {

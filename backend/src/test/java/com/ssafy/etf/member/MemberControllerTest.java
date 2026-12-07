@@ -83,6 +83,16 @@ class MemberControllerTest {
 	}
 
 	@Test
+	@DisplayName("회원·묶음 상태를 확인하지 못하면 통과시키지 않고 500 INTERNAL_ERROR를 같은 오류 형식으로 준다")
+	void rejectsWhenTokenStateCannotBeChecked() throws Exception {
+		given(loginTokenService.authenticate(ACCESS)).willThrow(new IllegalStateException("db down"));
+
+		expectProblem(mockMvc.perform(get("/api/v1/members/me")
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + ACCESS)), 500, "INTERNAL_ERROR");
+		then(memberService).shouldHaveNoInteractions();
+	}
+
+	@Test
 	@DisplayName("관리 API는 토큰이 없으면 401, USER면 403 FORBIDDEN")
 	void restrictsAdminApiToAdmin() throws Exception {
 		expectProblem(mockMvc.perform(post("/api/v1/admin/batch/run")), 401, "UNAUTHORIZED");

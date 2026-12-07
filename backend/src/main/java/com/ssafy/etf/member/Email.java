@@ -11,10 +11,14 @@ import java.util.Objects;
 public record Email(String value) {
 
 	public Email {
-		Objects.requireNonNull(value, "value");
+		value = normalize(value);
 	}
 
 	public static Email of(String raw) {
+		return new Email(raw);
+	}
+
+	private static String normalize(String raw) {
 		Objects.requireNonNull(raw, "raw");
 		String stripped = raw.strip();
 		StringBuilder normalized = new StringBuilder(stripped.length());
@@ -22,6 +26,6 @@ public record Email(String value) {
 			char ch = stripped.charAt(i);
 			normalized.append(ch >= 'A' && ch <= 'Z' ? (char)(ch + ('a' - 'A')) : ch);
 		}
-		return new Email(normalized.toString());
+		return normalized.toString();
 	}
 }

@@ -51,6 +51,8 @@
 		       la.email
 		FROM member m
 		LEFT JOIN local_account la ON la.member_id = m.id
+		LEFT JOIN social_account sa ON sa.member_id = m.id AND sa.provider = 'KAKAO'
 		WHERE m.id = #{memberId}
+		  AND (la.member_id IS NOT NULL OR sa.id IS NOT NULL)
 	</select>
 </mapper>

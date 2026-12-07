@@ -15,6 +15,12 @@ class EmailTest {
 	}
 
 	@Test
+	@DisplayName("생성자로 만들어도 정규화한다")
+	void normalizesInConstructor() {
+		assertThat(new Email(" User@Example.com ").value()).isEqualTo("user@example.com");
+	}
+
+	@Test
 	@DisplayName("앞뒤 공백을 지운다")
 	void stripsSurroundingSpaces() {
 		assertThat(Email.of("  user@example.com\t").value()).isEqualTo("user@example.com");

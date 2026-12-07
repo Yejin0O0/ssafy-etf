@@ -50,7 +50,7 @@ public class SecurityConfig {
 				})
 				.accessDeniedHandler((request, response, ex) -> problemWriter.write(request, response,
 					CommonErrorCode.FORBIDDEN, "권한이 없습니다.")))
-			.addFilterBefore(new AccessTokenAuthenticationFilter(loginTokenService),
+			.addFilterBefore(new AccessTokenAuthenticationFilter(loginTokenService, problemWriter),
 				UsernamePasswordAuthenticationFilter.class);
 		return http.build();
 	}

@@ -10,6 +10,7 @@ import com.ssafy.etf.global.exception.ErrorCode;
 public enum MemberErrorCode implements ErrorCode {
 	MEMBER_EMAIL_DUPLICATED(HttpStatus.CONFLICT),
 	MEMBER_NICKNAME_DUPLICATED(HttpStatus.CONFLICT),
+	MEMBER_KAKAO_ACCOUNT_DUPLICATED(HttpStatus.CONFLICT),
 	MEMBER_NOT_FOUND(HttpStatus.NOT_FOUND);
 
 	private final HttpStatus status;

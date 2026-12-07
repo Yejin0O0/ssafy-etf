@@ -75,6 +75,7 @@ class MemberMapperTest {
 		assertThat(memberMapper.findMyInfo(kakaoMember))
 			.contains(new MyInfo("카카오회원", LoginType.KAKAO, null));
 		assertThat(memberMapper.findMyInfo(-1L)).isEmpty();
+		assertThat(memberMapper.findMyInfo(insertMember("계정없음"))).isEmpty();
 	}
 
 	private long insertMember(String nickname) {
