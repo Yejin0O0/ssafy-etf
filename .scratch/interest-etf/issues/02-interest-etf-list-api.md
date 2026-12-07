@@ -9,7 +9,7 @@
 접근권한: "로그인 사용자"
 기획범위: "MVP"
 _status: ready-for-agent
-_blocked_by: [01, "etf-recommendation/01"]
+_blocked_by: [01, "dummy-data/02"]
 ---
 
 # 관심 ETF 목록 조회 API
@@ -21,7 +21,7 @@ _blocked_by: [01, "etf-recommendation/01"]
 - 항목 값은 일반 목록 행 값(ETF 목록 05)에 `addedAt`, `delisted`를 더한다.
 - 응답에 종가 스냅샷 기준일을 담는다(ETF 목록 01·02와 같은 값).
 - 순서: 상장되어 있는 ETF를 `addedAt` 내림차순으로, 그 뒤에 상장폐지 ETF를 `addedAt` 내림차순으로. `addedAt`이 같으면 종목코드 순.
-- 상장폐지 여부는 ETF 기본 데이터(추천 01)의 값을 쓴다. 상장폐지 ETF는 종가 스냅샷 값이 없을 수 있으며, 그때 시세 값은 비워 둔다.
+- 상장폐지 여부는 ETF 기본 데이터의 값을 쓴다(MVP는 더미 DB, 배치는 `etf-recommendation/01`). 상장폐지 ETF는 종가 스냅샷 값이 없을 수 있으며, 그때 시세 값은 비워 둔다.
 
 ## 수용 기준
 
@@ -34,4 +34,6 @@ _blocked_by: [01, "etf-recommendation/01"]
 
 ## Comments
 
-- 추천 01에 상장폐지 여부 필드가 추가되어야 상장폐지 정렬과 표시가 동작한다(`_blocked_by`에 `"etf-recommendation/01"`로 적었다).
+- 상장폐지 여부 값이 있어야 상장폐지 정렬과 표시가 동작한다. MVP에서는 더미 데이터(`dummy-data/02`)의 상장폐지 ETF로 확인한다.
+
+- 2026-12-08: 선행 작업 `etf-recommendation/01`(수집 배치)을 `dummy-data/02`로 바꿨다.
