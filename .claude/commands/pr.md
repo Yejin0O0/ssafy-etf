@@ -6,6 +6,8 @@ allowed-tools: Read, Bash(git status:*), Bash(git log:*), Bash(git diff:*), Bash
 
 현재 브랜치로 PR을 올린다. 규칙은 CONTRIBUTING.md의 "Pull Request 작성과 리뷰"를 따른다.
 
+커밋 메시지, Issue·PR 본문, 댓글에 Claude·AI 생성 표시(`Co-Authored-By`, "Generated with Claude Code", 세션 링크 등)를 넣지 않는다.
+
 ## 1. 확인
 
 1. 브랜치 이름 `feature/<번호>-…`에서 Issue 번호를 읽는다. 형식이 다르면 묻고 멈춘다.

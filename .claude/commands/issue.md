@@ -6,6 +6,8 @@ allowed-tools: Read, Bash(gh issue create:*), Bash(gh issue view:*), Bash(git rm
 
 초안 `$ARGUMENTS`를 GitHub Issue로 올린다. 규칙은 [docs/agents/issue-tracker.md](../../docs/agents/issue-tracker.md)의 "GitHub Issue로 올리기"를 따른다.
 
+커밋 메시지, Issue·PR 본문, 댓글에 Claude·AI 생성 표시(`Co-Authored-By`, "Generated with Claude Code", 세션 링크 등)를 넣지 않는다.
+
 1. 초안 파일과 issue-tracker.md를 읽는다. 경로가 없으면 사용자에게 묻고 멈춘다.
 2. `_blocked_by`에 아직 Issue로 올라가지 않은 초안이 있으면 그 사실을 알리고, 계속할지 묻는다.
 3. 기능 개발 Issue 템플릿(`.github/ISSUE_TEMPLATE/feature.md`) 형식으로 본문을 만든다.
