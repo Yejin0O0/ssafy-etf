@@ -1,0 +1,16 @@
+# 공통 설정. 환경별 설정은 application-local.yml, application-prod.yml (BE 컨벤션 9절)
+spring:
+  application:
+    name: etf
+  profiles:
+    # 프로필을 지정하지 않고 실행하면 local로 켜진다. 배포 서버는 SPRING_PROFILES_ACTIVE=prod
+    default: local
+  flyway:
+    # 스키마는 Flyway로 관리한다 (ADR 0007). 마이그레이션 파일은 src/main/resources/db/migration/
+    locations: classpath:db/migration
+
+mybatis:
+  # SQL은 Mapper XML에만 쓴다 (BE 컨벤션 5절)
+  mapper-locations: classpath:mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true

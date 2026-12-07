@@ -1,0 +1,13 @@
+# 배포 서버. 값은 Docker Compose 환경변수로 주입한다 (BE 컨벤션 9절, ADR 0007)
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+
+springdoc:
+  # 배포 환경에서는 명세 화면을 열지 않는다
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

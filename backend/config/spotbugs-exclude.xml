@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+	SpotBugs 제외 규칙 (BE 컨벤션 2절).
+	미리 끄지 않는다. 여러 곳에서 반복되는 오탐이 실제로 나오면 왜 껐는지 주석과 함께 여기에 추가한다.
+	한 곳에서만 나는 오탐은 @SuppressFBWarnings(justification = "...")를 쓴다.
+	이 파일에 규칙을 추가하는 것도 PR 리뷰 대상이다.
+-->
+<FindBugsFilter
+	xmlns="https://github.com/spotbugs/filter/3.0.0"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="https://github.com/spotbugs/filter/3.0.0 https://raw.githubusercontent.com/spotbugs/spotbugs/3.1.0/spotbugs/etc/findbugsfilter.xsd">
+</FindBugsFilter>
