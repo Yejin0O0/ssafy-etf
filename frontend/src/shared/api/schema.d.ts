@@ -306,6 +306,7 @@ export interface operations {
         parameters: {
             query?: {
                 page?: number;
+                size?: number;
             };
             header?: never;
             path?: never;

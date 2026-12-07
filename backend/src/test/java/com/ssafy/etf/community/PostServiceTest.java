@@ -35,7 +35,7 @@ class PostServiceTest {
 		given(postMapper.findPosts(0, 10)).willReturn(List.of());
 		given(postMapper.countPosts()).willReturn(0L);
 
-		PostListResponse response = postService.getPostList(0);
+		PostListResponse response = postService.getPostList(0, 10);
 
 		assertThat(response.items()).isEmpty();
 		assertThat(response.page().hasNext()).isFalse();
@@ -50,12 +50,13 @@ class PostServiceTest {
 		row.setTitle("게시글 제목");
 		row.setAuthorNickname("닉네임");
 		row.setCharacterType("S-M-I");
+		// DB에 UTC로 저장된 시각 (ERD 10줄). 10:00 UTC → 19:00 KST(+09:00)
 		row.setCreatedAt(LocalDateTime.of(2026, 12, 7, 10, 0, 0));
 		row.setCommentCount(3);
 		given(postMapper.findPosts(0, 10)).willReturn(List.of(row));
 		given(postMapper.countPosts()).willReturn(1L);
 
-		PostListResponse response = postService.getPostList(0);
+		PostListResponse response = postService.getPostList(0, 10);
 
 		assertThat(response.items()).hasSize(1);
 		PostSummaryItem item = response.items().get(0);
@@ -63,7 +64,7 @@ class PostServiceTest {
 		assertThat(item.title()).isEqualTo("게시글 제목");
 		assertThat(item.authorNickname()).isEqualTo("닉네임");
 		assertThat(item.characterType()).isEqualTo("S-M-I");
-		assertThat(item.createdAt()).isEqualTo(OffsetDateTime.of(2026, 12, 7, 10, 0, 0, 0, ZoneOffset.ofHours(9)));
+		assertThat(item.createdAt()).isEqualTo(OffsetDateTime.of(2026, 12, 7, 19, 0, 0, 0, ZoneOffset.ofHours(9)));
 		assertThat(item.commentCount()).isEqualTo(3);
 	}
 
@@ -79,18 +80,18 @@ class PostServiceTest {
 		given(postMapper.findPosts(0, 10)).willReturn(List.of(row));
 		given(postMapper.countPosts()).willReturn(1L);
 
-		PostListResponse response = postService.getPostList(0);
+		PostListResponse response = postService.getPostList(0, 10);
 
 		assertThat(response.items().get(0).etfIsDelisted()).isTrue();
 	}
 
 	@Test
-	@DisplayName("게시글 목록은 항상 페이지 크기 10으로 Mapper를 호출한다")
-	void pageSizeTen() {
+	@DisplayName("요청한 size로 Mapper를 호출한다")
+	void passesSizeToMapper() {
 		given(postMapper.findPosts(0, 10)).willReturn(List.of());
 		given(postMapper.countPosts()).willReturn(0L);
 
-		postService.getPostList(0);
+		postService.getPostList(0, 10);
 
 		verify(postMapper).findPosts(0, 10);
 	}

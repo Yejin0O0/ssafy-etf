@@ -21,8 +21,13 @@ defineEmits<{ retry: [] }>()
 
   <BaseErrorState v-else-if="isError" @retry="$emit('retry')" />
 
-  <BaseEmptyState v-else-if="!data || data.items.length === 0" title="아직 글이 없어요" />
+  <!-- totalCount === 0: 글이 아직 없음 -->
+  <BaseEmptyState
+    v-else-if="!data || Number(data.page.totalCount) === 0"
+    title="아직 글이 없어요"
+  />
 
+  <!-- items가 비어있지만 totalCount > 0: 범위를 넘은 페이지 — 빈 목록만 표시 -->
   <ul v-else class="rounded-xl border border-line bg-surface" aria-label="게시글 목록">
     <PostListItem v-for="post in data.items" :key="post.id" :post="post" />
   </ul>

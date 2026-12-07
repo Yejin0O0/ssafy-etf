@@ -10,7 +10,6 @@ import com.ssafy.etf.global.pagination.PageInfo;
 @Service
 public class PostService {
 
-	private static final int PAGE_SIZE = 10;
 	private static final ZoneOffset KST = ZoneOffset.ofHours(9);
 
 	private final PostMapper postMapper;
@@ -19,13 +18,13 @@ public class PostService {
 		this.postMapper = postMapper;
 	}
 
-	public PostListResponse getPostList(int page) {
-		int offset = page * PAGE_SIZE;
-		List<PostRow> rows = postMapper.findPosts(offset, PAGE_SIZE);
+	public PostListResponse getPostList(int page, int size) {
+		int offset = page * size;
+		List<PostRow> rows = postMapper.findPosts(offset, size);
 		long totalCount = postMapper.countPosts();
-		boolean hasNext = (long)(page + 1) * PAGE_SIZE < totalCount;
+		boolean hasNext = (long)(page + 1) * size < totalCount;
 		List<PostSummaryItem> items = rows.stream().map(this::toItem).toList();
-		return new PostListResponse(items, new PageInfo(page, PAGE_SIZE, hasNext, totalCount));
+		return new PostListResponse(items, new PageInfo(page, size, hasNext, totalCount));
 	}
 
 	private PostSummaryItem toItem(PostRow row) {
@@ -34,7 +33,7 @@ public class PostService {
 			row.getTitle(),
 			row.getAuthorNickname(),
 			row.getCharacterType(),
-			row.getCreatedAt().atOffset(KST),
+			row.getCreatedAt().atOffset(ZoneOffset.UTC).withOffsetSameInstant(KST),
 			row.getCommentCount(),
 			row.getEtfTicker(),
 			row.getEtfIsDelisted());

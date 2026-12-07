@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 
 @Tag(name = "community")
@@ -25,7 +26,11 @@ public class PostController {
 	public PostListResponse getPosts(
 		@Min(0)
 		@RequestParam(defaultValue = "0")
-		int page) {
-		return postService.getPostList(page);
+		int page,
+		@Min(1)
+		@Max(100)
+		@RequestParam(defaultValue = "20")
+		int size) {
+		return postService.getPostList(page, size);
 	}
 }

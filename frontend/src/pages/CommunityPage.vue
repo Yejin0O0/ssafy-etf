@@ -20,6 +20,8 @@ const totalPages = computed(() => {
   return Math.max(1, Math.ceil(Number(totalCount) / size))
 })
 
+const hasPosts = computed(() => !!data.value && Number(data.value.page.totalCount) > 0)
+
 function goToPage(page: number) {
   router.push({ query: { page: String(page) } })
 }
@@ -29,14 +31,22 @@ function goToPage(page: number) {
   <AppLayout :nav="NAV" tone="page">
     <div class="flex items-center justify-between">
       <h1 class="text-24 font-black tracking-tighter text-ink desktop:text-30">커뮤니티</h1>
+      <!-- 비회원 로그인 유도는 auth(MVP-A) 완료 후 추가 -->
+      <RouterLink
+        to="/community/new"
+        class="inline-flex h-9 items-center rounded-md border border-line bg-surface px-4 text-14 font-semibold text-ink hover:border-brand-line focus-visible:outline-2 focus-visible:outline-focus"
+      >
+        글쓰기
+      </RouterLink>
     </div>
 
     <div class="mt-6">
       <PostList :data="data" :is-pending="isPending" :is-error="isError" @retry="refetch()" />
     </div>
 
+    <!-- totalCount > 0이면 범위를 넘은 페이지에서도 번호 줄을 표시한다 (MVP-C01) -->
     <nav
-      v-if="!isPending && !isError && data && data.items.length > 0"
+      v-if="!isPending && !isError && hasPosts"
       aria-label="페이지 번호"
       class="mt-6 flex justify-center gap-1"
     >

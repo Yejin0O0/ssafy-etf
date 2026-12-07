@@ -1,3 +1,5 @@
 export const communityKeys = {
-  posts: (page: number) => ['posts', page] as const,
+  all: ['community'] as const,
+  lists: () => [...communityKeys.all, 'list'] as const,
+  list: (page: number, size: number) => [...communityKeys.lists(), { page, size }] as const,
 }
