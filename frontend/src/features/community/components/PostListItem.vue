@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import BaseBadge from '@/shared/components/BaseBadge.vue'
-import { formatPostDate, getCharacterImage } from '@/shared/format'
+import { formatPostDate, getCharacterImage, getCharacterTypeName } from '@/shared/format'
 import type { PostSummaryItem } from '../api/communityApi'
 
 defineProps<{ post: PostSummaryItem }>()
@@ -31,7 +31,8 @@ defineProps<{ post: PostSummaryItem }>()
         />
         <img
           v-else
-          :src="getCharacterImage(post.characterType ?? null)"
+          :src="getCharacterImage(post.characterType)"
+          :title="getCharacterTypeName(post.characterType)"
           alt=""
           aria-hidden="true"
           class="size-5 flex-none rounded-full object-cover"
