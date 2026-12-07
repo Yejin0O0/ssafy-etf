@@ -11,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -116,7 +117,8 @@ class EtfDataSchemaTest {
 			+ " VALUES (1, '2026-12-04', '2026-12-04 09:00:00')");
 
 		assertThatThrownBy(() -> jdbc.update("INSERT INTO publish_state (id, published_base_date, published_at)"
-			+ " VALUES (2, '2026-12-05', '2026-12-05 09:00:00')")).isInstanceOf(DataIntegrityViolationException.class);
+			+ " VALUES (2, '2026-12-05', '2026-12-05 09:00:00')")).isInstanceOf(DataAccessException.class)
+			.hasMessageContaining("ck_publish_state_single_row");
 	}
 
 	@Test
