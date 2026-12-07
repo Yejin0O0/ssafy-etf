@@ -40,7 +40,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
 	static final String CODE = "code";
 	static final String ERRORS = "errors";
-	static final String INTERNAL_ERROR_DETAIL = "서버 오류가 발생했습니다.";
+	public static final String INTERNAL_ERROR_DETAIL = "서버 오류가 발생했습니다.";
 	private static final URI BLANK_TYPE = URI.create("about:blank");
 
 	private static final Set<String> REQUIRED_CONSTRAINTS = Set.of("NotNull", "NotBlank", "NotEmpty");

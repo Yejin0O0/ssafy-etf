@@ -1,0 +1,15 @@
+# 테스트 전용 설정. @DbTest·@ApiSliceTest가 test 프로필을 켠다.
+spring:
+  config:
+    # TEST_DB=local로 로컬 MySQL을 쓸 때 계정을 읽는다 (로컬 DB 구축 4절)
+    import: optional:file:.env[.properties]
+  datasource:
+    # Testcontainers를 쓰면 컨테이너 주소가 이 값을 대신한다
+    url: jdbc:mysql://localhost:3306/etf?serverTimezone=Asia/Seoul&characterEncoding=UTF-8
+    username: ${DB_USERNAME:etf}
+    password: ${DB_PASSWORD:}
+
+auth:
+  jwt:
+    # 테스트 전용 값. 실제 서명 키는 환경변수 JWT_SECRET으로만 넣는다
+    secret: test-only-jwt-secret-0123456789abcdef

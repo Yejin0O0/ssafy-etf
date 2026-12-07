@@ -291,6 +291,8 @@ FE가 재발급할지, 로그아웃할지 구분할 수 있도록 401을 나눠 
 | `ETF_LIST_BASE_DATE_CHANGED` | 409 | 목록 다음 페이지 요청의 `baseDate`가 서버 기준일과 다름(새 종가 반영됨, MVP-L01·L08·S02) |
 | `MEMBER_EMAIL_DUPLICATED` | 409 | 이미 가입된 이메일 |
 | `MEMBER_NICKNAME_DUPLICATED` | 409 | 이미 쓰는 닉네임(영문 대소문자 무시, MVP-A01) |
+| `MEMBER_KAKAO_ACCOUNT_DUPLICATED` | 409 | 같은 카카오 회원번호로 동시에 가입을 두 번 요청함(MVP-A01). 앞 요청이 이미 가입을 마쳤다 |
+| `MEMBER_NOT_FOUND` | 404 | 인증은 통과했지만 회원이 없음(처리 중 탈퇴 등). 내 정보(MVP-A05) |
 | `AUTH_VERIFICATION_CODE_EXPIRED` | 410 | 이메일 인증 코드가 만료됐거나 5번 틀려 무효(MVP-A01) |
 | `AUTH_VERIFICATION_PROOF_EXPIRED` | 410 | 가입에 낸 이메일 인증 증표가 없거나, 만료됐거나, 이미 썼거나, 새 코드 발송으로 무효(MVP-A01). 이유를 구분하지 않는다 |
 | `RISK_PROFILE_QUESTION_VERSION_CHANGED` | 409 | 제출의 문항 버전이 지금 문항 버전과 다름. 다시 테스트하도록 안내한다(MVP-T04 보충) |

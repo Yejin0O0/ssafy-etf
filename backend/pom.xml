@@ -23,6 +23,7 @@
 		<mybatis-spring-boot.version>4.1.0</mybatis-spring-boot.version>
 		<springdoc.version>3.2.1</springdoc.version>
 		<archunit.version>1.5.1</archunit.version>
+		<nimbus-jose-jwt.version>10.11</nimbus-jose-jwt.version>
 
 		<!-- 코드 품질 도구 (BE 컨벤션 2절) -->
 		<spotless.version>3.12.0</spotless.version>
@@ -64,6 +65,17 @@
 			<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
 			<version>${springdoc.version}</version>
 		</dependency>
+		<!-- 인증: 세션 없는 보안 설정과 BCrypt (인증 설계 01·02) -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-security</artifactId>
+		</dependency>
+		<!-- Access 토큰 HS256 서명·검증 -->
+		<dependency>
+			<groupId>com.nimbusds</groupId>
+			<artifactId>nimbus-jose-jwt</artifactId>
+			<version>${nimbus-jose-jwt.version}</version>
+		</dependency>
 
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
@@ -79,6 +91,33 @@
 			<groupId>com.tngtech.archunit</groupId>
 			<artifactId>archunit-junit6</artifactId>
 			<version>${archunit.version}</version>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-security-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<!-- DB 테스트: Testcontainers MySQL + @MybatisTest (BE 컨벤션 8절) -->
+		<dependency>
+			<groupId>org.mybatis.spring.boot</groupId>
+			<artifactId>mybatis-spring-boot-starter-test</artifactId>
+			<version>${mybatis-spring-boot.version}</version>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-testcontainers</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.testcontainers</groupId>
+			<artifactId>testcontainers-mysql</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.testcontainers</groupId>
+			<artifactId>testcontainers-junit-jupiter</artifactId>
 			<scope>test</scope>
 		</dependency>
 	</dependencies>

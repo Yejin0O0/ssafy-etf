@@ -13,6 +13,15 @@ describe('getErrorMessage', () => {
     expect(offline).not.toBe(timeout)
   })
 
+  it('회원·로그인 토큰 오류 코드는 정해진 안내 문구를 보여준다', () => {
+    expect(getErrorMessage(new ApiError(409, 'MEMBER_NICKNAME_DUPLICATED', []))).toBe(
+      '이미 쓰는 닉네임이에요.',
+    )
+    expect(getErrorMessage(new ApiError(401, 'AUTH_REFRESH_REUSED', []))).not.toBe(
+      DEFAULT_ERROR_MESSAGE,
+    )
+  })
+
   it('표에 없는 코드는 기본 메시지를 보여준다', () => {
     expect(getErrorMessage(new ApiError(500, 'SOMETHING_NEW', []))).toBe(DEFAULT_ERROR_MESSAGE)
   })
