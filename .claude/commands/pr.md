@@ -15,9 +15,11 @@ allowed-tools: Read, Bash(git status:*), Bash(git log:*), Bash(git diff:*), Bash
 
 ## 2. AI 리뷰 (로컬)
 
-1. code-review 플러그인으로 이 브랜치를 리뷰한다. 예외 처리가 핵심인 변경이면 pr-review-toolkit의 silent-failure-hunter도 돌린다.
+1. CONTRIBUTING.md의 "스킬" 표대로 리뷰한다.
+   - 모든 PR: code-review 플러그인, CodeRabbit(`/coderabbit:code-review`). CodeRabbit이 설치·로그인돼 있지 않거나 사용 제한에 걸리면 건너뛰고, 결과 줄에 그 사실을 적는다.
+   - 예외 처리가 핵심인 변경: pr-review-toolkit의 silent-failure-hunter도 돌린다.
 2. 지적을 보여 주고, 무엇을 고칠지 사용자가 고르게 한다. 고친 것은 커밋한다.
-3. 결과를 한 줄로 만든다. 예: `AI 리뷰: code-review 2건 수정 / 1건 보류(이유)`
+3. 결과를 한 줄로 만든다. 예: `AI 리뷰: code-review 2건 수정 / CodeRabbit 1건 보류(이유)`
 
 ## 3. PR
 
