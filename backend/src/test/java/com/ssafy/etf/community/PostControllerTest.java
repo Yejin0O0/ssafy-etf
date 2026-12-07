@@ -33,4 +33,11 @@ class PostControllerTest {
 		mockMvc.perform(get("/api/v1/posts"))
 			.andExpect(status().isOk());
 	}
+
+	@Test
+	@DisplayName("page가 음수이면 400을 반환한다")
+	void negativePageReturnsBadRequest() throws Exception {
+		mockMvc.perform(get("/api/v1/posts").param("page", "-1"))
+			.andExpect(status().isBadRequest());
+	}
 }
