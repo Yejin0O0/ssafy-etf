@@ -22,6 +22,7 @@ public class LoginService {
 
 	static final int MAX_FAILURES = 5;
 	static final Duration LOCK_DURATION = Duration.ofMinutes(10);
+	static final Duration FAILURE_RETENTION = Duration.ofDays(1);
 
 	private final MemberMapper memberMapper;
 	private final LoginFailureMapper loginFailureMapper;
@@ -62,6 +63,22 @@ public class LoginService {
 		}
 		loginFailureMapper.delete(email.value());
 		return loginTokenService.issue(account.get().memberId(), account.get().role());
+	}
+
+	/**
+	 * 이메일의 실패 횟수와 잠금을 지운다. 비밀번호 재설정(MVP-A04)이 쓴다.
+	 */
+	@Transactional
+	public void unlock(Email email) {
+		loginFailureMapper.delete(email.value());
+	}
+
+	/**
+	 * 하루 한 번 정리 (ERD 1. 인증). 마지막 실패에서 하루가 지난 기록을 지운다. 잠금은 10분이라 이미 풀려 있다.
+	 */
+	@Transactional
+	public void cleanUp() {
+		loginFailureMapper.deleteFailedBefore(clock.instant().minus(FAILURE_RETENTION));
 	}
 
 	private boolean isLocked(Email email, Instant now) {

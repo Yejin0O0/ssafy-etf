@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.etf.global.exception.BusinessException;
+import com.ssafy.etf.member.Email;
 import com.ssafy.etf.member.MemberMapper;
 import com.ssafy.etf.member.MemberRole;
 import com.ssafy.etf.member.NewMemberRow;
@@ -126,6 +127,33 @@ class LoginFlowTest {
 			.isEqualTo(AuthErrorCode.AUTH_LOGIN_FAILED);
 
 		assertThat(loginFails("nobody@example.com", PASSWORD).getErrorCode())
+			.isEqualTo(AuthErrorCode.AUTH_LOGIN_LOCKED);
+	}
+
+	@Test
+	@DisplayName("비밀번호 재설정이 잠금을 풀면 잠긴 이메일도 바로 로그인된다")
+	void unlockAfterPasswordResetAllowsLogin() {
+		insertEmailMember("투자자1", EMAIL, PASSWORD);
+		failTimes(EMAIL, 5);
+
+		loginService.unlock(Email.of("USER@example.com"));
+
+		assertThat(loginService.login(EMAIL, PASSWORD)).isNotNull();
+	}
+
+	@Test
+	@DisplayName("정리 작업은 마지막 실패에서 하루가 지난 기록만 지운다")
+	void cleansUpFailuresOlderThanOneDay() {
+		insertEmailMember("투자자1", EMAIL, PASSWORD);
+		failTimes(EMAIL, 4);
+		clock.advance(Duration.ofDays(1));
+		failTimes("recent@example.com", 5);
+
+		loginService.cleanUp();
+
+		failTimes(EMAIL, 4);
+		assertThat(loginService.login(EMAIL, PASSWORD)).isNotNull();
+		assertThat(loginFails("recent@example.com", PASSWORD).getErrorCode())
 			.isEqualTo(AuthErrorCode.AUTH_LOGIN_LOCKED);
 	}
 
