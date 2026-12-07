@@ -16,6 +16,10 @@ import org.springframework.context.annotation.Import;
 
 import com.ssafy.etf.global.exception.BusinessException;
 import com.ssafy.etf.global.exception.CommonErrorCode;
+import com.ssafy.etf.member.MemberErrorCode;
+import com.ssafy.etf.member.MemberMapper;
+import com.ssafy.etf.member.MemberRole;
+import com.ssafy.etf.member.NewMemberRow;
 import com.ssafy.etf.support.DbTest;
 import com.ssafy.etf.support.MutableClock;
 
@@ -35,6 +39,8 @@ class EmailVerificationFlowTest {
 	private FakeAuthMailSender mailSender;
 	@Autowired
 	private MutableClock clock;
+	@Autowired
+	private MemberMapper memberMapper;
 
 	@BeforeEach
 	void setUp() {
@@ -141,6 +147,20 @@ class EmailVerificationFlowTest {
 
 		assertThat(confirmFails(EMAIL, wrongCode(mailSender.lastCode())).getProperties())
 			.containsEntry(EmailVerificationService.REMAINING_ATTEMPTS, 4);
+	}
+
+	@Test
+	@DisplayName("이미 가입한 이메일은 대소문자만 달라도 MEMBER_EMAIL_DUPLICATED이고 메일이 가지 않는다")
+	void rejectsRegisteredEmail() {
+		NewMemberRow member = new NewMemberRow("투자자1", MemberRole.USER, "v1", START);
+		memberMapper.insertMember(member);
+		memberMapper.insertLocalAccount(member.getId(), EMAIL, "password-hash", START);
+
+		BusinessException ex = catchThrowableOfType(BusinessException.class,
+			() -> service.send(" User@EXAMPLE.com "));
+
+		assertThat(ex.getErrorCode()).isEqualTo(MemberErrorCode.MEMBER_EMAIL_DUPLICATED);
+		assertThat(mailSender.sent()).isEmpty();
 	}
 
 	/** 맞는 코드와 다른 6자리 코드 */

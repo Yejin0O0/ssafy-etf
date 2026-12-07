@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.ssafy.etf.global.exception.BusinessException;
 import com.ssafy.etf.global.exception.CommonErrorCode;
 import com.ssafy.etf.member.Email;
+import com.ssafy.etf.member.MemberErrorCode;
 import com.ssafy.etf.member.MemberMapper;
 
 /**
@@ -48,11 +49,15 @@ public class EmailVerificationService {
 	 * 6자리 숫자 코드를 메일로 보낸다. 이전 코드와 증표는 무효가 된다.
 	 * 같은 이메일의 발송은 {@code email_verification} 행 잠금으로 줄 세워, 동시에 보내도 1분에 한 통만 간다.
 	 *
-	 * @throws BusinessException 1분 안에 다시 보내면 {@code TOO_MANY_REQUESTS}(남은 초 {@code retryAfterSeconds})
+	 * @throws BusinessException 이메일 계정으로 가입한 이메일이면 {@code MEMBER_EMAIL_DUPLICATED}(메일을 보내지 않는다).
+	 *     1분 안에 다시 보내면 {@code TOO_MANY_REQUESTS}(남은 초 {@code retryAfterSeconds})
 	 */
 	@Transactional
 	public void send(String rawEmail) {
 		Email email = Email.of(rawEmail);
+		if (memberMapper.existsLocalAccountByEmail(email.value())) {
+			throw new BusinessException(MemberErrorCode.MEMBER_EMAIL_DUPLICATED, "이미 가입한 이메일입니다.");
+		}
 		Instant now = clock.instant();
 		emailVerificationMapper.insertIfAbsent(email.value());
 		Duration untilResend = emailVerificationMapper.findForUpdate(email.value()).untilResend(now, RESEND_INTERVAL);
