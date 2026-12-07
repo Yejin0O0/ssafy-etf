@@ -1,0 +1,51 @@
+# FE 검사: frontend/가 바뀐 PR에서 lint, type-check, test:unit, build를 돌린다.
+# 실패하면 병합하지 않는다. 규칙은 docs/conventions/frontend.md 2절 "자동 검사"를 본다.
+name: Frontend CI
+
+on:
+  pull_request:
+    paths:
+      - "frontend/**"
+      - "docs/design/design-system.md"
+      - ".github/workflows/frontend-ci.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: lint · type-check · test · build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      # CI에서는 커밋 훅을 설치하지 않는다
+      HUSKY: "0"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: 의존성 설치
+        run: npm ci
+
+      - name: 린트 · 포맷 (고치지 않고 검사만)
+        run: npm run check:lint
+
+      - name: 타입 검사
+        run: npm run type-check
+
+      - name: 단위 테스트
+        run: npm run test:unit -- --run
+
+      - name: 빌드
+        run: npm run build

@@ -1,0 +1,12 @@
+@import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
+@import '@fontsource-variable/jetbrains-mono';
+@import 'tailwindcss';
+@import '../shared/styles/theme.css';
+
+@layer base {
+  body {
+    @apply bg-surface font-sans text-15 text-ink antialiased;
+    letter-spacing: -0.01em;
+    word-break: keep-all;
+  }
+}
