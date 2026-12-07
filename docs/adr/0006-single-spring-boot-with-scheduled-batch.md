@@ -5,7 +5,7 @@
 - 영역: Architecture
 - 담당: 윤예진
 - 관련: —
-- 참고: https://docs.spring.io/spring-framework/reference/integration/scheduling.html
+- 참고: <https://docs.spring.io/spring-framework/reference/integration/scheduling.html>
 
 > 원본: 노션 「서버 구성 단일 Spring Boot + @Scheduled 배치」 (2026-12-03 내보내기에서 이전)
 

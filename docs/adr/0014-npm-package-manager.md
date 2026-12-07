@@ -5,7 +5,7 @@
 - 영역: FE
 - 담당: 윤예진
 - 관련: —
-- 참고: https://docs.npmjs.com/cli/commands/npm-ci
+- 참고: <https://docs.npmjs.com/cli/commands/npm-ci>
 
 > 원본: 노션 「FE 패키지 매니저 npm」 (2026-12-03 내보내기에서 이전)
 

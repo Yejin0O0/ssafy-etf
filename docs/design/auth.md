@@ -77,6 +77,7 @@ FE·BE 공통 규칙은 [API 규약](../conventions/api.md) 의 '9. 인증·인�
 4. Refresh 쿠키를 발급하고 FE의 `/auth/callback`으로 리다이렉트
 5. FE가 `/api/v1/auth/refresh`를 호출해 Access를 받는다. sessionStorage에 비회원 테스트 결과의 resultId가 있으면 저장 여부를 묻고 [저장] 선택 시 계정으로 옮긴다(claim, MVP-T12. [시스템 아키텍처](architecture.md) 의 '② 사용자 흐름' 참고)
 6. 사용자가 카카오 인증 화면에서 취소하면(카카오가 `error=access_denied`로 돌려보냄) 오류 코드 없이 FE 로그인 화면으로 리다이렉트한다. 그 밖의 실패는 FE 로그인 화면으로 리다이렉트하면서 오류 코드(`AUTH_OAUTH_FAILED`)를 쿼리로 전달한다. 어느 쪽이든 로그인 화면은 sessionStorage의 돌아갈 곳을 유지하고, 로그인 화면을 닫으면 그곳으로 돌아간다(MVP-A03)
+
 - Spring Security 기본 경로(`/oauth2/authorization/*`, `/login/oauth2/code/*`)를 `/api/v1/auth` 아래로 바꿔, Vite 프록시와 Nginx의 `/api` 규칙을 그대로 쓴다
 - 카카오가 주는 액세스 토큰은 회원 확인에만 쓰고 저장하지 않는다. 탈퇴 시 연결 끊기는 어드민 키와 카카오 회원번호로 호출
 - OAuth 진행 중 `state` 값은 쿠키 기반 저장소(`AuthorizationRequestRepository` 구현)에 잠깐 보관한다. Spring Security를 세션 없이(STATELESS) 설정하므로 기본 세션 저장소는 쓰지 않는다. 카카오에서 돌아오는 요청은 다른 사이트에서 오는 이동이라, 이 쿠키는 `SameSite=Lax`여야 전달된다(Refresh 쿠키의 Strict와 별개)
@@ -110,6 +111,7 @@ FE·BE 공통 규칙은 [API 규약](../conventions/api.md) 의 '9. 인증·인�
 | `TOO_MANY_REQUESTS` | 429 | 인증 코드·재설정 메일을 1분 안에 다시 요청 | 남은 시간 안내 |
 | `FORBIDDEN` | 403 | 권한 부족 | 안내 |
 | `AUTH_OAUTH_FAILED` | - | 카카오 로그인 실패(사용자가 취소한 경우는 코드 없이 리다이렉트) | 리다이렉트 쿼리로 받아 로그인 화면에 안내 |
+
 - Spring Security 필터 단계에서 나는 오류도 같은 형식으로 응답하도록 `AuthenticationEntryPoint`와 `AccessDeniedHandler`를 구현한다
 
 ## 06. 보안 운영

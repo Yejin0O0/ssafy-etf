@@ -5,7 +5,7 @@
 - 영역: Architecture
 - 담당: 윤예진
 - 관련: —
-- 참고: https://www.rfc-editor.org/rfc/rfc9457
+- 참고: <https://www.rfc-editor.org/rfc/rfc9457>
 
 > 원본: 노션 「API 오류 응답 RFC 9457 Problem Details + 문자열 오류 코드」 (2026-12-03 내보내기에서 이전)
 
