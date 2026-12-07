@@ -35,5 +35,7 @@
 | [0020](0020-risk-profile-separate-test-be-scoring.md) | 투자성향 입력 방식 : 홈 3문항 칩 대신 별도 테스트 + BE 채점 | Accepted | Architecture | 2026-12-01 |
 | [0021](0021-risk-level-direction.md) | 위험 수준 방향 : 금투협과 같은 방향(1 = 가장 위험), 한도는 '위험 한도'로 부르고 비교는 함수로만 | Accepted | Architecture | 2026-12-02 |
 | [0022](0022-general-list-no-exclusion.md) | 일반 목록은 어떤 ETF도 빼거나 묶거나 내리지 않는다 | Accepted | 제품 | 2026-12-02 |
-| [0023](0023-ai-card-excludes-stale-data.md) | AI 추천 카드는 5거래일 이상 오래된 데이터의 ETF를 뺀다 | Accepted | 제품 | 2026-12-03 |
+| [0023](0023-ai-card-excludes-stale-data.md) | AI 추천 카드는 5거래일 이상 오래된 데이터의 ETF를 뺀다 | Superseded by 0028 | 제품 | 2026-12-03 |
 | [0024](0024-embedding-mysql-in-memory-gms.md) | ETF 임베딩 : SSAFY GMS의 text-embedding-3-small + MySQL 저장 + 메모리 계산 | Accepted | Architecture | 2026-12-04 |
+| [0027](0027-missing-reasons-map.md) | 결측 사유는 BE가 판정해 응답의 `missingReasons`로 보낸다 | Accepted | Architecture | 2026-12-07 |
+| [0028](0028-ai-card-stale-check-uses-price-and-etfro-date.md) | AI 추천 카드의 오래된 데이터 판단은 가격 기준일과 ETFro 마지막 성공 수집일 중 오래된 날로 한다 | Accepted (0023을 대체한다) | 제품 | 2026-12-07 |

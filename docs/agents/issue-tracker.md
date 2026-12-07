@@ -79,6 +79,7 @@ gh issue create --title "[Feat] <기능>" --label feat --body-file <본문 파�
   - 완료 조건: 초안의 수용 기준
 - frontmatter는 본문에 넣지 않는다.
 - `_blocked_by`가 있으면 본문 참고 자료에 선행 이슈 `#N`을 적는다.
+- 초안을 지우기 전에 본문에 초안의 API(메서드·경로)·요구사항 ID·선행 이슈가 빠짐없이 들어갔는지 확인한다.
 - 올린 뒤 초안 파일을 지운다.
 
 ## 스킬이 "publish to the issue tracker"라고 할 때

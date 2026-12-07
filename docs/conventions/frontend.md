@@ -101,7 +101,7 @@ export { default as EtfSummaryCard } from './components/EtfSummaryCard.vue'
 export { useEtfDetail } from './api/useEtfDetail'
 export type { EtfSummary } from './types'
 
-// features/compare/components/CompareTable.vue
+// features/interest-etf/components/InterestEtfList.vue
 import { EtfSummaryCard, useEtfDetail } from '@/features/etf'                // O
 import EtfSummaryCard from '@/features/etf/components/EtfSummaryCard.vue'   // X
 ```
@@ -117,16 +117,16 @@ frontend/src/
 ├── pages/                      # 라우트 진입점, 조립만 한다
 │   ├── EtfListPage.vue
 │   ├── EtfDetailPage.vue
-│   └── ComparePage.vue
+│   └── InterestEtfPage.vue
 ├── features/
 │   ├── etf/
 │   │   ├── api/                # etfKeys.ts, useEtfList.ts, useEtfDetail.ts
 │   │   ├── components/         # EtfSummaryCard.vue
 │   │   ├── composables/
 │   │   └── index.ts            # 다른 도메인에 공개할 것만 export
-│   ├── compare/
+│   ├── interest-etf/
 │   │   ├── components/
-│   │   └── stores/             # useCompareStore.ts
+│   │   └── stores/             # useInterestEtfStore.ts
 │   └── risk-profile/           # 투자성향 (용어집 riskProfile). 회원 프로필은 member 도메인
 ├── shared/
 │   ├── api/                    # API 클라이언트, 명세에서 생성한 타입 (6. API 호출)
@@ -137,7 +137,7 @@ frontend/src/
 └── assets/
 ```
 
-- 위 트리의 도메인 이름(`etf`, `compare`, `risk-profile`)은 예시다. 투자성향은 회원 프로필과 구분하기 위해 `risk-profile`(코드 표기 `riskProfile`)을 쓴다. 도메인 목록은 [BE 컨벤션](backend.md) 3절의 표를 따른다(`auth`, `member`, `etf`, `recommendation`, `interest-etf`, `risk-profile`, `evaluation`).
+- 위 트리의 도메인 이름(`etf`, `interest-etf`, `risk-profile`)은 예시다. 투자성향은 회원 프로필과 구분하기 위해 `risk-profile`(코드 표기 `riskProfile`)을 쓴다. 도메인 목록은 [BE 컨벤션](backend.md) 3절의 표를 따른다(`auth`, `member`, `etf`, `recommendation`, `interest-etf`, `risk-profile`, `evaluation`).
 
 ## 4. 네이밍
 
@@ -149,12 +149,12 @@ frontend/src/
 | 페이지 컴포넌트 | PascalCase + `Page` | `EtfDetailPage.vue` |
 | 공통 기본 컴포넌트 | `Base` 접두사 | `BaseButton.vue` |
 | 컴포저블 | `use` 접두사 + camelCase | `useEtfDetail.ts` |
-| Pinia 스토어 | `use`로 시작하고 `Store`로 끝낸다. 스토어 id는 도메인 이름 | `useCompareStore`, `'compare'` |
+| Pinia 스토어 | `use`로 시작하고 `Store`로 끝낸다. 스토어 id는 도메인 이름 | `useInterestEtfStore`, `'interest-etf'` |
 | query key 객체 | 도메인 이름 + `Keys` | `etfKeys` |
 | 그 외 TS 파일 | camelCase, 대표 함수 이름과 같게 | `formatPercent.ts` |
 | 타입·인터페이스 | PascalCase, `I` 접두사를 붙이지 않는다 | `EtfSummary` |
 | 폴더 | 소문자, 여러 단어면 kebab-case | `features/etf`, `shared/format` |
-| 상수 | UPPER_SNAKE_CASE | `MAX_COMPARE_COUNT` |
+| 상수 | UPPER_SNAKE_CASE | `MAX_INTEREST_ETF_COUNT` |
 | boolean 변수 | `is` / `has` / `can` 접두사 | `isSelected` |
 - 템플릿에서 컴포넌트는 PascalCase 태그로 쓴다. (`<EtfSummaryCard />`)
 - 약어는 한 단어처럼 쓴다. `ETFDetail`이 아니라 `EtfDetail`, `APIClient`가 아니라 `ApiClient`로 쓴다.
@@ -246,6 +246,28 @@ export type EtfDetail = components['schemas']['EtfDetailResponse']
 - TanStack Query가 넘겨주는 `signal`을 전달해서, 화면을 떠나면 요청이 취소되게 한다.
 - 시간 초과는 10초다. (`http` 인스턴스의 `timeout`)
 - API는 `/api`로 시작하는 상대 경로로 호출한다. 로컬은 Vite 프록시, 배포는 Nginx가 BE로 넘긴다. `localhost:8080`을 직접 호출하면 Refresh 쿠키가 붙지 않는다.
+- 호출 주소는 `shared/api/paths.ts`의 `apiPath(메서드, 경로, 값)`로 만들고, 문자열로 직접 쓰지 않는다. 경로는 생성된 `schema.d.ts`의 `paths`에 그 메서드로 있는 것만 받으므로, BE가 경로·메서드를 바꾸거나 지우면 예전 주소를 쓰는 곳이 `type-check`에서 걸린다. 응답 형태가 그대로인 경로 변경도 이렇게 찾는다. 인터셉터가 경로 접두어를 비교하는 상수(`AUTH_PATH`)는 호출 주소가 아니므로 예외다.
+
+```tsx
+// shared/api/paths.ts
+import type { paths } from './schema'
+
+type Method = 'get' | 'post' | 'put' | 'patch' | 'delete'
+
+// 명세에 그 메서드가 있는 경로만 고른다
+export type ApiPath<M extends Method> = {
+  [P in keyof paths]: paths[P][M] extends undefined ? never : P
+}[keyof paths]
+
+// {ticker} 같은 자리를 값으로 채워 실제 주소를 만든다
+export function apiPath<M extends Method>(
+  _method: M,
+  path: ApiPath<M>,
+  params: Record<string, string | number> = {},
+) {
+  return path.replace(/\{(\w+)\}/g, (_, key: string) => encodeURIComponent(String(params[key])))
+}
+```
 
 ```tsx
 // shared/api/errors.ts
@@ -288,6 +310,8 @@ export const http = axios.create({ timeout: 10_000 })
 // 인증 API 경로 (API 규약 9번)
 const AUTH_PATH = '/api/v1/auth/'
 
+// 아래 코드는 오류 처리 흐름의 축약 예시다. 실제 구현에는 인증 세대 확인과
+// 인증 전환·재발급 직렬화가 필요하다(아래 인증 상태 변경 중 요청 참고).
 type AuthHandlers = {
   getAccessToken: () => string | null
   refresh: () => Promise<string> // 새 Access 토큰을 반환
@@ -356,11 +380,11 @@ function toAppError(error: AxiosError<ProblemDetail>): Error {
 
 ```tsx
 // features/etf/api/etfApi.ts
-import { http } from '@/shared/api'
+import { apiPath, http } from '@/shared/api'
 import type { EtfDetail } from '../types'
 
 export async function fetchEtfDetail(ticker: string, signal?: AbortSignal) {
-  const { data } = await http.get<EtfDetail>(`/api/v1/etfs/${encodeURIComponent(ticker)}`, { signal })
+  const { data } = await http.get<EtfDetail>(apiPath('get', '/api/v1/etfs/{ticker}', { ticker }), { signal })
   return data
 }
 
@@ -372,6 +396,12 @@ export function useEtfDetail(ticker: MaybeRef<string>) {
   })
 }
 ```
+
+### 인증 상태 변경 중 요청
+
+- 요청 시작 시 인증 세대(로그인 상태를 식별하는 값)를 기록한다. 로그인·로그아웃·계정 전환 시 세대를 변경하고 이전 개인화 캐시를 정리한다. 응답·오류·재발급 결과를 처리하거나 원 요청을 재전송하기 전 세대를 다시 확인해 달라졌으면 화면·캐시·Access 토큰에 반영하지 않고 재전송이나 새 계정의 로그아웃을 실행하지 않는다. 취소 요청만으로 서버 처리가 취소됐다고 가정하지 않는다.
+- 재발급을 기다리는 요청은 같은 인증 세대끼리만 공유한다. 계정 전환 과정은 진행 중인 재발급 응답의 `Set-Cookie`가 새 로그인 쿠키를 덮어쓰지 않도록 재발급 완료와 인증 전환을 직렬화한다. 동일 브라우저의 여러 탭도 쿠키를 공유하므로 탭 간 조정을 포함해 구현·검증한다. 전환 후에는 새 인증 상태로 필요한 데이터를 다시 조회한다.
+- 확인 사례: A 계정의 관심 ETF 조회·변경·재발급이 진행 중일 때 B로 전환해도 늦은 A 응답이 B 화면·캐시·인증을 바꾸거나 B 인증으로 재전송되지 않는다. 서버에서 이미 처리된 A의 변경은 A에 남을 수 있다.
 
 ### 인증 토큰과 재발급
 
@@ -449,7 +479,8 @@ const queryClient = new QueryClient({
 | 해당 없음 | 그 ETF에는 해당하지 않는 항목이다 (예: 주식이 아닌 ETF의 투자 지역, 상장 기간보다 긴 기간 수익률) | 항목을 숨기거나 `-`와 이유를 표시 (기능 명세를 따른다) |
 | 확인 중 | 서비스가 값을 다시 확인·계산하는 중이다 (예: 위험 수준, MVP-D05) | '… 확인 중' 문구 |
 
-- API는 결측 사유를 따로 내려주지 않는다. 사유는 기능 명세와 [필드 매핑](../data/field-mapping.md)의 필드별 규칙으로 정하고, 정해진 규칙이 없으면 '미확인'이다.
+- 결측 사유는 응답의 `missingReasons`에서 읽는다(공통 API 규약 4번). FE는 다른 필드를 조합해 사유를 추측하지 않는다. `null`인데 맵에 키가 없으면 '미확인'이다.
+- 사유를 표시로 바꾸는 일은 `shared` 공통 함수 하나에서만 한다. '해당 없음'을 숨길지 `-`와 이유로 보일지 같은 화면별 표시는 기능 명세를 따른다.
 - 빈 값 기호는 `-` 하나만 쓴다. `—` 같은 다른 기호를 쓰지 않는다.
 - 수익률, 보수, 금액 같은 숫자는 `shared/format`의 함수로만 표시한다. 컴포넌트에서 `toFixed`, `toLocaleString`을 직접 쓰지 않는다.
 - 수익률과 가격 옆에는 기준일을 함께 표시한다.

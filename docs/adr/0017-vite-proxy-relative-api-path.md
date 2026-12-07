@@ -20,7 +20,7 @@
 
 로컬 개발에서는 Vite 개발 서버의 프록시로 `/api` 요청을 Spring Boot에 넘긴다. FE는 어느 환경에서든 `/api` 상대 경로로만 호출한다.
 
-- axios 인스턴스에는 `baseURL`을 설정하지 않는다. 각 API 요청에 `/api/v1/...` 전체 상대 경로를 명시하고, 코드에 `localhost:8080` 같은 절대 주소를 적지 않는다([FE 규약](../conventions/frontend.md)). 예: `http.get("/api/v1/etfs")`는 프록시에서 같은 경로로 BE에 전달된다.
+- axios 인스턴스에는 `baseURL`을 설정하지 않는다. 각 API 요청에 `/api/v1/...` 전체 상대 경로를 명시하고, 코드에 `localhost:8080` 같은 절대 주소를 적지 않는다([FE 규약](../conventions/frontend.md)). 예: `/api/v1/etfs` 요청은 프록시에서 같은 경로로 BE에 전달된다. 호출 주소는 생성된 경로를 검사하는 `apiPath`로 만든다([FE 규약](../conventions/frontend.md) 6번).
 - 프록시 설정은 `vite.config.ts` 한 곳에서만 관리한다. 로컬 공유 링크 `/share/{code}`도 BE로 전달하고 FE 공유 화면 `/test/shared/{code}`는 FE가 처리한다(MVP-T09).
 - BE는 개발용 CORS 허용 설정을 두지 않는다.
 
@@ -50,4 +50,5 @@
 - 2026-11-30: 초안 작성
 - 2026-12-03: 노션에서 레포로 옮김. 머리말 형식을 맞춤
 - 2026-12-06: 상태를 Accepted로 바꿈(ADR 0007 Nginx 같은 출처 배포, Refresh 쿠키 경로와 맞음)
+- 2026-12-07: 예시 문구만 고침. FE 규약의 `apiPath` 규칙에 맞춰 문자열 호출 예시를 경로 예시로 바꿨다. 결정은 바뀌지 않는다
 - 2026-12-06: 기준선 이전 결정 변경. 이전: axios 기본 경로 `/api`. 현재: `baseURL`을 두지 않고 요청마다 `/api/v1/...` 전체 상대 경로를 쓰며, 로컬 `/share/{code}`도 BE로 프록시한다. 이유: API 경로에 버전이 들어가고 공유 링크를 BE가 처리하기 때문이다(FE 규약, MVP-T09)

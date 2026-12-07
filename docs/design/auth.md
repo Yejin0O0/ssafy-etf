@@ -27,7 +27,7 @@ FE·BE 공통 규칙은 [API 규약](../conventions/api.md) 의 '9. 인증·인�
 | 이메일 정규화 | 앞뒤 공백 제거, 영문 소문자 변환. 가입·중복 확인·로그인·로그인 잠금·비밀번호 찾기에 같은 값을 쓴다. `+` 별칭과 점(.)은 바꾸지 않는다 (MVP-A01) |
 | 이메일 인증 | 6자리 코드, 10분 유효, 재발송 1분 간격, 5회 틀리면 무효. 재발송하면 이전 코드는 즉시 무효이고 최근 코드만 유효, 틀린 횟수는 코드마다 새로 센다 (MVP-A01) |
 | 비밀번호 찾기 | 메일 링크, 30분 유효·1회용, 새로 요청하면 이전 링크 무효. 사용됨·만료·무효 링크는 이유를 구분하지 않고 같은 응답과 '링크가 만료됐어요. 다시 요청해 주세요'를 보여준다. 재설정하면 그 계정의 모든 로그인 family를 종료해 기존 Access·Refresh를 거부함 (MVP-A04) |
-| 메일 발송 | 이메일 인증·비밀번호 찾기에 필요. 팀 Gmail 계정의 SMTP(앱 비밀번호)로 보낸다(`spring-boot-starter-mail`). 발송부는 `MailSender` 같은 인터페이스 뒤에 두고, 로컬에서는 메일 대신 로그로 출력할 수 있게 한다. 하루 약 500통 제한은 시연 규모에 충분하다. 화면에 '메일이 안 보이면 스팸함을 확인해 주세요'를 안내한다 |
+| 메일 발송 | 이메일 인증·비밀번호 찾기에 필요. 팀 Gmail 계정의 SMTP(앱 비밀번호)로 보낸다(`spring-boot-starter-mail`). 로컬을 포함한 모든 실행 환경에서 실제로 발송하며, 앱 비밀번호는 환경 변수로 넣고 Git에 올리지 않는다. 앱 로그에는 받는 사람(가린 값)·메일 종류·성공 여부만 남기고 인증 코드·재설정 링크·본문은 남기지 않는다([BE 규약](../conventions/backend.md) 7절). 발송부는 `MailSender` 같은 인터페이스 뒤에 두고, 자동 테스트에서는 가짜 발송부로 바꿔 보낸 내용을 확인한다(실제 발송 안 함). 하루 약 500통 제한은 시연 규모에 충분하다. 화면에 '메일이 안 보이면 스팸함을 확인해 주세요'를 안내한다 |
 | 보안 프레임워크 | Spring Security + OAuth2 Client |
 | 탈퇴 | 완전 삭제. 회원·로그인 수단·관심 ETF·투자 성향 결과·Refresh 토큰을 모두 삭제하고, 카카오 회원은 카카오 연결 끊기(unlink)를 호출(실패해도 우리 쪽 삭제는 완료). 테스트 응답 로그는 사용자 ID만 지워 익명으로 남기고(MVP-T10), 평가는 집계에서 제외(MVP-D08), 커뮤니티 게시글·댓글은 작성자 연결만 끊어 '탈퇴한 회원'으로 남긴다(MVP-C02·C06) (MVP-A06) |
 | 비로그인 접근 범위 | 인증 필수·선택·공개 API는 [API 규약](../conventions/api.md) 9절의 접근권한을 따른다 |
@@ -71,12 +71,12 @@ FE·BE 공통 규칙은 [API 규약](../conventions/api.md) 의 '9. 인증·인�
 
 ### 카카오 로그인
 
-1. FE가 `/api/v1/auth/oauth2/authorization/kakao`로 이동
+1. FE가 돌아갈 곳(`returnTo`, MVP-A03)을 sessionStorage에 보관하고 `/api/v1/auth/oauth2/authorization/kakao`로 이동한다. BE는 돌아갈 곳을 받지도 들고 다니지도 않는다
 2. 카카오 로그인 (회원번호만 받음)
 3. 카카오가 `/api/v1/auth/login/oauth2/code/kakao`로 돌아옴 → 백엔드가 카카오 회원번호로 `social_account`를 조회한다. 없으면 닉네임 입력·필수 동의 화면을 거친 뒤 `member`와 `social_account`를 만든다(MVP-A01). 그 화면까지 카카오 회원번호는 서명한 가입용 쿠키에 담아 둔다(HttpOnly, 10분, 내용은 회원번호와 용도 `signup`, JWT 서명 키로 서명). 가입 요청은 이 쿠키의 회원번호만 쓰고, FE가 보낸 회원번호는 받지 않는다. 가입이 끝나면 쿠키를 지운다
 4. Refresh 쿠키를 발급하고 FE의 `/auth/callback`으로 리다이렉트
 5. FE가 `/api/v1/auth/refresh`를 호출해 Access를 받는다. sessionStorage에 비회원 테스트 결과의 resultId가 있으면 저장 여부를 묻고 [저장] 선택 시 계정으로 옮긴다(claim, MVP-T12. [시스템 아키텍처](architecture.md) 의 '② 사용자 흐름' 참고)
-6. 로그인 실패·동의 취소 시 FE 로그인 화면으로 리다이렉트하면서 오류 코드(`AUTH_OAUTH_FAILED`)를 쿼리로 전달
+6. 사용자가 카카오 인증 화면에서 취소하면(카카오가 `error=access_denied`로 돌려보냄) 오류 코드 없이 FE 로그인 화면으로 리다이렉트한다. 그 밖의 실패는 FE 로그인 화면으로 리다이렉트하면서 오류 코드(`AUTH_OAUTH_FAILED`)를 쿼리로 전달한다. 어느 쪽이든 로그인 화면은 sessionStorage의 돌아갈 곳을 유지하고, 로그인 화면을 닫으면 그곳으로 돌아간다(MVP-A03)
 - Spring Security 기본 경로(`/oauth2/authorization/*`, `/login/oauth2/code/*`)를 `/api/v1/auth` 아래로 바꿔, Vite 프록시와 Nginx의 `/api` 규칙을 그대로 쓴다
 - 카카오가 주는 액세스 토큰은 회원 확인에만 쓰고 저장하지 않는다. 탈퇴 시 연결 끊기는 어드민 키와 카카오 회원번호로 호출
 - OAuth 진행 중 `state` 값은 쿠키 기반 저장소(`AuthorizationRequestRepository` 구현)에 잠깐 보관한다. Spring Security를 세션 없이(STATELESS) 설정하므로 기본 세션 저장소는 쓰지 않는다. 카카오에서 돌아오는 요청은 다른 사이트에서 오는 이동이라, 이 쿠키는 `SameSite=Lax`여야 전달된다(Refresh 쿠키의 Strict와 별개)
@@ -109,7 +109,7 @@ FE·BE 공통 규칙은 [API 규약](../conventions/api.md) 의 '9. 인증·인�
 | `AUTH_VERIFICATION_CODE_EXPIRED` | 410 | 이메일 인증 코드 만료·5번 틀림 | '코드를 다시 받아 주세요' 안내 |
 | `TOO_MANY_REQUESTS` | 429 | 인증 코드·재설정 메일을 1분 안에 다시 요청 | 남은 시간 안내 |
 | `FORBIDDEN` | 403 | 권한 부족 | 안내 |
-| `AUTH_OAUTH_FAILED` | - | 카카오 로그인 실패·취소 | 리다이렉트 쿼리로 받아 로그인 화면에 안내 |
+| `AUTH_OAUTH_FAILED` | - | 카카오 로그인 실패(사용자가 취소한 경우는 코드 없이 리다이렉트) | 리다이렉트 쿼리로 받아 로그인 화면에 안내 |
 - Spring Security 필터 단계에서 나는 오류도 같은 형식으로 응답하도록 `AuthenticationEntryPoint`와 `AccessDeniedHandler`를 구현한다
 
 ## 06. 보안 운영

@@ -37,7 +37,7 @@
 
 | 문서 | 상태 | 내용 |
 |---|---|---|
-| [requirements/](requirements/README.md) | 유지 | MVP 요구사항 (`MVP-*`), 대분류별 6개 파일 |
+| [requirements/](requirements/README.md) | 유지 | MVP 요구사항 (`MVP-*`), 대분류별 7개 파일 |
 | [product/overview.md](product/overview.md) | 배경 | 서비스 비전, 대상, MVP 범위, 데이터 신뢰 기준, 콜드 스타트, 시장 배경 |
 | [product/user-flow.md](product/user-flow.md) | 배경 | 사용자 시나리오, User Flow, 검색·조회·추천 흐름 |
 
@@ -48,6 +48,7 @@
 | [design/architecture.md](design/architecture.md) | 유지 | 기술 구성, 실행·배포 환경, 요청 처리 흐름 |
 | [design/auth.md](design/auth.md) | 유지 | 인증·보안 설계 |
 | [design/data-pipeline.md](design/data-pipeline.md) | 유지 | ETF 데이터 수집 배치 규칙 |
+| [design/recommendation-example.md](design/recommendation-example.md) | 유지 | 화면별 추천 점수·후보 선정 계산 예시 |
 | [design/risk-level.md](design/risk-level.md) | 유지 | 위험 수준 6단계 경계·대체 기준, 위험 한도값, 계산 예 |
 | [design/risk-profile-content.md](design/risk-profile-content.md) | 유지 | 투자 스타일 테스트 문항·선택지 ID, 유형·근거 문구, 문항 버전 |
 | [design/server-migration.md](design/server-migration.md) | 유지 | 노트북 시연 기준으로 정한 것과 서버로 옮길 때 할 일 |
@@ -74,5 +75,5 @@ API 명세의 원본은 Swagger UI(`/swagger-ui.html`)다 ([0010](adr/0010-code-
 ## 아직 확정되지 않은 것
 
 - ADR 중 Proposed·Reviewing 상태인 것: [ADR 목록](adr/README.md)에서 상태를 본다(2026-12-06 기준 없음).
-- [design/erd.md](design/erd.md)는 인증 테이블만 있다.
+- [design/erd.md](design/erd.md)는 인증·커뮤니티·임베딩 등의 테이블을 정리한 임시 문서이며 상세 스키마는 구현 시 정한다.
 - 문서 곳곳의 "확인 필요"·"미정" 항목은 [미결 목록](../etf-docs-open-items.md#2-미결-목록)에 모아 두었다. MVP 구현 전에 정할 것(A), 데이터 수집을 구현할 때 확인할 것(C) 순으로 본다. 남은 일의 순서는 같은 문서 [1절](../etf-docs-open-items.md#1-남은-일-우선순위)에 있다.

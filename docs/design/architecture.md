@@ -8,7 +8,7 @@
 
 ```mermaid
 flowchart LR
-  FE["사용자 브라우저<br/>Vue 3 · Pinia · TanStack Query"] -->|HTTPS| NGINX["Nginx<br/>정적 파일 · /api 프록시"]
+  FE["사용자 브라우저<br/>Vue 3 · Pinia · TanStack Query"] -->|"HTTP (시연) / HTTPS (서버)"| NGINX["Nginx<br/>정적 파일 · /api 프록시"]
   NGINX -->|REST JSON| API
   subgraph SB["Spring Boot (단일 애플리케이션)"]
     API["API"]
@@ -17,6 +17,7 @@ flowchart LR
   API -->|MyBatis| DB[(MySQL)]
   BATCH -->|저장| DB
   BATCH -->|매일 수집| EXT["외부 데이터 공급자<br/>KRX · ETFro"]
+  BATCH -->|임베딩 생성| GMS["SSAFY GMS<br/>임베딩 모델"]
   BATCH -.->|대조용| PUB["공공데이터포털"]
   API -->|OAuth 로그인| KAKAO["카카오 로그인"]
   API -.->|미정| LLM["AI · LLM (미정)"]

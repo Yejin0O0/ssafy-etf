@@ -29,8 +29,9 @@
 | `post` | `id`, `member_id`(FK → member, NULL 허용), `title`, `content`, `etf_ticker`(NULL 허용), `created_at`, `updated_at`(NULL 허용), `deleted_at`(NULL 허용) | 제목 1~50자, 본문 1~2,000자. `etf_ticker`는 6자리 문자열(앞자리 0 보존)이고 ETF 기본 정보를 가리킨다. 탈퇴하면 `member_id`를 비운다(`ON DELETE SET NULL`). `updated_at`이 있으면 '(수정됨)'. 소프트 삭제는 `deleted_at`. 목록은 `deleted_at IS NULL`을 최신순으로 읽는다 |
 | `comment` | `id`, `post_id`(FK → post), `member_id`(FK → member, NULL 허용), `content`, `created_at`, `updated_at`(NULL 허용), `deleted_at`(NULL 허용) | 본문 1~500자. 탈퇴하면 `member_id`를 비운다(`ON DELETE SET NULL`). 글이 소프트 삭제되면 딸린 댓글도 보이지 않는다(글의 `deleted_at`으로 판정). 댓글 수는 삭제되지 않은 댓글 수 |
 
+- 제목·본문·댓글의 글자 수는 코드 포인트 단위다([커뮤니티 공통 규칙](../requirements/community.md#mvp-c03c04c07c08-공통-글자-수와-공백-처리)). utf8mb4 `VARCHAR`의 길이 단위와 같으므로 `title VARCHAR(50)`, 글 `content VARCHAR(2000)`, 댓글 `content VARCHAR(500)`으로 둘 수 있다.
 - 작성자 캐릭터(MVP-C10)는 따로 저장하지 않고, 조회할 때 회원의 현재 투자 성향 결과에서 유형 코드를 읽는다.
-- 연타해도 1건만 등록하는 방법(MVP-C03·C07)은 구현할 때 정한다.
+- 게시글·댓글 등록은 요청 중 FE 등록 버튼을 비활성화한다(MVP-C03·C07). 응답 유실 후 재등록 시 중복 가능성을 허용한다.
 
 ## 추가 예정 테이블
 

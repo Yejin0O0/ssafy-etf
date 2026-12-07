@@ -17,7 +17,7 @@
 | 메서드 | 용도 | 예시 |
 | --- | --- | --- |
 | `GET` | 조회 | `GET /api/v1/etfs/000000` |
-| `POST` | 생성 | `POST /api/v1/members` |
+| `POST` | 생성 | `POST /api/v1/posts` |
 | `PATCH` | 일부 수정 | `PATCH /api/v1/members/me` |
 | `PUT` | 멱등 추가·전체 교체 | `PUT /api/v1/members/me/interest-etfs/000000` |
 | `DELETE` | 삭제 | `DELETE /api/v1/members/me/interest-etfs/000000` |
@@ -35,20 +35,29 @@
 
 ```json
 // GET /api/v1/etfs/000000
-{ "ticker": "000000", "name": "테스트ETF", "issuer": "테스트운용" }
+{ "ticker": "000000", "name": "테스트ETF", "issuer": "테스트운용", "missingReasons": {} }
 
 // GET /api/v1/members/me/interest-etfs
-{ "items": [ { "ticker": "000000", "name": "테스트ETF", "addedAt": "2026-12-03T09:00:00+09:00" } ] }
+{ "items": [ { "ticker": "000000", "name": "테스트ETF", "addedAt": "2026-12-03T09:00:00+09:00", "missingReasons": {} } ] }
 ```
 
 ## 3. 목록·페이지네이션
 
+목록은 화면이 넘기는 방식에 따라 '무한 스크롤 목록'과 '페이지 번호 목록'으로 나눈다. 아래 공통 규칙은 둘 다 따르고, 방식별 규칙은 해당 절을 따른다.
+
+| 방식 | 지금 쓰는 곳 | 고유 키 |
+| --- | --- | --- |
+| 무한 스크롤 목록 | ETF 일반 목록(검색 중 목록 포함, MVP-L01·L02·L08·S02) | `ticker` |
+| 페이지 번호 목록 | 커뮤니티 게시글 목록(MVP-C01) | 글 ID |
+
+### 공통
+
 - 페이지네이션은 `page`, `size` 쿼리 파라미터로 요청한다. `page`는 0부터 시작한다. → [목록 페이지네이션 : page/size 방식](../adr/0013-page-size-pagination.md)
-- `size`의 기본값은 20, 최댓값은 100이다. 최댓값을 넘기면 400을 반환한다.
+- `size`의 기본값은 20, 최댓값은 100이다. 최댓값을 넘기면 400을 반환한다. 화면마다 쓰는 크기는 기능 명세를 따른다.
 - 정렬은 기본적으로 `sort=필드,방향` 형식으로 요청한다. (`sort=netAssets,desc`) 검색 중 관련도순은 예외로 `sort=relevance`를 사용한다([ADR 0004](../adr/0004-search-narrows-general-list.md)).
 - 정렬 기준값이 `null`인 항목은 정렬 방향과 관계없이 값이 있는 항목 뒤에 둔다.
-- 서버는 정렬 기준 마지막에 항상 고유 키(`ticker`)를 덧붙인다. 정렬값이 같은 항목끼리 순서가 바뀌어 무한 스크롤에서 중복이나 누락이 생기지 않게 하기 위해서다.
-- FE는 무한 스크롤로 받은 목록을 `ticker` 기준으로 중복 제거한다.
+- 서버는 정렬 기준 마지막에 항상 그 목록의 고유 키(위 표)를 덧붙인다. 정렬값이 같은 항목끼리 순서가 바뀌어 중복이나 누락이 생기지 않게 하기 위해서다.
+- 응답은 `items`와 `page` 객체(`number`, `size`, `hasNext`, `totalCount`)를 담는다.
 
 ```json
 // GET /api/v1/etfs?page=0&size=20&sort=netAssets,desc
@@ -59,14 +68,37 @@
 }
 ```
 
-- 결과가 없으면 `items: []`로 반환한다. `null`이나 404로 반환하지 않는다.
+- 결과가 없으면 `items: []`로 반환한다. 범위를 넘은 `page`도 같다. `null`이나 404로 반환하지 않는다.
 
-### 기준일 확인
+### 무한 스크롤 목록
+
+- FE는 `hasNext`가 거짓이면 다음 페이지를 요청하지 않는다.
+- FE는 무한 스크롤로 받은 목록을 고유 키(`ticker`) 기준으로 중복 제거한다.
+- ETF 목록은 아래 기준일 확인을 따른다.
+
+#### 기준일 확인
 
 - 목록 응답에 종가 스냅샷 기준일 `baseDate`를 담는다.
 - FE는 두 번째 페이지부터 첫 페이지에서 받은 `baseDate`를 쿼리 파라미터로 함께 보낸다. (`GET /api/v1/etfs?page=1&size=20&sort=netAssets,desc&baseDate=2026-12-03`)
 - 서버 기준일과 다르면 409 `ETF_LIST_BASE_DATE_CHANGED`를 반환한다. 항목은 담지 않는다.
 - FE는 보이는 목록을 그대로 두고 더 붙이지 않으며 '새 종가가 나왔어요 · 새로 보기'를 띄운다. 4xx이므로 자동으로 다시 요청하지 않는다. → [ADR 0013](../adr/0013-page-size-pagination.md) 보완 절
+
+### 페이지 번호 목록
+
+- 화면 URL의 페이지 번호는 1부터 시작하고, API의 `page`는 0부터다. FE가 `page = 화면 번호 − 1`로 바꿔 요청한다. 1보다 작거나 숫자가 아닌 화면 번호는 1페이지로 본다.
+- 페이지 번호 줄은 응답의 `totalCount`와 `size`로 계산한다.
+- 이어 붙이지 않으므로 중복 제거와 기준일 확인을 하지 않는다. 페이지를 넘기는 사이에 항목이 추가·삭제돼 한 칸씩 밀리는 것은 허용한다.
+- 뒤로 가기는 URL의 페이지 번호로 다시 조회한다.
+- 커뮤니티 게시글은 작성 시각 내림차순, 같으면 글 ID 내림차순이다. 한 페이지 10개(`size=10`)다(MVP-C01).
+
+```json
+// 화면 /community?page=2
+// GET /api/v1/posts?page=1&size=10  (경로는 예시. 실제 경로는 구현 이슈에서 정한다)
+{
+  "items": [ ... ],
+  "page": { "number": 1, "size": 10, "hasNext": true, "totalCount": 57 }
+}
+```
 
 ## 4. 데이터 표현
 
@@ -75,7 +107,25 @@
 - 값이 없으면 필드를 생략하지 않고 `null`로 내려준다. 필드가 아예 없으면 FE는 값이 없는 건지 서버가 빠뜨린 건지 구분할 수 없다.
 - 값이 없는 것을 `0`, 빈 문자열, `-` 같은 값으로 대신하지 않는다. 0과 데이터 없음은 다른 뜻이다.
 - 빈 목록은 `null`이 아니라 `[]`로 내려준다. 단 외부 출처에서 받은 목록 값은 '확인된 없음'일 때만 `[]`이고, 의미를 확인하지 못했으면 `null`이다([필드 매핑의 공통 결측 규칙](../data/field-mapping.md#공통-결측-규칙)).
-- 결측 사유(미확인·미공개·해당 없음·확인 중)는 응답에 따로 담지 않는다. FE가 필드별 규칙으로 정한다([FE 규약](frontend.md) 빈 값·누락값 표시).
+- 결측 사유는 BE가 판정해 `missingReasons`에 담는다. FE는 사유를 판정하지 않고 표시만 한다([FE 규약](frontend.md) 빈 값·누락값 표시). → [ADR 0027](../adr/0027-missing-reasons-map.md)
+    - ETF 데이터를 담는 객체(목록 항목, 추천 카드, 상세)에는 `missingReasons`를 항상 둔다. 사유가 있는 결측이 없으면 `{}`다.
+    - 키는 그 객체 안에서 `null`인 필드의 경로를 점(`.`)으로 이은 문자열이다(`"risk.level"`). 값은 `UNDISCLOSED`(미공개), `NOT_APPLICABLE`(해당 없음), `CHECKING`(확인 중) 중 하나다.
+    - `null`인데 맵에 키가 없으면 미확인이다. 미확인은 맵에 넣지 않는다.
+    - BE는 키를 필드 경로 상수로 관리한다. 필드 이름이나 위치를 바꾸면 키도 같은 PR에서 바꾼다(문자열이라 `type-check`가 잡지 못한다).
+
+```json
+{
+  "ticker": "000000",
+  "region": null,
+  "risk": { "level": null, "baseDate": "2026-12-04", "source": "SERVICE" },
+  "returns": { "threeMonth": null, "oneYear": 0.12 },
+  "missingReasons": {
+    "region": "NOT_APPLICABLE",
+    "risk.level": "CHECKING"
+  }
+}
+```
+- 위 예에서 `returns.threeMonth`는 맵에 없으므로 미확인이다.
 
 ### 날짜·시각
 
@@ -105,7 +155,6 @@
   "price": {
     "close": 10234.5,
     "nav": 10230.12,
-    "premiumDiscountRate": 0.0004,
     "baseDate": "2026-11-27",
     "source": "KRX"
   },
@@ -114,7 +163,8 @@
     "totalExpenseRatio": null,
     "baseDate": "2026-10-31",
     "source": "ETFRO"
-  }
+  },
+  "missingReasons": {}
 }
 ```
 
@@ -145,6 +195,8 @@
 - 오류를 `200`과 본문의 실패 표시로 내려주지 않는다.
 - FE는 4xx는 다시 요청하지 않고, 5xx와 네트워크 오류만 1회 다시 요청한다. 단, `AUTH_TOKEN_EXPIRED`·`AUTH_REFRESH_RETRY`는 예외로 9번의 재발급 흐름을 따른다. ([FE](frontend.md) 컨벤션 7번)
 
+커뮤니티 제목·본문·댓글의 공백 처리와 글자 수 검증은 [커뮤니티 요구사항의 공통 규칙](../requirements/community.md#mvp-c03c04c07c08-공통-글자-수와-공백-처리)을 따르며 FE와 BE가 동일하게 적용한다.
+
 ## 6. 오류 응답
 
 - 오류 응답은 RFC 9457 Problem Details 형식을 따르고, `code`와 `errors` 필드를 확장해서 쓴다. → [API 오류 응답 : RFC 9457 Problem Details + 문자열 오류 코드](../adr/0012-rfc9457-problem-details.md)
@@ -157,7 +209,7 @@
   "title": "Bad Request",
   "status": 400,
   "detail": "요청한 값이 올바르지 않습니다.",
-  "instance": "/api/v1/members",
+  "instance": "/api/v1/auth/signup",
   "code": "INVALID_INPUT",
   "errors": [
     { "field": "email", "code": "INVALID_FORMAT", "reason": "이메일 형식이 아닙니다." }
@@ -211,7 +263,7 @@ FE가 재발급할지, 로그아웃할지 구분할 수 있도록 401을 나눠 
 | `AUTH_REFRESH_REUSED` | 401 | 이미 사용한 Refresh 토큰 재사용(탈취 의심) | 로그아웃 + 다시 로그인 안내 |
 | `AUTH_LOGIN_FAILED` | 401 | 이메일 또는 비밀번호 불일치. 어느 쪽이 틀렸는지는 구분하지 않는다 | 입력 화면에 안내 |
 | `AUTH_LOGIN_LOCKED` | 429 | 같은 이메일로 5번 연속 실패해 10분 동안 잠김(MVP-A02). 가입하지 않은 이메일도 같은 규칙으로 잠긴다 | '로그인 시도가 많아요. 10분 뒤 다시 시도해 주세요' 안내 |
-| `AUTH_OAUTH_FAILED` | - | 카카오 로그인 실패·동의 취소. 응답 본문이 아니라 FE 로그인 화면으로 리다이렉트할 때 쿼리로 전달한다 | 로그인 화면에 안내 |
+| `AUTH_OAUTH_FAILED` | - | 카카오 로그인 실패. 응답 본문이 아니라 FE 로그인 화면으로 리다이렉트할 때 쿼리로 전달한다. 사용자가 카카오 인증 화면에서 취소한 경우는 코드 없이 로그인 화면으로 보낸다 | 로그인 화면에 '카카오 로그인을 완료하지 못했어요. 다시 시도해 주세요' 안내 |
 - 로그인이 필요한 API를 토큰 없이 호출하면 `UNAUTHORIZED`, 권한이 없으면 `FORBIDDEN`, 이미 가입된 이메일은 `MEMBER_EMAIL_DUPLICATED`를 쓴다
 
 ### 필드 검증 오류 코드 (`errors[].code`)
@@ -222,6 +274,7 @@ FE가 재발급할지, 로그아웃할지 구분할 수 있도록 401을 나눠 
 | `INVALID_FORMAT` | 형식 오류 (이메일 등) |
 | `TOO_SHORT` / `TOO_LONG` | 길이 범위를 벗어남 |
 | `OUT_OF_RANGE` | 숫자 범위를 벗어남 |
+| `ETF_NOT_SELECTABLE` | 새로 고를 수 없는 ETF(없는 종목코드 또는 상장폐지). 커뮤니티 글의 ETF 태그(`etfTicker`)에 쓴다(MVP-C03·C04). 수정 때 기존 태그를 그대로 두는 경우는 해당하지 않는다 |
 
 ### 도메인 오류 코드
 
@@ -269,7 +322,7 @@ public ResponseEntity<InterestEtfResponse> add(@PathVariable String ticker) {
     return ResponseEntity.ok(interestEtfService.add(ticker));
 }
 
-record InterestEtfResponse(String ticker, String name, OffsetDateTime addedAt) {}
+record InterestEtfResponse(String ticker, String name, OffsetDateTime addedAt, Map<String, MissingReason> missingReasons) {}
 ```
 
 ### PR 체크리스트
@@ -278,6 +331,7 @@ API를 추가하거나 바꾼 PR은 [PR 템플릿](../../.github/pull_request_te
 
 - URL·메서드·상태 코드·오류 코드가 API 규약을 따른다.
 - null·비율·날짜 표현이 4번을 따른다.
+- 필드 이름·위치를 바꿨다면 `missingReasons`의 키도 함께 바꿨다.
 - 기존 필드의 뜻을 바꾸지 않았다.
 - `schema.d.ts`를 다시 생성했고, 깨진 사용처를 같은 PR에서 고쳤다.
 
@@ -304,13 +358,14 @@ Controller와 DTO에 아래 내용을 반드시 적는다. 빠지면 Swagger에 
 
 - 필드 추가는 기존 코드를 깨뜨리지 않으므로 필요할 때 바로 한다.
 - 필드 이름·타입을 바꾸거나 삭제하면, `type-check`가 알려준 사용처를 같은 PR에서 함께 고친다. 다른 도메인의 코드를 고쳤다면 그 도메인 담당자를 리뷰어로 지정해 승인받는다.
+- 경로·메서드를 바꾸거나 삭제할 때도 같다. FE는 호출 주소를 생성된 `paths`로 검사하므로([FE](frontend.md) 컨벤션 6번 `apiPath`), `schema.d.ts`를 다시 생성하면 예전 주소를 쓰는 곳이 `type-check`에서 걸린다. 응답 형태가 그대로여도 마찬가지다.
 - FE·BE를 한 저장소에서 함께 배포하므로, 새 필드를 추가하고 옛 필드를 나중에 지우는 병행 변경은 쓰지 않는다.
 - 공통 구조(인증, 공통 오류 응답, 페이지네이션)를 바꿀 때는 구현 전에 팀 채널에 공유한다.
 
 ## 9. 인증·인가
 
 - 인증이 필요한 API는 `Authorization: Bearer {Access 토큰}` 헤더로 호출한다. 서버는 서명·만료뿐 아니라 회원 존재와 로그인 family 활성 상태를 확인한다. 종료된 family의 Access는 유효기간이 남아 있어도 이후 요청에서 거부한다([인증 설계](../design/auth.md)).
-- 인증 API는 `/api/v1/auth` 아래에 둔다. (로그인 `POST /api/v1/auth/login`, 재발급 `POST /api/v1/auth/refresh`, 로그아웃 `POST /api/v1/auth/logout`, 카카오 로그인 시작 `/api/v1/auth/oauth2/authorization/kakao`)
+- 인증 API는 `/api/v1/auth` 아래에 둔다. (이메일 회원가입 `POST /api/v1/auth/signup`, 카카오 회원가입 `POST /api/v1/auth/kakao/signup`, 로그인 `POST /api/v1/auth/login`, 재발급 `POST /api/v1/auth/refresh`, 로그아웃 `POST /api/v1/auth/logout`, 카카오 로그인 시작 `/api/v1/auth/oauth2/authorization/kakao`)
 - Access 토큰은 응답 본문으로 받아 FE 메모리(Pinia)에만 둔다. localStorage·sessionStorage에 저장하지 않는다.
 - Refresh 토큰은 HttpOnly 쿠키로 오가며, FE 코드는 이 쿠키를 읽거나 쓰지 않는다. 같은 출처에서 호출하므로 쿠키는 브라우저가 자동으로 보낸다.
 - FE는 `AUTH_TOKEN_EXPIRED`를 받으면 재발급을 한 번만 요청하고, 성공하면 원래 요청을 다시 보낸다. 동시에 받은 요청은 그 재발급 결과를 기다린다. `AUTH_REFRESH_RETRY`를 받으면 재발급을 최대 1회 더 시도하고, 실패하면 추가 반복 없이 재로그인을 안내한다([인증 설계](../design/auth.md)). 그 밖의 401은 7번 인증 오류 코드표에 따라 처리한다. `AUTH_TOKEN_INVALID`와 `AUTH_REFRESH_INVALID`·`AUTH_REFRESH_REUSED`는 인증 상태를 정리하고, `AUTH_LOGIN_FAILED`는 입력 화면에 안내하며, 인증 정보가 없는 `UNAUTHORIZED`는 로그인 안내를 한다. 로그인 API의 401은 재발급 대상으로 처리하지 않는다. (5번의 "4xx는 다시 요청하지 않는다"의 예외)
@@ -320,8 +375,8 @@ Controller와 DTO에 아래 내용을 반드시 적는다. 빠지면 Swagger에 
 - 역할은 `USER`, `ADMIN`이다. 권한이 없으면 403 `FORBIDDEN`을 반환한다.
 - 로그인이 필요한 API는 명세에 `@SecurityRequirement`로 표시한다.
 - 로그인 범위는 requirements의 접근권한을 따르며, 세 가지로 나눈다.
-  - 인증 필수: `/api/v1/members/me`와 그 하위 경로 전체, 그리고 다른 경로의 회원 전용 API(예: ETF 평가 작성 MVP-D08). 내 정보·탈퇴·계정 연결·비밀번호 변경·관심 ETF·회원 결과 저장·다시 보기는 `members/me` 아래에 둔다. 평가처럼 ETF 중심 경로에 있는 회원 전용 쓰기 API는 해당 메서드에 별도로 인증을 적용한다. 토큰이 없으면 401. 회원가입 `POST /api/v1/members` 등 공개 API와 평가 결과 조회는 공개 정책을 따른다.
-  - 인증 선택: 목록과 AI 추천 카드 API. 비회원은 같은 탭에 테스트 결과가 있으면 해당 성향을 반영하고, 없으면 ETF 카드 대신 테스트 안내를 표시한다. 회원은 계정에 저장된 테스트 결과와 관심 ETF를 각각 확인해 보유한 추천 요소를 반영한다. 관심 ETF 계산에는 필요한 임베딩이 준비돼야 하며 누락 시 MVP-L04·L09 정책을 따른다. 추천 점수와 화면별 후보 규칙은 MVP-L03~L06을 따른다. 토큰이 없다고 401을 내지 않는다. 토큰이 있는데 만료됐으면 `AUTH_TOKEN_EXPIRED`를 준다.
+  - 인증 필수: `/api/v1/members/me`와 그 하위 경로 전체, 그리고 다른 경로의 회원 전용 API(예: ETF 평가 작성 MVP-D08). 내 정보·탈퇴·계정 연결·비밀번호 변경·관심 ETF·회원 결과 저장·다시 보기는 `members/me` 아래에 둔다. 평가처럼 ETF 중심 경로에 있는 회원 전용 쓰기 API는 해당 메서드에 별도로 인증을 적용한다. 토큰이 없으면 401. 회원가입 `POST /api/v1/auth/signup` 등 공개 API와 평가 결과 조회는 공개 정책을 따른다.
+  - 인증 선택: 목록과 AI 추천 카드 API. 비회원은 같은 탭에 테스트 결과가 있으면 유형 세 축·투자 기간·관심 분야를 카드 요청에 전달한다. 서버는 값을 검증하고 위험 한도를 다시 계산해 성향을 반영한다(MVP-L03). 결과가 없으면 ETF 카드 대신 테스트 안내를 표시한다. 회원은 계정에 저장된 테스트 결과와 관심 ETF를 각각 확인해 보유한 추천 요소를 반영한다. 관심 ETF 계산에는 필요한 임베딩이 준비돼야 하며 누락 시 MVP-L04·L09 정책을 따른다. 추천 점수와 화면별 후보 규칙은 MVP-L03~L06을 따른다. 토큰이 없다고 401을 내지 않는다. 토큰이 있는데 만료됐으면 `AUTH_TOKEN_EXPIRED`를 준다.
   - 그 밖(인증 API, 목록 외 ETF 조회·검색·상세, 평가 결과 보기, 투자성향 테스트, 공유 화면)은 로그인 없이 쓴다.
 - 인증 오류 코드는 7번 '인증 오류 코드'를 따른다.
 - 토큰 발급·재발급·탈취 감지 방식과 결정 이유는 [인증 및 보안 설계](../design/auth.md) 를 따른다.
