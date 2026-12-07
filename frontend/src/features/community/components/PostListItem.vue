@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import peekLine from '@/assets/characters/peek-line.webp'
 import BaseBadge from '@/shared/components/BaseBadge.vue'
-import { formatPostDate } from '@/shared/format'
+import { formatPostDate, getCharacterImage } from '@/shared/format'
 import type { PostSummaryItem } from '../api/communityApi'
 
 defineProps<{ post: PostSummaryItem }>()
@@ -24,7 +23,7 @@ defineProps<{ post: PostSummaryItem }>()
       </div>
 
       <div class="flex items-center gap-2 text-12 text-ink-mute">
-        <!-- 탈퇴한 회원: 빈 회색 원. 결과 없는 회원: peek 플레이스홀더 (MVP-C10 완료 후 유형별 이미지로 교체) -->
+        <!-- 탈퇴한 회원: 빈 회색 원. 그 외: 유형 캐릭터(결과 없음이면 peek) -->
         <div
           v-if="post.authorNickname === null"
           class="size-5 flex-none rounded-full bg-sunken"
@@ -32,7 +31,7 @@ defineProps<{ post: PostSummaryItem }>()
         />
         <img
           v-else
-          :src="peekLine"
+          :src="getCharacterImage(post.characterType ?? null)"
           alt=""
           aria-hidden="true"
           class="size-5 flex-none rounded-full object-cover"
