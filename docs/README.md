@@ -51,6 +51,7 @@
 | [design/risk-level.md](design/risk-level.md) | 유지 | 위험 수준 6단계 경계·대체 기준, 위험 한도값, 계산 예 |
 | [design/risk-profile-content.md](design/risk-profile-content.md) | 유지 | 투자 스타일 테스트 문항·선택지 ID, 유형·근거 문구, 문항 버전 |
 | [design/server-migration.md](design/server-migration.md) | 유지 | 노트북 시연 기준으로 정한 것과 서버로 옮길 때 할 일 |
+| [design/design-system.md](design/design-system.md) | 유지 | 화면 기준: 디자인 토큰, 공통 UI 규칙, 캐릭터 사용 |
 | [design/erd.md](design/erd.md) | 임시 | 테이블 정의. Flyway 마이그레이션이 생기면 그쪽이 원본 |
 | [data/sources.md](data/sources.md) | 유지 | 데이터 출처, 이용 조건, 갱신 주기 |
 | [data/fields.md](data/fields.md) | 유지 | 출처별 응답 필드 |

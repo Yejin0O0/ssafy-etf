@@ -2,7 +2,7 @@
 
 > 원본: 노션 「FE」 (2026-12-03 내보내기에서 이전)
 
-> 핵심 규칙 요약은 `frontend/CLAUDE.md`에 둔다. 이 문서를 복사하지 않고 20~30줄 요약과 이 문서 링크만 담는다: 실행·테스트·검사 명령, 도메인 폴더 규칙(3번), 꼭 지킬 것(토큰을 localStorage·sessionStorage에 두지 않기, `package.json`에 없는 패키지 import 금지, 도메인 안쪽 파일 직접 import 금지). 파일은 FE 프로젝트를 만들 때 함께 만든다.
+> 핵심 규칙 요약은 `frontend/CLAUDE.md`에 둔다. 이 문서를 복사하지 않고 20~30줄 요약과 이 문서 링크만 담는다: 실행·테스트·검사 명령, 도메인 폴더 규칙(3번), 꼭 지킬 것(토큰을 localStorage·sessionStorage에 두지 않기, `package.json`에 없는 패키지 import 금지, 도메인 안쪽 파일 직접 import 금지, 스타일은 디자인 토큰 클래스만 쓰기). 파일은 FE 프로젝트를 만들 때 함께 만든다.
 
 >
 > **팀과 함께 정할 항목**
@@ -21,6 +21,8 @@
 - 상태 관리 : 서버 상태는 TanStack Query(`@tanstack/vue-query`), 화면 상태는 Pinia
 - HTTP 클라이언트 : axios (`shared/api/client.ts`의 `http` 인스턴스)
 - 테스트 : Vitest
+- 스타일 : Tailwind CSS v4 + 디자인 토큰 (11번)
+- UI 확인 : Storybook 10 (11번)
 - 패키지 매니저 : npm
 - Node 버전 : 26 (Active LTS). `frontend/.nvmrc`에 `26`을 적고, `package.json`의 `engines`도 같은 버전으로 맞춘다.
 - 각 패키지의 버전은 `package.json`에 적힌 버전을 따른다.
@@ -37,8 +39,12 @@
 | 빌드 결과 미리보기 | `npm run preview` |
 | 단위 테스트 | `npm run test:unit` |
 | 타입 검사 | `npm run type-check` |
-| 린트 | `npm run lint` |
+| 린트 (자동 수정) | `npm run lint` |
+| 린트·포맷 검사만 (CI와 같다) | `npm run check:lint` |
 | 포맷 | `npm run format` |
+| Storybook | `npm run storybook` |
+| Storybook 정적 빌드 | `npm run build-storybook` |
+
 - 위 명령은 create-vue 기본 구성 기준이다. 프로젝트 생성 후 `package.json`의 scripts와 대조해 확정한다.
 - 패키지는 `npm install`로만 추가하고 `package-lock.json`을 함께 커밋한다.
 - `package.json`에 선언하지 않은 패키지를 import하면 `npm run lint`가 오류를 낸다.
@@ -50,6 +56,7 @@
 - 포매터 : Prettier — 설정 파일 `frontend/.prettierrc.json`
 - 린터 : ESLint flat config — 설정 파일 `frontend/eslint.config.ts`
 - `.eslintrc*` 형식의 설정 파일은 쓰지 않는다.
+- create-vue 기본 구성에 oxlint가 들어 있어 `npm run lint`는 oxlint → ESLint 순서로 실행한다. 설정 파일은 `frontend/.oxlintrc.json`이다.
 
 | 패키지 | 역할 |
 | --- | --- |
@@ -66,10 +73,11 @@
 | 시점 | 실행 내용 | 도구 |
 | --- | --- | --- |
 | 커밋 전 | 변경된 파일만 Prettier 포맷 + ESLint 자동 수정 | `husky`, `lint-staged` |
-| PR | `lint`, `type-check`, `test:unit`, `build` | GitHub Actions. 실패하면 병합하지 않는다 |
+| PR | `check:lint`(oxlint·ESLint·Prettier를 고치지 않고 검사만), `type-check`, `test:unit`, `build` | GitHub Actions. 실패하면 병합하지 않는다 |
+
 - 커밋 훅은 `--no-verify`로 건너뛸 수 있다. 최종 기준은 PR의 CI 결과다.
-- CI 워크플로는 `.github/workflows/frontend-ci.yml`에 두고, `frontend/**`가 바뀐 PR에서만 실행한다.
-- `.git`은 저장소 루트에, `package.json`은 `frontend/`에 있다. husky를 설정할 때 이 경로 차이를 맞춘다. (husky 문서의 하위 폴더 프로젝트 설정 참고)
+- CI 워크플로는 `.github/workflows/frontend-ci.yml`에 두고, `frontend/**`가 바뀐 PR에서만 실행한다. 디자인 토큰 블록을 검사하는 테스트가 있어 `docs/design/design-system.md`가 바뀐 PR에서도 실행한다.
+- `.git`은 저장소 루트에, `package.json`은 `frontend/`에 있다. 그래서 `prepare` 스크립트가 `cd .. && husky frontend/.husky`로 훅을 건다. `npm ci`(또는 `npm install`)를 한 번 하면 커밋 훅이 켜진다. 훅 내용은 `frontend/.husky/pre-commit`, 검사 대상은 `package.json`의 `lint-staged`에 있다.
 - 커밋 없이 작업을 끝낼 때(AI 작업 포함)는 마치기 전에 `npm run lint`와 `npm run type-check`를 실행한다.
 - 린트 규칙을 끄는 주석(`eslint-disable`)은 이유를 함께 적을 때만 쓴다.
 
@@ -132,7 +140,7 @@ frontend/src/
 │   ├── api/                    # API 클라이언트, 명세에서 생성한 타입 (6. API 호출)
 │   ├── config/                 # 환경변수 읽기 (10. 환경변수)
 │   ├── components/             # BaseButton.vue, BaseErrorState.vue, BaseEmptyState.vue
-│   ├── composables/
+│   ├── composables/            # useToast.ts
 │   └── format/                 # 숫자·통화·날짜 표시 함수
 └── assets/
 ```
@@ -530,3 +538,11 @@ describe('formatPercent', () => {
 - 각자 `frontend/.env.local`을 만들어 값을 넣는다. `.gitignore`에 `*.local`이 있는지 확인한다.
 - 변수를 추가하면 `.env.example`과 `env.d.ts`의 `ImportMetaEnv` 타입을 함께 고친다.
 - `import.meta.env`는 `shared/config/env.ts`에서만 읽는다. 다른 파일은 여기서 import한다.
+
+## 11. 스타일
+
+- 스타일은 Tailwind CSS v4로 작성한다. 선택 근거 : [FE 스타일링 : Tailwind CSS v4 + 디자인 토큰](../adr/0025-tailwind-css-v4.md)
+- 색·글자 크기·모서리·그림자는 디자인 토큰 클래스만 쓴다. `bg-[#2433d6]`, `text-[13px]` 같은 임의 값은 쓰지 않는다.
+- 상승·하락은 색만으로 알리지 않고 부호나 화살표를 함께 붙인다.
+- 토큰 목록, 공통 UI 규칙, 캐릭터 사용 규칙은 [디자인 시스템](../design/design-system.md)을 따른다.
+- `shared/components`의 공통 컴포넌트는 같은 폴더에 `BaseXxx.stories.ts`를 둔다. 선택 근거 : [FE UI 확인 : Storybook](../adr/0026-storybook-ui-catalog.md)

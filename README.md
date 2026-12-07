@@ -37,6 +37,7 @@ FE와 BE를 각각 별도 터미널에서 실행한다. 실행 전 각 환경에
 | FE 개발 서버 | `frontend/` | `npm run dev` | `npm run dev` |
 | BE 서버 | `backend/` | `./mvnw spring-boot:run` | `.\mvnw.cmd spring-boot:run` |
 | FE 테스트 (1회) | `frontend/` | `npm run test:unit -- --run` | `npm run test:unit -- --run` |
+| FE Storybook | `frontend/` | `npm run storybook` | `npm run storybook` |
 | BE 테스트 | `backend/` | `./mvnw test` | `.\mvnw.cmd test` |
 
 - 전체 테스트는 FE와 BE 테스트를 각각 실행한다. 통합 실행 스크립트는 아직 정하지 않았다.

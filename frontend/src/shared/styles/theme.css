@@ -1,0 +1,118 @@
+/* 디자인 토큰. 기준 문서: docs/design/design-system.md */
+@theme {
+  /* Tailwind 기본값을 지우고 아래 토큰만 쓴다 */
+  --color-*: initial;
+  --text-*: initial;
+  --radius-*: initial;
+  --breakpoint-*: initial;
+
+  /* 글자 */
+  --color-ink: #0e1638;
+  --color-ink-body: #26305c;
+  --color-ink-label: #3a4778;
+  --color-ink-sub: #4b5a95;
+  --color-ink-mute: #5e6ca1;
+  --color-ink-faint: #9aa3c4;
+
+  /* 선 */
+  --color-line: #dde4f6;
+  --color-line-soft: #eef1f9;
+  --color-line-strong: #c9d3ef;
+
+  /* 바탕 */
+  --color-page: #f5f8ff;
+  --color-surface: #ffffff;
+  --color-sunken: #f1f4fc;
+  --color-white: #ffffff;
+
+  /* 브랜드 */
+  --color-brand: #2433d6;
+  --color-brand-hover: #1d29b8;
+  --color-focus: #2f6bff;
+  --color-brand-soft: #eaf0ff;
+  --color-brand-line: #a9bfff;
+
+  /* 카드 */
+  --color-card: #14214f;
+  --color-card-deep: #0b1434;
+  --color-card-sub: #9fb6ff;
+
+  /* 강조 · 주의 */
+  --color-accent: #ff7a1a;
+  --color-caution: #c2410c;
+  --color-caution-soft: #fff4ec;
+  --color-caution-line: #ffd6bd;
+
+  /* 시세 */
+  --color-up: #e03229;
+  --color-down: #0e6fb3;
+
+  /* 위험 수준: 1단계가 가장 위험(가장 진함), 빈 칸은 회색 */
+  --color-risk-1: #b8390a;
+  --color-risk-2: #d64f10;
+  --color-risk-3: #f26b1d;
+  --color-risk-4: #f88b45;
+  --color-risk-5: #faab76;
+  --color-risk-6: #fcc9a5;
+  --color-risk-empty: #e6e9f2;
+
+  /* 고정 */
+  --color-like: #ff5a5f;
+  --color-kakao: #fee500;
+
+  /* 장식 (투자 스타일 결과·공유 화면 전용) */
+  --color-tape-peach: #ffc9a3;
+  --color-tape-lime: #dcee6b;
+  --color-tape-violet: #c9b2f6;
+
+  /* 글꼴 */
+  --font-sans:
+    'Pretendard Variable', Pretendard, -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR',
+    sans-serif;
+  --font-mono:
+    'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* 글자 크기 (px 숫자로 부른다: text-15) */
+  --text-12: 0.75rem;
+  --text-12--line-height: 1.6;
+  --text-13: 0.8125rem;
+  --text-13--line-height: 1.6;
+  --text-14: 0.875rem;
+  --text-14--line-height: 1.6;
+  --text-15: 0.9375rem;
+  --text-15--line-height: 1.6;
+  --text-16: 1rem;
+  --text-16--line-height: 1.6;
+  --text-18: 1.125rem;
+  --text-18--line-height: 1.5;
+  --text-20: 1.25rem;
+  --text-20--line-height: 1.3;
+  --text-24: 1.5rem;
+  --text-24--line-height: 1.3;
+  --text-30: 1.875rem;
+  --text-30--line-height: 1.3;
+  --text-44: 2.75rem;
+  --text-44--line-height: 1.15;
+
+  /* 자간 */
+  --tracking-tight: -0.02em;
+  --tracking-tighter: -0.04em;
+
+  /* 모서리 */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-2xl: 20px;
+
+  /* 그림자 */
+  --shadow-hover: 0 18px 30px -20px rgb(14 22 56 / 0.4);
+  --shadow-pop: 0 22px 40px -22px rgb(14 22 56 / 0.35);
+  --shadow-hero: 0 30px 50px -30px rgb(14 22 56 / 0.6);
+
+  /* 모션 */
+  --ease-soft: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  /* 화면 구간: 900px 이하가 모바일 */
+  --breakpoint-desktop: 56.3125rem;
+}
