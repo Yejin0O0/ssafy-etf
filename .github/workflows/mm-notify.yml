@@ -23,10 +23,10 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           set -u
-          # 웹훅 시크릿이 없으면(포크 PR, 설정 전) 알림을 보내지 않고 끝낸다.
+          # 알림을 쓰는 레포라 시크릿이 빠지면 조용히 넘어가지 않고 실패시킨다.
           if [ -z "${WEBHOOK_URL:-}" ]; then
-            echo "::warning::MM_WEBHOOK_URL 시크릿이 없어 Mattermost 알림을 건너뛴다."
-            exit 0
+            echo "::error::MM_WEBHOOK_URL 시크릿이 없다. Settings > Secrets and variables > Actions에 넣는다."
+            exit 1
           fi
           E="$GITHUB_EVENT_PATH"
           MAP="${USER_MAP:-}"
