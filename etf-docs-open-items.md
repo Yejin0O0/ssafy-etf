@@ -19,7 +19,7 @@
 | 4 | 화면·라우트·권한·로그인 복귀 대응표를 만든다 | 수직 기능 구현 전 | 2-1 A17 |
 | 5 | 8유형 콘텐츠와 축별 근거 문장을 채우고, 문항 버전이 바뀐 제출과 공유 URL 입력의 규칙을 정한다(테스트 담당, 3·4와 함께 진행) | 결과 화면·공유 구현 전 | 2-1 A15·A20·A21 |
 | 6 | 커뮤니티의 FE·BE 도메인 구조와 삭제된 글에 대한 쓰기 규칙을 정한다 | 커뮤니티 구현 전 | 2-1 A22·A23 |
-| 7 | Spotless 포매터의 Java 25 처리를 실행으로 확인하고, FE·BE CI 워크플로를 만들어 문서와 대조한다 | FE·BE 프로젝트 생성 때 | 2-1 A14·A18 |
+| 7 | CI에 이미지 생성 단계를 붙이고, 동작 중인 검사와 도입 예정 검사를 문서에서 구분할지 정한다 | 시연용 Dockerfile·compose를 만들 때 | 2-1 A18 |
 | 8 | 수동 배치 실행 주체, 상장일을 모르는 ETF의 판정, 가격 단위 조정 근거를 정한다 | 데이터 수집·위험 계산 구현 전 | 2-1 A27·A28, 2-2 C14 |
 | 9 | 실제 호출로 확인한다. C10 → C11 → C12 → C13 → C8 → C9 → C7 순서로 보고, C1·C3~C6은 낮다 | 데이터 수집 구현 때 | 2-2 |
 | 10 | DB 복원 후 인증 상태를 확인하는 조건을 시연 준비에 적는다 | 시연 준비 전 | 2-1 A26 |
@@ -42,11 +42,10 @@
 
 | # | 질문 | 관련 | 위치 | 담당 | 언제까지 |
 |---|---|---|---|---|---|
-| A14 | BE 품질 도구 구성은 정했다(2026-12-04). 남은 것: Spotless Eclipse 포매터가 Java 25 새 문법을 처리하는지 실제 실행으로 확인 | 공통 | [backend.md](docs/conventions/backend.md) 2절 "도입할 때 확인할 것" | BE | BE 프로젝트 생성 때 |
 | A15 | 8유형 이름·한마디·설명·이미지와 축별 근거 문장 6개. 문항 11개·선택지 ID·거부권·표시 순서·문항 버전 1은 채웠다. 채점·결과 화면·공유 OG·응답 로그(T10)·회원 결과(T12)가 모두 이 원본을 읽는다 | MVP-T05·T07·T09 | [risk-profile-content.md](docs/design/risk-profile-content.md) '미정' 칸 | 테스트 담당 | 결과 화면 구현 전 |
 | A16 | 핵심 테이블의 키·유니크·삭제 동작·보관 기간: 회원 결과·비회원 임시 결과·이전 성공 기록, 응답·이벤트 로그, 관심 ETF·평가(`(회원, 종목)` 유니크), 이메일 인증·로그인 잠금·재설정 링크, 커뮤니티 게시글·댓글(초안은 erd.md 커뮤니티 테이블), 약관 동의 버전을 저장할지. Flyway 첫 마이그레이션이 원본이 되고, 탈퇴·결과 이전 로직이 이 관계(CASCADE·SET NULL, 임시 결과 24시간, 로그 보관)에 기대므로 먼저 정한다. 배치 테이블은 수집 구현 때 추가해도 된다 | MVP-A01·A02·A04·A06·T10·T11·T12·W01·D08·C03·C07 | [erd.md](docs/design/erd.md) | 팀 | 첫 Flyway 마이그레이션 전 |
 | A17 | 화면·라우트·권한·로그인 복귀 대응표: 화면마다 URL 소유(FE/BE), 권한(공개·선택·필수·시스템), 로그인 후 복귀 위치·이어갈 동작, 요구사항 ID. 대상: 홈/목록, 상세, 관심 목록, 내 정보, 커뮤니티, 테스트·결과·공유(`/share/{code}` BE, `/test/shared/{code}` FE), 카카오 콜백, 재설정 링크. FE 라우터, BE 보안 설정, Vite 프록시 대상(`/api`, `/share`)이 이 표에서 나온다. 지금은 API 규약 9절, A03, T09, ADR 0017에 흩어져 있다 | MVP-A03·D01·T09·W03·C01~C03·C07 등 | 새 문서(`docs/design/`) | 팀 | 수직 기능 구현 전 |
-| A18 | FE·BE CI 워크플로 작성과 문서 대조: 실행 명령, 변경 경로별 실행 조건, 이미지 생성 단계, PR 검사 기준이 [FE 규약](docs/conventions/frontend.md) 2절·[BE 규약](docs/conventions/backend.md)·[ADR 0007](docs/adr/0007-single-server-docker-compose.md)과 맞는지 확인하고, 동작 중인 검사와 도입 예정 검사를 문서에서 구분할지 정한다 | 공통 | [워크플로 목록](.github/workflows/) | FE·BE | FE·BE 프로젝트 생성 때 |
+| A18 | FE·BE CI 워크플로는 만들었다(2026-12-07, `frontend-ci.yml`·`backend-ci.yml`, 실행 명령과 변경 경로 조건은 각 규약과 맞춤). 남은 것: [ADR 0007](docs/adr/0007-single-server-docker-compose.md)의 이미지 생성 단계(Dockerfile과 시연용 compose가 아직 없다), 동작 중인 검사와 도입 예정 검사를 문서에서 구분할지 | 공통 | [워크플로 목록](.github/workflows/) | FE·BE | 시연용 Dockerfile·compose를 만들 때 |
 | A19 | 일반 목록의 행 구성 원본: 행 필드·표시 단위·행 클릭 동작을 L01에 적고 검색·관심 목록이 참조하게 한다. 상장폐지 행, 상단 날짜와 다른 행(종가 미갱신)도 적는다. 지금은 초안에만 있다 | MVP-L01·S02·W03 | [etf-list.md](docs/requirements/etf-list.md) L01, [목록 행 초안](.scratch/etf-list/issues/05-list-row-display.md) | 팀 | 목록 행 초안을 이슈로 올리기 전 |
 | A20 | 진행 중 문항 버전이 바뀌었을 때의 제출 규칙: 채점 버전, 그 버전의 11문항·선택지 검증, 지원을 끝낸 버전의 재시작 안내. 문항 중복·빠진 응답·다른 문항의 선택지·지원하는 구버전 제출 사례 | MVP-T02~T04 | [risk-profile.md](docs/requirements/risk-profile.md), [테스트 콘텐츠](docs/design/risk-profile-content.md#5-문항-버전) | 테스트 담당 | 테스트 제출 구현 전 |
 | A21 | 공유 URL `period`·`topic`·`ref`의 직렬화와 빠지거나 알 수 없는 값의 처리: 태그·이동·집계 결과, '상관없음'·한글·`AI·기술` 왕복 보존, 새 창에서도 같은 유형 | MVP-T08~T11 | [risk-profile.md](docs/requirements/risk-profile.md), [테스트 콘텐츠](docs/design/risk-profile-content.md) | 테스트 담당 | 공유 구현 전 |

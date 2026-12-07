@@ -1,0 +1,105 @@
+# 로컬 DB 구축
+
+> BE를 로컬에서 실행하려면 MySQL에 아래 DB와 계정이 있어야 한다. 설정 원본은 `backend/src/main/resources/application-local.yml`과 `backend/.env.example`이다. 시크릿 관리 규칙은 [BE 컨벤션](backend.md) 9절을 따른다.
+
+## 1. 팀 공통 값
+
+모든 팀원이 같은 이름을 쓴다. 이름이 같아야 `application-local.yml`을 고치지 않고 실행된다.
+
+| 항목 | 값 |
+| --- | --- |
+| MySQL 버전 | 8.4 |
+| 주소 | `localhost:3306` |
+| 데이터베이스 | `etf` (문자셋 `utf8mb4`, 정렬 `utf8mb4_0900_ai_ci`) |
+| 계정 | `etf` |
+| 비밀번호 | 각자 정한다. `backend/.env`에만 적고 커밋하지 않는다 |
+| 권한 | `etf` 데이터베이스 전체. Flyway가 테이블을 만들고 바꾸므로 DDL 권한이 필요하다 |
+
+- 테이블은 직접 만들지 않는다(Workbench에서도 만들지 않는다). BE를 실행하면 Flyway가 `backend/src/main/resources/db/migration/`의 마이그레이션을 적용한다.
+- 운영(`prod`)은 이 값을 쓰지 않는다. 배포 환경의 환경변수로 주입한다.
+
+## 2. MySQL 준비
+
+둘 중 하나만 쓴다. 둘 다 3306 포트를 쓰므로 동시에 켜지 않는다.
+
+### A. MySQL을 직접 설치한 경우 (MySQL Workbench)
+
+MySQL 8.4 서버와 MySQL Workbench가 설치돼 있고, 서비스가 실행 중이어야 한다(Windows: 서비스 `MySQL84`, macOS: `brew services start mysql@8.4`).
+
+Workbench는 버전마다 메뉴 구성이 다르다. 그래서 메뉴를 찾아 누르지 않고, 어느 버전에나 있는 SQL 편집기에서 SQL을 실행한다.
+
+1. Workbench에서 root 계정 연결을 연다. 연결이 없으면 새 연결을 만들어 Host `localhost`, Port `3306`, User `root`로 접속한다. 서버 버전 경고가 나오면 계속 진행한다.
+2. 연결이 열리면 가운데 SQL 편집기(`Untitled-1.sql` 같은 탭)에 아래를 붙여 넣는다. `비밀번호`는 직접 정한 값으로 바꾼다.
+
+    ```sql
+    CREATE DATABASE IF NOT EXISTS etf CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+    CREATE USER IF NOT EXISTS 'etf'@'localhost' IDENTIFIED BY '비밀번호';
+    GRANT ALL PRIVILEGES ON etf.* TO 'etf'@'localhost';
+    ```
+
+3. 위쪽의 `Run`(번개 아이콘) 버튼으로 전체를 실행한다. 아래 `Output`에 세 줄 모두 성공으로 나오면 된다.
+4. 왼쪽 `SCHEMAS` 목록에 `etf`가 보이는지 확인한다. 안 보이면 목록의 새로고침 아이콘을 누른다.
+5. SQL 편집기 탭은 저장하지 않고 닫는다. 비밀번호가 파일에 남는다.
+
+### B. Docker를 쓰는 경우
+
+1. 먼저 4절 `.env`를 작성한다. compose가 `.env`의 `DB_USERNAME`, `DB_PASSWORD`로 계정을 만든다.
+2. `backend/`에서 실행한다.
+
+    ```powershell
+    docker compose up -d
+    ```
+
+- `etf` 데이터베이스와 계정이 함께 만들어지고, 데이터는 `mysql-data` 볼륨에 남는다.
+- root 비밀번호는 무작위로 만들어진다. root가 필요한 작업은 하지 않는다.
+- `.env`의 계정을 나중에 바꾸면 기존 볼륨에는 반영되지 않는다. 6절의 초기화를 한다.
+
+## 3. 접속 확인
+
+Workbench에서 `etf` 계정으로 연결을 하나 더 만든다. 이후 DB를 볼 때도 root가 아니라 이 연결을 쓴다.
+
+1. 새 연결을 만든다. Host `localhost`(BE 접속 주소와 같게), Port `3306`, User `etf`, 기본 스키마는 `etf`.
+2. 비밀번호를 넣고 연결한다. 연결되고 `SCHEMAS`에 `etf`가 보이면 계정과 권한이 맞다.
+
+Docker를 쓰는 경우도 같은 방법으로 확인한다.
+
+## 4. `.env` 작성
+
+`backend/.env.example`을 `backend/.env`로 복사하고 비밀번호를 채운다.
+
+```text
+DB_USERNAME=etf
+DB_PASSWORD=2절에서 정한 비밀번호
+```
+
+- `.env`는 `.gitignore`에 있어 커밋되지 않는다. 다른 사람에게 보내지 않는다.
+- BE는 `backend/`를 작업 폴더로 실행해야 `.env`를 읽는다. IDE 실행 설정의 작업 폴더도 `backend/`로 둔다.
+
+## 5. BE 실행으로 확인
+
+```powershell
+.\mvnw.cmd spring-boot:run
+```
+
+- macOS·Linux는 `./mvnw spring-boot:run`.
+- 로그에 `Database: jdbc:mysql://localhost:3306/etf ... (MySQL 8.4)`와 `Started EtfApplication`이 나오면 된다. 처음 실행하면 Flyway가 `flyway_schema_history` 테이블을 만든다.
+- 마이그레이션·Mapper가 아직 없으면 `No migrations found`, `No MyBatis mapper was found` 경고가 나온다. 첫 기능이 들어오면 사라지는 경고라 무시한다.
+- 다른 터미널에서 `http://localhost:8080/api/v1/health`가 `{"status":"UP"}`를 주는지 본다.
+
+## 6. 초기화
+
+마이그레이션을 처음부터 다시 적용하고 싶을 때 쓴다. 데이터가 모두 지워진다.
+
+- 직접 설치: Workbench root 연결의 SQL 편집기에서 `DROP DATABASE etf;`를 실행한 뒤, 2절 A의 SQL 중 첫 줄(`CREATE DATABASE`)만 다시 실행한다. 계정과 권한은 남아 있다.
+- Docker: `docker compose down -v`로 볼륨까지 지운 뒤 `docker compose up -d`.
+
+## 7. 자주 나는 오류
+
+| 오류 | 원인과 해결 |
+| --- | --- |
+| `Could not resolve placeholder 'DB_USERNAME'` | `backend/.env`가 없거나, 작업 폴더가 `backend/`가 아니다 |
+| `Access denied for user 'etf'@'localhost'` | 비밀번호가 `.env`와 다르거나 계정이 없다. 3절로 확인한다 |
+| `Unknown database 'etf'` | 2절 A의 `CREATE DATABASE`를 실행하지 않았다 |
+| `Communications link failure` | MySQL이 꺼져 있거나 3306이 아닌 포트에서 실행 중이다 |
+| `Public Key Retrieval is not allowed` | MySQL이 SSL 없이 실행 중일 때 난다. 접속 주소를 각자 바꾸지 말고 팀에 알려 `application-local.yml`을 함께 고친다 |
+| Docker 실행 시 `port is already allocated` | 직접 설치한 MySQL이 3306을 쓰고 있다. 하나만 켠다 |

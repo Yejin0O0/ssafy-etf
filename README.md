@@ -29,7 +29,9 @@ FE와 BE를 한 저장소에서 관리하는 모노레포다. FE의 세부 구�
 
 ## 실행과 테스트
 
-FE와 BE를 각각 별도 터미널에서 실행한다. 실행 전 각 환경에 필요한 설정과 환경변수를 준비한다.
+FE와 BE를 각각 별도 터미널에서 실행한다. FE는 `/api` 요청을 Vite 프록시로 BE(`localhost:8080`)에 넘긴다.
+
+BE를 처음 실행하기 전에 [로컬 DB 구축](docs/conventions/local-db.md)대로 MySQL 8.4에 `etf` 데이터베이스·계정을 만들고 `backend/.env`를 작성한다.
 
 | 작업 | 위치 | macOS / Linux | Windows PowerShell |
 | --- | --- | --- | --- |
@@ -39,9 +41,11 @@ FE와 BE를 각각 별도 터미널에서 실행한다. 실행 전 각 환경에
 | FE 테스트 (1회) | `frontend/` | `npm run test:unit -- --run` | `npm run test:unit -- --run` |
 | FE Storybook | `frontend/` | `npm run storybook` | `npm run storybook` |
 | BE 테스트 | `backend/` | `./mvnw test` | `.\mvnw.cmd test` |
+| BE 전체 검사 (CI와 같다) | `backend/` | `./mvnw verify` | `.\mvnw.cmd verify` |
+| FE API 타입 생성 (BE 실행 중) | `frontend/` | `npm run gen:api` | `npm run gen:api` |
 
 - 전체 테스트는 FE와 BE 테스트를 각각 실행한다. 통합 실행 스크립트는 아직 정하지 않았다.
-- 위 명령은 `package.json` scripts와 Maven Wrapper가 준비된 경우를 기준으로 한다. 프로젝트를 만든 뒤 실제 설정과 대조해 확정한다.
+- 더 많은 명령은 [frontend/CLAUDE.md](frontend/CLAUDE.md)와 [backend/CLAUDE.md](backend/CLAUDE.md)에 있다.
 - API 명세는 BE 서버를 띄운 뒤 Swagger UI(`/swagger-ui.html`)에서 본다.
 
 ## 문서

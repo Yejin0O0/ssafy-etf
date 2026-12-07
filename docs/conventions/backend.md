@@ -58,15 +58,18 @@
 - `google-java-format`을 쓰지 않는다. 핵데이는 하드탭을 쓰므로 충돌한다.
 - 실행 환경: 로컬에서 커밋 전 `spotless:apply`, PR마다 CI에서 `verify`를 돌리고 실패하면 병합하지 않는다.
 
-### 도입할 때 확인할 것
+### 버전을 바꿀 때 확인할 것
+
+2026-12-07 BE 프로젝트를 만들며 아래를 확인했고 `verify`가 통과했다. 도구 버전을 바꿀 때 다시 확인한다.
 
 - maven-checkstyle-plugin에 들어 있는 Checkstyle은 오래된 버전이다. 플러그인 `<dependencies>`에 `com.puppycrawl.tools:checkstyle:14.5.0`을 직접 지정해야 Java 25 문법을 해석한다.
-- Spotless의 Eclipse 포매터가 Java 25 새 문법(compact source file, `import module` 등)을 처리하는지 확인한 자료가 없다. 해당 문법이 든 파일로 `spotless:check`를 돌려 본다. 실패하면 Eclipse 엔진 버전을 올리거나 그 문법을 쓰지 않기로 정한다.
+- Spotless 3.12.0의 Eclipse 포매터와 Checkstyle 14.5.0은 Java 25 새 문법(`import module`, compact source file, 생성자 본문의 `super()` 앞 문장, 이름 없는 변수 `_`)을 처리한다. 해당 문법이 든 파일로 `spotless:apply`·`spotless:check`·`checkstyle:check`를 돌려 확인했다.
 - SpotBugs는 4.9.3 이하에서 Java 25 클래스 파일을 분석하지 못한다. 4.10.x 이상을 쓴다.
 - 설정을 적용하고 `verify`가 통과하는 것을 확인하기 전에는 도입 완료로 보지 않는다.
 
 ## 3. 패키지 구조
 
+- 루트 패키지는 `com.ssafy.etf`다. 도메인 패키지는 그 아래에 둔다(`com.ssafy.etf.auth`).
 - 패키지는 서비스의 도메인을 기준으로 나눈다. 도메인 목록은 아래 표이고, FE `features/` 폴더도 같은 목록을 쓴다.
 
 | 도메인 | BE 패키지 | FE 폴더 | 담는 기능 |
@@ -244,6 +247,7 @@ com.example
 - 단위 테스트는 개별 기능을 분리해 검증하고, 통합 테스트는 여러 구성 요소의 연결을 검증한다.
 - 테스트는 실행 순서에 의존하지 않게 작성하고, 운영 DB와 실제 사용자 데이터를 사용하지 않는다.
 - 테스트 파일은 대상 코드와 같은 패키지 경로에 두고, 클래스 이름은 `Test`로 끝낸다.
+- 테스트 메서드 이름은 영문 camelCase로 쓰고, 무엇을 확인하는지는 `@DisplayName`에 한국어로 적는다. 한글 메서드 이름은 Checkstyle(`MethodName`)이 막는다.
 - 작업을 마치기 전에 관련 테스트를 실행한다.
 - 테스트 도구 : `spring-boot-starter-test`(JUnit 6, AssertJ, Mockito)와 `spring-boot-starter-webmvc-test`(`@WebMvcTest`). Spring Boot 4부터 `@WebMvcTest`는 별도 스타터에 있다.
     - Service·Domain은 스프링 없이 단위 테스트하고, 의존 객체는 Mockito로 대신한다.
@@ -256,6 +260,7 @@ com.example
 ## 9. 설정·시크릿
 
 - 로컬 개발에 필요한 API 키, DB 비밀번호 등 시크릿은 `backend/.env` 파일로 관리한다.
+- 로컬 DB의 데이터베이스·계정 이름(팀 공통값)과 준비 순서는 [로컬 DB 구축](local-db.md)을 따른다.
 - `.env`는 `.gitignore`에 추가하고 실제 시크릿을 코드나 Git 저장소에 올리지 않는다.
 - 필요한 변수 이름과 설정 방법은 실제 값 없이 `backend/.env.example`에 작성해 공유한다.
 - 로컬·운영 환경의 설정을 구분하며, 운영 시에는 배포 환경의 환경변수나 시크릿 관리 기능으로 주입한다.

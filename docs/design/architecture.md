@@ -48,7 +48,7 @@ flowchart LR
 
 ## 실행·배포 환경
 
-**로컬** : Vite 개발 서버(`/api`와 공유 HTML용 `/share/{code}` → proxy) → Spring Boot → MySQL(docker-compose)
+**로컬** : Vite 개발 서버(`/api`와 공유 HTML용 `/share/{code}` → proxy) → Spring Boot → MySQL(직접 설치 또는 docker compose, [로컬 DB 구축](../conventions/local-db.md))
 
 **시연(노트북)** : Nginx(`http://localhost`, Vue 정적 파일, `/api`·`/share/{code}` 프록시) → Spring Boot(API + @Scheduled 배치) → MySQL
 

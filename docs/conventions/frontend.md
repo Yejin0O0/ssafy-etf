@@ -230,6 +230,7 @@ export const etfKeys = {
 ```
 
 - 로컬 BE 서버를 실행한 뒤 생성한다.
+- openapi-typescript 7.x는 peer dependency로 TypeScript 5만 선언하지만 TypeScript 6에서도 생성이 된다(2026-12-07 확인). 그래서 `package.json`의 `overrides`로 프로젝트의 TypeScript를 쓰게 했다. TypeScript 6을 지원하는 버전이 나오면 `overrides`를 지운다.
 - 생성한 `shared/api/schema.d.ts`는 커밋하고, 손으로 고치지 않는다. ESLint·Prettier 검사 대상에서 제외한다.
 - API를 추가하거나 바꾼 PR에서는 `schema.d.ts`를 다시 생성해 함께 올린다. API 변경이 diff에 보이고, 깨진 FE 코드는 `type-check`에서 걸린다.
 
