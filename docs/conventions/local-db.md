@@ -172,6 +172,7 @@ $env:SPRING_PROFILES_ACTIVE="dummy"; .\mvnw.cmd spring-boot:run
 ```
 
 - macOS·Linux는 `SPRING_PROFILES_ACTIVE=dummy ./mvnw spring-boot:run`. IDE는 실행 설정의 Active profiles에 `dummy`를 넣는다.
+- 작업 폴더가 `backend/`가 아니면 Flyway가 `dummy-data/`를 찾지 못하고 경고(`Skipping filesystem location`)만 남긴 채 더미 데이터 없이 뜬다. IDE 실행 설정의 작업 폴더를 `backend/`로 둔다.
 - 로그에 `Database: jdbc:mysql://localhost:3307/etf_dummy`(직접 설치는 3306)가 나오면 된다. 배치 자동 실행은 꺼져 있다(`etf.batch.enabled: false`).
 - PowerShell은 같은 창에 `SPRING_PROFILES_ACTIVE`가 남는다. local로 돌아갈 때는 `Remove-Item Env:SPRING_PROFILES_ACTIVE`로 지우거나 새 창을 연다.
 

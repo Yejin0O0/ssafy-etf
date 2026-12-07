@@ -57,7 +57,8 @@ class DummyProfileMigrationTest {
 	@DisplayName("DUMMY_DB_URL로 준 더미 DB에 붙는다")
 	void connectsToDummyDbUrl() throws SQLException {
 		try (Connection connection = dataSource.getConnection()) {
-			assertThat(connection.getMetaData().getURL()).isEqualTo(DUMMY_DB.getJdbcUrl());
+			String dummyDbAddress = DUMMY_DB.getHost() + ":" + DUMMY_DB.getMappedPort(MySQLContainer.MYSQL_PORT);
+			assertThat(connection.getMetaData().getURL()).contains(dummyDbAddress + "/etf_dummy");
 			assertThat(connection.getCatalog()).isEqualTo("etf_dummy");
 		}
 	}

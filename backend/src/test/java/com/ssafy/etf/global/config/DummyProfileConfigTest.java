@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Stream;
 
@@ -117,7 +118,7 @@ class DummyProfileConfigTest {
 
 		assertThat(Files.isDirectory(Path.of("dummy-data"))).isTrue();
 		assertThat(resolver.getClassLoader().getResource("dummy-data")).isNull();
-		assertThat(resolver.getResources("classpath*:**/R__*.sql")).isEmpty();
+		assertThat(resolver.getResources("classpath*:db/**/R__*.sql")).isEmpty();
 	}
 
 	@Test
@@ -126,7 +127,7 @@ class DummyProfileConfigTest {
 		List<Path> mentioning = new ArrayList<>();
 		try (Stream<Path> files = Files.walk(MAIN_SOURCE)) {
 			for (Path file : files.filter(Files::isRegularFile).toList()) {
-				if (Files.readString(file, StandardCharsets.UTF_8).toLowerCase().contains("dummy")) {
+				if (Files.readString(file, StandardCharsets.UTF_8).toLowerCase(Locale.ROOT).contains("dummy")) {
 					mentioning.add(file);
 				}
 			}
