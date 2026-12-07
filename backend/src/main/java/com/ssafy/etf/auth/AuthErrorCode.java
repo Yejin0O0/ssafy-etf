@@ -16,7 +16,7 @@ public enum AuthErrorCode implements ErrorCode {
 	AUTH_REFRESH_INVALID,
 	/** 사용한 지 10초 안에 다시 온 Refresh(동시 요청) */
 	AUTH_REFRESH_RETRY,
-	/** 사용한 지 10초 넘게 지나 다시 온 Refresh(탈취 의심). 그 묶음을 끝낸다 */
+	/** 사용한 지 10초 이상 지나 다시 온 Refresh(탈취 의심). 그 묶음을 끝낸다 */
 	AUTH_REFRESH_REUSED;
 
 	@Override
