@@ -1,0 +1,19 @@
+import { describe, expect, it } from 'vitest'
+
+import { DEFAULT_ERROR_MESSAGE, getErrorMessage } from './errorMessages'
+import { ApiError, NetworkError } from './errors'
+
+describe('getErrorMessage', () => {
+  it('네트워크 끊김과 시간 초과를 서버 오류와 다르게 안내한다', () => {
+    const offline = getErrorMessage(new NetworkError('offline'))
+    const timeout = getErrorMessage(new NetworkError('timeout'))
+
+    expect(offline).not.toBe(DEFAULT_ERROR_MESSAGE)
+    expect(timeout).not.toBe(DEFAULT_ERROR_MESSAGE)
+    expect(offline).not.toBe(timeout)
+  })
+
+  it('표에 없는 코드는 기본 메시지를 보여준다', () => {
+    expect(getErrorMessage(new ApiError(500, 'SOMETHING_NEW', []))).toBe(DEFAULT_ERROR_MESSAGE)
+  })
+})
