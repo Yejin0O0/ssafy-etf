@@ -2,6 +2,8 @@ package com.ssafy.etf.community;
 
 import java.time.OffsetDateTime;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 /**
  * 게시글 목록 항목 (MVP-C01).
  *
@@ -10,12 +12,12 @@ import java.time.OffsetDateTime;
  * @param etfIsDelisted ETF 태그가 상장폐지면 true. etfTicker가 null이면 null
  */
 public record PostSummaryItem(
-	long id,
-	String title,
-	String authorNickname,
-	String characterType,
-	OffsetDateTime createdAt,
-	int commentCount,
-	String etfTicker,
-	Boolean etfIsDelisted) {
+	@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long id,
+	@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String title,
+	@Schema(nullable = true) String authorNickname,
+	@Schema(nullable = true) String characterType,
+	@Schema(requiredMode = Schema.RequiredMode.REQUIRED) OffsetDateTime createdAt,
+	@Schema(requiredMode = Schema.RequiredMode.REQUIRED) int commentCount,
+	@Schema(nullable = true) String etfTicker,
+	@Schema(nullable = true) Boolean etfIsDelisted) {
 }
