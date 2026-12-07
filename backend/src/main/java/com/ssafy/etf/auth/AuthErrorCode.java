@@ -5,7 +5,7 @@ import org.springframework.http.HttpStatus;
 import com.ssafy.etf.global.exception.ErrorCode;
 
 /**
- * 인증 오류 코드 (API 규약 7절 인증 오류 코드, 인증 설계 05). 가입 코드는 그 기능을 만들 때 더한다.
+ * 인증 오류 코드 (API 규약 7절 인증·도메인 오류 코드, 인증 설계 05).
  */
 public enum AuthErrorCode implements ErrorCode {
 	/** Access 토큰 만료. FE는 재발급 후 다시 요청한다 */
@@ -21,7 +21,13 @@ public enum AuthErrorCode implements ErrorCode {
 	/** 이메일 또는 비밀번호 불일치. 어느 쪽인지, 가입 여부는 드러내지 않는다 */
 	AUTH_LOGIN_FAILED(HttpStatus.UNAUTHORIZED),
 	/** 같은 이메일로 5번 연속 실패해 10분 동안 잠김. 가입하지 않은 이메일도 같다 */
-	AUTH_LOGIN_LOCKED(HttpStatus.TOO_MANY_REQUESTS);
+	AUTH_LOGIN_LOCKED(HttpStatus.TOO_MANY_REQUESTS),
+	/** 이메일 인증 코드가 틀림. 본문 {@code remainingAttempts}에 남은 횟수를 담는다 */
+	AUTH_VERIFICATION_CODE_MISMATCH(HttpStatus.BAD_REQUEST),
+	/** 이메일 인증 코드가 만료됐거나, 5번 틀렸거나, 새 코드로 바뀌었거나, 이미 확인함 */
+	AUTH_VERIFICATION_CODE_EXPIRED(HttpStatus.GONE),
+	/** 인증 증표가 없거나, 만료됐거나, 이미 썼거나, 새 코드 발송으로 무효. 이유를 구분하지 않는다 */
+	AUTH_VERIFICATION_PROOF_EXPIRED(HttpStatus.GONE);
 
 	private final HttpStatus status;
 
