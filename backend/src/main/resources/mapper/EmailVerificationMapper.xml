@@ -15,6 +15,7 @@
 	<resultMap id="emailVerification" type="com.ssafy.etf.auth.EmailVerification">
 		<constructor>
 			<arg column="code_hash" javaType="java.lang.String"/>
+			<arg column="previous_code_hash" javaType="java.lang.String"/>
 			<arg column="fail_count" javaType="_int"/>
 			<arg column="sent_at" javaType="java.time.Instant"/>
 			<arg column="expires_at" javaType="java.time.Instant"/>
@@ -25,7 +26,7 @@
 	</resultMap>
 
 	<select id="findForUpdate" resultMap="emailVerification">
-		SELECT code_hash, fail_count, sent_at, expires_at, verified_at, proof_expires_at, proof_used_at
+		SELECT code_hash, previous_code_hash, fail_count, sent_at, expires_at, verified_at, proof_expires_at, proof_used_at
 		FROM email_verification
 		WHERE email = #{email}
 		FOR UPDATE
@@ -33,7 +34,7 @@
 
 	<update id="overwriteCode">
 		UPDATE email_verification
-		SET code_hash = #{codeHash}, fail_count = 0, sent_at = #{sentAt}, expires_at = #{expiresAt},
+		SET previous_code_hash = NULLIF(code_hash, ''), code_hash = #{codeHash}, fail_count = 0, sent_at = #{sentAt}, expires_at = #{expiresAt},
 			verified_at = NULL, proof_hash = NULL, proof_expires_at = NULL, proof_used_at = NULL
 		WHERE email = #{email}
 	</update>

@@ -4,6 +4,8 @@
 CREATE TABLE email_verification (
 	email            VARCHAR(320) NOT NULL COLLATE utf8mb4_bin,
 	code_hash        CHAR(64)     NOT NULL,
+	-- 바로 전에 보낸 코드. 사용자가 이전 메일의 코드를 넣으면 틀림(400)이 아니라 무효(410)로 답하려고 둔다
+	previous_code_hash CHAR(64)   NULL,
 	-- 이 코드로 틀린 횟수. 5번이면 코드가 무효다
 	fail_count       INT          NOT NULL,
 	sent_at          DATETIME(6)  NOT NULL,

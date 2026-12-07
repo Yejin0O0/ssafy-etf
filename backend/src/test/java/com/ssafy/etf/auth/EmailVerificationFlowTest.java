@@ -1,6 +1,7 @@
 package com.ssafy.etf.auth;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.assertj.core.api.Assumptions.*;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -14,6 +15,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 
 import com.ssafy.etf.global.exception.BusinessException;
+import com.ssafy.etf.global.exception.CommonErrorCode;
 import com.ssafy.etf.support.DbTest;
 import com.ssafy.etf.support.MutableClock;
 
@@ -66,6 +68,36 @@ class EmailVerificationFlowTest {
 
 		assertThat(confirmFails("late@example.com", lateCode).getErrorCode())
 			.isEqualTo(AuthErrorCode.AUTH_VERIFICATION_CODE_EXPIRED);
+	}
+
+	@Test
+	@DisplayName("1분 안에 다시 보내면 TOO_MANY_REQUESTS와 남은 초를 주고 메일은 가지 않는다")
+	void rejectsResendWithinOneMinute() {
+		service.send(EMAIL);
+		clock.advance(Duration.ofSeconds(59));
+
+		BusinessException ex = catchThrowableOfType(BusinessException.class, () -> service.send(EMAIL));
+
+		assertThat(ex.getErrorCode()).isEqualTo(CommonErrorCode.TOO_MANY_REQUESTS);
+		assertThat(ex.getProperties()).containsEntry(BusinessException.RETRY_AFTER_SECONDS, 1L);
+		assertThat(mailSender.sent()).hasSize(1);
+	}
+
+	@Test
+	@DisplayName("1분이 지나면 새 코드를 보내고, 이전 코드는 410이고 새 코드는 맞다")
+	void resendInvalidatesPreviousCode() {
+		service.send(EMAIL);
+		String oldCode = mailSender.lastCode();
+		clock.advance(Duration.ofMinutes(1));
+
+		service.send(EMAIL);
+		String newCode = mailSender.lastCode();
+
+		assertThat(mailSender.sent()).hasSize(2);
+		assumeThat(newCode).isNotEqualTo(oldCode);
+		assertThat(confirmFails(EMAIL, oldCode).getErrorCode())
+			.isEqualTo(AuthErrorCode.AUTH_VERIFICATION_CODE_EXPIRED);
+		assertThat(service.confirm(EMAIL, newCode)).isNotBlank();
 	}
 
 	private BusinessException confirmFails(String email, String code) {

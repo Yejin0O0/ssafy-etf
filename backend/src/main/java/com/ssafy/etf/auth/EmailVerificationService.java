@@ -5,11 +5,13 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.Map;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.etf.global.exception.BusinessException;
+import com.ssafy.etf.global.exception.CommonErrorCode;
 import com.ssafy.etf.member.Email;
 import com.ssafy.etf.member.MemberMapper;
 
@@ -20,6 +22,7 @@ import com.ssafy.etf.member.MemberMapper;
 public class EmailVerificationService {
 
 	static final Duration CODE_TTL = Duration.ofMinutes(10);
+	static final Duration RESEND_INTERVAL = Duration.ofMinutes(1);
 	static final int MAX_FAILURES = 5;
 	static final Duration PROOF_TTL = Duration.ofMinutes(30);
 
@@ -41,13 +44,21 @@ public class EmailVerificationService {
 
 	/**
 	 * 6자리 숫자 코드를 메일로 보낸다. 이전 코드와 증표는 무효가 된다.
+	 * 같은 이메일의 발송은 {@code email_verification} 행 잠금으로 줄 세워, 동시에 보내도 1분에 한 통만 간다.
+	 *
+	 * @throws BusinessException 1분 안에 다시 보내면 {@code TOO_MANY_REQUESTS}(남은 초 {@code retryAfterSeconds})
 	 */
 	@Transactional
 	public void send(String rawEmail) {
 		Email email = Email.of(rawEmail);
 		Instant now = clock.instant();
 		emailVerificationMapper.insertIfAbsent(email.value());
-		emailVerificationMapper.findForUpdate(email.value());
+		Duration untilResend = emailVerificationMapper.findForUpdate(email.value()).untilResend(now, RESEND_INTERVAL);
+		if (!untilResend.isZero()) {
+			long seconds = untilResend.plusNanos(999_999_999).toSeconds();
+			throw new BusinessException(CommonErrorCode.TOO_MANY_REQUESTS, "1분 뒤에 다시 보낼 수 있습니다.",
+				Map.of(BusinessException.RETRY_AFTER_SECONDS, seconds));
+		}
 		String code = newCode();
 		emailVerificationMapper.overwriteCode(email.value(), SecretHash.of(code), now, now.plus(CODE_TTL));
 		mailSender.sendVerificationCode(email, code);
@@ -66,7 +77,10 @@ public class EmailVerificationService {
 		if (verification == null || !verification.isCodeUsable(now, MAX_FAILURES)) {
 			throw codeExpired();
 		}
-		if (!verification.codeHash().equals(SecretHash.of(code))) {
+		if (verification.matchesPreviousCode(code) && !verification.matchesCode(code)) {
+			throw codeExpired();
+		}
+		if (!verification.matchesCode(code)) {
 			throw new BusinessException(AuthErrorCode.AUTH_VERIFICATION_CODE_MISMATCH, "인증 코드가 맞지 않습니다.");
 		}
 		String proof = newProof();
