@@ -19,8 +19,25 @@ const CHARACTER_IMAGES: Record<string, string> = {
   'D-T-G': dTG,
 }
 
-/** 투자 스타일 유형 코드로 캐릭터 이미지를 반환한다. 결과 없음(null)이나 알 수 없는 코드는 peek 이미지. */
-export function getCharacterImage(characterType: string | null): string {
-  if (characterType === null) return peekLine
+const CHARACTER_TYPE_NAMES: Record<string, string> = {
+  'S-M-I': '차곡차곡 수집가',
+  'S-M-G': '느린 완성가',
+  'S-T-I': '꼼꼼한 단골',
+  'S-T-G': '한 우물 연구가',
+  'D-M-I': '여유로운 수집가',
+  'D-M-G': '오래가는 여행자',
+  'D-T-I': '취향 있는 단골',
+  'D-T-G': '느긋한 탐험가',
+}
+
+/** 투자 스타일 유형 코드로 캐릭터 이미지를 반환한다. 결과 없음(null/undefined)이나 알 수 없는 코드는 peek 이미지. */
+export function getCharacterImage(characterType: string | null | undefined): string {
+  if (!characterType) return peekLine
   return CHARACTER_IMAGES[characterType] ?? peekLine
+}
+
+/** 투자 스타일 유형 코드로 툴팁용 이름을 반환한다. 결과 없음(null/undefined)이나 알 수 없는 코드는 '아직 투자 스타일을 몰라요'. */
+export function getCharacterTypeName(characterType: string | null | undefined): string {
+  if (!characterType) return '아직 투자 스타일을 몰라요'
+  return CHARACTER_TYPE_NAMES[characterType] ?? '아직 투자 스타일을 몰라요'
 }
