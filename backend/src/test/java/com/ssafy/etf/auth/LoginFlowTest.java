@@ -2,7 +2,10 @@ package com.ssafy.etf.auth;
 
 import static org.assertj.core.api.Assertions.*;
 
+import java.time.Duration;
 import java.time.Instant;
+
+import javax.sql.DataSource;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -12,7 +15,10 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.etf.global.exception.BusinessException;
 import com.ssafy.etf.member.MemberMapper;
@@ -44,6 +50,8 @@ class LoginFlowTest {
 	private PasswordEncoder passwordEncoder;
 	@Autowired
 	private MutableClock clock;
+	@Autowired
+	private DataSource dataSource;
 
 	@Test
 	@DisplayName("없는 이메일, 틀린 비밀번호, 카카오 계정만 있는 이메일은 모두 같은 AUTH_LOGIN_FAILED다")
@@ -70,6 +78,76 @@ class LoginFlowTest {
 		LoginTokens tokens = loginService.login(" User@Example.com ", PASSWORD);
 
 		assertThat(loginTokenService.authenticate(tokens.accessToken()).memberId()).isEqualTo(memberId);
+	}
+
+	@Test
+	@DisplayName("4번 틀린 뒤 맞는 비밀번호는 성공하고, 실패 횟수가 0부터 다시 센다")
+	void succeedsAfterFourFailuresAndResetsFailCount() {
+		insertEmailMember("투자자1", EMAIL, PASSWORD);
+		failTimes(EMAIL, 4);
+
+		assertThat(loginService.login(EMAIL, PASSWORD)).isNotNull();
+
+		failTimes(EMAIL, 4);
+		assertThat(loginService.login(EMAIL, PASSWORD)).isNotNull();
+	}
+
+	@Test
+	@DisplayName("5번 틀리면 맞는 비밀번호도 AUTH_LOGIN_LOCKED이고, 10분이 지나면 로그인된다")
+	void locksAfterFiveFailuresAndUnlocksAfterTenMinutes() {
+		insertEmailMember("투자자1", EMAIL, PASSWORD);
+		failTimes(EMAIL, 5);
+
+		assertThat(loginFails(EMAIL, PASSWORD).getErrorCode()).isEqualTo(AuthErrorCode.AUTH_LOGIN_LOCKED);
+		clock.advance(Duration.ofMinutes(10).minusSeconds(1));
+		assertThat(loginFails(EMAIL, PASSWORD).getErrorCode()).isEqualTo(AuthErrorCode.AUTH_LOGIN_LOCKED);
+
+		clock.advance(Duration.ofSeconds(1));
+		assertThat(loginService.login(EMAIL, PASSWORD)).isNotNull();
+	}
+
+	@Test
+	@DisplayName("잠금이 풀린 뒤 다시 틀리면 1번째 실패로 센다")
+	void countsFromOneAfterLockExpires() {
+		insertEmailMember("투자자1", EMAIL, PASSWORD);
+		failTimes(EMAIL, 5);
+		clock.advance(Duration.ofMinutes(10));
+
+		failTimes(EMAIL, 4);
+
+		assertThat(loginService.login(EMAIL, PASSWORD)).isNotNull();
+	}
+
+	@Test
+	@DisplayName("가입하지 않은 이메일도 5번 틀리면 AUTH_LOGIN_LOCKED이고, 대소문자만 다른 이메일은 같은 이메일로 센다")
+	void locksUnknownEmailAfterFiveFailures() {
+		failTimes("nobody@example.com", 4);
+		assertThat(loginFails("Nobody@Example.com", PASSWORD).getErrorCode())
+			.isEqualTo(AuthErrorCode.AUTH_LOGIN_FAILED);
+
+		assertThat(loginFails("nobody@example.com", PASSWORD).getErrorCode())
+			.isEqualTo(AuthErrorCode.AUTH_LOGIN_LOCKED);
+	}
+
+	@Test
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	@DisplayName("실패 횟수는 AUTH_LOGIN_FAILED를 던진 뒤에도 커밋돼 남는다")
+	void keepsFailCountAfterLoginFailedError() {
+		String email = "commit-check@example.com";
+		try {
+			failTimes(email, 5);
+
+			assertThat(loginFails(email, PASSWORD).getErrorCode()).isEqualTo(AuthErrorCode.AUTH_LOGIN_LOCKED);
+		} finally {
+			// 트랜잭션 밖이라 직접 지운다
+			new JdbcTemplate(dataSource).update("DELETE FROM login_failure WHERE email = ?", email);
+		}
+	}
+
+	private void failTimes(String email, int times) {
+		for (int i = 0; i < times; i++) {
+			assertThat(loginFails(email, "wrong-password1!").getErrorCode()).isEqualTo(AuthErrorCode.AUTH_LOGIN_FAILED);
+		}
 	}
 
 	private BusinessException loginFails(String email, String password) {

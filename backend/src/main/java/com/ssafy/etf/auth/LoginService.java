@@ -1,5 +1,8 @@
 package com.ssafy.etf.auth;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Optional;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -17,33 +20,51 @@ import com.ssafy.etf.member.MemberMapper;
 @Service
 public class LoginService {
 
+	static final int MAX_FAILURES = 5;
+	static final Duration LOCK_DURATION = Duration.ofMinutes(10);
+
 	private final MemberMapper memberMapper;
+	private final LoginFailureMapper loginFailureMapper;
 	private final PasswordEncoder passwordEncoder;
 	private final LoginTokenService loginTokenService;
+	private final Clock clock;
 	/** 계정이 없을 때도 비밀번호를 한 번 비교해, 응답 시간으로 가입 여부가 드러나지 않게 한다 */
 	private final String dummyPasswordHash;
 
-	public LoginService(MemberMapper memberMapper, PasswordEncoder passwordEncoder,
-		LoginTokenService loginTokenService) {
+	public LoginService(MemberMapper memberMapper, LoginFailureMapper loginFailureMapper,
+		PasswordEncoder passwordEncoder, LoginTokenService loginTokenService, Clock clock) {
 		this.memberMapper = memberMapper;
+		this.loginFailureMapper = loginFailureMapper;
 		this.passwordEncoder = passwordEncoder;
 		this.loginTokenService = loginTokenService;
+		this.clock = clock;
 		this.dummyPasswordHash = passwordEncoder.encode("not-a-member-password");
 	}
 
 	/**
-	 * 이메일 계정으로 로그인하고 새 로그인 묶음의 토큰을 준다.
+	 * 이메일 계정으로 로그인하고 새 로그인 묶음의 토큰을 준다. 잠금은 가입 여부와 관계없이 정규화한 이메일로 센다.
+	 * 실패 기록은 오류를 던져도 남겨야 하므로 롤백하지 않는다.
 	 *
-	 * @throws BusinessException {@code AUTH_LOGIN_FAILED}
+	 * @throws BusinessException {@code AUTH_LOGIN_FAILED} 또는 {@code AUTH_LOGIN_LOCKED}
 	 */
-	@Transactional
+	@Transactional(noRollbackFor = BusinessException.class)
 	public LoginTokens login(String rawEmail, String password) {
 		Email email = Email.of(rawEmail);
+		Instant now = clock.instant();
+		if (isLocked(email, now)) {
+			throw new BusinessException(AuthErrorCode.AUTH_LOGIN_LOCKED, "로그인 시도가 많아 잠긴 이메일입니다.");
+		}
 		Optional<LocalAccount> account = memberMapper.findLocalAccountByEmail(email.value());
 		String passwordHash = account.map(LocalAccount::passwordHash).orElse(dummyPasswordHash);
 		if (!passwordEncoder.matches(password, passwordHash) || account.isEmpty()) {
+			loginFailureMapper.recordFailure(email.value(), now, MAX_FAILURES, now.plus(LOCK_DURATION));
 			throw new BusinessException(AuthErrorCode.AUTH_LOGIN_FAILED, "이메일 또는 비밀번호가 맞지 않습니다.");
 		}
+		loginFailureMapper.delete(email.value());
 		return loginTokenService.issue(account.get().memberId(), account.get().role());
+	}
+
+	private boolean isLocked(Email email, Instant now) {
+		return loginFailureMapper.findLockedUntil(email.value()).filter(now::isBefore).isPresent();
 	}
 }
