@@ -131,7 +131,6 @@ erDiagram
 
 스키마 원본은 [V5__create_etf_data_tables.sql](../../backend/src/main/resources/db/migration/V5__create_etf_data_tables.sql)이다. 칼럼 타입·단위·인덱스는 그 파일이 기준이고, 이 절은 키·FK·저장 방식을 요약한다.
 
-
 수집·공개 규칙은 [data-pipeline.md](data-pipeline.md), 필드 출처는 [field-mapping.md](../data/field-mapping.md), 분류 칼럼은 [classification.md](../data/classification.md), 위험 수준은 [risk-level.md](risk-level.md)가 기준이다. 원본의 키 없음·`null`·빈 문자열은 `null`로 저장한다([공통 결측 규칙](../data/field-mapping.md#공통-결측-규칙)).
 
 | 테이블 | 칼럼 | 제약·저장 방식 |
