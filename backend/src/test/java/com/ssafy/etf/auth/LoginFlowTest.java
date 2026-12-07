@@ -4,6 +4,12 @@ import static org.assertj.core.api.Assertions.*;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import javax.sql.DataSource;
 
@@ -170,6 +176,44 @@ class LoginFlowTest {
 			// 트랜잭션 밖이라 직접 지운다
 			new JdbcTemplate(dataSource).update("DELETE FROM login_failure WHERE email = ?", email);
 		}
+	}
+
+	@Test
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	@DisplayName("동시에 10번 틀려도 5번만 비밀번호를 비교하고 나머지는 AUTH_LOGIN_LOCKED다")
+	void locksAfterFiveFailuresEvenWhenConcurrent() throws Exception {
+		String email = "concurrent@example.com";
+		ExecutorService executor = Executors.newFixedThreadPool(10);
+		try {
+			List<Callable<BusinessException>> attempts = new ArrayList<>();
+			for (int i = 0; i < 10; i++) {
+				attempts.add(() -> loginFails(email, "wrong-password1!"));
+			}
+			List<Object> codes = new ArrayList<>();
+			for (Future<BusinessException> result : executor.invokeAll(attempts)) {
+				codes.add(result.get().getErrorCode());
+			}
+
+			assertThat(codes).filteredOn(AuthErrorCode.AUTH_LOGIN_FAILED::equals).hasSize(5);
+			assertThat(codes).filteredOn(AuthErrorCode.AUTH_LOGIN_LOCKED::equals).hasSize(5);
+		} finally {
+			executor.shutdownNow();
+			new JdbcTemplate(dataSource).update("DELETE FROM login_failure WHERE email = ?", email);
+		}
+	}
+
+	@Test
+	@DisplayName("72바이트를 넘는 비밀번호는 오류 없이 AUTH_LOGIN_FAILED로 센다")
+	void countsTooLongPasswordAsFailure() {
+		insertEmailMember("투자자1", EMAIL, PASSWORD);
+
+		for (int i = 0; i < 4; i++) {
+			assertThat(loginFails(EMAIL, "비밀번호".repeat(10)).getErrorCode())
+				.isEqualTo(AuthErrorCode.AUTH_LOGIN_FAILED);
+		}
+		failTimes(EMAIL, 1);
+
+		assertThat(loginFails(EMAIL, PASSWORD).getErrorCode()).isEqualTo(AuthErrorCode.AUTH_LOGIN_LOCKED);
 	}
 
 	private void failTimes(String email, int times) {

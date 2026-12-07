@@ -2,22 +2,32 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.ssafy.etf.auth.LoginFailureMapper">
 
-	<select id="findLockedUntil" resultType="java.time.Instant">
-		SELECT locked_until FROM login_failure WHERE email = #{email} AND locked_until IS NOT NULL
+	<!--
+		INSERT IGNORE는 이미 있는 행에 공유 잠금을 걸어, 뒤의 FOR UPDATE로 올릴 때 동시 요청끼리 교착이 난다.
+		ON DUPLICATE KEY UPDATE는 처음부터 배타 잠금을 걸어 같은 이메일의 요청이 차례로 지나간다.
+	-->
+	<insert id="insertIfAbsent">
+		INSERT INTO login_failure (email, fail_count, locked_until, last_failed_at)
+		VALUES (#{email}, 0, NULL, #{now})
+		ON DUPLICATE KEY UPDATE email = email
+	</insert>
+
+	<resultMap id="loginFailure" type="com.ssafy.etf.auth.LoginFailure">
+		<constructor>
+			<arg column="fail_count" javaType="_int"/>
+			<arg column="locked_until" javaType="java.time.Instant"/>
+		</constructor>
+	</resultMap>
+
+	<select id="findForUpdate" resultMap="loginFailure">
+		SELECT fail_count, locked_until FROM login_failure WHERE email = #{email} FOR UPDATE
 	</select>
 
-	<!--
-		동시에 실패해도 한 문장으로 센다. ON DUPLICATE KEY UPDATE는 왼쪽부터 적용하므로
-		locked_until 식의 fail_count는 이번 실패까지 센 값이다.
-	-->
-	<insert id="recordFailure">
-		INSERT INTO login_failure (email, fail_count, locked_until, last_failed_at)
-		VALUES (#{email}, 1, NULL, #{failedAt})
-		ON DUPLICATE KEY UPDATE
-			fail_count = IF(locked_until IS NOT NULL AND locked_until &lt;= #{failedAt}, 1, fail_count + 1),
-			locked_until = IF(fail_count &gt;= #{maxFailures}, #{lockedUntil}, NULL),
-			last_failed_at = #{failedAt}
-	</insert>
+	<update id="updateFailure">
+		UPDATE login_failure
+		SET fail_count = #{failCount}, locked_until = #{lockedUntil}, last_failed_at = #{failedAt}
+		WHERE email = #{email}
+	</update>
 
 	<delete id="delete">
 		DELETE FROM login_failure WHERE email = #{email}

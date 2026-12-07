@@ -87,6 +87,20 @@ class AuthControllerTest {
 	}
 
 	@Test
+	@DisplayName("320자를 넘는 이메일은 400 INVALID_INPUT이고 로그인을 시도하지 않는다")
+	void loginRejectsTooLongEmail() throws Exception {
+		String email = "a".repeat(309) + "@example.com";
+
+		mockMvc.perform(post("/api/v1/auth/login")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"email\":\"" + email + "\",\"password\":\"password1!\"}"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+
+		then(loginService).shouldHaveNoInteractions();
+	}
+
+	@Test
 	@DisplayName("재발급하면 새 Access를 본문에, 새 Refresh를 세션 쿠키(HttpOnly, Secure, SameSite=Strict)로 준다")
 	void refreshesTokens() throws Exception {
 		given(loginTokenService.refresh("old-refresh")).willReturn(new LoginTokens("new-access", "new-refresh"));

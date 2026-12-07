@@ -44,6 +44,7 @@ public class LoginService {
 
 	/**
 	 * 이메일 계정으로 로그인하고 새 로그인 묶음의 토큰을 준다. 잠금은 가입 여부와 관계없이 정규화한 이메일로 센다.
+	 * 같은 이메일의 시도는 {@code login_failure} 행 잠금으로 줄 세워, 동시에 보내도 5번을 넘겨 비교하지 않는다.
 	 * 실패 기록은 오류를 던져도 남겨야 하므로 롤백하지 않는다.
 	 *
 	 * @throws BusinessException {@code AUTH_LOGIN_FAILED} 또는 {@code AUTH_LOGIN_LOCKED}
@@ -52,13 +53,17 @@ public class LoginService {
 	public LoginTokens login(String rawEmail, String password) {
 		Email email = Email.of(rawEmail);
 		Instant now = clock.instant();
-		if (isLocked(email, now)) {
+		loginFailureMapper.insertIfAbsent(email.value(), now);
+		LoginFailure failure = loginFailureMapper.findForUpdate(email.value());
+		if (failure.isLocked(now)) {
 			throw new BusinessException(AuthErrorCode.AUTH_LOGIN_LOCKED, "로그인 시도가 많아 잠긴 이메일입니다.");
 		}
 		Optional<LocalAccount> account = memberMapper.findLocalAccountByEmail(email.value());
 		String passwordHash = account.map(LocalAccount::passwordHash).orElse(dummyPasswordHash);
 		if (!passwordEncoder.matches(password, passwordHash) || account.isEmpty()) {
-			loginFailureMapper.recordFailure(email.value(), now, MAX_FAILURES, now.plus(LOCK_DURATION));
+			int failCount = failure.nextFailCount(now);
+			Instant lockedUntil = failCount >= MAX_FAILURES ? now.plus(LOCK_DURATION) : null;
+			loginFailureMapper.updateFailure(email.value(), failCount, lockedUntil, now);
 			throw new BusinessException(AuthErrorCode.AUTH_LOGIN_FAILED, "이메일 또는 비밀번호가 맞지 않습니다.");
 		}
 		loginFailureMapper.delete(email.value());
@@ -79,9 +84,5 @@ public class LoginService {
 	@Transactional
 	public void cleanUp() {
 		loginFailureMapper.deleteFailedBefore(clock.instant().minus(FAILURE_RETENTION));
-	}
-
-	private boolean isLocked(Email email, Instant now) {
-		return loginFailureMapper.findLockedUntil(email.value()).filter(now::isBefore).isPresent();
 	}
 }

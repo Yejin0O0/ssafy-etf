@@ -1,7 +1,6 @@
 package com.ssafy.etf.auth;
 
 import java.time.Instant;
-import java.util.Optional;
 
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -12,20 +11,25 @@ import org.apache.ibatis.annotations.Param;
 @Mapper
 public interface LoginFailureMapper {
 
-	Optional<Instant> findLockedUntil(String email);
-
-	/**
-	 * 실패를 하나 센다. 잠금이 풀린 행은 1부터 다시 세고, {@code maxFailures}번째 실패에서 {@code lockedUntil}까지 잠근다.
-	 */
-	void recordFailure(
+	/** 행이 없으면 실패 0번으로 만든다. 같은 이메일의 로그인을 행 잠금으로 줄 세우기 위해서다 */
+	void insertIfAbsent(
 		@Param("email")
 		String email,
-		@Param("failedAt")
-		Instant failedAt,
-		@Param("maxFailures")
-		int maxFailures,
+		@Param("now")
+		Instant now);
+
+	/** 트랜잭션이 끝날 때까지 행을 잠근다 */
+	LoginFailure findForUpdate(String email);
+
+	void updateFailure(
+		@Param("email")
+		String email,
+		@Param("failCount")
+		int failCount,
 		@Param("lockedUntil")
-		Instant lockedUntil);
+		Instant lockedUntil,
+		@Param("failedAt")
+		Instant failedAt);
 
 	void delete(String email);
 

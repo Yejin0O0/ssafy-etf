@@ -20,6 +20,11 @@ public class LoginTokenCleanupJob {
 	@Scheduled(cron = "0 0 4 * * *", zone = "Asia/Seoul")
 	public void run() {
 		loginTokenService.cleanUp();
+	}
+
+	/** 토큰 정리가 실패해도 따로 돌도록 다른 작업으로 둔다 */
+	@Scheduled(cron = "0 10 4 * * *", zone = "Asia/Seoul")
+	public void cleanUpLoginFailures() {
 		loginService.cleanUp();
 	}
 }
