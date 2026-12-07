@@ -2,6 +2,7 @@ package com.ssafy.etf.etf;
 
 import static org.assertj.core.api.Assertions.*;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -68,12 +69,17 @@ class EtfDataSchemaTest {
 		PUBLISHED_PRIMARY_KEYS.forEach((table, key) -> assertThat(primaryKey(table)).as(table).isEqualTo(key));
 		assertThat(primaryKey("publish_state")).isEqualTo(List.of("id"));
 
-		Integer uniqueKeys = jdbc.queryForObject("""
+		List<String> tables = new ArrayList<>(PUBLISHED_PRIMARY_KEYS.keySet());
+		STAGED_TABLES.forEach(table -> tables.add(table + "_staging"));
+		tables.add("publish_state");
+		tables.forEach(table -> assertThat(uniqueKeyCount(table)).as(table).isZero());
+	}
+
+	private Integer uniqueKeyCount(String table) {
+		return jdbc.queryForObject("""
 			SELECT COUNT(*) FROM information_schema.table_constraints
-			WHERE table_schema = DATABASE() AND constraint_type = 'UNIQUE'
-			AND (table_name LIKE 'etf%' OR table_name = 'publish_state')
-			""", Integer.class);
-		assertThat(uniqueKeys).isZero();
+			WHERE table_schema = DATABASE() AND table_name = ? AND constraint_type = 'UNIQUE'
+			""", Integer.class, table);
 	}
 
 	@Test
@@ -113,9 +119,7 @@ class EtfDataSchemaTest {
 	@Test
 	@DisplayName("publish_state는 id 1인 한 행만 둘 수 있다")
 	void publishStateHoldsOnlyOneRow() {
-		jdbc.update("INSERT INTO publish_state (id, published_base_date, published_at)"
-			+ " VALUES (1, '2026-12-04', '2026-12-04 09:00:00')");
-
+		// 로컬 DB에 이미 공개 기준일(id 1)이 있어도 돌도록 id 2만 넣어 본다
 		assertThatThrownBy(() -> jdbc.update("INSERT INTO publish_state (id, published_base_date, published_at)"
 			+ " VALUES (2, '2026-12-05', '2026-12-05 09:00:00')")).isInstanceOf(DataAccessException.class)
 			.hasMessageContaining("ck_publish_state_single_row");

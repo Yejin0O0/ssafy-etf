@@ -32,7 +32,7 @@ class EtfDataMigrationFileTest {
 	void migrationDoesNotNameSchema() throws IOException {
 		assertThat(statements())
 			.noneMatch(statement -> statement.matches("(?is).*\\bUSE\\s+\\S+.*"))
-			.noneMatch(statement -> statement.matches("(?is).*`?etf(_dummy)?`?\\.`?\\w+.*"));
+			.noneMatch(statement -> statement.matches("(?is).*\\b(TABLE|LIKE|REFERENCES)\\s+`?\\w+`?\\s*\\..*"));
 	}
 
 	/** 주석을 지우고 세미콜론으로 나눈 SQL 문장. */
