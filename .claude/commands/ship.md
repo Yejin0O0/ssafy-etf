@@ -6,6 +6,8 @@ allowed-tools: Read, Edit, Write, Bash(gh issue create:*), Bash(gh issue view:*)
 
 초안 `$ARGUMENTS` 하나를 PR까지 이어서 진행한다. 단계별 규칙은 같은 폴더의 명령 파일을 그대로 따르고, 이 파일은 순서와 멈추는 곳만 정한다.
 
+커밋 메시지, Issue·PR 본문, 댓글에 Claude·AI 생성 표시(`Co-Authored-By`, "Generated with Claude Code", 세션 링크 등)를 넣지 않는다.
+
 - 이슈 올리기: [issue.md](issue.md)
 - 브랜치와 TDD: [start.md](start.md)
 - 검사, AI 리뷰, PR: [pr.md](pr.md)

@@ -6,6 +6,8 @@ allowed-tools: Read, Bash(gh issue view:*), Bash(git fetch:*), Bash(git switch:*
 
 Issue #$ARGUMENTS 작업을 시작한다.
 
+커밋 메시지, Issue·PR 본문, 댓글에 Claude·AI 생성 표시(`Co-Authored-By`, "Generated with Claude Code", 세션 링크 등)를 넣지 않는다.
+
 ## 1. 브랜치
 
 1. `git status`로 커밋하지 않은 변경이 있는지 본다. 있으면 어떻게 할지 묻고 멈춘다.
@@ -28,6 +30,6 @@ superpowers의 test-driven-development 스킬로 진행한다. 완료 조건 하
 1. 실패하는 테스트를 쓰고, 실행해서 **기대한 이유로** 실패하는 것을 확인한다.
 2. 통과할 만큼만 구현하고, 테스트를 다시 실행한다.
 3. 필요하면 정리(리팩터링)하고 테스트를 다시 실행한다.
-4. 커밋한다. 형식은 `type: 작업 내용`(CONTRIBUTING.md "Commit Message 규칙"). Co-Authored-By 줄은 넣지 않는다.
+4. 커밋한다. 형식은 `type: 작업 내용`(CONTRIBUTING.md "Commit Message 규칙").
 
 모든 완료 조건을 마치면 변경한 영역의 lint·type-check·전체 테스트를 돌리고, 다음 명령(`/pr`)을 알려 준다.
