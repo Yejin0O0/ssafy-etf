@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+    "/api/v1/auth/signup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 이메일 회원가입
+         * @description 인증 증표에 묶인 이메일로 계정을 만들고 바로 로그인 상태로 만든다. Access(본문)와 Refresh(쿠키)를 준다. 가입이 실패하면 30분 안에 같은 증표로 다시 가입할 수 있다.
+         */
+        post: operations["signup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/refresh": {
         parameters: {
             query?: never;
@@ -162,6 +182,23 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        SignupRequest: {
+            /** @description 이메일 인증 코드 확인에서 받은 인증 증표 */
+            verificationProof?: string;
+            /** @description 8~64자, 영문과 숫자 각각 1자 이상, 특수문자 선택. 이메일과 같으면 안 된다 */
+            password: string;
+            /**
+             * @description 2~10자 한글·영문·숫자
+             * @example 투자자1
+             */
+            nickname: string;
+            /** @description 이용약관 동의(필수) */
+            agreedToTerms: boolean;
+            /** @description 개인정보 수집·이용 동의(필수) */
+            agreedToPrivacy: boolean;
+            /** @description 만 14세 이상 확인(필수) */
+            agreedToAge14: boolean;
+        };
         AccessTokenResponse: {
             /** @description Access 토큰(JWT, 30분 유효) */
             accessToken?: string;
@@ -263,6 +300,57 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    signup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignupRequest"];
+            };
+        };
+        responses: {
+            /** @description 가입 성공. Set-Cookie로 Refresh를 준다 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AccessTokenResponse"];
+                };
+            };
+            /** @description INVALID_INPUT(필수 동의 누락, 비밀번호·닉네임 규칙 위반) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AccessTokenResponse"];
+                };
+            };
+            /** @description MEMBER_NICKNAME_DUPLICATED(이미 쓰는 닉네임), MEMBER_EMAIL_DUPLICATED(이미 가입한 이메일) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AccessTokenResponse"];
+                };
+            };
+            /** @description AUTH_VERIFICATION_PROOF_EXPIRED(증표 없음, 만료, 사용됨, 새 코드로 무효) */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AccessTokenResponse"];
+                };
+            };
+        };
+    };
     refresh: {
         parameters: {
             query?: never;

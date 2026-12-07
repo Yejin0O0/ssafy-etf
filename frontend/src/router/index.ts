@@ -1,5 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
+import { useAuthStore } from '@/features/auth'
+
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
@@ -7,6 +9,13 @@ const router = createRouter({
       path: '/community',
       name: 'community',
       component: () => import('@/pages/CommunityPage.vue'),
+    },
+    {
+      // 이미 로그인했으면 메인으로 보낸다 (화면 주소 표)
+      path: '/signup',
+      name: 'signup',
+      component: () => import('@/pages/SignupPage.vue'),
+      beforeEnter: () => (useAuthStore().isLoggedIn ? '/' : true),
     },
     // 도메인 라우트는 이 위에 추가한다. 이 줄은 항상 맨 끝에 둔다
     {

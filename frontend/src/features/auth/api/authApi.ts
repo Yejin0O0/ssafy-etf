@@ -1,0 +1,40 @@
+import type { components } from '@/shared/api/schema'
+import { apiPath, http } from '@/shared/api'
+
+export type SignupRequest = components['schemas']['SignupRequest']
+export type AccessTokenResponse = components['schemas']['AccessTokenResponse']
+export type EmailVerificationSentResponse = components['schemas']['EmailVerificationSentResponse']
+export type VerificationProofResponse = components['schemas']['VerificationProofResponse']
+export type NicknameAvailabilityResponse = components['schemas']['NicknameAvailabilityResponse']
+
+export async function sendEmailVerification(email: string): Promise<EmailVerificationSentResponse> {
+  const res = await http.post(apiPath('post', '/api/v1/auth/email-verifications'), { email })
+  return res.data
+}
+
+export async function confirmEmailVerification(
+  email: string,
+  code: string,
+): Promise<VerificationProofResponse> {
+  const res = await http.post(apiPath('post', '/api/v1/auth/email-verifications/confirm'), {
+    email,
+    code,
+  })
+  return res.data
+}
+
+export async function checkNicknameAvailability(
+  nickname: string,
+  signal?: AbortSignal,
+): Promise<NicknameAvailabilityResponse> {
+  const res = await http.get(apiPath('get', '/api/v1/auth/nicknames/availability'), {
+    params: { nickname },
+    signal,
+  })
+  return res.data
+}
+
+export async function signup(request: SignupRequest): Promise<AccessTokenResponse> {
+  const res = await http.post(apiPath('post', '/api/v1/auth/signup'), request)
+  return res.data
+}
