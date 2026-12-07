@@ -15,7 +15,8 @@ import java.time.Instant;
  * @param proofExpiresAt 인증 증표가 무효가 되는 시각. 증표가 없으면 {@code null}
  * @param proofUsedAt 인증 증표로 가입한 시각. 아직이면 {@code null}
  */
-public record EmailVerification(String codeHash, String previousCodeHash, int failCount, Instant sentAt, Instant expiresAt, Instant verifiedAt,
+public record EmailVerification(String codeHash, String previousCodeHash, int failCount, Instant sentAt,
+	Instant expiresAt, Instant verifiedAt,
 	Instant proofExpiresAt, Instant proofUsedAt) {
 
 	/** 다시 보내기까지 남은 시간. 지금 보낼 수 있으면 0이다 */
