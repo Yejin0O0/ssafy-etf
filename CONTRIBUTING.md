@@ -37,6 +37,7 @@
 
 ### 4. 테스트 및 연동 확인
 
+- 이슈의 완료 조건마다 실패하는 테스트를 먼저 쓰고, 통과할 만큼 구현한다(TDD). 테스트로 옮기기 어려운 조건은 PR에 이유와 대신 확인한 방법을 적는다.
 - 변경 범위에 맞는 FE·BE 테스트를 작성하고 실행한다.
 - 버그를 수정할 때는 재현 테스트를 추가한다. 추가하기 어렵다면 이유와 대신 수행한 확인 방법을 기록한다.
 - 화면에서 서버까지 주요 동작과 필요한 오류 상황을 확인한다.
@@ -49,6 +50,28 @@
 - 팀원의 코드 리뷰를 받고 피드백을 반영한 뒤, 아래 완료 기준을 확인한다.
 
 > FE 또는 BE 한쪽만 변경하는 작업은 해당하는 단계만 적용한다. MVP에서는 별도의 E2E 자동화 테스트 도구를 사용하지 않으며, 화면과 서버의 연동은 직접 확인한다.
+
+## Claude Code 명령
+
+위 흐름은 레포에 있는 Claude Code 명령 3개로 따라갈 수 있다. 명령 파일은 [`.claude/commands/`](.claude/commands/)에 있고, 고칠 때는 이 파일을 고친다.
+
+| 단계 | 명령 | 하는 일 |
+| --- | --- | --- |
+| 이슈 올리기 | `/issue <초안 경로>` | `.scratch` 초안을 기능 개발 Issue로 올리고 초안을 지운다 |
+| 작업 시작 | `/start <Issue 번호>` | 기본 브랜치에서 `feature/<번호>-<작업 내용>`을 만들고, 완료 조건마다 테스트를 짝지은 뒤 TDD로 구현·커밋한다 |
+| PR 올리기 | `/pr` | 검사·테스트와 로컬 AI 리뷰를 돌리고, 템플릿대로 `Closes #번호` PR을 올린다 |
+
+명령은 사람 리뷰를 대신하지 않는다. PR을 올린 뒤 팀원 1명에게 리뷰를 요청한다.
+
+### 처음 한 번 할 일
+
+1. `gh auth login`으로 GitHub CLI에 로그인한다.
+2. 레포 폴더에서 Claude Code를 열고 폴더 신뢰 창에서 허용한다. [`.claude/settings.json`](.claude/settings.json)이 superpowers 마켓플레이스를 등록한다.
+3. 플러그인을 설치한다.
+    - `claude plugin install superpowers@superpowers-marketplace --scope project`
+    - `claude plugin install code-review@claude-plugins-official --scope project`
+    - `claude plugin install pr-review-toolkit@claude-plugins-official --scope project`
+4. 커밋 템플릿과 CodeRabbit은 아래 [Template](#template)과 [스킬](#스킬)의 설치 방법을 따른다.
 
 ## 완료 기준
 
@@ -304,6 +327,12 @@ feat: 로그인 API 연동
 ### 저장소 파일 구조
 
 ```
+.claude/
+├── settings.json        # 팀 공용 플러그인
+└── commands/            # /issue, /start, /pr
+    ├── issue.md
+    ├── start.md
+    └── pr.md
 .github/
 ├── ISSUE_TEMPLATE/
 │   ├── feature.md
