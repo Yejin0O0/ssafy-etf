@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.etf.member.MemberMapper">
+
+	<insert id="insertMember" useGeneratedKeys="true" keyProperty="id">
+		INSERT INTO member (nickname, role, terms_version, terms_agreed_at, created_at, updated_at)
+		VALUES (#{nickname}, #{role}, #{termsVersion}, #{termsAgreedAt}, #{termsAgreedAt}, #{termsAgreedAt})
+	</insert>
+
+	<insert id="insertLocalAccount">
+		INSERT INTO local_account (member_id, email, password_hash, created_at)
+		VALUES (#{memberId}, #{email}, #{passwordHash}, #{createdAt})
+	</insert>
+
+	<insert id="insertSocialAccount">
+		INSERT INTO social_account (member_id, provider, provider_user_id, created_at)
+		VALUES (#{memberId}, #{provider}, #{providerUserId}, #{createdAt})
+	</insert>
+
+	<!-- uk_member_nickname 함수 인덱스와 같은 식(LOWER)으로 찾는다 -->
+	<select id="existsByNickname" resultType="boolean">
+		SELECT EXISTS (SELECT 1 FROM member WHERE LOWER(nickname) = LOWER(#{nickname}))
+	</select>
+
+	<select id="existsLocalAccountByEmail" resultType="boolean">
+		SELECT EXISTS (SELECT 1 FROM local_account WHERE email = #{email})
+	</select>
+
+	<resultMap id="localAccount" type="com.ssafy.etf.member.LocalAccount">
+		<constructor>
+			<arg column="member_id" javaType="_long"/>
+			<arg column="password_hash" javaType="String"/>
+		</constructor>
+	</resultMap>
+
+	<select id="findLocalAccountByEmail" resultMap="localAccount">
+		SELECT member_id, password_hash FROM local_account WHERE email = #{email}
+	</select>
+
+	<resultMap id="myInfo" type="com.ssafy.etf.member.MyInfo">
+		<constructor>
+			<arg column="nickname" javaType="String"/>
+			<arg column="login_type" javaType="com.ssafy.etf.member.LoginType"/>
+			<arg column="email" javaType="String"/>
+		</constructor>
+	</resultMap>
+
+	<select id="findMyInfo" resultMap="myInfo">
+		SELECT m.nickname,
+		       CASE WHEN la.member_id IS NOT NULL THEN 'EMAIL' ELSE 'KAKAO' END AS login_type,
+		       la.email
+		FROM member m
+		LEFT JOIN local_account la ON la.member_id = m.id
+		WHERE m.id = #{memberId}
+	</select>
+</mapper>
