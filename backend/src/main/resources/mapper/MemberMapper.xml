@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.etf.member.MemberMapper">
+
+	<insert id="insertMember" useGeneratedKeys="true" keyProperty="id">
+		INSERT INTO member (nickname, role, terms_version, terms_agreed_at, created_at, updated_at)
+		VALUES (#{nickname}, #{role}, #{termsVersion}, #{termsAgreedAt}, #{createdAt}, #{createdAt})
+	</insert>
+
+	<insert id="insertLocalAccount">
+		INSERT INTO local_account (member_id, email, password_hash, created_at)
+		VALUES (#{memberId}, #{email}, #{passwordHash}, #{createdAt})
+	</insert>
+
+	<insert id="insertSocialAccount">
+		INSERT INTO social_account (member_id, provider, provider_user_id, created_at)
+		VALUES (#{memberId}, #{provider}, #{providerUserId}, #{createdAt})
+	</insert>
+
+	<select id="existsLocalAccountByEmail" resultType="boolean">
+		SELECT EXISTS (SELECT 1 FROM local_account WHERE email = #{email})
+	</select>
+
+	<select id="existsNickname" resultType="boolean">
+		SELECT EXISTS (SELECT 1 FROM member WHERE nickname = #{nickname})
+	</select>
+
+	<select id="findMemberIdBySocialAccount" resultType="long">
+		SELECT member_id FROM social_account
+		WHERE provider = #{provider} AND provider_user_id = #{providerUserId}
+	</select>
+
+	<select id="findProfile" resultType="com.ssafy.etf.member.MemberProfile">
+		SELECT m.nickname AS nickname,
+		       CASE WHEN la.member_id IS NOT NULL THEN 'EMAIL' ELSE sa.provider END AS loginType,
+		       la.email AS email
+		FROM member m
+		LEFT JOIN local_account la ON la.member_id = m.id
+		LEFT JOIN social_account sa ON sa.member_id = m.id
+		WHERE m.id = #{memberId}
+	</select>
+</mapper>

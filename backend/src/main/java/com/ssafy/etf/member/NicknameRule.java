@@ -12,8 +12,7 @@ public final class NicknameRule {
 	static final int MAX_LENGTH = 10;
 	private static final Pattern ALLOWED = Pattern.compile("[가-힣A-Za-z0-9]+");
 
-	private NicknameRule() {
-	}
+	private NicknameRule() {}
 
 	/**
 	 * @return 쓸 수 없으면 그 이유, 쓸 수 있으면 빈 값
