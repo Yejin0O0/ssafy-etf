@@ -53,13 +53,14 @@
 
 ## Claude Code 명령
 
-위 흐름은 레포에 있는 Claude Code 명령 3개로 따라갈 수 있다. 명령 파일은 [`.claude/commands/`](.claude/commands/)에 있고, 고칠 때는 이 파일을 고친다.
+위 흐름은 레포에 있는 Claude Code 명령으로 따라갈 수 있다. 명령 파일은 [`.claude/commands/`](.claude/commands/)에 있고, 고칠 때는 이 파일을 고친다.
 
 | 단계 | 명령 | 하는 일 |
 | --- | --- | --- |
 | 이슈 올리기 | `/issue <초안 경로>` | `.scratch` 초안을 기능 개발 Issue로 올리고 초안을 지운다 |
 | 작업 시작 | `/start <Issue 번호>` | 기본 브랜치에서 `feature/<번호>-<작업 내용>`을 만들고, 완료 조건마다 테스트를 짝지은 뒤 TDD로 구현·커밋한다 |
 | PR 올리기 | `/pr` | 검사·테스트와 로컬 AI 리뷰를 돌리고, 템플릿대로 `Closes #번호` PR을 올린다 |
+| 한 번에 | `/ship <초안 경로>` | 위 세 단계를 이어서 진행한다. 테스트 목록 확인에서만 멈추고 사람의 확인을 받는다 |
 
 명령은 사람 리뷰를 대신하지 않는다. PR을 올린 뒤 팀원 1명에게 리뷰를 요청한다.
 
@@ -329,10 +330,11 @@ feat: 로그인 API 연동
 ```text
 .claude/
 ├── settings.json        # 팀 공용 플러그인
-└── commands/            # /issue, /start, /pr
+└── commands/            # /issue, /start, /pr, /ship
     ├── issue.md
     ├── start.md
-    └── pr.md
+    ├── pr.md
+    └── ship.md
 .github/
 ├── ISSUE_TEMPLATE/
 │   ├── feature.md

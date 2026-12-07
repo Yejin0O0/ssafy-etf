@@ -31,7 +31,7 @@
 | [../CLAUDE.md](../CLAUDE.md) | 유지 | 에이전트 작업 안내 (작업별로 볼 문서) |
 | [../GLOSSARY.md](../GLOSSARY.md) | 유지 | 도메인 용어와 코드 표기 |
 | [../.scratch/](../.scratch/) | 초안 | 기능별 이슈 초안. 흐름은 [agents/issue-tracker.md](agents/issue-tracker.md) |
-| [../.claude/](../.claude/) | 유지 | 팀 공용 Claude Code 플러그인 설정, `/issue` · `/start` · `/pr` 명령 |
+| [../.claude/](../.claude/) | 유지 | 팀 공용 Claude Code 플러그인 설정, `/issue` · `/start` · `/pr` · `/ship` 명령 |
 | [../.github/](../.github/) | 유지 | Issue·PR 템플릿, 알림·문서 검사 워크플로 |
 
 ## 제품: 무엇을, 왜 만드나
