@@ -22,6 +22,15 @@ describe('getErrorMessage', () => {
     )
   })
 
+  it('로그인 실패와 로그인 잠금은 정해진 문구를 보여준다 (MVP-A02)', () => {
+    expect(getErrorMessage(new ApiError(401, 'AUTH_LOGIN_FAILED', []))).toBe(
+      '이메일 또는 비밀번호가 맞지 않아요',
+    )
+    expect(getErrorMessage(new ApiError(429, 'AUTH_LOGIN_LOCKED', []))).toBe(
+      '로그인 시도가 많아요. 10분 뒤 다시 시도해 주세요',
+    )
+  })
+
   it('표에 없는 코드는 기본 메시지를 보여준다', () => {
     expect(getErrorMessage(new ApiError(500, 'SOMETHING_NEW', []))).toBe(DEFAULT_ERROR_MESSAGE)
   })

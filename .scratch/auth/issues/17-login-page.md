@@ -19,7 +19,7 @@ _blocked_by: ["#16"]
 - `/login` 화면: 이메일, 비밀번호, 로그인 버튼, "카카오로 로그인"(05), 가입하기(03)와 비밀번호 찾기(09)로 가는 링크([화면 주소](../../../docs/design/routes.md)).
 - `POST /api/v1/auth/login`(#16)을 부른다. 성공하면 본문의 Access 토큰을 메모리에 두고, Refresh는 쿠키로 받는다.
 - FE 인증 기반: Access 토큰 저장소, API 요청에 `Authorization: Bearer` 첨부, `/api/v1/auth/`로 시작하는 요청은 재발급 대상에서 뺀다([FE 규약](../../../docs/conventions/frontend.md)).
-- `errorMessages`에 `AUTH_LOGIN_FAILED`, `AUTH_LOGIN_LOCKED` 문구를 더한다.
+- 401·429 문구는 `errorMessages`의 `AUTH_LOGIN_FAILED`, `AUTH_LOGIN_LOCKED`(#16에서 추가)를 쓴다.
 - 성공 뒤 돌아갈 곳(06)과 비회원 테스트 결과 옮기기(07)는 각 초안에서 한다. 이 초안에서는 성공하면 `/`로 간다.
 
 ## 수용 기준
