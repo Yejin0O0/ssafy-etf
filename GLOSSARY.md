@@ -239,6 +239,11 @@ _Avoid_: 상폐(줄임말), 비상장
 코드: `<테이블>_staging`
 _Avoid_: 임시 테이블(MySQL `TEMPORARY TABLE`과 다르다)
 
+**더미 데이터**:
+배치 없이 화면을 개발하려고 손으로 지어 쓴 가짜 데이터. 실제 KRX·ETFro 값과 실제 종목명·종목코드를 쓰지 않는다. 운영 DB(`etf`)와 떨어진 더미 DB(`etf_dummy`)에만 넣고, `dummy` 프로필로 켤 때 `backend/dummy-data/`의 repeatable 마이그레이션(`R__*.sql`)으로 들어간다. DB 덤프가 아니다([ADR 0031](docs/adr/0031-separate-dummy-db.md)).
+코드: `dummy` (프로필·DB·폴더 이름에만 쓴다. 운영 코드 `src/main/java`에는 쓰지 않는다)
+_Avoid_: 시드 데이터, 샘플 데이터, 테스트 데이터(테스트 코드가 만드는 데이터와 헷갈린다), 목 데이터
+
 ## 관심 ETF
 
 **관심 ETF**:

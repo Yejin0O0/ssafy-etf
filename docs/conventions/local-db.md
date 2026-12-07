@@ -114,6 +114,7 @@ UPDATE member SET role = 'ADMIN' WHERE nickname = '담당자 닉네임';
 
 - 직접 설치: Workbench root 연결의 SQL 편집기에서 `DROP DATABASE etf;`를 실행한 뒤, 2절 A의 SQL 중 첫 줄(`CREATE DATABASE`)만 다시 실행한다. 계정과 권한은 남아 있다.
 - Docker: `docker compose down -v`로 볼륨까지 지운 뒤 `docker compose up -d`.
+- 더미 DB 초기화는 10절을 따른다. `etf` 초기화와 서로 영향을 주지 않는다.
 
 ## 9. 자주 나는 오류
 
@@ -125,3 +126,72 @@ UPDATE member SET role = 'ADMIN' WHERE nickname = '담당자 닉네임';
 | `Communications link failure` | MySQL이 꺼져 있거나 3306이 아닌 포트에서 실행 중이다 |
 | `Public Key Retrieval is not allowed` | MySQL이 SSL 없이 실행 중일 때 난다. 접속 주소를 각자 바꾸지 말고 팀에 알려 `application-local.yml`을 함께 고친다 |
 | Docker 실행 시 `port is already allocated` | 직접 설치한 MySQL이 3306을 쓰고 있다. 하나만 켠다 |
+| dummy 프로필에서 `Communications link failure` | 더미 DB가 꺼져 있다. Docker는 `docker compose --profile dummy up -d`, 직접 설치는 `.env`의 `DUMMY_DB_URL`을 확인한다(10절) |
+| dummy 프로필에서 `Unknown database 'etf_dummy'` | 직접 설치한 MySQL에 10절의 `CREATE DATABASE etf_dummy`를 실행하지 않았다 |
+
+## 10. 더미 DB (dummy 프로필)
+
+배치 없이 ETF 목록·상세 화면을 개발할 때 쓴다. 운영에 쓸 `etf`와 데이터베이스가 따로 있고, `backend/dummy-data/`의 [더미 데이터](../../GLOSSARY.md)가 들어간다([ADR 0031](../adr/0031-separate-dummy-db.md)).
+
+| 항목 | 값 |
+| --- | --- |
+| 데이터베이스 | `etf_dummy` (문자셋·정렬은 `etf`와 같다) |
+| 주소 | Docker `localhost:3307`, 직접 설치 `localhost:3306` |
+| 계정 | `etf`와 같은 계정(`backend/.env`의 `DB_USERNAME`, `DB_PASSWORD`) |
+| 설정 | `application-dummy.yml`. 주소는 `.env`의 `DUMMY_DB_URL`, 없으면 Docker 주소 |
+
+테이블과 더미 데이터는 어느 방식이든 BE를 켤 때 Flyway가 만든다. 직접 만들지 않는다.
+
+### 더미 DB 띄우기
+
+- Docker: `backend/`에서 실행한다. `mysql-dummy`는 dummy 프로필을 줄 때만 뜬다. 프로필 없이 `docker compose up -d`를 하면 `etf`만 뜬다.
+
+    ```powershell
+    docker compose --profile dummy up -d
+    ```
+
+- 직접 설치: 처음 한 번 Workbench root 연결의 SQL 편집기에서 실행한다(2절 A와 같은 방법). 그다음 `backend/.env`에 `DUMMY_DB_URL`을 적는다(`.env.example`의 주석 줄을 풀어 쓴다).
+
+    ```sql
+    CREATE DATABASE IF NOT EXISTS etf_dummy CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+    GRANT ALL PRIVILEGES ON etf_dummy.* TO 'etf'@'localhost';
+    ```
+
+    ```text
+    DUMMY_DB_URL=jdbc:mysql://localhost:3306/etf_dummy?serverTimezone=Asia/Seoul&characterEncoding=UTF-8
+    ```
+
+- `DUMMY_DB_URL=`처럼 값을 비워 두면 주소가 빈 값이 되어 실패한다. 쓰지 않으면 줄을 지우거나 주석으로 둔다.
+
+### dummy 프로필로 BE 켜기
+
+`backend/`에서 실행한다.
+
+```powershell
+$env:SPRING_PROFILES_ACTIVE="dummy"; .\mvnw.cmd spring-boot:run
+```
+
+- macOS·Linux는 `SPRING_PROFILES_ACTIVE=dummy ./mvnw spring-boot:run`. IDE는 실행 설정의 Active profiles에 `dummy`를 넣는다.
+- 로그에 `Database: jdbc:mysql://localhost:3307/etf_dummy`(직접 설치는 3306)가 나오면 된다. 배치 자동 실행은 꺼져 있다(`etf.batch.enabled: false`).
+- PowerShell은 같은 창에 `SPRING_PROFILES_ACTIVE`가 남는다. local로 돌아갈 때는 `Remove-Item Env:SPRING_PROFILES_ACTIVE`로 지우거나 새 창을 연다.
+
+### 더미 데이터 고치기
+
+- `backend/dummy-data/`의 `R__*.sql`만 고친다. 파일이 바뀌면 다음 실행 때 Flyway가 다시 적용한다.
+- 다시 적용돼도 겹치지 않게 `INSERT ... ON DUPLICATE KEY UPDATE`로 쓴다. 실제 KRX·ETFro 값과 실제 종목명·종목코드는 쓰지 않는다.
+- 스키마(테이블)는 더미 폴더에 쓰지 않는다. 운영과 같은 `src/main/resources/db/migration/`에 V 마이그레이션으로 쓴다.
+
+### 더미 DB 지우기
+
+`etf`는 그대로 남는다.
+
+- Docker: 컨테이너만 내리려면 `docker compose --profile dummy down`(`etf` 컨테이너도 함께 내려가지만 데이터는 볼륨에 남는다). 더미 데이터까지 지우려면 더미 볼륨만 지운다.
+
+    ```powershell
+    docker compose --profile dummy stop mysql-dummy
+    docker compose --profile dummy rm -f mysql-dummy
+    docker volume rm backend_mysql-dummy-data
+    ```
+
+    볼륨 이름 앞부분은 compose 프로젝트 이름(기본은 폴더 이름 `backend`)이다. `docker volume ls`로 확인한다. `docker compose --profile dummy down -v`는 `etf`의 `mysql-data` 볼륨까지 지우므로 쓰지 않는다.
+- 직접 설치: root 연결에서 `DROP DATABASE etf_dummy;` 뒤 위의 `CREATE DATABASE` 줄만 다시 실행한다.

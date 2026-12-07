@@ -43,3 +43,4 @@
 | [0028](0028-ai-card-stale-check-uses-price-and-etfro-date.md) | AI 추천 카드의 오래된 데이터 판단은 가격 기준일과 ETFro 마지막 성공 수집일 중 오래된 날로 한다 | Accepted (0023을 대체한다) | 제품 | 2026-12-07 |
 | [0029](0029-no-db-dump-restore.md) | 시연과 개발에서 DB 덤프를 복원해 쓰지 않는다 | Accepted (0007 일부를 대체한다) | Architecture | 2026-12-07 |
 | [0030](0030-published-data-split-hybrid.md) | 공개본은 쌓는 테이블은 공개 기준일로, 덮어쓰는 테이블은 준비 테이블로 나눈다 | Accepted | 데이터 | 2026-12-07 |
+| [0031](0031-separate-dummy-db.md) | 더미 데이터는 운영 DB와 떨어진 더미 DB에 dummy 프로필로만 넣는다 | Accepted | Architecture | 2026-12-08 |

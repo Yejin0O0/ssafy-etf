@@ -283,7 +283,9 @@ spring:
 
 - `.env`의 `DB_PASSWORD=...`는 설정값이 되어 `${DB_PASSWORD}`로 쓴다. `optional:`이라 `.env`가 없는 환경(운영)에서는 무시되고 환경변수를 쓴다.
 - `.env`는 `backend/`에서 실행한다는 전제의 상대 경로다. IDE 실행 설정의 작업 폴더도 `backend/`로 둔다.
-- 프로필은 `local`(개발자 PC)과 `prod`(배포 서버) 두 가지다. 공통 설정은 `application.yml`, 환경별 설정은 `application-local.yml`, `application-prod.yml`에 둔다.
+- 프로필은 `local`(개발자 PC), `dummy`(개발자 PC, 더미 DB), `prod`(배포 서버) 세 가지다. 공통 설정은 `application.yml`, 환경별 설정은 `application-local.yml`, `application-dummy.yml`, `application-prod.yml`에 둔다.
+- `dummy`는 운영 DB(`etf`)와 떨어진 더미 DB(`etf_dummy`)에 붙고, 운영과 같은 마이그레이션에 `backend/dummy-data/`의 더미 데이터(`R__*.sql`)를 더한다. `SPRING_PROFILES_ACTIVE=dummy`로 켠다([ADR 0031](../adr/0031-separate-dummy-db.md), [로컬 DB 구축](local-db.md) 10절).
+- 운영 코드(`src/main/java`)는 더미를 알지 않는다. `@Profile("!dummy")`처럼 프로필 이름으로 동작을 바꾸지 않고, 설정값으로 켜고 끈다. 배치 스케줄러는 `@ConditionalOnProperty(name = "etf.batch.enabled", havingValue = "true", matchIfMissing = true)`로 등록하고, `application-dummy.yml`이 `etf.batch.enabled: false`로 끈다.
 - 기본 프로필은 `local`이다. `application.yml`에 아래를 두어, 프로필을 지정하지 않고 실행하면(`mvnw`, IDE 모두) local로 켜진다. 팀원이 따로 설정하지 않는다.
 - 배포 서버는 Docker Compose 환경변수 `SPRING_PROFILES_ACTIVE=prod`로 prod를 켠다. 이 값을 빠뜨리면 local로 켜지지만, 서버에는 `.env`가 없어 DB 연결에 실패하므로 바로 드러난다.
 
