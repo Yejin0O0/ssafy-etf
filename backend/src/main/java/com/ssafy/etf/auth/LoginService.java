@@ -30,7 +30,7 @@ public class LoginService {
 	private final LoginTokenService loginTokenService;
 	private final Clock clock;
 	/** 계정이 없을 때도 비밀번호를 한 번 비교해, 응답 시간으로 가입 여부가 드러나지 않게 한다 */
-	private final String dummyPasswordHash;
+	private final String nonMemberPasswordHash;
 
 	public LoginService(MemberMapper memberMapper, LoginFailureMapper loginFailureMapper,
 		PasswordEncoder passwordEncoder, LoginTokenService loginTokenService, Clock clock) {
@@ -39,7 +39,7 @@ public class LoginService {
 		this.passwordEncoder = passwordEncoder;
 		this.loginTokenService = loginTokenService;
 		this.clock = clock;
-		this.dummyPasswordHash = passwordEncoder.encode("not-a-member-password");
+		this.nonMemberPasswordHash = passwordEncoder.encode("not-a-member-password");
 	}
 
 	/**
@@ -59,7 +59,7 @@ public class LoginService {
 			throw new BusinessException(AuthErrorCode.AUTH_LOGIN_LOCKED, "로그인 시도가 많아 잠긴 이메일입니다.");
 		}
 		Optional<LocalAccount> account = memberMapper.findLocalAccountByEmail(email.value());
-		String passwordHash = account.map(LocalAccount::passwordHash).orElse(dummyPasswordHash);
+		String passwordHash = account.map(LocalAccount::passwordHash).orElse(nonMemberPasswordHash);
 		if (!passwordEncoder.matches(password, passwordHash) || account.isEmpty()) {
 			int failCount = failure.nextFailCount(now);
 			Instant lockedUntil = failCount >= MAX_FAILURES ? now.plus(LOCK_DURATION) : null;
