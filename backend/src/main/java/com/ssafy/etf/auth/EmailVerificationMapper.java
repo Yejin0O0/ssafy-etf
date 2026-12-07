@@ -47,8 +47,8 @@ public interface EmailVerificationMapper {
 		@Param("proofExpiresAt")
 		Instant proofExpiresAt);
 
-	/** 증표 해시로 이메일을 찾는다. 없으면 {@code null} */
-	String findEmailByProofHash(String proofHash);
+	/** 증표 해시로 이메일을 찾고 트랜잭션이 끝날 때까지 행을 잠근다. 없으면 {@code null} */
+	String findEmailByProofHashForUpdate(String proofHash);
 
 	void markProofUsed(
 		@Param("email")

@@ -103,8 +103,23 @@ public class EmailVerificationService {
 		return proof;
 	}
 
+	/**
+	 * 인증 증표를 쓴 것으로 적고 증표에 묶인 이메일을 준다. 이메일 가입(MVP-A01)이 가입 트랜잭션 안에서 부른다.
+	 * 가입이 실패해 롤백되면 사용 기록도 사라지므로, 30분 안에 같은 증표로 다시 가입할 수 있다.
+	 *
+	 * @throws BusinessException 증표가 없거나, 만료됐거나, 이미 썼거나, 새 코드 발송으로 무효면
+	 *     {@code AUTH_VERIFICATION_PROOF_EXPIRED}. 이유를 구분하지 않는다
+	 */
+	@Transactional
 	public Email useProof(String proof) {
-		throw new UnsupportedOperationException();
+		Instant now = clock.instant();
+		String email = proof == null || proof.isBlank() ? null
+			: emailVerificationMapper.findEmailByProofHashForUpdate(SecretHash.of(proof));
+		if (email == null || !emailVerificationMapper.findForUpdate(email).isProofUsable(now)) {
+			throw new BusinessException(AuthErrorCode.AUTH_VERIFICATION_PROOF_EXPIRED, "인증 증표가 무효입니다.");
+		}
+		emailVerificationMapper.markProofUsed(email, now);
+		return new Email(email);
 	}
 
 	private static BusinessException codeExpired() {

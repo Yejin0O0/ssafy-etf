@@ -49,8 +49,8 @@
 		WHERE email = #{email}
 	</update>
 
-	<select id="findEmailByProofHash" resultType="string">
-		SELECT email FROM email_verification WHERE proof_hash = #{proofHash}
+	<select id="findEmailByProofHashForUpdate" resultType="string">
+		SELECT email FROM email_verification WHERE proof_hash = #{proofHash} FOR UPDATE
 	</select>
 
 	<update id="markProofUsed">

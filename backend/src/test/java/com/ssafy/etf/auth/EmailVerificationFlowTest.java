@@ -16,6 +16,7 @@ import org.springframework.context.annotation.Import;
 
 import com.ssafy.etf.global.exception.BusinessException;
 import com.ssafy.etf.global.exception.CommonErrorCode;
+import com.ssafy.etf.member.Email;
 import com.ssafy.etf.member.MemberErrorCode;
 import com.ssafy.etf.member.MemberMapper;
 import com.ssafy.etf.member.MemberRole;
@@ -161,6 +162,62 @@ class EmailVerificationFlowTest {
 
 		assertThat(ex.getErrorCode()).isEqualTo(MemberErrorCode.MEMBER_EMAIL_DUPLICATED);
 		assertThat(mailSender.sent()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("이미 확인한 코드를 다시 보내면 410이고 증표를 다시 주지 않는다")
+	void rejectsConfirmedCodeAgain() {
+		service.send(EMAIL);
+		String code = mailSender.lastCode();
+		service.confirm(EMAIL, code);
+
+		assertThat(confirmFails(EMAIL, code).getErrorCode()).isEqualTo(AuthErrorCode.AUTH_VERIFICATION_CODE_EXPIRED);
+	}
+
+	@Test
+	@DisplayName("인증 증표는 인증한 이메일을 돌려주고, 한 번 쓰면 AUTH_VERIFICATION_PROOF_EXPIRED다")
+	void proofCanBeUsedOnce() {
+		String proof = verify(" User@Example.com ");
+
+		assertThat(service.useProof(proof)).isEqualTo(Email.of(EMAIL));
+		assertThat(useProofFails(proof).getErrorCode()).isEqualTo(AuthErrorCode.AUTH_VERIFICATION_PROOF_EXPIRED);
+	}
+
+	@Test
+	@DisplayName("인증 증표는 30분이 지나면 410이다")
+	void expiresProofAfterThirtyMinutes() {
+		String proof = verify(EMAIL);
+		clock.advance(Duration.ofMinutes(30));
+
+		assertThat(useProofFails(proof).getErrorCode()).isEqualTo(AuthErrorCode.AUTH_VERIFICATION_PROOF_EXPIRED);
+	}
+
+	@Test
+	@DisplayName("없거나 비어 있는 증표는 410이다")
+	void rejectsUnknownProof() {
+		assertThat(useProofFails("not-a-proof").getErrorCode())
+			.isEqualTo(AuthErrorCode.AUTH_VERIFICATION_PROOF_EXPIRED);
+		assertThat(useProofFails(null).getErrorCode()).isEqualTo(AuthErrorCode.AUTH_VERIFICATION_PROOF_EXPIRED);
+	}
+
+	@Test
+	@DisplayName("코드를 새로 보내면 이전 증표로는 가입할 수 없다")
+	void resendInvalidatesPreviousProof() {
+		String proof = verify(EMAIL);
+		clock.advance(Duration.ofMinutes(1));
+		service.send(EMAIL);
+
+		assertThat(useProofFails(proof).getErrorCode()).isEqualTo(AuthErrorCode.AUTH_VERIFICATION_PROOF_EXPIRED);
+	}
+
+	/** 코드를 보내고 맞혀 인증 증표를 받는다 */
+	private String verify(String email) {
+		service.send(email);
+		return service.confirm(email, mailSender.lastCode());
+	}
+
+	private BusinessException useProofFails(String proof) {
+		return catchThrowableOfType(BusinessException.class, () -> service.useProof(proof));
 	}
 
 	/** 맞는 코드와 다른 6자리 코드 */
