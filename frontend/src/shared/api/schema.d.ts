@@ -84,6 +84,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 게시글 목록 조회 */
+        get: operations["getPosts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/members/me": {
         parameters: {
             query?: never;
@@ -187,6 +204,32 @@ export interface components {
         VerificationProofResponse: {
             /** @description 인증 증표. 30분 동안 한 번 가입에 쓸 수 있다 */
             verificationProof?: string;
+        };
+        PageInfo: {
+            /** Format: int32 */
+            number: number;
+            /** Format: int32 */
+            size: number;
+            hasNext: boolean;
+            /** Format: int64 */
+            totalCount: number;
+        };
+        PostListResponse: {
+            items: components["schemas"]["PostSummaryItem"][];
+            page: components["schemas"]["PageInfo"];
+        };
+        PostSummaryItem: {
+            /** Format: int64 */
+            id: number;
+            title: string;
+            authorNickname?: string | null;
+            characterType?: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: int32 */
+            commentCount: number;
+            etfTicker?: string | null;
+            etfIsDelisted?: boolean | null;
         };
         MyInfoResponse: {
             /** @example 투자자 */
@@ -398,6 +441,29 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["VerificationProofResponse"];
+                };
+            };
+        };
+    };
+    getPosts: {
+        parameters: {
+            query?: {
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PostListResponse"];
                 };
             };
         };
