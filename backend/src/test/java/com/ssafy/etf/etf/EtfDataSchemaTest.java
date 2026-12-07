@@ -71,7 +71,7 @@ class EtfDataSchemaTest {
 		Integer uniqueKeys = jdbc.queryForObject("""
 			SELECT COUNT(*) FROM information_schema.table_constraints
 			WHERE table_schema = DATABASE() AND constraint_type = 'UNIQUE'
-			  AND (table_name LIKE 'etf%' OR table_name = 'publish_state')
+			AND (table_name LIKE 'etf%' OR table_name = 'publish_state')
 			""", Integer.class);
 		assertThat(uniqueKeys).isZero();
 	}
@@ -183,7 +183,7 @@ class EtfDataSchemaTest {
 			SELECT cc.check_clause
 			FROM information_schema.table_constraints tc
 			JOIN information_schema.check_constraints cc
-			  ON cc.constraint_schema = tc.constraint_schema AND cc.constraint_name = tc.constraint_name
+			ON cc.constraint_schema = tc.constraint_schema AND cc.constraint_name = tc.constraint_name
 			WHERE tc.table_schema = DATABASE() AND tc.table_name = ? AND tc.constraint_type = 'CHECK'
 			ORDER BY cc.check_clause
 			""", String.class, table);
