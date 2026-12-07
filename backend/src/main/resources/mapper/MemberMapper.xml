@@ -29,12 +29,16 @@
 	<resultMap id="localAccount" type="com.ssafy.etf.member.LocalAccount">
 		<constructor>
 			<arg column="member_id" javaType="_long"/>
+			<arg column="role" javaType="com.ssafy.etf.member.MemberRole"/>
 			<arg column="password_hash" javaType="String"/>
 		</constructor>
 	</resultMap>
 
 	<select id="findLocalAccountByEmail" resultMap="localAccount">
-		SELECT member_id, password_hash FROM local_account WHERE email = #{email}
+		SELECT la.member_id, m.role, la.password_hash
+		FROM local_account la
+		JOIN member m ON m.id = la.member_id
+		WHERE la.email = #{email}
 	</select>
 
 	<resultMap id="myInfo" type="com.ssafy.etf.member.MyInfo">
