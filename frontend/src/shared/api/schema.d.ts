@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/api/v1/posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 게시글 목록 조회 */
+        get: operations["getPosts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -25,6 +42,27 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        PostListResponse: {
+            items: components["schemas"]["PostSummaryItem"][];
+            page: components["schemas"]["PageInfo"];
+        };
+        PostSummaryItem: {
+            id: number;
+            title: string;
+            authorNickname: string | null;
+            characterType: string | null;
+            /** @format date-time */
+            createdAt: string;
+            commentCount: number;
+            etfTicker: string | null;
+            etfIsDelisted: boolean | null;
+        };
+        PageInfo: {
+            number: number;
+            size: number;
+            hasNext: boolean;
+            totalCount: number;
+        };
         HealthResponse: {
             /** @example UP */
             status?: string;
@@ -38,6 +76,28 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getPosts: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 게시글 목록 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PostListResponse"];
+                };
+            };
+        };
+    };
     health: {
         parameters: {
             query?: never;
