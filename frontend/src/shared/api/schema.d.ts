@@ -44,6 +44,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/email-verifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 이메일 인증 코드 발송
+         * @description 6자리 숫자 코드를 메일로 보낸다. 코드는 10분 유효하고, 새로 보내면 이전 코드와 인증 증표는 무효다. 같은 이메일은 1분 뒤에 다시 보낼 수 있다.
+         */
+        post: operations["send"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/email-verifications/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 이메일 인증 코드 확인
+         * @description 코드가 맞으면 가입에 쓸 인증 증표를 준다. 5번 틀리면 코드가 무효다.
+         */
+        post: operations["confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/posts": {
         parameters: {
             query?: never;
@@ -130,6 +170,40 @@ export interface components {
             /** @example user@example.com */
             email: string;
             password: string;
+        };
+        EmailVerificationRequest: {
+            /**
+             * Format: email
+             * @example user@example.com
+             */
+            email: string;
+        };
+        EmailVerificationSentResponse: {
+            /**
+             * Format: int64
+             * @description 코드가 유효한 초
+             * @example 600
+             */
+            expiresInSeconds?: number;
+            /**
+             * Format: int64
+             * @description 다시 보낼 수 있을 때까지의 초
+             * @example 60
+             */
+            resendAfterSeconds?: number;
+        };
+        EmailVerificationConfirmRequest: {
+            /** @example user@example.com */
+            email: string;
+            /**
+             * @description 메일로 받은 6자리 숫자
+             * @example 123456
+             */
+            code: string;
+        };
+        VerificationProofResponse: {
+            /** @description 인증 증표. 30분 동안 한 번 가입에 쓸 수 있다 */
+            verificationProof?: string;
         };
         PageInfo: {
             /** Format: int32 */
@@ -265,6 +339,108 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["AccessTokenResponse"];
+                };
+            };
+        };
+    };
+    send: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailVerificationRequest"];
+            };
+        };
+        responses: {
+            /** @description 보냄 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EmailVerificationSentResponse"];
+                };
+            };
+            /** @description INVALID_INPUT(이메일 형식) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EmailVerificationSentResponse"];
+                };
+            };
+            /** @description MEMBER_EMAIL_DUPLICATED(이미 가입한 이메일, 메일을 보내지 않음) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EmailVerificationSentResponse"];
+                };
+            };
+            /** @description TOO_MANY_REQUESTS(1분 안에 다시 보냄). 남은 초는 본문 retryAfterSeconds와 Retry-After 헤더 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EmailVerificationSentResponse"];
+                };
+            };
+            /** @description EXTERNAL_SERVICE_ERROR(메일 발송 실패, 바로 다시 보낼 수 있음) */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EmailVerificationSentResponse"];
+                };
+            };
+        };
+    };
+    confirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailVerificationConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description 확인. 인증 증표(30분, 1회용)를 준다 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["VerificationProofResponse"];
+                };
+            };
+            /** @description AUTH_VERIFICATION_CODE_MISMATCH(남은 횟수는 본문 remainingAttempts), INVALID_INPUT(6자리 숫자가 아님) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["VerificationProofResponse"];
+                };
+            };
+            /** @description AUTH_VERIFICATION_CODE_EXPIRED(10분 지남, 5번 틀림, 새 코드로 바뀜, 이미 확인함) */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["VerificationProofResponse"];
                 };
             };
         };

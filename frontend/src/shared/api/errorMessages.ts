@@ -11,10 +11,15 @@ const NETWORK_MESSAGES: Record<NetworkError['kind'], string> = {
 
 const ERROR_MESSAGES: Record<string, string> = {
   // 회원 (MVP-A01). 가입 화면은 '로그인하기' 링크를 함께 보여준다
-  MEMBER_EMAIL_DUPLICATED: '이미 가입한 이메일이에요.',
+  MEMBER_EMAIL_DUPLICATED: '이미 가입한 이메일이에요',
   MEMBER_NICKNAME_DUPLICATED: '이미 쓰는 닉네임이에요.',
   MEMBER_KAKAO_ACCOUNT_DUPLICATED: '이미 가입한 카카오 계정이에요. 다시 로그인해 주세요.',
   MEMBER_NOT_FOUND: '회원 정보를 찾을 수 없어요. 다시 로그인해 주세요.',
+  // 이메일 인증 (MVP-A01). 틀린 코드는 가입 화면이 ApiError.remainingAttempts로 남은 횟수를 덧붙인다.
+  // 1분 안에 다시 보낸 TOO_MANY_REQUESTS는 retryAfterSeconds로 남은 시간을 보여준다
+  AUTH_VERIFICATION_CODE_MISMATCH: '코드가 맞지 않아요',
+  AUTH_VERIFICATION_CODE_EXPIRED: '코드를 다시 받아 주세요',
+  AUTH_VERIFICATION_PROOF_EXPIRED: '이메일 인증을 다시 해 주세요',
   // 이메일 로그인 (MVP-A02). 로그인 화면이 입력 아래에 보여준다. 가입 여부를 드러내지 않게 실패 문구는 하나다
   AUTH_LOGIN_FAILED: '이메일 또는 비밀번호가 맞지 않아요',
   AUTH_LOGIN_LOCKED: '로그인 시도가 많아요. 10분 뒤 다시 시도해 주세요',

@@ -57,7 +57,7 @@ public class LoginTokenService {
 			throw refreshError(AuthErrorCode.AUTH_REFRESH_INVALID, "Refresh 토큰이 없습니다.");
 		}
 		Instant now = clock.instant();
-		StoredRefreshToken stored = store.findForUpdate(RefreshTokenHash.of(refreshToken))
+		StoredRefreshToken stored = store.findForUpdate(SecretHash.of(refreshToken))
 			.orElseThrow(() -> refreshError(AuthErrorCode.AUTH_REFRESH_INVALID, "모르는 Refresh 토큰입니다."));
 		if (stored.familyRevoked() || !now.isBefore(stored.expiresAt())) {
 			throw refreshError(AuthErrorCode.AUTH_REFRESH_INVALID, "만료됐거나 끝난 로그인 묶음입니다.");
@@ -114,7 +114,7 @@ public class LoginTokenService {
 
 	private LoginTokens issueInFamily(long memberId, MemberRole role, String familyId, Instant now) {
 		String refreshToken = newRefreshToken();
-		store.save(memberId, familyId, RefreshTokenHash.of(refreshToken), now.plus(REFRESH_TOKEN_TTL), now);
+		store.save(memberId, familyId, SecretHash.of(refreshToken), now.plus(REFRESH_TOKEN_TTL), now);
 		return new LoginTokens(accessTokenProvider.issue(memberId, role, familyId), refreshToken);
 	}
 

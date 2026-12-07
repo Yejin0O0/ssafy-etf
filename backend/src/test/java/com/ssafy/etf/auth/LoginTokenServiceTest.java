@@ -50,9 +50,9 @@ class LoginTokenServiceTest {
 
 		ArgumentCaptor<String> familyId = ArgumentCaptor.forClass(String.class);
 		then(store).should().createFamily(familyId.capture(), eq(1L), eq(NOW));
-		then(store).should().save(1L, familyId.getValue(), RefreshTokenHash.of(tokens.refreshToken()),
+		then(store).should().save(1L, familyId.getValue(), SecretHash.of(tokens.refreshToken()),
 			NOW.plus(Duration.ofDays(7)), NOW);
-		assertThat(RefreshTokenHash.of(tokens.refreshToken())).isNotEqualTo(tokens.refreshToken()).hasSize(64);
+		assertThat(SecretHash.of(tokens.refreshToken())).isNotEqualTo(tokens.refreshToken()).hasSize(64);
 		assertThat(tokens.accessToken()).isNotBlank();
 	}
 
@@ -64,7 +64,7 @@ class LoginTokenServiceTest {
 		LoginTokens tokens = service.refresh(REFRESH);
 
 		then(store).should().markUsed(10L, NOW);
-		then(store).should().save(1L, FAMILY_ID, RefreshTokenHash.of(tokens.refreshToken()),
+		then(store).should().save(1L, FAMILY_ID, SecretHash.of(tokens.refreshToken()),
 			NOW.plus(Duration.ofDays(7)), NOW);
 		assertThat(tokens.refreshToken()).isNotEqualTo(REFRESH);
 	}
@@ -72,7 +72,7 @@ class LoginTokenServiceTest {
 	@Test
 	@DisplayName("Refresh 쿠키가 없거나 모르는 토큰이면 AUTH_REFRESH_INVALID")
 	void rejectsMissingOrUnknownRefresh() {
-		given(store.findForUpdate(RefreshTokenHash.of(REFRESH))).willReturn(Optional.empty());
+		given(store.findForUpdate(SecretHash.of(REFRESH))).willReturn(Optional.empty());
 
 		assertThatThrownBy(() -> service.refresh(null)).satisfies(hasCode(AuthErrorCode.AUTH_REFRESH_INVALID));
 		assertThatThrownBy(() -> service.refresh(" ")).satisfies(hasCode(AuthErrorCode.AUTH_REFRESH_INVALID));
@@ -120,7 +120,7 @@ class LoginTokenServiceTest {
 	}
 
 	private void givenStored(Instant usedAt, Instant expiresAt, boolean familyRevoked) {
-		given(store.findForUpdate(RefreshTokenHash.of(REFRESH))).willReturn(Optional.of(
+		given(store.findForUpdate(SecretHash.of(REFRESH))).willReturn(Optional.of(
 			new StoredRefreshToken(10L, 1L, MemberRole.USER, FAMILY_ID, usedAt, expiresAt, familyRevoked)));
 	}
 }

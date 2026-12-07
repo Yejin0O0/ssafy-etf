@@ -52,7 +52,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	public ResponseEntity<Object> handleBusinessException(BusinessException ex, WebRequest request) {
 		ErrorCode errorCode = ex.getErrorCode();
 		ProblemDetail body = problem(errorCode.status(), ex.getMessage(), errorCode, List.of());
-		return handleExceptionInternal(ex, body, new HttpHeaders(), errorCode.status(), request);
+		ex.getProperties().forEach(body::setProperty);
+		HttpHeaders headers = new HttpHeaders();
+		Object retryAfter = ex.getProperties().get(BusinessException.RETRY_AFTER_SECONDS);
+		if (retryAfter != null) {
+			headers.set(HttpHeaders.RETRY_AFTER, retryAfter.toString());
+		}
+		return handleExceptionInternal(ex, body, headers, errorCode.status(), request);
 	}
 
 	@ExceptionHandler(Exception.class)

@@ -250,7 +250,7 @@
 | `FORBIDDEN` | 403 | 권한 없음 |
 | `RESOURCE_NOT_FOUND` | 404 | 존재하지 않는 URL |
 | `METHOD_NOT_ALLOWED` | 405 | 지원하지 않는 HTTP 메서드 |
-| `TOO_MANY_REQUESTS` | 429 | 정해진 간격보다 자주 요청함(인증 코드·비밀번호 재설정 메일 1분 간격 등) |
+| `TOO_MANY_REQUESTS` | 429 | 정해진 간격보다 자주 요청함(인증 코드·비밀번호 재설정 메일 1분 간격 등). 본문 `retryAfterSeconds`와 `Retry-After` 헤더에 남은 초를 담는다 |
 | `EXTERNAL_SERVICE_ERROR` | 502 | 외부 데이터 출처, AI API 호출 실패 |
 | `INTERNAL_ERROR` | 500 | 예상하지 못한 서버 오류 |
 
@@ -293,7 +293,8 @@ FE가 재발급할지, 로그아웃할지 구분할 수 있도록 401을 나눠 
 | `MEMBER_NICKNAME_DUPLICATED` | 409 | 이미 쓰는 닉네임(영문 대소문자 무시, MVP-A01) |
 | `MEMBER_KAKAO_ACCOUNT_DUPLICATED` | 409 | 같은 카카오 회원번호로 동시에 가입을 두 번 요청함(MVP-A01). 앞 요청이 이미 가입을 마쳤다 |
 | `MEMBER_NOT_FOUND` | 404 | 인증은 통과했지만 회원이 없음(처리 중 탈퇴 등). 내 정보(MVP-A05) |
-| `AUTH_VERIFICATION_CODE_EXPIRED` | 410 | 이메일 인증 코드가 만료됐거나 5번 틀려 무효(MVP-A01) |
+| `AUTH_VERIFICATION_CODE_MISMATCH` | 400 | 이메일 인증 코드가 틀림(MVP-A01). 본문 `remainingAttempts`에 남은 횟수를 담는다 |
+| `AUTH_VERIFICATION_CODE_EXPIRED` | 410 | 이메일 인증 코드가 만료됐거나, 5번 틀렸거나, 새 코드를 보내 무효거나, 이미 확인함(MVP-A01) |
 | `AUTH_VERIFICATION_PROOF_EXPIRED` | 410 | 가입에 낸 이메일 인증 증표가 없거나, 만료됐거나, 이미 썼거나, 새 코드 발송으로 무효(MVP-A01). 이유를 구분하지 않는다 |
 | `RISK_PROFILE_QUESTION_VERSION_CHANGED` | 409 | 제출의 문항 버전이 지금 문항 버전과 다름. 다시 테스트하도록 안내한다(MVP-T04 보충) |
 | `INTEREST_ETF_LIMIT_EXCEEDED` | 409 | 관심 ETF 30개 초과(MVP-W01). 이미 담은 ETF를 다시 추가하는 것은 오류가 아니다(멱등) |

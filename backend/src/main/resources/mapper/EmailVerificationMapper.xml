@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.etf.auth.EmailVerificationMapper">
+
+	<!--
+		LoginFailureMapper.insertIfAbsent와 같은 이유로 ON DUPLICATE KEY UPDATE를 쓴다(처음부터 배타 잠금).
+		빈 행은 sent_at·expires_at이 아주 옛날이라 바로 다시 보낼 수 있고, 코드로는 확인할 수 없다.
+	-->
+	<insert id="insertIfAbsent">
+		INSERT INTO email_verification (email, code_hash, fail_count, sent_at, expires_at)
+		VALUES (#{email}, '', 0, '1970-01-01 00:00:00', '1970-01-01 00:00:00')
+		ON DUPLICATE KEY UPDATE email = email
+	</insert>
+
+	<resultMap id="emailVerification" type="com.ssafy.etf.auth.EmailVerification">
+		<constructor>
+			<arg column="code_hash" javaType="java.lang.String"/>
+			<arg column="previous_code_hash" javaType="java.lang.String"/>
+			<arg column="fail_count" javaType="_int"/>
+			<arg column="sent_at" javaType="java.time.Instant"/>
+			<arg column="expires_at" javaType="java.time.Instant"/>
+			<arg column="verified_at" javaType="java.time.Instant"/>
+			<arg column="proof_expires_at" javaType="java.time.Instant"/>
+			<arg column="proof_used_at" javaType="java.time.Instant"/>
+		</constructor>
+	</resultMap>
+
+	<select id="findForUpdate" resultMap="emailVerification">
+		SELECT code_hash, previous_code_hash, fail_count, sent_at, expires_at, verified_at, proof_expires_at, proof_used_at
+		FROM email_verification
+		WHERE email = #{email}
+		FOR UPDATE
+	</select>
+
+	<update id="overwriteCode">
+		UPDATE email_verification
+		SET previous_code_hash = NULLIF(code_hash, ''), code_hash = #{codeHash}, fail_count = 0, sent_at = #{sentAt}, expires_at = #{expiresAt},
+			verified_at = NULL, proof_hash = NULL, proof_expires_at = NULL, proof_used_at = NULL
+		WHERE email = #{email}
+	</update>
+
+	<update id="updateFailCount">
+		UPDATE email_verification SET fail_count = #{failCount} WHERE email = #{email}
+	</update>
+
+	<update id="markVerified">
+		UPDATE email_verification
+		SET verified_at = #{verifiedAt}, proof_hash = #{proofHash}, proof_expires_at = #{proofExpiresAt}
+		WHERE email = #{email}
+	</update>
+
+	<select id="findEmailByProofHashForUpdate" resultType="string">
+		SELECT email FROM email_verification WHERE proof_hash = #{proofHash} FOR UPDATE
+	</select>
+
+	<update id="markProofUsed">
+		UPDATE email_verification SET proof_used_at = #{usedAt} WHERE email = #{email}
+	</update>
+
+	<!-- 증표는 코드보다 늦게 만료되므로(확인 시각 + 30분) 증표가 있으면 증표 만료로 본다 -->
+	<delete id="deleteExpiredBefore">
+		DELETE FROM email_verification WHERE COALESCE(proof_expires_at, expires_at) &lt;= #{before}
+	</delete>
+</mapper>
