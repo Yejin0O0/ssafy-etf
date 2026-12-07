@@ -5,7 +5,7 @@
 - 영역: Architecture
 - 담당: 윤예진
 - 관련: MVP-A02, ADR 0016, ADR 0017
-- 참고: https://www.rfc-editor.org/rfc/rfc9700
+- 참고: <https://www.rfc-editor.org/rfc/rfc9700>
 
 > 원본: 노션 「인증 JWT + Refresh 토큰 DB 저장 + Rotation」 (2026-12-03 내보내기에서 이전)
 
@@ -28,6 +28,7 @@ JWT Access 토큰과 Refresh 토큰을 쓰고, Refresh 토큰은 DB에 저장하
 | 서버 저장 | DB `refresh_token` 테이블에 토큰 해시 저장 | 서버가 토큰을 강제로 만료시킬 수 있다. DB가 유출돼도 원문을 알 수 없다 |
 | Rotation | 재발급할 때마다 새 Refresh 발급. 사용한 토큰의 해시·사용 시각과 로그인 묶음(family)을 보관하고, 사용 후 10초 이상 지난 재사용은 해당 family를 종료해 Access·Refresh를 이후 요청에서 거부 | 재사용을 감지하면서 다른 로그인 묶음까지 일괄 종료하지 않는다 |
 | CSRF | 별도 CSRF 토큰 없음 | 일반 API는 쿠키가 아닌 `Authorization` 헤더로 인증하고, 쿠키는 `SameSite=Strict`이며 재발급·로그아웃에만 쓰인다 |
+
 - 저장 방식은 `RefreshTokenStore` 인터페이스 뒤에 둔다. 지금은 MyBatis 구현체만 만들고, Redis를 도입하면 구현체만 교체한다.
 - 로그인마다 별도의 family를 부여하고 기존 토큰의 사용 여부 확인·신규 발급을 일관되게 처리한다. 사용한 토큰 행은 만료 시까지 보관한다.
 - 사용 후 10초 미만 재사용에는 새 토큰을 발급하지 않고 `AUTH_REFRESH_RETRY`를 반환하며, FE는 최대 1회 재시도한다. 재시도 실패 시 재로그인한다. 응답 유실·여러 탭의 동작은 이 확정 규칙에 따라 구현 검증한다([인증 설계](../design/auth.md)).

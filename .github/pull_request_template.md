@@ -9,12 +9,13 @@ Closes #
 <!-- 이번 PR의 목적을 간단히 작성해주세요. -->
 
 ## 🛠️ 주요 변경 사항
-- 
-- 
+
+-
+-
 
 ## 🔌 API 변경 (API를 추가·변경한 경우만, 아니면 이 섹션을 지워주세요)
 <!-- 바뀐 API를 적어주세요. 예: PUT /api/v1/members/me/interest-etfs/{ticker} — 관심 ETF 추가 -->
-- 
+-
 
 - [ ] URL·메서드·상태 코드·오류 코드가 API 규약을 따른다.
 - [ ] null·비율·날짜 표현이 API 규약 4번을 따른다.
@@ -41,6 +42,7 @@ Closes #
 <!-- AI 리뷰 결과도 한 줄 남겨주세요. 예: AI 리뷰: code-review 2건 수정 / CodeRabbit 1건 보류(이유) -->
 
 ## ✅ 최종 체크리스트
+
 - [ ] 하나의 목적에 집중한 PR이다.
 - [ ] 관련 Issue를 연결했다.
 - [ ] 기능 규칙이 바뀌었다면 requirements·GLOSSARY·ADR을 이 PR에서 함께 고쳤다. (해당 없으면 체크)

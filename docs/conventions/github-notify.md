@@ -56,7 +56,7 @@ GitHub 저장소에서 Issue·PR·리뷰 이벤트가 발생하면 GitHub Action
 
 ### Issue
 
-```
+```text
 📝 새 이슈 → @lee.mm  #fix
 🟦 [repo#34] [Fix] 로그인 오류 수정
 ┃ by kim.mm
@@ -75,7 +75,7 @@ GitHub 저장소에서 Issue·PR·리뷰 이벤트가 발생하면 GitHub Action
 
 ### Pull Request
 
-```
+```text
 🚀 새 PR → @kim.mm @lee.mm  #feat
 🟦 [repo#13] [Feat] 로그인 기능 구현 (#12)
 ┃ by yejin.mm · feature/12-user-login → develop
@@ -99,7 +99,7 @@ GitHub 저장소에서 Issue·PR·리뷰 이벤트가 발생하면 GitHub Action
 
 ### Review
 
-```
+```text
 ✅ 리뷰 승인 → @yejin.mm  #feat
 🟩 [repo#13] [Feat] 로그인 기능 구현 (#12)
 ┃ by kim.mm

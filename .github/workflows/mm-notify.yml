@@ -23,6 +23,11 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           set -u
+          # 알림을 쓰는 레포라 시크릿이 빠지면 조용히 넘어가지 않고 실패시킨다.
+          if [ -z "${WEBHOOK_URL:-}" ]; then
+            echo "::error::MM_WEBHOOK_URL 시크릿이 없다. Settings > Secrets and variables > Actions에 넣는다."
+            exit 1
+          fi
           E="$GITHUB_EVENT_PATH"
           MAP="${USER_MAP:-}"
           [ -z "$MAP" ] && MAP='{}'
@@ -46,7 +51,8 @@ jobs:
           # 라벨 → 해시태그 (영문/숫자/한글 외 문자는 _ 로)
           tags() {
             jq -r "$1[]?.name" "$E" | while IFS= read -r l; do
-              t=$(printf '%s' "$l" | sed -E 's/[^[:alnum:]가-힣]+/_/g; s/^_+|_+$//g')
+              # 가-힣 범위식은 UTF-8 로케일에서 sed가 거부한다(Invalid collation character). UTF-8 로케일의 [:alnum:]에 한글이 들어간다.
+              t=$(printf '%s' "$l" | LC_ALL=C.UTF-8 sed -E 's/[^[:alnum:]]+/_/g; s/^_+|_+$//g')
               [ -n "$t" ] && printf '#%s ' "$t"
             done
           }

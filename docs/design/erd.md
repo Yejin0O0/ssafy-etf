@@ -15,6 +15,7 @@
 | `social_account` | `id`, `member_id`(FK → member), `provider`(KAKAO), `provider_user_id`, `created_at` | UNIQUE(`provider`, `provider_user_id`). 소셜 회원만 존재. 카카오 이메일은 받지 않는다(MVP-A01) |
 | `login_session` | `family_id`(PK), `member_id`(FK → member), `revoked_at`(NULL 허용), `created_at` | 로그인별 family 상태. 인증 요청 시 회원·활성 여부 확인. 종료 기록은 기발급 Access의 유효기간 동안 판정 가능해야 함. 하루 한 번 정리: 종료 후 30분이 지난 행과 남은 `refresh_token`이 없는 활성 행을 지운다([auth.md](auth.md) 03절) |
 | `refresh_token` | `id`, `member_id`(FK → member), `family_id`(FK → login_session), `token_hash`, `used_at`(NULL 허용), `expires_at`, `created_at` | `token_hash` UNIQUE, `family_id` 인덱스 |
+
 - 탈퇴는 완전 삭제이므로 회원을 참조하는 테이블(로그인 수단, 로그인 family·Refresh 토큰, 관심 ETF, 투자 성향 결과)은 `ON DELETE CASCADE`
 - 예외: 테스트 응답 로그(MVP-T10)는 사용자 ID만 지우고 익명 기록으로 남긴다(`ON DELETE SET NULL`). ETF 평가는 집계에서 제외한다(MVP-D08). 커뮤니티 게시글·댓글도 작성자 ID만 지우고 남긴다(`ON DELETE SET NULL`, 아래 커뮤니티 테이블)
 - 아직 테이블이 없는 요구사항: 이메일 인증 코드(MVP-A01), 로그인 실패 횟수·잠금(MVP-A02), 비밀번호 재설정 링크(MVP-A04)

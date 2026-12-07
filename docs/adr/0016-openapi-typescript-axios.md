@@ -5,7 +5,7 @@
 - 영역: FE
 - 담당: 윤예진
 - 관련: —
-- 참고: https://github.com/openapi-ts/openapi-typescript/discussions/2559
+- 참고: <https://github.com/openapi-ts/openapi-typescript/discussions/2559>
 
 > 원본: 노션 「FE API 호출 openapi-typescript + axios」 (2026-12-03 내보내기에서 이전)
 
