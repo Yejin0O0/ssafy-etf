@@ -19,7 +19,7 @@
 | [0004](0004-search-narrows-general-list.md) | 검색은 일반 목록을 좁힌다 | Accepted (0001을 대체한다) | 제품 | 2026-12-02 |
 | [0005](0005-tech-stack-vue-spring-mysql.md) | 기술 스택 : Vue 3 · Spring Boot · MySQL | Accepted | Architecture | 2026-11-30 |
 | [0006](0006-single-spring-boot-with-scheduled-batch.md) | 서버 구성 : 단일 Spring Boot + @Scheduled 배치 | Accepted | Architecture | 2026-11-30 |
-| [0007](0007-single-server-docker-compose.md) | 배포 구성 : 서버 1대 + docker compose | Accepted | Architecture | 2026-12-03 |
+| [0007](0007-single-server-docker-compose.md) | 배포 구성 : 서버 1대 + docker compose | Accepted (덤프·백업은 0029가 대체한다) | Architecture | 2026-12-03 |
 | [0008](0008-mybatis-for-data-access.md) | BE 데이터 접근 : MyBatis | Accepted | BE | 2026-11-30 |
 | [0009](0009-jwt-refresh-token-rotation.md) | 인증 : JWT + Refresh 토큰 DB 저장 + Rotation | Accepted | Architecture | 2026-11-30 |
 | [0010](0010-code-first-api-spec.md) | API 명세 작성 방식 : 코드 우선 + 구현 PR 하나 | Accepted | Architecture | 2026-11-30 |
@@ -41,3 +41,4 @@
 | [0026](0026-storybook-ui-catalog.md) | FE UI 확인 : Storybook으로 토큰과 공통 컴포넌트를 보여준다 | Proposed | FE | 2026-12-06 |
 | [0027](0027-missing-reasons-map.md) | 결측 사유는 BE가 판정해 응답의 `missingReasons`로 보낸다 | Accepted | Architecture | 2026-12-07 |
 | [0028](0028-ai-card-stale-check-uses-price-and-etfro-date.md) | AI 추천 카드의 오래된 데이터 판단은 가격 기준일과 ETFro 마지막 성공 수집일 중 오래된 날로 한다 | Accepted (0023을 대체한다) | 제품 | 2026-12-07 |
+| [0029](0029-no-db-dump-restore.md) | 시연과 개발에서 DB 덤프를 복원해 쓰지 않는다 | Accepted (0007 일부를 대체한다) | Architecture | 2026-12-07 |

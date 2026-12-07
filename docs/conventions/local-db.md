@@ -86,14 +86,33 @@ DB_PASSWORD=2절에서 정한 비밀번호
 - 마이그레이션·Mapper가 아직 없으면 `No migrations found`, `No MyBatis mapper was found` 경고가 나온다. 첫 기능이 들어오면 사라지는 경고라 무시한다.
 - 다른 터미널에서 `http://localhost:8080/api/v1/health`가 `{"status":"UP"}`를 주는지 본다.
 
-## 6. 초기화
+## 6. ETF 데이터 채우기
+
+화면에 ETF가 나오려면 KRX 시세 3년치를 먼저 적재해야 한다([데이터 수집 배치](../design/data-pipeline.md) 초기 적재). 수집 기능이 들어온 뒤에 한다.
+
+- KRX 인증키는 각자 발급해 `backend/.env`에만 둔다. 변수 이름은 수집 기능을 구현할 때 `.env.example`에 더한다.
+- 서버 시작 옵션(`--batch.initial-load=true`)이나 ADMIN 수동 API(7절)로 실행한다. KRX를 약 760번 호출한다.
+- 적재한 데이터는 Git에 올리지 않는다. DB 덤프를 주고받지 않고 각자 적재한다([ADR 0029](../adr/0029-no-db-dump-restore.md)).
+
+## 7. 담당자 계정을 ADMIN으로 바꾸기
+
+수동 배치 API(`/api/v1/admin/batch/...`)는 ADMIN 역할만 부를 수 있다([데이터 수집 배치](../design/data-pipeline.md) 실행 방식). ADMIN 가입 화면은 없으므로, 담당자가 일반 가입을 한 뒤 SQL로 역할을 바꾼다.
+
+```sql
+UPDATE member SET role = 'ADMIN' WHERE nickname = '담당자 닉네임';
+```
+
+- 바꾼 뒤 다시 로그인해야 새 역할이 토큰에 반영된다.
+- 로컬 DB에서만 한다. 시연 서버 계정은 담당자가 같은 SQL로 직접 바꾸고, 계정 정보는 Git에 남기지 않는다.
+
+## 8. 초기화
 
 마이그레이션을 처음부터 다시 적용하고 싶을 때 쓴다. 데이터가 모두 지워진다.
 
 - 직접 설치: Workbench root 연결의 SQL 편집기에서 `DROP DATABASE etf;`를 실행한 뒤, 2절 A의 SQL 중 첫 줄(`CREATE DATABASE`)만 다시 실행한다. 계정과 권한은 남아 있다.
 - Docker: `docker compose down -v`로 볼륨까지 지운 뒤 `docker compose up -d`.
 
-## 7. 자주 나는 오류
+## 9. 자주 나는 오류
 
 | 오류 | 원인과 해결 |
 | --- | --- |

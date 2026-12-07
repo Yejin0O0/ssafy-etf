@@ -48,6 +48,7 @@
 |---|---|---|
 | [design/architecture.md](design/architecture.md) | 유지 | 기술 구성, 실행·배포 환경, 요청 처리 흐름 |
 | [design/auth.md](design/auth.md) | 유지 | 인증·보안 설계 |
+| [design/routes.md](design/routes.md) | 유지 | 화면 주소, 화면 권한, 로그인 뒤 돌아올 곳 |
 | [design/data-pipeline.md](design/data-pipeline.md) | 유지 | ETF 데이터 수집 배치 규칙 |
 | [design/recommendation-example.md](design/recommendation-example.md) | 유지 | 화면별 추천 점수·후보 선정 계산 예시 |
 | [design/risk-level.md](design/risk-level.md) | 유지 | 위험 수준 6단계 경계·대체 기준, 위험 한도값, 계산 예 |
@@ -78,5 +79,5 @@ API 명세의 원본은 Swagger UI(`/swagger-ui.html`)다 ([0010](adr/0010-code-
 ## 아직 확정되지 않은 것
 
 - ADR 중 Proposed·Reviewing 상태인 것: [ADR 목록](adr/README.md)에서 상태를 본다(2026-12-07 기준 0025 Tailwind CSS v4, 0026 Storybook이 Proposed).
-- [design/erd.md](design/erd.md)는 인증·커뮤니티·임베딩 등의 테이블을 정리한 임시 문서이며 상세 스키마는 구현 시 정한다.
+- [design/erd.md](design/erd.md)는 전체 테이블을 정리한 임시 문서다. 절마다 확정·초안을 표시하고, 초안은 미결 목록 A16에서 묶음별로 확정한다. 칼럼 타입과 인덱스는 마이그레이션을 만들 때 정한다.
 - 문서 곳곳의 "확인 필요"·"미정" 항목은 [미결 목록](../etf-docs-open-items.md#2-미결-목록)에 모아 두었다. MVP 구현 전에 정할 것(A), 데이터 수집을 구현할 때 확인할 것(C) 순으로 본다. 남은 일의 순서는 같은 문서 [1절](../etf-docs-open-items.md#1-남은-일-우선순위)에 있다.

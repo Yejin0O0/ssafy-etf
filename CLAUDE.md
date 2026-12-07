@@ -21,6 +21,7 @@ ETF에 처음 투자하는 사람이 자신에게 맞는 ETF를 찾도록 돕는
 | FE 코드 | [docs/conventions/frontend.md](docs/conventions/frontend.md) |
 | 화면·스타일 | [docs/design/design-system.md](docs/design/design-system.md), [ADR 0025](docs/adr/0025-tailwind-css-v4.md), Storybook([ADR 0026](docs/adr/0026-storybook-ui-catalog.md)) |
 | BE 코드 | [docs/conventions/backend.md](docs/conventions/backend.md) |
+| 화면 주소·화면 권한·로그인 뒤 복귀 | [docs/design/routes.md](docs/design/routes.md) |
 | 인증·토큰·보안 | [docs/design/auth.md](docs/design/auth.md) |
 | 테이블 | [docs/design/erd.md](docs/design/erd.md) (임시, Flyway가 생기면 그쪽이 원본) |
 | ETF 데이터 수집·배치 | [docs/design/data-pipeline.md](docs/design/data-pipeline.md), [docs/data/](docs/data/sources.md) |

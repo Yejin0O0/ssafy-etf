@@ -14,6 +14,8 @@ _blocked_by: [11]
 
 # 카카오 연결 끊기 알림 처리
 
+규칙은 [인증 설계 04 '카카오 연결 끊기 알림'](../../../docs/design/auth.md)을 따른다.
+
 ## 무엇을 만드는가
 
 - `POST /api/v1/auth/kakao/unlink-callback`: 카카오 개발자 콘솔에 등록할 연결 끊기 알림 주소.

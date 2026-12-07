@@ -82,11 +82,16 @@
 | 관심 ETF | `interestetf` | `interest-etf` | MVP-W01~W04 |
 | 투자성향 테스트 | `riskprofile` | `risk-profile` | MVP-T01~T12 (용어집 `riskProfile`) |
 | ETF 평가 | `evaluation` | `evaluation` | MVP-D08·D09 |
+| 커뮤니티 | `community` | `community` | 게시글·댓글·작성자 캐릭터 (MVP-C01~C10) |
 | 데이터 수집 | `datacollect` | (없음) | KRX·ETFro 수집 배치, 분류 계산 |
 | 공통 | `global` | `shared` | 설정·예외·API 클라이언트 |
 
 - Java 패키지 이름에는 하이픈을 쓸 수 없어 BE는 붙여 쓰고, FE 폴더는 케밥 표기를 쓴다.
 - 새 도메인이 필요하면 이 표에 먼저 추가한다.
+- 커뮤니티가 다른 도메인을 읽는 방법:
+  - 글을 저장할 때(MVP-C03·C04) ETF 태그가 지금 고를 수 있는 ETF인지는 `etf` 도메인이 제공하는 확인 메서드로 판단한다. 없는 종목코드·상장폐지 판단을 검색·관심 ETF와 한곳에서 쓴다. 고를 수 없으면 `INVALID_INPUT`과 `errors[].code` `ETF_NOT_SELECTABLE`이다([API 규약](api.md)).
+  - 목록·상세를 보여줄 때(MVP-C01·C02·C06·C10)는 글·작성자 닉네임·작성자의 현재 유형(`risk_profile_result`)·ETF 태그의 상장 상태를 한 번의 조회(JOIN)로 읽는다. 단순 조회라 다른 도메인 테이블을 직접 읽는다(5절). 한 응답을 한 번에 읽으므로 같은 작성자가 여러 번 나와도 캐릭터와 태그 상태가 같다.
+  - FE는 ETF 태그 선택에 `@/features/etf`의 검색 부품을 쓰고, 작성자 캐릭터는 결과 화면과 같은 8유형 그림을 쓴다.
 - 아래 구조 예시의 `member`, `order`는 배치 방식을 보여 주는 예시다.
 - 도메인과 관련된 Controller, Service, Repository, DTO는 해당 도메인 패키지에 둔다.
 - 여러 도메인에서 사용하는 설정과 공통 예외 처리는 `global` 패키지에 둔다.

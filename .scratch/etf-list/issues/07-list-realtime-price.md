@@ -14,4 +14,4 @@ _blocked_by: [06]
 
 # 목록 실시간 시세
 
-MVP 범위 밖. 상세 미정. 도입하면 Notion ADR(page/size)의 '다시 검토할 조건'에 해당하는지 함께 판단한다.
+MVP 범위 밖. 상세 미정. 도입하면 [ADR 0013](../../../docs/adr/0013-page-size-pagination.md#다시-검토할-조건)(page/size)의 '다시 검토할 조건'에 해당하는지 함께 판단한다.
