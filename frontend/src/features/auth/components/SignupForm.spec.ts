@@ -117,4 +117,36 @@ describe('SignupForm', () => {
     expect(button(wrapper, '가입하기').attributes('disabled')).toBeDefined()
     expect(useAuthStore().accessToken).toBeNull()
   })
+
+  it('코드를 받은 뒤 이메일을 고치면 코드 받기부터 다시 한다', async () => {
+    const wrapper = mountForm()
+    await wrapper.find('input[name="email"]').setValue('typo@example.com')
+    await button(wrapper, '인증 코드 받기').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('input[name="code"]').exists()).toBe(true)
+
+    await wrapper.find('input[name="email"]').setValue('user@example.com')
+
+    expect(wrapper.find('input[name="code"]').exists()).toBe(false)
+    expect(button(wrapper, '인증 코드 받기')).toBeDefined()
+  })
+
+  it('닉네임 확인이 실패하면 이유를 안내한다', async () => {
+    api.checkNicknameAvailability.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR', []))
+    const wrapper = mountForm()
+    await fillValidForm(wrapper)
+
+    expect(wrapper.text()).toContain('잠시 후 다시 시도해주세요.')
+  })
+
+  it('서버 입력 규칙에 걸리면 다시 시도하라고 하지 않고 입력을 확인하라고 안내한다', async () => {
+    api.signup.mockRejectedValue(new ApiError(400, 'INVALID_INPUT', []))
+    const wrapper = mountForm()
+    await fillValidForm(wrapper)
+
+    await button(wrapper, '가입하기').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('입력한 내용을 다시 확인해 주세요')
+  })
 })

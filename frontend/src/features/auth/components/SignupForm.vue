@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 
 import { ApiError, getErrorMessage } from '@/shared/api'
 import BaseButton from '@/shared/components/BaseButton.vue'
@@ -41,9 +41,13 @@ const signupMutation = useSignup()
 const nickname = computed(() => form.nickname)
 const nicknameCheck = useNicknameAvailability(nickname)
 
+/** 화면 규칙을 통과했는데 서버 규칙에 걸린 경우. 다시 시도해도 같으므로 입력을 고치라고 안내한다 */
+const INVALID_INPUT_MESSAGE = '입력한 내용을 다시 확인해 주세요'
 const NICKNAME_RULE_MESSAGE = '2~10자 한글·영문·숫자로 써 주세요'
 const nicknameError = computed(() => {
   if (nicknameServerError.value) return nicknameServerError.value
+  if (form.nickname && nicknameCheck.isError.value)
+    return getErrorMessage(nicknameCheck.error.value)
   const result = nicknameCheck.data.value
   if (!form.nickname || !nicknameCheck.isSettled.value || !result || result.available) return ''
   return result.reason === 'DUPLICATED'
@@ -69,6 +73,17 @@ const errors = computed(() =>
     agreedToPrivacy: form.agreedToPrivacy,
     agreedToAge14: form.agreedToAge14,
   }),
+)
+
+// 코드를 받은 뒤 이메일을 고치면 그 코드는 쓸 수 없으니 코드 받기부터 다시 한다
+watch(
+  () => form.email,
+  () => {
+    if (verificationProof.value !== null) return
+    isCodeSent.value = false
+    form.code = ''
+    codeMessage.value = ''
+  },
 )
 
 function onNicknameInput() {
@@ -133,6 +148,7 @@ async function onSubmit() {
     if (code === 'AUTH_VERIFICATION_PROOF_EXPIRED') restartVerification(getErrorMessage(error))
     else if (code === 'MEMBER_NICKNAME_DUPLICATED')
       nicknameServerError.value = getErrorMessage(error)
+    else if (code === 'INVALID_INPUT') submitMessage.value = INVALID_INPUT_MESSAGE
     else submitMessage.value = getErrorMessage(error)
   }
 }
