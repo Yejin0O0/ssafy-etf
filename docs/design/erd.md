@@ -144,7 +144,11 @@ erDiagram
 | `etf_embedding` | `ticker`(PK), `vector`(BLOB), `input_text`, `text_hash`, `model`, `created_at` | [ADR 0024](../adr/0024-embedding-mysql-in-memory-gms.md). 갱신에 실패하면 마지막 성공 벡터와 그때의 해시·모델·생성 시각을 유지한다. 상장폐지 뒤 재생성할 수 있게 `input_text`를 보존한다. 실패·생성 불가는 `batch_failed_item`에 남긴다 |
 
 - 금액·비중은 `BIGINT`·`DECIMAL`로 저장한다. 비율의 원본 단위(퍼센트인지 소수인지)는 마이그레이션에 적고 이중 변환을 피한다.
-- 공개 중인 데이터와 준비 중인 데이터를 나누는 방식(덮어쓰는 테이블의 준비용 테이블을 따로 둘지, 공개 기준일 하나로 가를지)은 아직 정하지 않았다. 아래 `publish_state`도 그 결정에 따라 바뀐다.
+- 공개본은 [ADR 0030](../adr/0030-published-data-split-hybrid.md)대로 나눈다.
+  - 기준일별로 쌓는 `etf_price_daily`·`etf_holding_top10_snapshot`은 준비 테이블 없이 조회할 때 `base_date <= publish_state.published_base_date`로 거른다.
+  - 덮어쓰거나 upsert하는 `etf`·`etf_current_price`·`etf_fee`·`etf_holding`·`etf_distribution`·`etf_risk_level`은 같은 구조의 준비 테이블(`etf_staging`, `etf_current_price_staging`, `etf_fee_staging`, `etf_holding_staging`, `etf_distribution_staging`, `etf_risk_level_staging`)을 둔다. 준비 테이블은 FK를 두지 않는다(새 종목이 아직 `etf`에 없다).
+  - 공개는 한 트랜잭션에서 준비 테이블을 공개 테이블로 옮기고 `etf_fee_change`와 `publish_state`를 함께 적는다. 공개 테이블에서 행을 지우지 않는다(`etf_holding`만 종목별로 통째로 바꾼다).
+  - `etf_embedding`은 공개와 따로 돈다. 준비 테이블이 없다.
 
 ## 8. 배치 운영 (초안)
 
@@ -155,4 +159,4 @@ erDiagram
 | `batch_run_log` | `id`, `job_name`, `base_date`, `status`, `total_count`, `success_count`, `fail_count`, `error_type`, `error_message`, `retry_count`, `started_at`, `heartbeat_at`, `finished_at` | UNIQUE(`job_name`, `base_date`). 재실행하면 같은 행을 갱신한다. `INITIAL_LOAD`는 `base_date`에 적재 시작일을 넣는다 |
 | `batch_failed_item` | `job_name`, `base_date`, `ticker`, `error_type`, `error_message`, `created_at` | PK(`job_name`, `base_date`, `ticker`). 다시 받아 성공하면 행을 지운다. ④ 검증 제외와 임베딩 '생성 불가'는 확인용으로 남긴다 |
 | `market_holiday` | `holiday_date`(PK), `name` | KRX 휴장일 시드. 초기 적재 시작일부터 시연 기간까지 |
-| `publish_state` | `id`(한 행), `published_base_date`, `published_at` | 공개 기준일. 전체 공개가 성공하면 갱신한다. 공개본 분리 방식이 정해지면 확정한다 |
+| `publish_state` | `id`(한 행), `published_base_date`, `published_at` | 공개 기준일. 전체 공개가 성공하면 공개 트랜잭션 안에서 갱신한다([ADR 0030](../adr/0030-published-data-split-hybrid.md)). ETF 테이블 마이그레이션에 함께 넣는다 |

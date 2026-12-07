@@ -9,7 +9,7 @@
 접근권한: "로그인 사용자"
 기획범위: "MVP"
 _status: ready-for-agent
-_blocked_by: []
+_blocked_by: ["etf-data/01"]
 ---
 
 # 관심 ETF 추가·해제 API
@@ -40,3 +40,5 @@ _blocked_by: []
 ## Comments
 
 - 2026-12-06: 2차 문서 검토 N7. 되돌리기용 `addedAt` 입력을 지웠다(MVP-W02는 되돌리기를 두지 않는다). 동시 등록 기준을 더했다.
+
+- 2026-12-07: `interest_etf.etf_ticker`가 `etf`를 FK로 가리키고 없는 종목코드를 404로 판정하므로 `etf-data/01`을 선행으로 적었다.
