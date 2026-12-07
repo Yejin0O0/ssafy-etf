@@ -31,6 +31,15 @@ public class BusinessException extends RuntimeException {
 		this.properties = Map.copyOf(properties);
 	}
 
+	/**
+	 * @param cause 이 오류를 일으킨 예외. 원인을 추적하려고 잇고, 응답에는 담지 않는다
+	 */
+	public BusinessException(ErrorCode errorCode, String detail, Throwable cause) {
+		super(detail, cause);
+		this.errorCode = errorCode;
+		this.properties = Map.of();
+	}
+
 	public ErrorCode getErrorCode() {
 		return errorCode;
 	}

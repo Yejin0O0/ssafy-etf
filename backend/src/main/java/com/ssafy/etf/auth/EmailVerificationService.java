@@ -49,6 +49,7 @@ public class EmailVerificationService {
 	/**
 	 * 6자리 숫자 코드를 메일로 보낸다. 이전 코드와 증표는 무효가 된다.
 	 * 같은 이메일의 발송은 {@code email_verification} 행 잠금으로 줄 세워, 동시에 보내도 1분에 한 통만 간다.
+	 * 메일은 트랜잭션 안에서 보낸다. 메일이 간 뒤 커밋이 실패하면 받은 코드는 쓸 수 없지만, 기록도 남지 않아 바로 다시 보낼 수 있다.
 	 *
 	 * @throws BusinessException 이메일 계정으로 가입한 이메일이면 {@code MEMBER_EMAIL_DUPLICATED}(메일을 보내지 않는다).
 	 *     1분 안에 다시 보내면 {@code TOO_MANY_REQUESTS}(남은 초 {@code retryAfterSeconds}).
@@ -74,7 +75,7 @@ public class EmailVerificationService {
 			mailSender.sendVerificationCode(email, code);
 		} catch (MailDeliveryException ex) {
 			// 롤백해 새 코드 기록을 남기지 않는다. 그래야 1분을 기다리지 않고 바로 다시 보낼 수 있다
-			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_ERROR, "인증 메일을 보내지 못했습니다.");
+			throw new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_ERROR, "인증 메일을 보내지 못했습니다.", ex);
 		}
 	}
 

@@ -7,6 +7,7 @@ import static org.mockito.BDDMockito.*;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.mail.MailAuthenticationException;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -37,6 +38,17 @@ class SmtpAuthMailSenderTest {
 
 		assertThatThrownBy(() -> sender.sendVerificationCode(Email.of("user@example.com"), "123456"))
 			.isInstanceOf(MailDeliveryException.class);
+	}
+
+	@Test
+	@DisplayName("SMTP 인증이 실패해도 MailDeliveryException을 던지고 원인을 잇는다")
+	void wrapsSmtpAuthenticationFailure() {
+		MailAuthenticationException cause = new MailAuthenticationException("535");
+		willThrow(cause).given(javaMailSender).send(any(SimpleMailMessage.class));
+
+		assertThatThrownBy(() -> sender.sendVerificationCode(Email.of("user@example.com"), "123456"))
+			.isInstanceOf(MailDeliveryException.class)
+			.hasCause(cause);
 	}
 
 	@Test

@@ -3,6 +3,8 @@ package com.ssafy.etf.auth;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.NestedExceptionUtils;
+import org.springframework.mail.MailAuthenticationException;
 import org.springframework.mail.MailException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -41,10 +43,19 @@ public class SmtpAuthMailSender implements AuthMailSender {
 		try {
 			javaMailSender.send(message);
 			log.info("메일 발송 성공 type={} to={}", VERIFICATION_CODE, mask(to));
+		} catch (MailAuthenticationException ex) {
+			// 계정·앱 비밀번호 설정 오류라 다시 시도해도 풀리지 않는다
+			log.error("메일 발송 실패(SMTP 인증) type={} to={} cause={}", VERIFICATION_CODE, mask(to), rootCause(ex));
+			throw new MailDeliveryException("인증 메일을 보내지 못했습니다.", ex);
 		} catch (MailException ex) {
-			log.warn("메일 발송 실패 type={} to={} reason={}", VERIFICATION_CODE, mask(to), ex.getClass().getSimpleName());
+			// 예외 메시지에는 주소가 섞일 수 있어 원인 클래스만 남긴다
+			log.warn("메일 발송 실패 type={} to={} cause={}", VERIFICATION_CODE, mask(to), rootCause(ex));
 			throw new MailDeliveryException("인증 메일을 보내지 못했습니다.", ex);
 		}
+	}
+
+	private static String rootCause(MailException ex) {
+		return NestedExceptionUtils.getMostSpecificCause(ex).getClass().getName();
 	}
 
 	/** {@code user@example.com} → {@code u***@example.com} */
