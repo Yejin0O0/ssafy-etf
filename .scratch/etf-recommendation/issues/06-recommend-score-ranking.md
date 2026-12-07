@@ -9,7 +9,7 @@
 접근권한: "전체 사용자"
 기획범위: "MVP"
 _status: ready-for-agent
-_blocked_by: [03, 05, "etf-list/01"]
+_blocked_by: [03, 05, "dummy-data/02"]
 ---
 
 # 추천 점수 합산과 정렬
@@ -32,3 +32,5 @@ _blocked_by: [03, 05, "etf-list/01"]
 ## Comments
 
 - 2026-12-06: 2차 문서 검토 N7. 반올림·순자산 결측·관심 ETF 반영 대기를 MVP-L05에 맞췄다.
+
+- 2026-12-08: 선행 작업 `etf-list/01`(종가 스냅샷 배치)을 `dummy-data/02`로 바꿨다. 동점 처리에 쓰는 순자산총액·총보수는 MVP에서 더미 DB 값을 읽는다.

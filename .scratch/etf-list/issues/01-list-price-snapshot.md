@@ -28,3 +28,5 @@ _blocked_by: ["etf-recommendation/01", "etf-data/01"]
 ## Comments
 
 - 2026-12-07: 테이블 생성(마이그레이션)은 `etf-data/01`로 뗐다. 이 초안은 그 테이블에 종가 스냅샷을 쓰는 일만 맡는다.
+
+- 2026-12-08: MVP는 배치 대신 더미 DB로 화면과 API를 만들기로 해서 이 초안은 배치 단계로 미뤘다. 목록 행 값(종가·등락률·순자산총액·총보수·거래대금·기준일)은 `dummy-data/02`가 넣고, `etf-list/02`·`etf-recommendation/06`은 이 초안 대신 `dummy-data/02`를 선행 작업으로 잡는다.
