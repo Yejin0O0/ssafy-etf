@@ -9,7 +9,16 @@ const NETWORK_MESSAGES: Record<NetworkError['kind'], string> = {
   timeout: '응답이 늦어지고 있어요. 잠시 후 다시 시도해주세요.',
 }
 
-const ERROR_MESSAGES: Record<string, string> = {}
+const ERROR_MESSAGES: Record<string, string> = {
+  // 회원 (MVP-A01). 가입 화면은 '로그인하기' 링크를 함께 보여준다
+  MEMBER_EMAIL_DUPLICATED: '이미 가입한 이메일이에요.',
+  MEMBER_NICKNAME_DUPLICATED: '이미 쓰는 닉네임이에요.',
+  MEMBER_NOT_FOUND: '회원 정보를 찾을 수 없어요. 다시 로그인해 주세요.',
+  // 로그인 토큰 (API 규약 9절). 재발급 흐름이 먼저 처리하고, 화면에는 다시 로그인 안내만 남는다
+  AUTH_TOKEN_INVALID: '로그인이 끝났어요. 다시 로그인해 주세요.',
+  AUTH_REFRESH_INVALID: '로그인이 끝났어요. 다시 로그인해 주세요.',
+  AUTH_REFRESH_REUSED: '보안을 위해 로그아웃했어요. 다시 로그인해 주세요.',
+}
 
 export function getErrorMessage(error: unknown): string {
   if (error instanceof NetworkError) return NETWORK_MESSAGES[error.kind]

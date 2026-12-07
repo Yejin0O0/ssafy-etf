@@ -2,7 +2,7 @@
 
 > 원본: 노션 「시스템 설계 · ERD · API」 (2026-12-03 내보내기에서 이전)
 
-> **작성 중.** 스키마의 원본은 Flyway 마이그레이션 파일(`backend/src/main/resources/db/migration/`)이 생기면 그쪽으로 옮긴다. 인증 테이블은 `V1__create_member_auth_tables.sql`(`feature/7`, Issue #7)로 옮기는 중이다.
+> **작성 중.** 스키마의 원본은 Flyway 마이그레이션 파일(`backend/src/main/resources/db/migration/`)이 생기면 그쪽으로 옮긴다. 인증 테이블(1절)은 `V1__create_member_auth_tables.sql`(Issue #11)에 있다.
 
 - 절마다 상태를 적는다. **확정**은 팀이 정했거나 마이그레이션이 있는 테이블이다. **초안**은 2026-12-07에 요구사항·설계 문서를 바탕으로 만든 안이고, [미결 목록](../../etf-docs-open-items.md#2-미결-목록) A16에서 묶음별로 확인한 뒤 확정으로 바꾼다.
 - 칼럼 타입과 인덱스는 마이그레이션을 만들 때 확정한다. 이 문서는 키·유니크·FK·삭제 동작·보관 기간을 정한다.
@@ -57,6 +57,7 @@ erDiagram
 
 - 탈퇴는 완전 삭제이므로 회원을 참조하는 테이블(로그인 수단, 로그인 family·Refresh 토큰, 비밀번호 재설정 링크, 관심 ETF, ETF 평가, 투자 성향 결과)은 `ON DELETE CASCADE`
 - 예외: 테스트 응답 로그(MVP-T10)는 사용자 ID만 지우고 익명 기록으로 남긴다(`ON DELETE SET NULL`). ETF 평가는 행을 지워 집계에서 뺀다(MVP-D08, 5절). 커뮤니티 게시글·댓글도 작성자 ID만 지우고 남긴다(`ON DELETE SET NULL`, 아래 커뮤니티 테이블)
+- 마이그레이션에서 닉네임 중복은 `UNIQUE((LOWER(nickname)))` 함수 인덱스로, 정규화한 `email`과 카카오 회원번호는 대소문자를 구분하는 `utf8mb4_bin`으로 막는다. 시각 칼럼은 `DATETIME(6)`이고 앱의 시각으로 넣고 비교한다
 - 나중에 계정을 연결할 때는 한 `member`에 `local_account`와 `social_account`를 함께 붙이면 되므로 테이블 구조는 바뀌지 않음
 
 ## 2. 인증 보조 (확정)

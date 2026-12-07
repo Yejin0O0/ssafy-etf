@@ -70,7 +70,10 @@ Docker를 쓰는 경우도 같은 방법으로 확인한다.
 ```text
 DB_USERNAME=etf
 DB_PASSWORD=2절에서 정한 비밀번호
+JWT_SECRET=32자 이상 무작위 값
 ```
+
+- `JWT_SECRET`은 Access 토큰 서명 키다([인증 설계](../design/auth.md) 06). 각자 만든다(예: `openssl rand -base64 48`). 없거나 32바이트보다 짧으면 BE가 시작하지 않는다.
 
 - `.env`는 `.gitignore`에 있어 커밋되지 않는다. 다른 사람에게 보내지 않는다.
 - BE는 `backend/`를 작업 폴더로 실행해야 `.env`를 읽는다. IDE 실행 설정의 작업 폴더도 `backend/`로 둔다.
