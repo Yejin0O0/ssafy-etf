@@ -235,6 +235,20 @@ class EmailVerificationFlowTest {
 		}
 	}
 
+	@Test
+	@DisplayName("정리는 코드와 증표가 만료된 지 하루가 지난 행만 지운다")
+	void cleansUpExpiredVerifications() {
+		service.send("code-only@example.com");
+		verify("with-proof@example.com");
+		clock.advance(Duration.ofMinutes(10).plusDays(1));
+
+		service.cleanUp();
+
+		JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+		assertThat(jdbc.queryForList("SELECT email FROM email_verification WHERE email LIKE '%@example.com'",
+			String.class)).containsExactly("with-proof@example.com");
+	}
+
 	/** 코드를 보내고 맞혀 인증 증표를 받는다 */
 	private String verify(String email) {
 		service.send(email);

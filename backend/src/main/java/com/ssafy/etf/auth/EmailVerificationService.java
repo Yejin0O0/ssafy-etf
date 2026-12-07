@@ -26,6 +26,7 @@ public class EmailVerificationService {
 	static final Duration RESEND_INTERVAL = Duration.ofMinutes(1);
 	static final int MAX_FAILURES = 5;
 	static final Duration PROOF_TTL = Duration.ofMinutes(30);
+	static final Duration RETENTION = Duration.ofDays(1);
 	/** 코드가 틀렸을 때 응답 본문에 담는 남은 횟수 */
 	static final String REMAINING_ATTEMPTS = "remainingAttempts";
 
@@ -126,6 +127,14 @@ public class EmailVerificationService {
 		}
 		emailVerificationMapper.markProofUsed(email, now);
 		return new Email(email);
+	}
+
+	/**
+	 * 하루 한 번 정리 (ERD 2. 인증 보조). 코드와 증표가 만료된 지 하루가 지난 행을 지운다.
+	 */
+	@Transactional
+	public void cleanUp() {
+		emailVerificationMapper.deleteExpiredBefore(clock.instant().minus(RETENTION));
 	}
 
 	private static BusinessException codeExpired() {
