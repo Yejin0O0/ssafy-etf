@@ -8,7 +8,11 @@ import org.apache.ibatis.annotations.Param;
 @Mapper
 public interface PostMapper {
 
-	List<PostRow> findPosts(@Param("offset") int offset, @Param("size") int size);
+	List<PostRow> findPosts(
+		@Param("offset")
+		int offset,
+		@Param("size")
+		int size);
 
 	long countPosts();
 }
