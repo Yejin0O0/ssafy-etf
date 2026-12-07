@@ -1,5 +1,4 @@
 -- 커뮤니티 게시글·댓글 테이블 (ERD 6절, MVP-C01~C10)
--- member FK는 member 테이블(V1)이 먼저 생성된 뒤 V4 마이그레이션에서 추가한다
 -- 작성자가 탈퇴하면 member_id를 NULL로 둔다 (ON DELETE SET NULL)
 
 CREATE TABLE IF NOT EXISTS post
@@ -14,7 +13,8 @@ CREATE TABLE IF NOT EXISTS post
     deleted_at DATETIME(6),
     PRIMARY KEY (id),
     INDEX idx_post_created (created_at DESC, id DESC),
-    INDEX idx_post_etf (etf_ticker)
+    INDEX idx_post_etf (etf_ticker),
+    CONSTRAINT fk_post_member FOREIGN KEY (member_id) REFERENCES member (id) ON DELETE SET NULL
 );
 
 CREATE TABLE IF NOT EXISTS comment
@@ -28,5 +28,6 @@ CREATE TABLE IF NOT EXISTS comment
     deleted_at DATETIME(6),
     PRIMARY KEY (id),
     CONSTRAINT fk_comment_post FOREIGN KEY (post_id) REFERENCES post (id),
+    CONSTRAINT fk_comment_member FOREIGN KEY (member_id) REFERENCES member (id) ON DELETE SET NULL,
     INDEX idx_comment_post_deleted (post_id, deleted_at)
 );
