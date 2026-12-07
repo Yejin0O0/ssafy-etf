@@ -31,13 +31,7 @@ function goToPage(page: number) {
   <AppLayout :nav="NAV" tone="page">
     <div class="flex items-center justify-between">
       <h1 class="text-24 font-black tracking-tighter text-ink desktop:text-30">커뮤니티</h1>
-      <!-- 비회원 로그인 유도는 auth(MVP-A) 완료 후 추가 -->
-      <RouterLink
-        to="/community/new"
-        class="inline-flex h-9 items-center rounded-md border border-line bg-surface px-4 text-14 font-semibold text-ink hover:border-brand-line focus-visible:outline-2 focus-visible:outline-focus"
-      >
-        글쓰기
-      </RouterLink>
+      <!-- 글쓰기 버튼: /community/new 라우트·비회원 로그인 유도 구현 후 활성화 (#18) -->
     </div>
 
     <div class="mt-6">
