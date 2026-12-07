@@ -19,6 +19,7 @@ ETF에 처음 투자하는 사람이 자신에게 맞는 ETF를 찾도록 돕는
 | 이슈 초안 쓰기, GitHub Issue로 올리기 | [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md), 초안은 [.scratch/](.scratch/) |
 | API 추가·변경 | [docs/conventions/api.md](docs/conventions/api.md). 명세 원본은 코드(springdoc → Swagger UI, [ADR 0010](docs/adr/0010-code-first-api-spec.md)) |
 | FE 코드 | [docs/conventions/frontend.md](docs/conventions/frontend.md) |
+| 화면·스타일 | [docs/design/design-system.md](docs/design/design-system.md), [ADR 0025](docs/adr/0025-tailwind-css-v4.md), Storybook([ADR 0026](docs/adr/0026-storybook-ui-catalog.md)) |
 | BE 코드 | [docs/conventions/backend.md](docs/conventions/backend.md) |
 | 인증·토큰·보안 | [docs/design/auth.md](docs/design/auth.md) |
 | 테이블 | [docs/design/erd.md](docs/design/erd.md) (임시, Flyway가 생기면 그쪽이 원본) |

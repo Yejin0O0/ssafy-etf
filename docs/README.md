@@ -52,6 +52,7 @@
 | [design/risk-level.md](design/risk-level.md) | 유지 | 위험 수준 6단계 경계·대체 기준, 위험 한도값, 계산 예 |
 | [design/risk-profile-content.md](design/risk-profile-content.md) | 유지 | 투자 스타일 테스트 문항·선택지 ID, 유형·근거 문구, 문항 버전 |
 | [design/server-migration.md](design/server-migration.md) | 유지 | 노트북 시연 기준으로 정한 것과 서버로 옮길 때 할 일 |
+| [design/design-system.md](design/design-system.md) | 유지 | 화면 기준: 디자인 토큰, 공통 UI 규칙, 캐릭터 사용 |
 | [design/erd.md](design/erd.md) | 임시 | 테이블 정의. Flyway 마이그레이션이 생기면 그쪽이 원본 |
 | [data/sources.md](data/sources.md) | 유지 | 데이터 출처, 이용 조건, 갱신 주기 |
 | [data/fields.md](data/fields.md) | 유지 | 출처별 응답 필드 |
@@ -74,6 +75,6 @@ API 명세의 원본은 Swagger UI(`/swagger-ui.html`)다 ([0010](adr/0010-code-
 
 ## 아직 확정되지 않은 것
 
-- ADR 중 Proposed·Reviewing 상태인 것: [ADR 목록](adr/README.md)에서 상태를 본다(2026-12-06 기준 없음).
+- ADR 중 Proposed·Reviewing 상태인 것: [ADR 목록](adr/README.md)에서 상태를 본다(2026-12-07 기준 0025 Tailwind CSS v4, 0026 Storybook이 Proposed).
 - [design/erd.md](design/erd.md)는 인증·커뮤니티·임베딩 등의 테이블을 정리한 임시 문서이며 상세 스키마는 구현 시 정한다.
 - 문서 곳곳의 "확인 필요"·"미정" 항목은 [미결 목록](../etf-docs-open-items.md#2-미결-목록)에 모아 두었다. MVP 구현 전에 정할 것(A), 데이터 수집을 구현할 때 확인할 것(C) 순으로 본다. 남은 일의 순서는 같은 문서 [1절](../etf-docs-open-items.md#1-남은-일-우선순위)에 있다.

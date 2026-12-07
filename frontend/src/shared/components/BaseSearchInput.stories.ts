@@ -1,0 +1,50 @@
+import { computed, ref } from 'vue'
+import type { Meta, StoryObj } from '@storybook/vue3-vite'
+
+import BaseSearchInput, { type SearchSuggestion } from './BaseSearchInput.vue'
+
+const ALL: SearchSuggestion[] = [
+  { id: '1', name: '테스트ETF 미국대표', code: '000001' },
+  { id: '2', name: '테스트ETF 미국 레버리지', code: '000002', badge: '레버리지' },
+  { id: '3', name: '테스트ETF 미국채10년', code: '000003' },
+  { id: '4', name: '테스트ETF 국내대표', code: '000004' },
+  { id: '5', name: '테스트ETF 국내 인버스', code: '000005', badge: '인버스' },
+  { id: '6', name: '테스트ETF 반도체', code: '000006' },
+]
+
+const meta = {
+  title: '공통/BaseSearchInput',
+  component: BaseSearchInput,
+  parameters: {
+    docs: {
+      description: {
+        component:
+          'ETF 검색칸(MVP-S01). 입력 중 드롭다운에 후보를 최대 5개 보여주고, 고르면 select(상세 화면), Enter·전체 보기는 submit(검색 중 목록). 후보는 서버가 관련도순으로 준 것을 넘긴다. 레버리지·인버스는 배지로 알린다. ↑↓ Enter Esc로 조작한다.',
+      },
+    },
+  },
+} satisfies Meta<typeof BaseSearchInput>
+
+export default meta
+type Story = StoryObj<typeof meta>
+
+export const Default: Story = {
+  name: '입력해보기',
+  args: { modelValue: '', suggestions: [] },
+  render: () => ({
+    components: { BaseSearchInput },
+    setup() {
+      const q = ref('미국')
+      const last = ref('')
+      const found = computed(() =>
+        ALL.filter((e) => (e.name + e.code).toLowerCase().includes(q.value.trim().toLowerCase())),
+      )
+      return { q, found, last }
+    },
+    template: `<div class="max-w-lg pb-72">
+      <BaseSearchInput v-model="q" :suggestions="found"
+        @select="(e) => (last = '상세로: ' + e.name)" @submit="(s) => (last = '검색 중 목록: ' + s)" />
+      <p class="mt-3 text-13 text-ink-mute">{{ last || '후보를 고르거나 Enter를 눌러보세요' }}</p>
+    </div>`,
+  }),
+}

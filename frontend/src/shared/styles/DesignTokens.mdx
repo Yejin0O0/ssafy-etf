@@ -1,0 +1,84 @@
+import { Meta, ColorPalette, ColorItem, Typeset } from '@storybook/addon-docs/blocks'
+
+import themeCss from './theme.css?raw'
+import { parseThemeTokens } from './parseThemeTokens'
+
+export const tokens = parseThemeTokens(themeCss)
+export const groups = [
+  ['글자', ['ink', 'ink-body', 'ink-label', 'ink-sub', 'ink-mute', 'ink-faint']],
+  ['선', ['line', 'line-soft', 'line-strong']],
+  ['바탕', ['page', 'surface', 'sunken', 'white']],
+  ['브랜드', ['brand', 'brand-hover', 'focus', 'brand-soft', 'brand-line']],
+  ['카드', ['card', 'card-deep', 'card-sub']],
+  ['강조 · 주의', ['accent', 'caution', 'caution-soft', 'caution-line']],
+  ['시세', ['up', 'down']],
+  ['위험 수준', ['risk-1', 'risk-2', 'risk-3', 'risk-4', 'risk-5', 'risk-6', 'risk-empty']],
+  ['고정', ['like', 'kakao']],
+  ['장식', ['tape-peach', 'tape-lime', 'tape-violet']],
+]
+export const colorsOf = (names) =>
+  Object.fromEntries(
+    tokens.colors.filter((c) => names.includes(c.name)).map((c) => [c.name, c.value]),
+  )
+
+<Meta title="기초/디자인 토큰" />
+
+# 디자인 토큰
+
+이 페이지는 `src/shared/styles/theme.css`를 그대로 읽어서 그린다. 값을 바꾸려면 그 파일과 `docs/design/design-system.md`를 같은 PR에서 고친다.
+
+클래스는 Tailwind 형식으로 쓴다: `text-ink`, `bg-surface`, `border-line`, `text-15`, `rounded-2xl`, `shadow-hover`, `desktop:text-18`. Tailwind 기본 색·크기·모서리(`text-gray-500`, `text-base`, `rounded-3xl`)는 지워져 있어 **써도 오류 없이 스타일이 빠진다.**
+
+## 색
+
+<ColorPalette>
+  {groups.map(([title, names]) => (
+    <ColorItem
+      key={title}
+      title={title}
+      subtitle={names.map((n) => `${n}`).join(' · ')}
+      colors={colorsOf(names)}
+    />
+  ))}
+</ColorPalette>
+
+- 버튼 바탕에 `brand`를 쓰지 않는다. 블루는 링크·선택됨·진행·포커스 전용이다.
+- 상승·하락(`up`·`down`)은 부호(+/−)나 ▲▼를 함께 붙인다.
+- `ink-faint`는 placeholder·비활성 전용이다. 읽어야 하는 글자에는 쓰지 않는다.
+
+## 글자 크기
+
+<Typeset
+  fontFamily="var(--font-sans)"
+  fontSizes={tokens.text.map((t) => t.px)}
+  sampleText="나에게 맞는 ETF를 찾다 123,456원"
+/>
+
+숫자·종목코드는 `font-mono`로 쓴다.
+
+<Typeset
+  fontFamily="var(--font-mono)"
+  fontSizes={[13, 15]}
+  sampleText="069500 · 02 / 06 · +1.23%"
+/>
+
+## 모서리 · 그림자
+
+<div className="flex flex-wrap gap-4">
+  {tokens.radius.map((r) => (
+    <div key={r.name} className="grid justify-items-center gap-2">
+      <div className="size-20 border border-line bg-brand-soft" style={{ borderRadius: r.value }} />
+      <code>rounded-{r.name}</code>
+      <small className="text-12 text-ink-mute">{r.value}</small>
+    </div>
+  ))}
+</div>
+
+<div className="mt-8 flex flex-wrap gap-8 bg-page p-8">
+  {tokens.shadow.map((s) => (
+    <div key={s.name} className="grid justify-items-center gap-2">
+      <div className="size-24 rounded-2xl bg-surface" style={{ boxShadow: s.value }} />
+      <code>shadow-{s.name}</code>
+    </div>
+  ))}
+</div>
