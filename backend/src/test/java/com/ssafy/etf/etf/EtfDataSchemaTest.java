@@ -1,0 +1,203 @@
+package com.ssafy.etf.etf;
+
+import static org.assertj.core.api.Assertions.*;
+
+import java.util.List;
+import java.util.Map;
+
+import javax.sql.DataSource;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import com.ssafy.etf.support.DbTest;
+
+/**
+ * ETF 데이터 테이블 스키마 (Issue #28, ERD 7절·8절 publish_state, ADR 0030). 배치 코드 없이 Flyway만으로 만들어진 스키마를 본다.
+ */
+@DbTest
+class EtfDataSchemaTest {
+
+	/** 공개 테이블과 그 기본키 (ERD 7절). */
+	private static final Map<String, List<String>> PUBLISHED_PRIMARY_KEYS = Map.ofEntries(
+		Map.entry("etf", List.of("ticker")),
+		Map.entry("etf_price_daily", List.of("ticker", "base_date")),
+		Map.entry("etf_current_price", List.of("ticker")),
+		Map.entry("etf_fee", List.of("ticker")),
+		Map.entry("etf_fee_change", List.of("id")),
+		Map.entry("etf_holding", List.of("ticker", "holding_rank")),
+		Map.entry("etf_holding_top10_snapshot", List.of("ticker", "base_date", "holding_rank")),
+		Map.entry("etf_distribution", List.of("ticker", "record_date")),
+		Map.entry("etf_risk_level", List.of("ticker")),
+		Map.entry("etf_embedding", List.of("ticker")));
+
+	/** 준비 테이블이 있는 공개 테이블 (ADR 0030). */
+	private static final List<String> STAGED_TABLES = List.of("etf", "etf_current_price", "etf_fee", "etf_holding",
+		"etf_distribution", "etf_risk_level");
+
+	@Autowired
+	private DataSource dataSource;
+
+	private JdbcTemplate jdbc;
+
+	@BeforeEach
+	void setUp() {
+		jdbc = new JdbcTemplate(dataSource);
+	}
+
+	@Test
+	@DisplayName("빈 DB에 Flyway만 적용해도 ETF 공개 테이블, 준비 테이블, publish_state가 모두 만들어진다")
+	void createsAllEtfDataTables() {
+		List<String> tables = jdbc.queryForList(
+			"SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()", String.class);
+
+		assertThat(tables).containsAll(PUBLISHED_PRIMARY_KEYS.keySet());
+		assertThat(tables).containsAll(STAGED_TABLES.stream().map(table -> table + "_staging").toList());
+		assertThat(tables).contains("publish_state");
+	}
+
+	@Test
+	@DisplayName("공개 테이블과 publish_state의 기본키는 ERD 7절·8절과 같고 유니크 키는 따로 없다")
+	void keysMatchErd() {
+		PUBLISHED_PRIMARY_KEYS.forEach((table, key) -> assertThat(primaryKey(table)).as(table).isEqualTo(key));
+		assertThat(primaryKey("publish_state")).isEqualTo(List.of("id"));
+
+		Integer uniqueKeys = jdbc.queryForObject("""
+			SELECT COUNT(*) FROM information_schema.table_constraints
+			WHERE table_schema = DATABASE() AND constraint_type = 'UNIQUE'
+			  AND (table_name LIKE 'etf%' OR table_name = 'publish_state')
+			""", Integer.class);
+		assertThat(uniqueKeys).isZero();
+	}
+
+	@Test
+	@DisplayName("etf를 뺀 공개 테이블은 모두 ticker로 etf를 가리키고, publish_state는 FK가 없다")
+	void childTablesReferenceEtf() {
+		PUBLISHED_PRIMARY_KEYS.keySet().stream().filter(table -> !table.equals("etf")).forEach(table -> assertThat(
+			foreignKeys(table)).as(table).containsExactly("ticker -> etf.ticker"));
+		assertThat(foreignKeys("etf")).isEmpty();
+		assertThat(foreignKeys("publish_state")).isEmpty();
+	}
+
+	@Test
+	@DisplayName("etf에 없는 종목코드의 시세는 저장되지 않는다")
+	void rejectsPriceForUnknownTicker() {
+		assertThatThrownBy(() -> insertPriceDay("999999", "2026-12-04"))
+			.isInstanceOf(DataIntegrityViolationException.class);
+	}
+
+	@Test
+	@DisplayName("같은 종목의 같은 기준일 시세는 한 행만 저장된다")
+	void rejectsDuplicatePriceDay() {
+		insertEtf("000001");
+		insertPriceDay("000001", "2026-12-04");
+
+		assertThatThrownBy(() -> insertPriceDay("000001", "2026-12-04")).isInstanceOf(DuplicateKeyException.class);
+	}
+
+	@Test
+	@DisplayName("종목코드는 앞자리 0을 보존한다")
+	void keepsLeadingZerosInTicker() {
+		insertEtf("000020");
+
+		assertThat(jdbc.queryForObject("SELECT ticker FROM etf WHERE ticker = '000020'", String.class))
+			.isEqualTo("000020");
+	}
+
+	@Test
+	@DisplayName("publish_state는 id 1인 한 행만 둘 수 있다")
+	void publishStateHoldsOnlyOneRow() {
+		jdbc.update("INSERT INTO publish_state (id, published_base_date, published_at)"
+			+ " VALUES (1, '2026-12-04', '2026-12-04 09:00:00')");
+
+		assertThatThrownBy(() -> jdbc.update("INSERT INTO publish_state (id, published_base_date, published_at)"
+			+ " VALUES (2, '2026-12-05', '2026-12-05 09:00:00')")).isInstanceOf(DataIntegrityViolationException.class);
+	}
+
+	@Test
+	@DisplayName("준비 테이블은 짝이 되는 공개 테이블과 칼럼·키·인덱스·CHECK 제약이 같다")
+	void stagingTablesMatchPublishedTables() {
+		for (String table : STAGED_TABLES) {
+			String staging = table + "_staging";
+			assertThat(columns(staging)).as(staging).isEqualTo(columns(table)).isNotEmpty();
+			assertThat(indexes(staging)).as(staging).isEqualTo(indexes(table));
+			assertThat(checks(staging)).as(staging).isEqualTo(checks(table));
+		}
+	}
+
+	@Test
+	@DisplayName("준비 테이블은 FK가 없어 etf에 아직 없는 새 종목도 쓸 수 있다")
+	void stagingTablesHaveNoForeignKeys() {
+		STAGED_TABLES.forEach(table -> assertThat(foreignKeys(table + "_staging")).as(table).isEmpty());
+
+		jdbc.update("INSERT INTO etf_current_price_staging (ticker, price_base_date, close_price, is_stale)"
+			+ " VALUES ('999999', '2026-12-04', 10000, FALSE)");
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM etf_current_price_staging WHERE ticker = '999999'",
+			Integer.class)).isOne();
+	}
+
+	private List<String> primaryKey(String table) {
+		return jdbc.queryForList("""
+			SELECT column_name FROM information_schema.key_column_usage
+			WHERE table_schema = DATABASE() AND table_name = ? AND constraint_name = 'PRIMARY'
+			ORDER BY ordinal_position
+			""", String.class, table);
+	}
+
+	private List<String> foreignKeys(String table) {
+		return jdbc.queryForList("""
+			SELECT CONCAT(column_name, ' -> ', referenced_table_name, '.', referenced_column_name)
+			FROM information_schema.key_column_usage
+			WHERE table_schema = DATABASE() AND table_name = ? AND referenced_table_name IS NOT NULL
+			ORDER BY constraint_name, ordinal_position
+			""", String.class, table);
+	}
+
+	private List<String> columns(String table) {
+		return jdbc.queryForList("""
+			SELECT CONCAT_WS('|', column_name, column_type, is_nullable, IFNULL(column_default, '-'), extra)
+			FROM information_schema.columns
+			WHERE table_schema = DATABASE() AND table_name = ?
+			ORDER BY ordinal_position
+			""", String.class, table);
+	}
+
+	private List<String> indexes(String table) {
+		return jdbc.queryForList("""
+			SELECT CONCAT_WS('|', index_name, non_unique, seq_in_index, column_name)
+			FROM information_schema.statistics
+			WHERE table_schema = DATABASE() AND table_name = ?
+			ORDER BY index_name, seq_in_index
+			""", String.class, table);
+	}
+
+	private List<String> checks(String table) {
+		return jdbc.queryForList("""
+			SELECT cc.check_clause
+			FROM information_schema.table_constraints tc
+			JOIN information_schema.check_constraints cc
+			  ON cc.constraint_schema = tc.constraint_schema AND cc.constraint_name = tc.constraint_name
+			WHERE tc.table_schema = DATABASE() AND tc.table_name = ? AND tc.constraint_type = 'CHECK'
+			ORDER BY cc.check_clause
+			""", String.class, table);
+	}
+
+	private void insertEtf(String ticker) {
+		jdbc.update("""
+			INSERT INTO etf (ticker, name, listing_status, created_at, updated_at)
+			VALUES (?, '테스트ETF', 'LISTED', '2026-12-04 00:00:00', '2026-12-04 00:00:00')
+			""", ticker);
+	}
+
+	private void insertPriceDay(String ticker, String baseDate) {
+		jdbc.update("""
+			INSERT INTO etf_price_daily (ticker, base_date, close_price, collected_at)
+			VALUES (?, ?, 10000, '2026-12-04 07:00:00')
+			""", ticker, baseDate);
+	}
+}
