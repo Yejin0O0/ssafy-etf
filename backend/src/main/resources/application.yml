@@ -18,9 +18,10 @@ spring:
     properties:
       mail.smtp.auth: true
       mail.smtp.starttls.enable: true
-      mail.smtp.connectiontimeout: 5000
-      mail.smtp.timeout: 5000
-      mail.smtp.writetimeout: 5000
+      # 발송은 트랜잭션 안에서 한다. 세 시간 제한을 더해도 FE 요청 시간 제한(10초)보다 짧게 둔다
+      mail.smtp.connectiontimeout: 3000
+      mail.smtp.timeout: 3000
+      mail.smtp.writetimeout: 3000
 
 mybatis:
   # SQL은 Mapper XML에만 쓴다 (BE 컨벤션 5절)
