@@ -9,7 +9,7 @@
 접근권한: "비회원"
 기획범위: "MVP"
 _status: ready-for-agent
-_blocked_by: [01, 02]
+_blocked_by: ["#11", "#19"]
 ---
 
 # 이메일 회원가입
