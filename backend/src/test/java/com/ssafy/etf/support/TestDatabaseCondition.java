@@ -8,7 +8,7 @@ import org.testcontainers.DockerClientFactory;
 /**
  * DB 테스트를 돌릴 곳이 없으면(로컬 DB를 고르지 않았고 Docker도 없으면) 건너뛴다.
  */
-class TestDatabaseCondition implements ExecutionCondition {
+public class TestDatabaseCondition implements ExecutionCondition {
 
 	@Override
 	public ConditionEvaluationResult evaluateExecutionCondition(ExtensionContext context) {

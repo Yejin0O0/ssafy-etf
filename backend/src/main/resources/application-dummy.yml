@@ -1,0 +1,20 @@
+# 더미 DB로 화면을 개발할 때 (ADR 0031). 실행: SPRING_PROFILES_ACTIVE=dummy, 작업 폴더는 backend/
+# 운영 DB(etf)와 떨어진 etf_dummy에 붙는다. 준비 순서: docs/conventions/local-db.md
+spring:
+  config:
+    import: optional:file:.env[.properties]
+  datasource:
+    # 기본은 Docker 더미 DB(3307). MySQL을 직접 설치했으면 backend/.env의 DUMMY_DB_URL로 3306의 etf_dummy를 준다
+    url: ${DUMMY_DB_URL:jdbc:mysql://localhost:3307/etf_dummy?serverTimezone=Asia/Seoul&characterEncoding=UTF-8}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  flyway:
+    # 스키마는 운영과 같은 마이그레이션을 쓰고, 더미 데이터(R__*.sql)만 더한다. dummy-data/는 jar에 들어가지 않는다
+    locations:
+      - classpath:db/migration
+      - filesystem:dummy-data
+
+etf:
+  batch:
+    # 더미 데이터를 배치가 덮어쓰지 않게 배치 자동 실행을 끈다 (BE 컨벤션 9절)
+    enabled: false
