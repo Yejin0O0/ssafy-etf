@@ -31,6 +31,21 @@ describe('getErrorMessage', () => {
     )
   })
 
+  it('이메일 인증 코드와 인증 증표는 정해진 문구를 보여준다 (MVP-A01)', () => {
+    expect(getErrorMessage(new ApiError(400, 'AUTH_VERIFICATION_CODE_MISMATCH', []))).toBe(
+      '코드가 맞지 않아요',
+    )
+    expect(getErrorMessage(new ApiError(410, 'AUTH_VERIFICATION_CODE_EXPIRED', []))).toBe(
+      '코드를 다시 받아 주세요',
+    )
+    expect(getErrorMessage(new ApiError(410, 'AUTH_VERIFICATION_PROOF_EXPIRED', []))).toBe(
+      '이메일 인증을 다시 해 주세요',
+    )
+    expect(getErrorMessage(new ApiError(409, 'MEMBER_EMAIL_DUPLICATED', []))).toBe(
+      '이미 가입한 이메일이에요',
+    )
+  })
+
   it('표에 없는 코드는 기본 메시지를 보여준다', () => {
     expect(getErrorMessage(new ApiError(500, 'SOMETHING_NEW', []))).toBe(DEFAULT_ERROR_MESSAGE)
   })

@@ -22,5 +22,8 @@ export function toAppError(error: AxiosError<ProblemDetail>): Error {
     return new NetworkError('timeout')
   if (!error.response) return new NetworkError('offline')
   const problem = error.response.data
-  return new ApiError(error.response.status, problem?.code ?? 'UNKNOWN', problem?.errors ?? [])
+  return new ApiError(error.response.status, problem?.code ?? 'UNKNOWN', problem?.errors ?? [], {
+    remainingAttempts: problem?.remainingAttempts,
+    retryAfterSeconds: problem?.retryAfterSeconds,
+  })
 }
