@@ -1,7 +1,7 @@
-export { getCharacterImage } from './characterImage'
 export { formatBaseDate } from './formatBaseDate'
 export { formatPostDate } from './formatDateTime'
 export { type FormatPercentOptions, formatPercent } from './formatPercent'
 export { formatSignedPercent } from './formatSignedPercent'
 export { formatWon } from './formatWon'
+export { getCharacterImage } from './characterImage'
 export { MISSING, MISSING_HINT } from './missing'
