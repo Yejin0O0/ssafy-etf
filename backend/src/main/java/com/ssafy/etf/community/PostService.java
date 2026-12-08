@@ -23,17 +23,39 @@ public class PostService {
 		List<PostRow> rows = postMapper.findPosts(offset, size);
 		long totalCount = postMapper.countPosts();
 		boolean hasNext = (long)(page + 1) * size < totalCount;
-		List<PostSummaryItem> items = rows.stream().map(this::toItem).toList();
+		List<PostSummaryItem> items = rows.stream().map(this::toSummaryItem).toList();
 		return new PostListResponse(items, new PageInfo(page, size, hasNext, totalCount));
 	}
 
-	private PostSummaryItem toItem(PostRow row) {
+	public PostDetailItem getPostDetail(long postId, Long memberId) {
+		PostDetailRow row = postMapper.findPostById(postId)
+			.orElseThrow(() -> new PostNotFoundException(postId));
+		boolean isOwner = memberId != null && memberId.equals(row.getMemberId());
+		return toDetailItem(row, isOwner);
+	}
+
+	private PostSummaryItem toSummaryItem(PostRow row) {
 		return new PostSummaryItem(
 			row.getId(),
 			row.getTitle(),
 			row.getAuthorNickname(),
 			row.getCharacterType(),
 			row.getCreatedAt().atOffset(ZoneOffset.UTC).withOffsetSameInstant(KST),
+			row.getCommentCount(),
+			row.getEtfTicker(),
+			row.getEtfIsDelisted());
+	}
+
+	private PostDetailItem toDetailItem(PostDetailRow row, boolean isOwner) {
+		return new PostDetailItem(
+			row.getId(),
+			row.getTitle(),
+			row.getContent(),
+			row.getAuthorNickname(),
+			row.getCharacterType(),
+			row.getCreatedAt().atOffset(ZoneOffset.UTC).withOffsetSameInstant(KST),
+			row.getUpdatedAt() != null ? row.getUpdatedAt().atOffset(ZoneOffset.UTC).withOffsetSameInstant(KST) : null,
+			isOwner,
 			row.getCommentCount(),
 			row.getEtfTicker(),
 			row.getEtfIsDelisted());

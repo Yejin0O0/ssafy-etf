@@ -5,22 +5,33 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import com.ssafy.etf.auth.AuthenticatedMember;
+import com.ssafy.etf.auth.LoginTokenService;
 import com.ssafy.etf.global.pagination.PageInfo;
+import com.ssafy.etf.member.MemberRole;
 import com.ssafy.etf.support.ApiSliceTest;
 
 @ApiSliceTest(PostController.class)
 class PostControllerTest {
 
+	private static final String ACCESS = "access-token";
+	private static final String FAMILY_ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
+
 	@Autowired
 	private MockMvc mockMvc;
+
+	@Autowired
+	private LoginTokenService loginTokenService;
 
 	@MockitoBean
 	private PostService postService;
@@ -57,5 +68,50 @@ class PostControllerTest {
 		mockMvc.perform(get("/api/v1/posts").param("size", "101"))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+	}
+
+	@Test
+	@DisplayName("인증 없이 게시글 상세를 조회할 수 있다")
+	void getPostDetailWithoutAuth() throws Exception {
+		PostDetailItem item = new PostDetailItem(
+			1L, "제목", "내용", "닉네임", null,
+			OffsetDateTime.parse("2026-01-01T09:00:00+09:00"),
+			null, false, 3, null, null);
+		given(postService.getPostDetail(1L, null)).willReturn(item);
+
+		mockMvc.perform(get("/api/v1/posts/1"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.id").value(1))
+			.andExpect(jsonPath("$.title").value("제목"))
+			.andExpect(jsonPath("$.content").value("내용"))
+			.andExpect(jsonPath("$.authorNickname").value("닉네임"))
+			.andExpect(jsonPath("$.commentCount").value(3))
+			.andExpect(jsonPath("$.isOwner").value(false));
+	}
+
+	@Test
+	@DisplayName("로그인한 작성자가 조회하면 isOwner가 true이다")
+	void ownerGetsIsOwnerTrue() throws Exception {
+		PostDetailItem item = new PostDetailItem(
+			1L, "제목", "내용", "닉네임", null,
+			OffsetDateTime.parse("2026-01-01T09:00:00+09:00"),
+			null, true, 0, null, null);
+		given(loginTokenService.authenticate(ACCESS))
+			.willReturn(new AuthenticatedMember(42L, MemberRole.USER, FAMILY_ID));
+		given(postService.getPostDetail(1L, 42L)).willReturn(item);
+
+		mockMvc.perform(get("/api/v1/posts/1").header(HttpHeaders.AUTHORIZATION, "Bearer " + ACCESS))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.isOwner").value(true));
+	}
+
+	@Test
+	@DisplayName("없는 게시글을 조회하면 404 POST_NOT_FOUND를 반환한다")
+	void notFoundPostReturns404() throws Exception {
+		given(postService.getPostDetail(99L, null)).willThrow(new PostNotFoundException(99L));
+
+		mockMvc.perform(get("/api/v1/posts/99"))
+			.andExpect(status().isNotFound())
+			.andExpect(jsonPath("$.code").value("POST_NOT_FOUND"));
 	}
 }
