@@ -67,6 +67,11 @@ describe('ETF 목록 행', () => {
     expect(row.findAll('[role="tooltip"]').map((t) => t.text())).toContain('데이터 미확인')
   })
 
+  it('위험 수준 결측 사유가 확인 중이면 변동 확인 중으로 보여준다', () => {
+    const row = render({ riskLevel: null, missingReasons: { riskLevel: 'CHECKING' } })
+    expect(row.text()).toContain('변동 확인 중')
+  })
+
   it('종가 미갱신 ETF는 배지를 붙이고 마지막 종가를 보여주며 등락률은 -다', () => {
     const row = render({ stale: true, closePrice: 9_870, changeRate: null })
     expect(row.text()).toContain('종가 미갱신')

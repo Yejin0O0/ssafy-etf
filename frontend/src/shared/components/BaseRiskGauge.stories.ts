@@ -47,3 +47,8 @@ export const FullFallback: Story = {
   name: '전체 형 · 대체 기준',
   args: { riskLevel: 2, variant: 'full', isFallback: true },
 }
+
+export const Checking: Story = {
+  name: '확인 중 (결측 사유 CHECKING)',
+  args: { riskLevel: null, missingReason: 'CHECKING' },
+}

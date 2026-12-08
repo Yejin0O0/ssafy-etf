@@ -20,4 +20,5 @@ export type EtfRowValues = Pick<
   | 'closePrice'
   | 'changeRate'
   | 'stale'
+  | 'missingReasons'
 >
