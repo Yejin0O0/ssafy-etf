@@ -7,6 +7,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -56,6 +57,7 @@ class InterestEtfFlowTest {
 	@BeforeEach
 	void setUp() {
 		jdbc = new JdbcTemplate(dataSource);
+		clock.advance(Duration.between(clock.instant(), START));
 	}
 
 	@Test
@@ -77,6 +79,24 @@ class InterestEtfFlowTest {
 			"SELECT DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%s') FROM interest_etf "
 				+ "WHERE member_id = ? AND etf_ticker = ?",
 			String.class, memberId, "069500")).isEqualTo("2026-12-08T00:00:00");
+	}
+
+	@Test
+	@DisplayName("나노초가 포함된 시각도 최초 추가와 재추가 응답이 같고 DB 저장값과 일치한다")
+	void addWithNanosecondsKeepsStoredAddedAt() {
+		long memberId = insertMember("투자자1");
+		insertEtf("069500", "LISTED");
+		clock.advance(Duration.ofNanos(123456789));
+		Instant expected = clock.instant().truncatedTo(ChronoUnit.MICROS);
+
+		InterestEtf first = interestEtfService.add(memberId, "069500");
+		clock.advance(Duration.ofMinutes(10));
+		InterestEtf second = interestEtfService.add(memberId, "069500");
+
+		assertThat(first.addedAt()).isEqualTo(expected);
+		assertThat(second.addedAt()).isEqualTo(expected);
+		assertThat(addedAt(memberId, "069500")).isEqualTo(expected);
+		assertThat(countInterestEtfs(memberId)).isEqualTo(1);
 	}
 
 	@Test
