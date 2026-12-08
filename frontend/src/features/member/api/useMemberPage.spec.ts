@@ -16,7 +16,7 @@ vi.mock('./memberApi', () => ({
 
 const member = {
   memberId: 2,
-  nickname: '�׽�Ʈȸ��',
+  nickname: '테스트회원',
   profileType: null,
   followerCount: 3,
   followingCount: 4,
@@ -31,7 +31,7 @@ async function setup(path = '/members/2', loggedIn = true) {
     history: createMemoryHistory(),
     routes: [
       { path: '/members/:memberId', component: MemberPage },
-      { path: '/login', component: { template: '<div>�α��� ȭ��</div>' } },
+      { path: '/login', component: { template: '<div>로그인 화면</div>' } },
     ],
   })
   await router.push(path)
@@ -49,7 +49,7 @@ async function setup(path = '/members/2', loggedIn = true) {
   return { wrapper, router }
 }
 
-describe('ȸ�� ������', () => {
+describe('회원 페이지', () => {
   beforeEach(() => {
     vi.resetAllMocks()
     vi.mocked(fetchMember).mockResolvedValue(member)
@@ -59,15 +59,15 @@ describe('ȸ�� ������', () => {
     })
   })
 
-  it('URL�� 2�������� API�� 1�������� �ٲٰ� �� �� ����� ǥ���Ѵ�', async () => {
+  it('URL의 2페이지를 API의 1페이지로 바꾸고 빈 글 목록을 표시한다', async () => {
     const { wrapper } = await setup('/members/2?page=2')
     expect(fetchMemberPosts).toHaveBeenCalledWith(2, 1)
-    expect(wrapper.text()).toContain('���� �� ���� �����')
-    expect(wrapper.text()).not.toContain('�̸���')
+    expect(wrapper.text()).toContain('아직 쓴 글이 없어요')
+    expect(wrapper.text()).not.toContain('이메일')
     wrapper.unmount()
   })
 
-  it('���� ������ ���¸� �����ϰ� ���� ������ ���� ���¸� �����Ѵ�', async () => {
+  it('응답 전에는 상태를 유지하고 성공 응답의 수와 상태를 적용한다', async () => {
     let resolve!: (value: { following: boolean; followerCount: number }) => void
     vi.mocked(changeFollow).mockReturnValue(
       new Promise((done) => {
@@ -75,38 +75,38 @@ describe('ȸ�� ������', () => {
       }),
     )
     const { wrapper } = await setup()
-    const button = wrapper.findAll('button').find((item) => item.text() === '�ȷο�')!
+    const button = wrapper.findAll('button').find((item) => item.text() === '팔로우')!
     await button.trigger('click')
     expect(button.attributes('disabled')).toBeDefined()
-    expect(wrapper.text()).toContain('�ȷο� 3')
+    expect(wrapper.text()).toContain('팔로워 3')
     resolve({ following: true, followerCount: 12 })
     await flushPromises()
-    expect(wrapper.text()).toContain('�ȷο� 12')
-    expect(button.text()).toBe('�ȷ���')
+    expect(wrapper.text()).toContain('팔로워 12')
+    expect(button.text()).toBe('팔로잉')
     vi.mocked(changeFollow).mockResolvedValue({ following: false, followerCount: 11 })
     await button.trigger('click')
     await flushPromises()
     expect(changeFollow).toHaveBeenLastCalledWith(2, false)
-    expect(wrapper.text()).toContain('�ȷο� 11')
-    expect(button.text()).toBe('�ȷο�')
+    expect(wrapper.text()).toContain('팔로워 11')
+    expect(button.text()).toBe('팔로우')
     wrapper.unmount()
   })
 
-  it('��û ���д� ���� ���¿� ���� �����Ѵ�', async () => {
+  it('요청 실패는 기존 상태와 수를 유지한다', async () => {
     vi.mocked(changeFollow).mockRejectedValue(new Error('test failure'))
     const { wrapper } = await setup()
     await wrapper
       .findAll('button')
-      .find((item) => item.text() === '�ȷο�')!
+      .find((item) => item.text() === '팔로우')!
       .trigger('click')
     await flushPromises()
-    expect(wrapper.text()).toContain('�ȷο� 3')
-    expect(wrapper.text()).toContain('��� �� �ٽ� �õ��� �ּ���')
-    expect(wrapper.findAll('button').some((item) => item.text() === '�ȷο�')).toBe(true)
+    expect(wrapper.text()).toContain('팔로워 3')
+    expect(wrapper.text()).toContain('잠시 후 다시 시도해 주세요')
+    expect(wrapper.findAll('button').some((item) => item.text() === '팔로우')).toBe(true)
     wrapper.unmount()
   })
 
-  it('��ū ��߱� �߿��� �ȷο� ������ ���� ȭ�鿡 �ݿ��ȴ�', async () => {
+  it('토큰 재발급 중에도 팔로우 응답이 현재 화면에 반영된다', async () => {
     let resolve!: (value: { following: boolean; followerCount: number }) => void
     vi.mocked(changeFollow).mockReturnValue(
       new Promise((done) => {
@@ -116,20 +116,20 @@ describe('ȸ�� ������', () => {
     const { wrapper } = await setup()
     await wrapper
       .findAll('button')
-      .find((item) => item.text() === '�ȷο�')!
+      .find((item) => item.text() === '팔로우')!
       .trigger('click')
-    // refresh�� ���� �α��� ���뿡�� Access ��ū�� ��ü�Ѵ�.
+    // refresh는 같은 로그인 세대에서 Access 토큰만 교체한다.
     useAuthStore().accessToken = 'refreshed-access'
     await flushPromises()
     resolve({ following: true, followerCount: 12 })
     await flushPromises()
-    expect(wrapper.text()).toContain('�ȷο� 12')
-    expect(wrapper.findAll('button').some((item) => item.text() === '�ȷ���')).toBe(true)
+    expect(wrapper.text()).toContain('팔로워 12')
+    expect(wrapper.findAll('button').some((item) => item.text() === '팔로잉')).toBe(true)
     expect(fetchMember).toHaveBeenCalledTimes(1)
     wrapper.unmount()
   })
 
-  it('�ٸ� �α��� ����� �ٲ�� ���� �ȷο� ������ �� ȸ�� ���¿� ���� �ʴ´�', async () => {
+  it('다른 로그인 세대로 바뀌면 이전 팔로우 응답을 새 회원 상태에 섞지 않는다', async () => {
     let resolve!: (value: { following: boolean; followerCount: number }) => void
     vi.mocked(changeFollow).mockReturnValue(
       new Promise((done) => {
@@ -139,24 +139,24 @@ describe('ȸ�� ������', () => {
     const { wrapper } = await setup()
     await wrapper
       .findAll('button')
-      .find((item) => item.text() === '�ȷο�')!
+      .find((item) => item.text() === '팔로우')!
       .trigger('click')
     vi.mocked(fetchMember).mockResolvedValue({ ...member, followerCount: 8 })
     useAuthStore().setAccessToken('another-member-access')
     await flushPromises()
     resolve({ following: true, followerCount: 12 })
     await flushPromises()
-    expect(wrapper.text()).toContain('�ȷο� 8')
-    expect(wrapper.findAll('button').some((item) => item.text() === '�ȷο�')).toBe(true)
+    expect(wrapper.text()).toContain('팔로워 8')
+    expect(wrapper.findAll('button').some((item) => item.text() === '팔로우')).toBe(true)
     wrapper.unmount()
   })
 
-  it('��ȸ���� �α��� �ȳ� �� ���� ��θ� �����ϰ� �ȷο츦 ��û���� �ʴ´�', async () => {
+  it('비회원은 로그인 안내 후 현재 경로를 전달하고 팔로우를 요청하지 않는다', async () => {
     vi.mocked(fetchMember).mockResolvedValue({ ...member, following: null })
     const { wrapper, router } = await setup('/members/2?page=2', false)
     await wrapper
       .findAll('button')
-      .find((item) => item.text() === '�ȷο�')!
+      .find((item) => item.text() === '팔로우')!
       .trigger('click')
     await flushPromises()
     const login = document.body.querySelector(
@@ -170,17 +170,17 @@ describe('ȸ�� ������', () => {
     wrapper.unmount()
   })
 
-  it('���� ȸ���� �ȳ��� ǥ���ϰ� �� ����� ��û���� �ʴ´�', async () => {
+  it('없는 회원은 안내를 표시하고 글 목록을 요청하지 않는다', async () => {
     vi.mocked(fetchMember).mockRejectedValue(new ApiError(404, 'MEMBER_NOT_FOUND', []))
     const { wrapper } = await setup()
-    expect(wrapper.text()).toContain('ã�� �� ���� ȸ���̿���')
+    expect(wrapper.text()).toContain('찾을 수 없는 회원이에요')
     expect(fetchMemberPosts).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 
-  it('���ڰ� �ƴ� ȸ�� ID�� ��û���� �ʴ´�', async () => {
+  it('숫자가 아닌 회원 ID는 요청하지 않는다', async () => {
     const { wrapper } = await setup('/members/abc')
-    expect(wrapper.text()).toContain('ã�� �� ���� ȸ���̿���')
+    expect(wrapper.text()).toContain('찾을 수 없는 회원이에요')
     expect(fetchMember).not.toHaveBeenCalled()
     wrapper.unmount()
   })
