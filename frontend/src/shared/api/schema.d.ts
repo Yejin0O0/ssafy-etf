@@ -210,6 +210,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/members/me/interest-etfs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 관심 ETF 목록 조회
+         * @description 상장폐지는 뒤에 둔다
+         */
+        get: operations["listInterestEtfs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -430,6 +450,47 @@ export interface components {
              * @example user@example.com
              */
             email?: string | null;
+        };
+        InterestEtfListItem: {
+            ticker: string;
+            name: string;
+            assetClass: string | null;
+            region: string | null;
+            yieldMultiple: number | null;
+            shortTermCash: boolean | null;
+            /** Format: int32 */
+            riskLevel: number | null;
+            /** @description 총보수(비율) */
+            totalFee: number | null;
+            /**
+             * Format: int64
+             * @description 순자산총액, 원
+             */
+            netAssets: number | null;
+            /**
+             * Format: int64
+             * @description 최근 거래일 종가, 원
+             */
+            closePrice: number | null;
+            /** @description 등락률 */
+            changeRate: number | null;
+            stale: boolean;
+            delisted: boolean;
+            /** Format: date-time */
+            addedAt: string;
+            missingReasons: {
+                [key: string]: components["schemas"]["MissingReason"];
+            };
+        };
+        /** @enum {string} */
+        MissingReason: "UNDISCLOSED" | "NOT_APPLICABLE" | "CHECKING";
+        InterestEtfListResponse: {
+            items: components["schemas"]["InterestEtfListItem"][];
+            /**
+             * Format: date
+             * @description 종가 기준일
+             */
+            baseDate: string | null;
         };
         HealthResponse: {
             /** @example UP */
@@ -958,6 +1019,35 @@ export interface operations {
             };
             /** @description MEMBER_NOT_FOUND */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    listInterestEtfs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 조회 성공 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["InterestEtfListResponse"];
+                };
+            };
+            /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
