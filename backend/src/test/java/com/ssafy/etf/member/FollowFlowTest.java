@@ -87,11 +87,12 @@ class FollowFlowTest {
 					return followService.follow(memberA, memberB);
 				}));
 			}
-			ready.await(5, TimeUnit.SECONDS);
+			assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
 			start.countDown();
 
+			// 늦게 끝난 요청도 먼저 커밋된 팔로우를 세어 팔로워 수 1을 받는다
 			for (Future<FollowStatus> result : results) {
-				assertThat(result.get(10, TimeUnit.SECONDS).following()).isTrue();
+				assertThat(result.get(10, TimeUnit.SECONDS)).isEqualTo(new FollowStatus(true, 1));
 			}
 			assertThat(countFollowRows(memberA, memberB)).isOne();
 		} finally {

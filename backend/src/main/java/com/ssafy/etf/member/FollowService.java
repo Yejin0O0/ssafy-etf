@@ -4,6 +4,7 @@ import java.time.Clock;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.etf.global.exception.BusinessException;
@@ -11,6 +12,7 @@ import com.ssafy.etf.global.exception.BusinessException;
 /**
  * 팔로우·언팔로우 (MVP-C18). 같은 요청을 반복해도 결과가 같다. 수 제한이 없어 회원 행을 잠그지 않고,
  * 같은 팔로우가 동시에 들어와도 PK로 한 행만 남는다. 탈퇴하면 관계는 FK CASCADE로 지워진다(MVP-A06).
+ * 응답의 팔로워 수가 먼저 커밋된 동시 팔로우까지 세도록 READ COMMITTED로 읽는다(REPEATABLE READ면 처음 읽은 스냅샷에 묶인다).
  */
 @Service
 public class FollowService {
@@ -30,7 +32,7 @@ public class FollowService {
 	 *
 	 * @throws BusinessException 자기 자신이면 {@code FOLLOW_SELF_NOT_ALLOWED}, 대상이 없거나 탈퇴했으면 {@code MEMBER_NOT_FOUND}
 	 */
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public FollowStatus follow(long followerId, long followeeId) {
 		rejectSelf(followerId, followeeId);
 		if (!memberMapper.existsById(followeeId)) {
@@ -50,7 +52,7 @@ public class FollowService {
 	 *
 	 * @throws BusinessException 자기 자신이면 {@code FOLLOW_SELF_NOT_ALLOWED}
 	 */
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public FollowStatus unfollow(long followerId, long followeeId) {
 		rejectSelf(followerId, followeeId);
 		followMapper.deleteFollow(followerId, followeeId);
