@@ -26,6 +26,10 @@
 		SELECT EXISTS (SELECT 1 FROM local_account WHERE email = #{email})
 	</select>
 
+	<select id="existsById" resultType="boolean">
+		SELECT EXISTS (SELECT 1 FROM member WHERE id = #{memberId})
+	</select>
+
 	<resultMap id="localAccount" type="com.ssafy.etf.member.LocalAccount">
 		<constructor>
 			<arg column="member_id" javaType="_long"/>

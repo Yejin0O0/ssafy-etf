@@ -42,6 +42,9 @@ public interface MemberMapper {
 
 	boolean existsLocalAccountByEmail(String email);
 
+	/** 탈퇴한 회원은 행이 없어 {@code false}다 */
+	boolean existsById(long memberId);
+
 	Optional<LocalAccount> findLocalAccountByEmail(String email);
 
 	Optional<MyInfo> findMyInfo(long memberId);

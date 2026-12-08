@@ -11,7 +11,8 @@ public enum MemberErrorCode implements ErrorCode {
 	MEMBER_EMAIL_DUPLICATED(HttpStatus.CONFLICT),
 	MEMBER_NICKNAME_DUPLICATED(HttpStatus.CONFLICT),
 	MEMBER_KAKAO_ACCOUNT_DUPLICATED(HttpStatus.CONFLICT),
-	MEMBER_NOT_FOUND(HttpStatus.NOT_FOUND);
+	MEMBER_NOT_FOUND(HttpStatus.NOT_FOUND),
+	FOLLOW_SELF_NOT_ALLOWED(HttpStatus.BAD_REQUEST);
 
 	private final HttpStatus status;
 
