@@ -24,11 +24,21 @@ public class InterestEtfService {
 	static final int LIMIT = 30;
 
 	private final InterestEtfMapper interestEtfMapper;
+	private final InterestEtfListMapper interestEtfListMapper;
 	private final Clock clock;
 
-	public InterestEtfService(InterestEtfMapper interestEtfMapper, Clock clock) {
+	public InterestEtfService(InterestEtfMapper interestEtfMapper, InterestEtfListMapper interestEtfListMapper,
+		Clock clock) {
 		this.interestEtfMapper = interestEtfMapper;
+		this.interestEtfListMapper = interestEtfListMapper;
 		this.clock = clock;
+	}
+
+	/** 회원의 관심 ETF를 상장 여부와 등록 시각으로 정렬해 조회한다. */
+	@Transactional(readOnly = true)
+	public InterestEtfListResponse list(long memberId) {
+		return new InterestEtfListResponse(interestEtfListMapper.findByMember(memberId, LIMIT).stream()
+			.map(InterestEtfListItem::from).toList(), interestEtfListMapper.findPublishedBaseDate());
 	}
 
 	/**

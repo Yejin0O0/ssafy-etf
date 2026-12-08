@@ -9,7 +9,7 @@
 접근권한: "전체 사용자"
 기획범위: "MVP"
 _status: ready-for-agent
-_blocked_by: [01, 02]
+_blocked_by: ["#40", "#46"]
 ---
 
 # 상세 화면 찜 토글
