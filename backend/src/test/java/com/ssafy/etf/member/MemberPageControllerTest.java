@@ -13,7 +13,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.ssafy.etf.community.PostListResponse;
-import com.ssafy.etf.community.PostService;
 import com.ssafy.etf.global.exception.BusinessException;
 import com.ssafy.etf.global.pagination.PageInfo;
 import com.ssafy.etf.support.ApiSliceTest;
@@ -25,8 +24,6 @@ class MemberPageControllerTest {
 	private MockMvc mvc;
 	@MockitoBean
 	private MemberPageService memberPageService;
-	@MockitoBean
-	private PostService postService;
 
 	@Test
 	@DisplayName("비회원도 공개 정보를 조회하고 이메일과 로그인 방식은 응답에 없다")
@@ -45,12 +42,11 @@ class MemberPageControllerTest {
 	@Test
 	@DisplayName("회원 글 목록은 공개이고 기본 크기는 10이다")
 	void publicMemberPosts() throws Exception {
-		given(postService.getMemberPosts(2L, 1, 10))
+		given(memberPageService.getMemberPosts(2L, 1, 10))
 			.willReturn(new PostListResponse(List.of(), new PageInfo(1, 10, false, 0L)));
 		mvc.perform(get("/api/v1/members/2/posts").param("page", "1"))
 			.andExpect(status().isOk()).andExpect(jsonPath("$.page.number").value(1))
 			.andExpect(jsonPath("$.page.size").value(10));
-		then(memberPageService).should().requireMember(2L);
 	}
 
 	@Test
@@ -58,13 +54,12 @@ class MemberPageControllerTest {
 	void missingMember() throws Exception {
 		given(memberPageService.getMember(99L, null))
 			.willThrow(new BusinessException(MemberErrorCode.MEMBER_NOT_FOUND, "회원이 없습니다."));
-		given(memberPageService.requireMember(99L))
+		given(memberPageService.getMemberPosts(99L, 0, 10))
 			.willThrow(new BusinessException(MemberErrorCode.MEMBER_NOT_FOUND, "회원이 없습니다."));
 		for (String path : List.of("/api/v1/members/99", "/api/v1/members/99/posts")) {
 			mvc.perform(get(path)).andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("MEMBER_NOT_FOUND"));
 		}
-		then(postService).shouldHaveNoInteractions();
 	}
 
 	@Test

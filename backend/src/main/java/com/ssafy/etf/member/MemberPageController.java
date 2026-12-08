@@ -8,7 +8,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.ssafy.etf.auth.AuthenticatedMember;
 import com.ssafy.etf.community.PostListResponse;
-import com.ssafy.etf.community.PostService;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -22,11 +21,9 @@ import jakarta.validation.constraints.Min;
 public class MemberPageController {
 
 	private final MemberPageService memberPageService;
-	private final PostService postService;
 
-	public MemberPageController(MemberPageService memberPageService, PostService postService) {
+	public MemberPageController(MemberPageService memberPageService) {
 		this.memberPageService = memberPageService;
-		this.postService = postService;
 	}
 
 	@Operation(summary = "공개 회원 페이지 조회", description = "이메일과 로그인 방식 등 비공개 정보는 포함하지 않는다")
@@ -58,7 +55,6 @@ public class MemberPageController {
 		@Max(100)
 		@RequestParam(defaultValue = "10")
 		int size) {
-		memberPageService.requireMember(memberId);
-		return postService.getMemberPosts(memberId, page, size);
+		return memberPageService.getMemberPosts(memberId, page, size);
 	}
 }

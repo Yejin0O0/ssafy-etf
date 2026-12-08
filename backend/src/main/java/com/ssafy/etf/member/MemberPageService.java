@@ -3,6 +3,8 @@ package com.ssafy.etf.member;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.ssafy.etf.community.PostListResponse;
+import com.ssafy.etf.community.PostService;
 import com.ssafy.etf.global.exception.BusinessException;
 
 @Service
@@ -10,9 +12,11 @@ import com.ssafy.etf.global.exception.BusinessException;
 public class MemberPageService {
 
 	private final MemberPageMapper mapper;
+	private final PostService postService;
 
-	public MemberPageService(MemberPageMapper mapper) {
+	public MemberPageService(MemberPageMapper mapper, PostService postService) {
 		this.mapper = mapper;
+		this.postService = postService;
 	}
 
 	public MemberPageResponse getMember(long memberId, Long viewerId) {
@@ -23,7 +27,13 @@ public class MemberPageService {
 			row.followingCount(), following);
 	}
 
-	public MemberPageRow requireMember(long memberId) {
+	/** 회원 확인과 글 목록·개수를 한 트랜잭션에서 읽어 같은 시점의 결과를 준다. */
+	public PostListResponse getMemberPosts(long memberId, int page, int size) {
+		requireMember(memberId);
+		return postService.getMemberPosts(memberId, page, size);
+	}
+
+	MemberPageRow requireMember(long memberId) {
 		return mapper.findMember(memberId)
 			.orElseThrow(() -> new BusinessException(MemberErrorCode.MEMBER_NOT_FOUND, "회원이 없습니다."));
 	}
