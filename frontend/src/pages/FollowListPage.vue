@@ -6,6 +6,7 @@ import { FollowMemberList, useFollowList, type FollowListKind } from '@/features
 import { ApiError } from '@/shared/api'
 import AppLayout from '@/shared/components/AppLayout.vue'
 import BaseEmptyState from '@/shared/components/BaseEmptyState.vue'
+import BaseErrorState from '@/shared/components/BaseErrorState.vue'
 
 const props = defineProps<{ kind: FollowListKind }>()
 const route = useRoute()
@@ -15,7 +16,7 @@ const kind = computed(() => props.kind)
 const screenPage = computed(() => normalizePageParam(route.query.page as string | undefined))
 const apiPage = computed(() => toApiPage(screenPage.value))
 const { member, list, validId } = useFollowList(memberId, kind, apiPage)
-const { data: info } = member
+const { data: info, isError: memberFailed, refetch: retryMember } = member
 const { data, isPending, isError, refetch } = list
 const notFound = computed(
   () =>
@@ -39,6 +40,8 @@ function goToPage(page: number) {
 <template>
   <AppLayout :nav="[{ to: '/community', label: '커뮤니티' }]" tone="page">
     <BaseEmptyState v-if="notFound" title="찾을 수 없는 회원이에요" />
+    <!-- 기준 회원을 확인하지 못하면 누구의 목록인지 알 수 없어 목록을 보여주지 않는다 -->
+    <BaseErrorState v-else-if="memberFailed" @retry="retryMember()" />
     <template v-else>
       <header class="mb-4">
         <RouterLink

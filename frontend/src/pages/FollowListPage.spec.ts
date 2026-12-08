@@ -114,6 +114,20 @@ describe('팔로워·팔로잉 목록 화면', () => {
     expect(wrapper.find('a[href="/members/2/followers"]').exists()).toBe(true)
   })
 
+  it('회원 조회가 서버 오류로 실패하면 목록 대신 다시 시도를 보여준다', async () => {
+    vi.spyOn(http, 'get').mockImplementation(async (url: string) => {
+      if (url.endsWith('/followers')) {
+        return {
+          data: { items: rows(1), page: { number: 0, size: 20, hasNext: false, totalCount: 1 } },
+        }
+      }
+      throw new ApiError(503, 'UNKNOWN', [])
+    })
+    await render('/members/2/followers')
+    expect(wrapper.find('ul[aria-label="회원 목록"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('다시 시도')
+  })
+
   it('없거나 탈퇴한 회원이면 찾을 수 없는 회원이에요를 보여준다', async () => {
     vi.spyOn(http, 'get').mockRejectedValue(new ApiError(404, 'MEMBER_NOT_FOUND', []))
     await render('/members/99/followers')
