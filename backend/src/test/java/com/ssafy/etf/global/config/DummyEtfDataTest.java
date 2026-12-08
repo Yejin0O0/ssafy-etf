@@ -272,6 +272,16 @@ class DummyEtfDataTest {
 			""", String.class);
 
 		assertThat(wrong).isEmpty();
+		assertThat(jdbc.queryForList("""
+			SELECT r.ticker FROM etf_risk_level r
+			JOIN (SELECT ticker, MIN(base_date) AS first_date FROM etf_price_daily GROUP BY ticker) h
+				ON h.ticker = r.ticker
+			WHERE r.ticker LIKE 'D%' AND r.weeks_used IS NOT NULL AND (
+				h.first_date > DATE_SUB(r.calc_base_date, INTERVAL r.weeks_used WEEK)
+				OR r.weeks_used < 156 AND h.first_date <= DATE_SUB(r.calc_base_date, INTERVAL r.weeks_used + 1 WEEK))
+			""", String.class)).as("주간 수익률 개수와 시세 이력 기간").isEmpty();
+		assertThat(count("etf_risk_level", DUMMY + " AND method = 'SHORT_HISTORY'")).isPositive();
+		assertThat(count("etf_risk_level", DUMMY + " AND method = 'ASSET_CLASS'")).isPositive();
 		assertThat(count("etf_risk_level r JOIN etf e ON e.ticker = r.ticker",
 			"r.ticker LIKE 'D%' AND e.listing_status = 'DELISTED' AND r.calc_base_date > e.etfro_last_success_date"))
 			.as("상장폐지 뒤 기준일").isZero();

@@ -81,6 +81,8 @@ VALUES ('D00001', '더미 국내대표200', '2015-03-02', '더미 국내대표20
        ('D00033', '더미 국내바이오', '2017-11-14', '더미 국내바이오 지수', 'STOCK', 'DOMESTIC', '[]', FALSE, FALSE, NULL, 1, '주식 > 업종섹터 > 업종테마', '국내', '0101999', 'NONE', -7.4, -18.2, -29.5, -41.3, 'DELISTED', NULL);
 
 -- 시세·보수·위험 수준의 바탕값. 순자산총액은 억 원, 거래대금은 백만 원, 총보수는 퍼센트
+-- 위험 수준과 변동성은 손으로 정한 값이다(시세 이력으로 다시 계산하지 않는다). 산출 방식과 주간 수익률 개수는
+-- 아래 위험 수준 INSERT가 상장일과 시세 이력 기간으로 정한다
 CREATE TEMPORARY TABLE dummy_etf_market_seed (
 	ticker             VARCHAR(6)     NOT NULL PRIMARY KEY,
 	last_price_date    DATE           NOT NULL,
@@ -90,45 +92,43 @@ CREATE TEMPORARY TABLE dummy_etf_market_seed (
 	total_fee          DECIMAL(10, 6) NULL,
 	risk_level         TINYINT        NULL,
 	volatility         DECIMAL(6, 4)  NULL,
-	risk_method        VARCHAR(20)    NULL,
-	weeks_used         SMALLINT       NULL,
 	risk_missing_reason VARCHAR(50)   NULL
 );
 
 INSERT INTO dummy_etf_market_seed
-VALUES ('D00001', '2026-12-07', 36450, 72000, 98000, 0.150, 2, 0.1820, 'STANDARD', 156, NULL),
-       ('D00002', '2026-12-07', 14200, 8500, 4200, 0.150, 2, 0.2105, 'STANDARD', 156, NULL),
-       ('D00003', '2026-12-07', 18900, 95000, 65000, 0.070, 3, 0.1420, 'STANDARD', 156, NULL),
-       ('D00004', '2026-12-07', 16200, 21000, 8800, 0.090, 3, 0.1395, 'STANDARD', 156, NULL),
-       ('D00005', '2026-12-07', 12850, 6300, 1500, 0.200, 3, 0.1288, 'STANDARD', 156, NULL),
-       ('D00006', '2026-12-07', 10450, 2100, 600, 0.350, 2, 0.1710, 'STANDARD', 156, NULL),
-       ('D00007', '2026-12-07', 41200, 15800, 52000, 0.450, 1, 0.3215, 'STANDARD', 156, NULL),
-       ('D00008', '2026-12-07', 15800, 5200, 18000, 0.500, 1, 0.3480, 'STANDARD', 156, NULL),
-       ('D00009', '2026-12-07', 9850, 11800, 41000, 0.450, 1, 0.4102, 'STANDARD', 156, NULL),
-       ('D00010', '2026-12-07', 13400, 7600, 27000, 0.490, 1, 0.3876, 'SHORT_HISTORY', 133, NULL),
-       ('D00011', '2026-12-07', 22100, 18400, 31000, 0.490, 1, 0.3367, 'STANDARD', 156, NULL),
-       ('D00012', '2026-12-07', 17650, 9300, 14500, 0.490, 1, 0.2954, 'STANDARD', 156, NULL),
-       ('D00013', '2026-12-07', 23800, 19500, 145000, 0.640, 1, 0.3640, 'STANDARD', 156, NULL),
-       ('D00014', '2026-12-07', 4120, 9800, 62000, 0.640, 2, 0.1815, 'STANDARD', 156, NULL),
-       ('D00015', '2026-12-07', 3180, 2600, 9800, 0.680, 1, 0.3602, 'STANDARD', 156, NULL),
-       ('D00016', '2026-12-07', 104500, 42000, 3500, 0.050, 5, 0.0285, 'STANDARD', 156, NULL),
-       ('D00017', '2026-12-07', 106200, 28000, 2100, 0.050, 6, 0.0042, 'STANDARD', 156, NULL),
-       ('D00018', '2026-12-07', 54300, 78000, 8400, 0.020, 6, 0.0011, 'STANDARD', 156, NULL),
-       ('D00019', '2026-12-07', 103800, 31000, 5100, 0.050, 6, 0.0009, 'SHORT_HISTORY', 142, NULL),
-       ('D00020', '2026-12-07', 9250, 8800, 2300, 0.150, 4, 0.0712, 'STANDARD', 156, NULL),
-       ('D00021', '2026-12-07', 18750, 12500, 9700, 0.190, 3, 0.1356, 'STANDARD', 156, NULL),
-       ('D00022', '2026-12-07', 6820, 1900, 3200, 0.690, NULL, NULL, NULL, NULL, 'CHECKING'),
-       ('D00023', '2026-12-07', 4980, 3600, 900, 0.290, 3, 0.1123, 'STANDARD', 156, NULL),
-       ('D00024', '2026-12-07', 13650, 4800, 6600, 0.450, 4, 0.0805, 'STANDARD', 156, NULL),
-       ('D00025', '2026-12-07', 11320, 1700, 300, 0.250, 4, 0.0890, 'STANDARD', 156, NULL),
-       ('D00026', '2026-12-07', 10150, 14600, 21000, 0.390, 3, 0.1180, 'SHORT_HISTORY', 128, NULL),
-       ('D00027', '2026-12-07', 15400, 3900, 1100, 0.290, 2, 0.1655, 'STANDARD', 156, NULL),
-       ('D00028', '2026-12-07', 11850, 850, 4600, 0.450, 1, NULL, 'ASSET_CLASS', 11, NULL),
-       ('D00029', '2026-12-07', 10300, 600, 250, NULL, NULL, NULL, NULL, 48, NULL),
-       ('D00030', '2026-12-07', 21900, 4300, 2800, 0.690, 2, 0.2210, 'SHORT_HISTORY', 145, NULL),
-       ('D00031', '2026-12-03', 8930, 1200, 150, 0.400, 2, 0.1988, 'STANDARD', 156, NULL),
-       ('D00032', '2026-12-01', 7640, 900, 400, 0.450, 1, 0.3755, 'STANDARD', 156, NULL),
-       ('D00033', '2026-11-30', 5210, 700, 300, 0.450, 1, 0.4410, 'STANDARD', 156, NULL);
+VALUES ('D00001', '2026-12-07', 36450, 72000, 98000, 0.150, 2, 0.1820, NULL),
+       ('D00002', '2026-12-07', 14200, 8500, 4200, 0.150, 2, 0.2105, NULL),
+       ('D00003', '2026-12-07', 18900, 95000, 65000, 0.070, 3, 0.1420, NULL),
+       ('D00004', '2026-12-07', 16200, 21000, 8800, 0.090, 3, 0.1395, NULL),
+       ('D00005', '2026-12-07', 12850, 6300, 1500, 0.200, 3, 0.1288, NULL),
+       ('D00006', '2026-12-07', 10450, 2100, 600, 0.350, 2, 0.1710, NULL),
+       ('D00007', '2026-12-07', 41200, 15800, 52000, 0.450, 1, 0.3215, NULL),
+       ('D00008', '2026-12-07', 15800, 5200, 18000, 0.500, 1, 0.3480, NULL),
+       ('D00009', '2026-12-07', 9850, 11800, 41000, 0.450, 1, 0.4102, NULL),
+       ('D00010', '2026-12-07', 13400, 7600, 27000, 0.490, 1, 0.3876, NULL),
+       ('D00011', '2026-12-07', 22100, 18400, 31000, 0.490, 1, 0.3367, NULL),
+       ('D00012', '2026-12-07', 17650, 9300, 14500, 0.490, 1, 0.2954, NULL),
+       ('D00013', '2026-12-07', 23800, 19500, 145000, 0.640, 1, 0.3640, NULL),
+       ('D00014', '2026-12-07', 4120, 9800, 62000, 0.640, 2, 0.1815, NULL),
+       ('D00015', '2026-12-07', 3180, 2600, 9800, 0.680, 1, 0.3602, NULL),
+       ('D00016', '2026-12-07', 104500, 42000, 3500, 0.050, 5, 0.0285, NULL),
+       ('D00017', '2026-12-07', 106200, 28000, 2100, 0.050, 6, 0.0042, NULL),
+       ('D00018', '2026-12-07', 54300, 78000, 8400, 0.020, 6, 0.0011, NULL),
+       ('D00019', '2026-12-07', 103800, 31000, 5100, 0.050, 6, 0.0009, NULL),
+       ('D00020', '2026-12-07', 9250, 8800, 2300, 0.150, 4, 0.0712, NULL),
+       ('D00021', '2026-12-07', 18750, 12500, 9700, 0.190, 3, 0.1356, NULL),
+       ('D00022', '2026-12-07', 6820, 1900, 3200, 0.690, NULL, NULL, 'CHECKING'),
+       ('D00023', '2026-12-07', 4980, 3600, 900, 0.290, 3, 0.1123, NULL),
+       ('D00024', '2026-12-07', 13650, 4800, 6600, 0.450, 4, 0.0805, NULL),
+       ('D00025', '2026-12-07', 11320, 1700, 300, 0.250, 4, 0.0890, NULL),
+       ('D00026', '2026-12-07', 10150, 14600, 21000, 0.390, 3, 0.1180, NULL),
+       ('D00027', '2026-12-07', 15400, 3900, 1100, 0.290, 2, 0.1655, NULL),
+       ('D00028', '2026-12-07', 11850, 850, 4600, 0.450, 1, NULL, NULL),
+       ('D00029', '2026-12-07', 10300, 600, 250, NULL, NULL, NULL, NULL),
+       ('D00030', '2026-12-07', 21900, 4300, 2800, 0.690, 2, 0.2210, NULL),
+       ('D00031', '2026-12-03', 8930, 1200, 150, 0.400, 2, 0.1988, NULL),
+       ('D00032', '2026-12-01', 7640, 900, 400, 0.450, 1, 0.3755, NULL),
+       ('D00033', '2026-11-30', 5210, 700, 300, 0.450, 1, 0.4410, NULL);
 
 DELETE FROM etf_current_price WHERE ticker LIKE 'D%';
 DELETE FROM etf_price_daily WHERE ticker LIKE 'D%';
@@ -215,7 +215,9 @@ ON DUPLICATE KEY UPDATE name                     = d.name,
                         delisted_on              = d.delisted_on,
                         updated_at               = d.updated_at;
 
--- 일별 시세. 2026-11-27부터 마지막 시세일까지 거래일마다 한 행. 바탕 종가에서 ±1% 안으로 흔든 값이다
+-- 일별 시세. 2023-11-27(공개 기준일에서 157주 전)부터 마지막 시세일까지 평일마다 한 행. 상장일 전은 넣지 않는다
+-- 위험 수준 산출 방식(156주·52~155주·52주 미만)이 이 기간과 맞는다. 휴장일은 따로 빼지 않는다
+-- 종가는 1년 수익률만큼 기울어진 추세에 ±1% 안의 흔들림을 더한 값이다
 INSERT INTO etf_price_daily (ticker, base_date, close_price, change_price, change_rate, open_price, high_price, low_price,
                              volume, trade_value, market_cap, net_assets, nav, listed_shares, collected_at)
 SELECT p.ticker,
@@ -236,17 +238,27 @@ SELECT p.ticker,
 FROM (SELECT q.*, LAG(q.close_price) OVER (PARTITION BY q.ticker ORDER BY q.base_date) AS prev_close
       FROM (SELECT m.ticker,
                    t.base_date,
-                   ROUND(m.close_price * (1 + (MOD(CAST(SUBSTRING(m.ticker, 2) AS SIGNED) * 7
-                       + DATEDIFF(DATE '2026-12-07', t.base_date) * 3, 11) - 5) * 0.002)) AS close_price,
+                   ROUND(m.close_price
+                       * GREATEST(0.3, 1 - DATEDIFF(DATE '2026-12-07', t.base_date) / 365 * IFNULL(s.return_1y, 0) / 100)
+                       * (1 + (MOD(CAST(SUBSTRING(m.ticker, 2) AS SIGNED) * 7
+                           + DATEDIFF(DATE '2026-12-07', t.base_date) * 3, 11) - 5) * 0.002)) AS close_price,
                    m.trade_value_mil * 1000000
                        * (10 + MOD(CAST(SUBSTRING(m.ticker, 2) AS SIGNED) + DATEDIFF(DATE '2026-12-07', t.base_date), 5))
                        DIV 10 AS trade_value,
                    m.net_assets_eok * 100000000 AS net_assets
             FROM dummy_etf_market_seed m
-            JOIN (VALUES ROW (DATE '2026-11-27'), ROW (DATE '2026-11-30'), ROW (DATE '2026-12-01'),
-                         ROW (DATE '2026-12-02'), ROW (DATE '2026-12-03'), ROW (DATE '2026-12-04'),
-                         ROW (DATE '2026-12-07')) AS t (base_date)
-                 ON t.base_date <= m.last_price_date) AS q) AS p;
+            JOIN dummy_etf_seed s ON s.ticker = m.ticker
+            JOIN (SELECT DATE_ADD(DATE '2023-11-27', INTERVAL d.n DAY) AS base_date
+                  FROM (SELECT a.n + b.n * 10 + c.n * 100 + e.n * 1000 AS n
+                        FROM (VALUES ROW (0), ROW (1), ROW (2), ROW (3), ROW (4), ROW (5), ROW (6), ROW (7), ROW (8),
+                                     ROW (9)) AS a (n)
+                        CROSS JOIN (VALUES ROW (0), ROW (1), ROW (2), ROW (3), ROW (4), ROW (5), ROW (6), ROW (7),
+                                           ROW (8), ROW (9)) AS b (n)
+                        CROSS JOIN (VALUES ROW (0), ROW (1), ROW (2), ROW (3), ROW (4), ROW (5), ROW (6), ROW (7),
+                                           ROW (8), ROW (9)) AS c (n)
+                        CROSS JOIN (VALUES ROW (0), ROW (1)) AS e (n)) AS d
+                  WHERE DAYOFWEEK(DATE_ADD(DATE '2023-11-27', INTERVAL d.n DAY)) BETWEEN 2 AND 6) AS t
+                 ON t.base_date BETWEEN s.listed_date AND m.last_price_date) AS q) AS p;
 
 -- 공개 기준일. 한 행(id = 1)
 INSERT INTO publish_state (id, published_base_date, published_at)
@@ -264,10 +276,11 @@ SELECT d.ticker,
        IF(d.base_date < p.published_base_date, NULL, d.trade_value),
        d.net_assets,
        d.base_date < p.published_base_date
-FROM etf_price_daily d
+FROM (SELECT x.*, ROW_NUMBER() OVER (PARTITION BY x.ticker ORDER BY x.base_date DESC) AS recency
+      FROM etf_price_daily x
+      WHERE x.ticker LIKE 'D%') AS d
 JOIN publish_state p ON p.id = 1
-WHERE d.ticker LIKE 'D%'
-  AND d.base_date = (SELECT MAX(x.base_date) FROM etf_price_daily x WHERE x.ticker = d.ticker);
+WHERE d.recency = 1;
 
 -- 보수. 총보수를 세부 항목으로 나눠 둔다. 총보수가 없으면(미확인) 세부 항목도 비운다
 INSERT INTO etf_fee (ticker, total_fee, ter, trading_cost, components, as_of)
@@ -365,9 +378,30 @@ WHERE e.ticker LIKE 'D%'
           ELSE FALSE END;
 
 -- 위험 수준. 계산 기준일은 공개 기준일(상장폐지 종목은 마지막 시세일)
+-- 주간 수익률 개수는 시세 이력(2023-11-27 또는 상장일부터 계산 기준일까지)의 주 수이고 156개에서 자른다
+-- 산출 방식은 개수로 정한다(risk-level.md 1-4). 확인 중이면 개수를 두지 않는다
 INSERT INTO etf_risk_level (ticker, risk_level, volatility, calc_base_date, method, weeks_used, missing_reason)
-SELECT m.ticker, m.risk_level, m.volatility, LEAST(DATE '2026-12-07', m.last_price_date), m.risk_method, m.weeks_used, m.risk_missing_reason
-FROM dummy_etf_market_seed m;
+SELECT r.ticker,
+       r.risk_level,
+       r.volatility,
+       r.calc_base_date,
+       CASE
+           WHEN r.risk_level IS NULL THEN NULL
+           WHEN r.weeks_used >= 156 THEN 'STANDARD'
+           WHEN r.weeks_used >= 52 THEN 'SHORT_HISTORY'
+           ELSE 'ASSET_CLASS' END,
+       r.weeks_used,
+       r.risk_missing_reason
+FROM (SELECT m.ticker,
+             m.risk_level,
+             m.volatility,
+             LEAST(DATE '2026-12-07', m.last_price_date) AS calc_base_date,
+             IF(m.risk_missing_reason = 'CHECKING', NULL,
+                LEAST(156, DATEDIFF(LEAST(DATE '2026-12-07', m.last_price_date),
+                                    GREATEST(DATE '2023-11-27', s.listed_date)) DIV 7)) AS weeks_used,
+             m.risk_missing_reason
+      FROM dummy_etf_market_seed m
+      JOIN dummy_etf_seed s ON s.ticker = m.ticker) AS r;
 
 DROP TEMPORARY TABLE dummy_etf_seed;
 DROP TEMPORARY TABLE dummy_etf_market_seed;
