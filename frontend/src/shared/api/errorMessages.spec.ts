@@ -52,6 +52,18 @@ describe('getErrorMessage', () => {
     )
   })
 
+  it('회원 페이지·팔로우에서 대상 회원이 없으면 재로그인이 아니라 찾을 수 없다고 안내한다 (MVP-C17~C19)', () => {
+    const notFound = new ApiError(404, 'MEMBER_NOT_FOUND', [])
+
+    expect(getErrorMessage(notFound, 'memberPage')).toBe('찾을 수 없는 회원이에요')
+    // 내 정보(MVP-A05)처럼 문맥이 없으면 다시 로그인을 안내한다
+    expect(getErrorMessage(notFound)).toBe('회원 정보를 찾을 수 없어요. 다시 로그인해 주세요.')
+    // 문맥 표에 없는 코드는 공통 표를 쓴다
+    expect(getErrorMessage(new ApiError(400, 'FOLLOW_SELF_NOT_ALLOWED', []), 'memberPage')).toBe(
+      '자기 자신은 팔로우할 수 없어요',
+    )
+  })
+
   it('표에 없는 코드는 기본 메시지를 보여준다', () => {
     expect(getErrorMessage(new ApiError(500, 'SOMETHING_NEW', []))).toBe(DEFAULT_ERROR_MESSAGE)
   })
