@@ -1,4 +1,4 @@
-export { http } from './client'
+export { configureAuth, http } from './client'
 export {
   ApiError,
   NetworkError,
