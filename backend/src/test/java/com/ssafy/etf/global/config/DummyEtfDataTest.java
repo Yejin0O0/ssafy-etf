@@ -1,0 +1,334 @@
+package com.ssafy.etf.global.config;
+
+import static org.assertj.core.api.Assertions.*;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+
+import javax.sql.DataSource;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.init.DatabasePopulatorUtils;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+
+import com.ssafy.etf.support.DbTest;
+
+/**
+ * 더미 ETF 데이터(dummy-data/R__etf.sql)가 목록·상세 화면의 경우를 모두 담고 다시 적용해도 겹치지 않는다 (Issue #35).
+ * <p>
+ * 스크립트를 테스트 트랜잭션 안에서 직접 실행하고 롤백한다. Docker가 없으면 {@code TEST_DB=local}로 로컬 MySQL에서 돈다.
+ * dummy 프로필이 이 스크립트를 실제로 적용하는지는 {@link DummyProfileMigrationTest}가 본다(Docker 전용).
+ */
+@DbTest
+class DummyEtfDataTest {
+
+	private static final Path SCRIPT = Path.of("dummy-data", "R__etf.sql");
+
+	private static final String DUMMY = "ticker LIKE 'D%'";
+
+	private static final List<String> PUBLISHED_TABLES = List.of("etf", "etf_price_daily", "etf_current_price",
+		"etf_fee", "etf_holding", "etf_holding_top10_snapshot", "etf_distribution", "etf_risk_level");
+
+	private static final List<String> STAGING_TABLES = List.of("etf_staging", "etf_current_price_staging",
+		"etf_fee_staging", "etf_holding_staging", "etf_distribution_staging", "etf_risk_level_staging");
+
+	/** 실제 운용사 브랜드·기업·지수 이름. 주석을 뺀 더미 SQL에 나오면 안 된다 */
+	private static final Pattern REAL_NAMES = Pattern.compile(
+		"\\b(KODEX|TIGER|KBSTAR|RISE|ACE|SOL|HANARO|ARIRANG|KOSEF|PLUS|TIMEFOLIO|KoAct|WON|BNK|TREX|UNICORN|KIWOOM"
+			+ "|KOSPI|KOSDAQ|NASDAQ|MSCI|FTSE|KRX|KOFR|Apple|NVIDIA|Microsoft|Tesla)\\b"
+			+ "|삼성|하이닉스|현대차|카카오|네이버|애플|엔비디아|마이크로소프트|테슬라|코스피|코스닥|나스닥|S&P");
+
+	@Autowired
+	private DataSource dataSource;
+
+	private JdbcTemplate jdbc;
+
+	@BeforeEach
+	void applyDummyData() {
+		jdbc = new JdbcTemplate(dataSource);
+		runScript();
+	}
+
+	@Test
+	@DisplayName("공개 기준일이 있고, 시세 이력·상위 10종목·종가 스냅샷의 기준일이 공개 기준일 이하다")
+	void publishesDummyEtfsAtPublishedBaseDate() {
+		LocalDate published = publishedBaseDate();
+
+		assertThat(count("etf", DUMMY)).isGreaterThanOrEqualTo(30);
+		assertThat(jdbc.queryForObject("SELECT MAX(base_date) FROM etf_price_daily WHERE " + DUMMY, LocalDate.class))
+			.isEqualTo(published);
+		assertThat(count("etf_price_daily", DUMMY + " AND base_date > '" + published + "'")).isZero();
+		assertThat(count("etf_holding_top10_snapshot", DUMMY + " AND base_date > '" + published + "'")).isZero();
+		assertThat(count("etf_current_price", DUMMY + " AND price_base_date > '" + published + "'")).isZero();
+	}
+
+	@Test
+	@DisplayName("준비 테이블에는 더미 ETF를 넣지 않는다")
+	void leavesStagingTablesEmpty() {
+		for (String table : STAGING_TABLES) {
+			assertThat(count(table, DUMMY)).as(table).isZero();
+		}
+	}
+
+	@Test
+	@DisplayName("더미 ETF마다 종가 스냅샷·시세 이력·구성종목·상위 10종목·비용·위험 수준 행이 있다")
+	void everyDummyEtfHasDetailRows() {
+		for (String table : List.of("etf_current_price", "etf_price_daily", "etf_holding",
+			"etf_holding_top10_snapshot", "etf_fee", "etf_risk_level")) {
+			assertThat(dummyEtfsWithout(table)).as(table).isEmpty();
+		}
+	}
+
+	@Test
+	@DisplayName("종가 스냅샷은 가장 최근 시세 행과 같고, 공개 기준일보다 오래되면 종가 미갱신이다")
+	void currentPriceMatchesLatestDailyPrice() {
+		Integer mismatched = jdbc.queryForObject("""
+			SELECT COUNT(*) FROM etf_current_price c
+			JOIN etf_price_daily d ON d.ticker = c.ticker AND d.base_date = c.price_base_date
+			JOIN publish_state p ON p.id = 1
+			WHERE c.ticker LIKE 'D%'
+			  AND (c.close_price <> d.close_price
+			    OR c.net_assets <> d.net_assets
+			    OR c.price_base_date <> (SELECT MAX(base_date) FROM etf_price_daily x WHERE x.ticker = c.ticker)
+			    OR c.is_stale <> (c.price_base_date < p.published_base_date)
+			    OR (c.is_stale AND (c.change_rate IS NOT NULL OR c.trade_value IS NOT NULL))
+			    OR (NOT c.is_stale AND (c.change_rate IS NULL OR c.trade_value IS NULL)))
+			""", Integer.class);
+
+		assertThat(mismatched).isZero();
+		assertThat(count("etf_current_price", DUMMY)).isEqualTo(count("etf", DUMMY));
+	}
+
+	@Test
+	@DisplayName("분배 주기가 최근 12개월 분배금 건수와 맞는다")
+	void distributionsMatchDistributionFrequency() {
+		Map<String, String> wrong = jdbc.query("""
+			SELECT e.ticker, e.distribution_frequency,
+			       (SELECT COUNT(*) FROM etf_distribution d
+			        WHERE d.ticker = e.ticker
+			          AND d.record_date > DATE_SUB(p.published_base_date, INTERVAL 12 MONTH)) AS paid
+			FROM etf e JOIN publish_state p ON p.id = 1
+			WHERE e.ticker LIKE 'D%'
+			""", rs -> {
+			Map<String, String> result = new LinkedHashMap<>();
+			while (rs.next()) {
+				String frequency = rs.getString("distribution_frequency");
+				int paid = rs.getInt("paid");
+				if (!matchesFrequency(frequency, paid)) {
+					result.put(rs.getString("ticker"), frequency + " " + paid + "회");
+				}
+			}
+			return result;
+		});
+
+		assertThat(wrong).isEmpty();
+		assertThat(distinctValues("distribution_frequency"))
+			.contains("MONTHLY", "QUARTERLY", "SEMI_ANNUAL", "ANNUAL", "NONE", "UNDETERMINED");
+		assertThat(count("etf", DUMMY + " AND distribution_frequency IS NULL")).as("정보 미확인").isPositive();
+	}
+
+	@Test
+	@DisplayName("기본 정보·비용·위험 수준·구성종목의 기준일이 채워져 있다")
+	void fillsBaseDates() {
+		assertThat(count("etf", DUMMY + " AND (holdings_as_of IS NULL OR etfro_as_of IS NULL"
+			+ " OR etfro_last_success_date IS NULL OR listed_date IS NULL)")).isZero();
+		assertThat(count("etf_fee", DUMMY + " AND as_of IS NULL")).isZero();
+		assertThat(count("etf_holding_top10_snapshot s",
+			"s.ticker LIKE 'D%' AND s.base_date <> (SELECT holdings_as_of FROM etf e WHERE e.ticker = s.ticker)"))
+			.isZero();
+	}
+
+	@Test
+	@DisplayName("레버리지와 인버스 ETF가 들어 있다")
+	void includesLeverageAndInverse() {
+		assertThat(count("etf", DUMMY + " AND yield_multiple > 1")).isPositive();
+		assertThat(count("etf", DUMMY + " AND yield_multiple < 0")).isPositive();
+	}
+
+	@Test
+	@DisplayName("상장 상태인 종가 미갱신 ETF가 들어 있다")
+	void includesStaleListedEtf() {
+		assertThat(count("etf_current_price c JOIN etf e ON e.ticker = c.ticker",
+			"c.ticker LIKE 'D%' AND c.is_stale AND e.listing_status = 'LISTED'")).isPositive();
+	}
+
+	@Test
+	@DisplayName("상장폐지 ETF가 폐지일이 있는 것과 없는 것으로 들어 있다")
+	void includesDelistedEtfs() {
+		String delisted = DUMMY + " AND listing_status = 'DELISTED' AND delisted_detected_on IS NOT NULL"
+			+ " AND missing_since IS NOT NULL";
+
+		assertThat(count("etf", delisted + " AND delisted_on IS NOT NULL")).isPositive();
+		assertThat(count("etf", delisted + " AND delisted_on IS NULL")).isPositive();
+		assertThat(count("etf", DUMMY + " AND listing_status = 'LISTED' AND delisted_on IS NOT NULL")).isZero();
+	}
+
+	@Test
+	@DisplayName("결측 사유 미확인·미공개·해당 없음·확인 중이 나오는 ETF가 들어 있다")
+	void includesMissingValues() {
+		assertThat(count("etf", DUMMY + " AND asset_class IS NULL AND asset_path IS NULL")).as("미확인").isPositive();
+		assertThat(count("etf_fee", DUMMY + " AND total_fee IS NULL")).as("총보수 미확인").isPositive();
+		assertThat(count("etf_holding", DUMMY + " AND weight IS NULL AND NOT is_cash_or_derivative"))
+			.as("구성 비중 미공개").isPositive();
+		assertThat(count("etf e JOIN publish_state p ON p.id = 1", "e.ticker LIKE 'D%' AND e.return_1y IS NULL"
+			+ " AND e.listed_date > DATE_SUB(p.published_base_date, INTERVAL 1 YEAR)"))
+			.as("상장 1년 미만이라 1년 수익률 해당 없음").isPositive();
+		assertThat(count("etf_risk_level", DUMMY + " AND risk_level IS NULL AND missing_reason = 'CHECKING'"))
+			.as("위험 수준 확인 중").isPositive();
+		assertThat(count("etf_risk_level", DUMMY + " AND risk_level IS NULL AND missing_reason IS NULL"))
+			.as("위험 수준 미확인").isPositive();
+	}
+
+	@Test
+	@DisplayName("자산 유형과 투자 지역의 값이 모두 한 번 이상 나온다")
+	void includesEveryAssetClassAndRegion() {
+		assertThat(distinctValues("asset_class"))
+			.contains("STOCK", "BOND", "COMMODITY", "REAL_ESTATE", "CURRENCY", "MIXED", "OTHER");
+		assertThat(distinctValues("region")).contains("DOMESTIC", "US", "OTHER_OVERSEAS");
+		assertThat(count("etf", DUMMY + " AND asset_class <> 'STOCK' AND region <> 'DOMESTIC'"))
+			.as("주식이 아닌 해외 ETF").isPositive();
+	}
+
+	@Test
+	@DisplayName("시장대표 ETF와 단기 자금용 ETF가 들어 있다")
+	void includesMarketRepresentativeAndShortTermCash() {
+		assertThat(count("etf", DUMMY + " AND is_market_representative")).isPositive();
+		assertThat(count("etf", DUMMY + " AND is_short_term_cash")).isPositive();
+	}
+
+	@Test
+	@DisplayName("테마에 반도체 · AI·기술 · 2차전지가 관심 분야와 같은 글자로 들어 있다")
+	void includesInterestTopicThemes() {
+		for (String theme : List.of("반도체", "AI·기술", "2차전지")) {
+			assertThat(count("etf", DUMMY + " AND JSON_CONTAINS(themes, JSON_QUOTE('" + theme + "'))")).as(theme)
+				.isPositive();
+		}
+		assertThat(count("etf", DUMMY + " AND JSON_LENGTH(themes) > 1")).as("테마 여러 개").isPositive();
+	}
+
+	@Test
+	@DisplayName("분류 값이 분류 규칙(classification.md)과 맞는다")
+	void classificationFollowsRules() {
+		Map<String, String> violations = new LinkedHashMap<>();
+		violations.put("자산 유형", """
+			asset_path IS NOT NULL AND asset_class <> CASE SUBSTRING_INDEX(asset_path, ' > ', 1)
+			  WHEN '주식' THEN 'STOCK' WHEN '채권' THEN 'BOND' WHEN '원자재' THEN 'COMMODITY'
+			  WHEN '부동산' THEN 'REAL_ESTATE' WHEN '통화' THEN 'CURRENCY' WHEN '혼합자산' THEN 'MIXED'
+			  ELSE 'OTHER' END
+			OR (asset_path IS NULL AND asset_class IS NOT NULL)""");
+		violations.put("투자 지역", """
+			market_path IS NOT NULL AND region <> CASE
+			  WHEN market_path LIKE '국내%' THEN 'DOMESTIC' WHEN market_path LIKE '%미국%' THEN 'US'
+			  ELSE 'OTHER_OVERSEAS' END
+			OR (market_path IS NULL AND region IS NOT NULL)""");
+		violations.put("시장대표 여부", """
+			(asset_path IS NULL OR yield_multiple IS NULL) AND is_market_representative IS NOT NULL
+			OR asset_path IS NOT NULL AND yield_multiple IS NOT NULL AND is_market_representative <> (
+			  SUBSTRING_INDEX(SUBSTRING_INDEX(asset_path, ' > ', 2), ' > ', -1) = '시장대표'
+			  AND asset_path LIKE '% > %' AND yield_multiple = 1 AND name NOT LIKE '%커버드콜%')""");
+		violations.put("단기 자금용", """
+			theme_code IS NOT NULL AND asset_path IS NOT NULL AND is_short_term_cash <> (
+			  theme_code IN ('0108001', '0108002', '0108003', '0102004')
+			  OR asset_path IN ('채권 > 국공채 > 단기', '채권 > 혼합 > 단기'))
+			OR (theme_code IS NULL OR asset_path IS NULL) AND is_short_term_cash IS NOT NULL""");
+		violations.put("환헤지",
+			"""
+				(region IS NULL OR region = 'DOMESTIC') AND currency_hedged IS NOT NULL
+				OR region IN ('US', 'OTHER_OVERSEAS') AND currency_hedged <> (name LIKE '%(H)%' OR name LIKE '%(합성 H)%')""");
+		violations.put("테마", """
+			JSON_CONTAINS(themes, JSON_QUOTE('반도체'))
+			  <> (CONCAT(name, IFNULL(index_name_krx, '')) REGEXP '반도체|메모리|DRAM|낸드|CPU|필라델피아')
+			OR JSON_CONTAINS(themes, JSON_QUOTE('AI·기술'))
+			  <> (CONCAT(name, IFNULL(index_name_krx, '')) REGEXP 'AI|인공지능|빅테크|생성형')
+			OR JSON_CONTAINS(themes, JSON_QUOTE('2차전지'))
+			  <> (CONCAT(name, IFNULL(index_name_krx, '')) REGEXP '2차전지|배터리|전고체|리튬')""");
+
+		violations.forEach((rule, condition) -> assertThat(
+			jdbc.queryForList("SELECT ticker FROM etf WHERE " + DUMMY + " AND (" + condition + ")", String.class))
+			.as(rule).isEmpty());
+	}
+
+	@Test
+	@DisplayName("더미 데이터를 다시 적용해도 행이 겹치지 않고 오류가 나지 않는다")
+	void reapplyingKeepsSameRows() {
+		Map<String, Integer> before = countDummyRows();
+
+		runScript();
+
+		assertThat(countDummyRows()).isEqualTo(before);
+		assertThat(count("publish_state", "1 = 1")).isOne();
+	}
+
+	@Test
+	@DisplayName("종목코드는 실제 종목코드와 겹치지 않는 형식이고, 이름은 '더미'가 들어간 지어낸 이름이다")
+	void usesMadeUpNamesAndCodes() throws IOException {
+		assertThat(count("etf", "NOT ticker REGEXP '^D[0-9]{5}$' AND ticker LIKE 'D%'")).isZero();
+		assertThat(count("etf", DUMMY + " AND (name NOT LIKE '%더미%' OR index_name_krx NOT LIKE '%더미%')")).isZero();
+		assertThat(count("etf_holding", DUMMY + " AND NOT is_cash_or_derivative AND name NOT LIKE '%더미%'")).isZero();
+
+		String sql = Files.readAllLines(SCRIPT, StandardCharsets.UTF_8).stream()
+			.filter(line -> !line.strip().startsWith("--"))
+			.collect(Collectors.joining("\n"));
+		assertThat(REAL_NAMES.matcher(sql).results().map(match -> match.group()).toList()).isEmpty();
+		assertThat(Pattern.compile("'[0-9]{6}'").matcher(sql).find()).as("숫자 6자리 종목코드").isFalse();
+	}
+
+	private static boolean matchesFrequency(String frequency, int paid) {
+		if (frequency == null) {
+			return paid == 0;
+		}
+		return switch (frequency) {
+			case "MONTHLY" -> paid >= 10;
+			case "QUARTERLY" -> paid >= 3 && paid <= 5;
+			case "SEMI_ANNUAL" -> paid == 2;
+			case "ANNUAL" -> paid == 1;
+			case "NONE" -> paid == 0;
+			// 상장 12개월 미만이거나 6~9회
+			case "UNDETERMINED" -> true;
+			default -> false;
+		};
+	}
+
+	private void runScript() {
+		ResourceDatabasePopulator populator = new ResourceDatabasePopulator(new FileSystemResource(SCRIPT));
+		populator.setSqlScriptEncoding(StandardCharsets.UTF_8.name());
+		DatabasePopulatorUtils.execute(populator, dataSource);
+	}
+
+	private LocalDate publishedBaseDate() {
+		return jdbc.queryForObject("SELECT published_base_date FROM publish_state WHERE id = 1", LocalDate.class);
+	}
+
+	private List<String> dummyEtfsWithout(String table) {
+		return jdbc.queryForList("SELECT e.ticker FROM etf e WHERE e.ticker LIKE 'D%' AND NOT EXISTS "
+			+ "(SELECT 1 FROM " + table + " t WHERE t.ticker = e.ticker)", String.class);
+	}
+
+	private List<String> distinctValues(String column) {
+		return jdbc.queryForList("SELECT DISTINCT " + column + " FROM etf WHERE " + DUMMY + " AND " + column
+			+ " IS NOT NULL", String.class);
+	}
+
+	private Map<String, Integer> countDummyRows() {
+		Map<String, Integer> counts = new LinkedHashMap<>();
+		PUBLISHED_TABLES.forEach(table -> counts.put(table, count(table, DUMMY)));
+		return counts;
+	}
+
+	private int count(String from, String where) {
+		return jdbc.queryForObject("SELECT COUNT(*) FROM " + from + " WHERE " + where, Integer.class);
+	}
+}
