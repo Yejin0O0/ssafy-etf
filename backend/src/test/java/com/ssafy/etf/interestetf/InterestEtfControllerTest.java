@@ -5,6 +5,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -30,6 +32,7 @@ class InterestEtfControllerTest {
 	private static final String ACCESS = "access-token";
 	private static final String FAMILY_ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
 	private static final String PATH = "/api/v1/members/me/interest-etfs/{ticker}";
+	private static final String LIST_PATH = "/api/v1/members/me/interest-etfs";
 
 	@Autowired
 	private MockMvc mockMvc;
@@ -37,6 +40,27 @@ class InterestEtfControllerTest {
 	private LoginTokenService loginTokenService;
 	@MockitoBean
 	private InterestEtfService interestEtfService;
+
+	@Test
+	@DisplayName("관심 ETF 목록은 items와 공개 종가 기준일을 반환한다")
+	void listsInterestEtfs() throws Exception {
+		givenLoggedIn(1L);
+		given(interestEtfService.list(1L))
+			.willReturn(new InterestEtfListResponse(List.of(), LocalDate.parse("2026-12-07")));
+
+		mockMvc.perform(get(LIST_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + ACCESS))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.items").isArray())
+			.andExpect(jsonPath("$.items").isEmpty())
+			.andExpect(jsonPath("$.baseDate").value("2026-12-07"));
+	}
+
+	@Test
+	@DisplayName("비회원이 관심 ETF 목록을 조회하면 401 UNAUTHORIZED다")
+	void listRequiresLogin() throws Exception {
+		expectProblem(mockMvc.perform(get(LIST_PATH)), 401, "UNAUTHORIZED");
+		then(interestEtfService).shouldHaveNoInteractions();
+	}
 
 	@Test
 	@DisplayName("추가하면 200과 종목코드, 찜한 시각(KST)을 준다")

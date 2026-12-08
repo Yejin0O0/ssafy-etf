@@ -5,6 +5,7 @@ import static com.ssafy.etf.global.exception.ProblemResponse.*;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -27,11 +28,26 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 public class InterestEtfController {
 
 	private static final String PATH = "/api/v1/members/me/interest-etfs/{ticker}";
+	private static final String LIST_PATH = "/api/v1/members/me/interest-etfs";
 
 	private final InterestEtfService interestEtfService;
 
 	public InterestEtfController(InterestEtfService interestEtfService) {
 		this.interestEtfService = interestEtfService;
+	}
+
+	@Operation(summary = "관심 ETF 목록 조회", description = "상장 ETF를 최근 등록 순으로, 상장폐지 ETF를 그 뒤에 반환한다")
+	// @formatter:off (오류 응답 명세가 한 줄 120자를 넘는다)
+	@ApiResponse(responseCode = "200", description = "조회 성공")
+	@ApiResponse(responseCode = "401", description = "UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID",
+		content = @Content(mediaType = MEDIA_TYPE, schema = @Schema(implementation = ProblemResponse.class)))
+	// @formatter:on
+	@GetMapping(LIST_PATH)
+	public InterestEtfListResponse list(
+		@Parameter(hidden = true)
+		@AuthenticationPrincipal
+		AuthenticatedMember member) {
+		return interestEtfService.list(member.memberId());
 	}
 
 	@Operation(summary = "관심 ETF 추가", description = "이미 담겨 있으면 처음 찜한 시각 그대로 성공한다. 상장폐지 ETF도 추가할 수 있다")
