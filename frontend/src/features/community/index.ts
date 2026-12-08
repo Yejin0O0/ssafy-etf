@@ -1,6 +1,7 @@
 export { default as PostList } from './components/PostList.vue'
 export { normalizePageParam, toApiPage } from './composables/usePageParam'
 export { usePostList } from './api/usePostList'
+export { useFollowingPostList } from './api/useFollowingPostList'
 export { usePostDetail } from './api/usePostDetail'
 export { POST_LIST_SIZE } from './api/communityApi'
 export type { PostDetailItem } from './api/communityApi'
