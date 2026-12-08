@@ -59,4 +59,40 @@ public class MemberPageController {
 		int size) {
 		return memberPageService.getMemberPosts(memberId, page, size);
 	}
+
+	@Operation(summary = "팔로워 목록", description = "이 회원을 팔로우하는 회원. 팔로우 시각 내림차순, 같으면 회원 ID 내림차순 (MVP-C19)")
+	@ApiResponse(responseCode = "200", description = "조회 성공")
+	@ApiResponse(responseCode = "400", description = "INVALID_INPUT, MALFORMED_REQUEST")
+	@ApiResponse(responseCode = "404", description = "MEMBER_NOT_FOUND")
+	@GetMapping("/api/v1/members/{memberId}/followers")
+	public FollowMemberListResponse getFollowers(
+		@PathVariable
+		long memberId,
+		@Min(0)
+		@RequestParam(defaultValue = "0")
+		int page,
+		@Min(1)
+		@Max(100)
+		@RequestParam(defaultValue = "20")
+		int size) {
+		return memberPageService.getFollowers(memberId, page, size);
+	}
+
+	@Operation(summary = "팔로잉 목록", description = "이 회원이 팔로우하는 회원. 팔로우 시각 내림차순, 같으면 회원 ID 내림차순 (MVP-C19)")
+	@ApiResponse(responseCode = "200", description = "조회 성공")
+	@ApiResponse(responseCode = "400", description = "INVALID_INPUT, MALFORMED_REQUEST")
+	@ApiResponse(responseCode = "404", description = "MEMBER_NOT_FOUND")
+	@GetMapping("/api/v1/members/{memberId}/following")
+	public FollowMemberListResponse getFollowings(
+		@PathVariable
+		long memberId,
+		@Min(0)
+		@RequestParam(defaultValue = "0")
+		int page,
+		@Min(1)
+		@Max(100)
+		@RequestParam(defaultValue = "20")
+		int size) {
+		return memberPageService.getFollowings(memberId, page, size);
+	}
 }

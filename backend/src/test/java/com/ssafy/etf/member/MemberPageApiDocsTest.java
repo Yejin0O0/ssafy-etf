@@ -86,6 +86,16 @@ class MemberPageApiDocsTest {
 			.at("/paths/~1api~1v1~1members~1{memberId}/get/responses/404/content/application~1problem+json/schema/$ref")
 			.asText())
 			.isEqualTo("#/components/schemas/ProblemResponse");
+		var followItem = docs.at("/components/schemas/FollowMemberItem/properties");
+		assertThat(followItem.has("email")).isFalse();
+		assertThat(followItem.path("profileType").path("type").toString()).contains("null");
+		for (String path : new String[] {"followers", "following"}) {
+			var operation = docs.at("/paths/~1api~1v1~1members~1{memberId}~1" + path + "/get");
+			assertThat(operation.at("/responses/200/content/*~1*/schema/$ref").asText())
+				.isEqualTo("#/components/schemas/FollowMemberListResponse");
+			assertThat(operation.at("/responses/404/content/application~1problem+json/schema/$ref").asText())
+				.isEqualTo("#/components/schemas/ProblemResponse");
+		}
 		String output = System.getProperty("member.apiDocsOutput");
 		if (output != null) {
 			Files.writeString(Path.of(output), body);

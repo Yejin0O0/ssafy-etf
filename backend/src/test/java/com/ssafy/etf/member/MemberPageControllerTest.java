@@ -100,4 +100,35 @@ class MemberPageControllerTest {
 		mvc.perform(get("/api/v1/members/2/posts").header(HttpHeaders.AUTHORIZATION, "Bearer expired"))
 			.andExpect(status().isOk());
 	}
+	@Test
+	@DisplayName("비회원도 팔로워·팔로잉 목록을 조회하고 기본 크기는 20이다")
+	void publicFollowLists() throws Exception {
+		given(memberPageService.getFollowers(2L, 0, 20)).willReturn(new FollowMemberListResponse(
+			List.of(new FollowMemberItem(5L, "테스트회원", null)), new PageInfo(0, 20, false, 1L)));
+		given(memberPageService.getFollowings(2L, 1, 20))
+			.willReturn(new FollowMemberListResponse(List.of(), new PageInfo(1, 20, false, 0L)));
+		mvc.perform(get("/api/v1/members/2/followers"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.items[0].memberId").value(5))
+			.andExpect(jsonPath("$.items[0].nickname").value("테스트회원"))
+			.andExpect(jsonPath("$.page.size").value(20))
+			.andExpect(jsonPath("$.page.totalCount").value(1));
+		mvc.perform(get("/api/v1/members/2/following").param("page", "1"))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.page.number").value(1));
+	}
+
+	@Test
+	@DisplayName("없거나 탈퇴한 회원의 팔로워·팔로잉 목록은 404이고 잘못된 페이지는 400이다")
+	void followListErrors() throws Exception {
+		given(memberPageService.getFollowers(99L, 0, 20))
+			.willThrow(new BusinessException(MemberErrorCode.MEMBER_NOT_FOUND, "회원이 없습니다."));
+		given(memberPageService.getFollowings(99L, 0, 20))
+			.willThrow(new BusinessException(MemberErrorCode.MEMBER_NOT_FOUND, "회원이 없습니다."));
+		for (String path : List.of("/api/v1/members/99/followers", "/api/v1/members/99/following")) {
+			mvc.perform(get(path)).andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("MEMBER_NOT_FOUND"));
+			mvc.perform(get(path).param("page", "-1")).andExpect(status().isBadRequest());
+			mvc.perform(get(path).param("size", "101")).andExpect(status().isBadRequest());
+		}
+	}
 }
