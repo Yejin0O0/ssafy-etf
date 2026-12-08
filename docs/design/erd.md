@@ -2,7 +2,7 @@
 
 > 원본: 노션 「시스템 설계 · ERD · API」 (2026-12-03 내보내기에서 이전)
 
-> **작성 중.** 스키마의 원본은 Flyway 마이그레이션 파일(`backend/src/main/resources/db/migration/`)이 생기면 그쪽으로 옮긴다. 인증 테이블(1절)은 `V1__create_member_auth_tables.sql`(Issue #11)에 있다.
+> **작성 중.** 스키마의 원본은 Flyway 마이그레이션 파일(`backend/src/main/resources/db/migration/`)이 생기면 그쪽으로 옮긴다. 인증 테이블(1절)은 `V1__create_member_auth_tables.sql`(Issue #11), ETF 데이터 테이블(7절)과 `publish_state`(8절)는 `V5__create_etf_data_tables.sql`(Issue #28)에 있다.
 
 - 절마다 상태를 적는다. **확정**은 팀이 정했거나 마이그레이션이 있는 테이블이다. **초안**은 2026-12-07에 요구사항·설계 문서를 바탕으로 만든 안이고, [미결 목록](../../etf-docs-open-items.md#2-미결-목록) A16에서 묶음별로 확인한 뒤 확정으로 바꾼다.
 - 칼럼 타입과 인덱스는 마이그레이션을 만들 때 확정한다. 이 문서는 키·유니크·FK·삭제 동작·보관 기간을 정한다.
@@ -127,7 +127,9 @@ erDiagram
 - 댓글 작성·수정·삭제는 같은 트랜잭션에서 글 행을 `SELECT ... FOR SHARE`로 읽어 `deleted_at`을 확인하고, 글 삭제는 글 행을 `SELECT ... FOR UPDATE`로 잠근다. 글이 삭제된 뒤 들어온 댓글 쓰기는 항상 거부되고, 삭제 직전에 저장된 댓글은 글과 함께 숨겨진다([MVP-C05~C09 공통](../requirements/community.md#mvp-c05c09-공통-삭제된-글의-댓글)).
 - 댓글 수는 칼럼으로 두지 않고 조회할 때 센다(삭제되지 않은 글의 삭제되지 않은 댓글). `comment`에 (`post_id`, `deleted_at`) 인덱스를 둔다.
 
-## 7. ETF 데이터 (초안)
+## 7. ETF 데이터 (확정)
+
+스키마 원본은 [V5__create_etf_data_tables.sql](../../backend/src/main/resources/db/migration/V5__create_etf_data_tables.sql)이다. 칼럼 타입·단위·인덱스는 그 파일이 기준이고, 이 절은 키·FK·저장 방식을 요약한다.
 
 수집·공개 규칙은 [data-pipeline.md](data-pipeline.md), 필드 출처는 [field-mapping.md](../data/field-mapping.md), 분류 칼럼은 [classification.md](../data/classification.md), 위험 수준은 [risk-level.md](risk-level.md)가 기준이다. 원본의 키 없음·`null`·빈 문자열은 `null`로 저장한다([공통 결측 규칙](../data/field-mapping.md#공통-결측-규칙)).
 
@@ -138,16 +140,17 @@ erDiagram
 | `etf_current_price` | `ticker`(PK), `price_base_date`, `close_price`, `change_rate`, `trade_value`, `net_assets`, `is_stale` | 공개할 때 종목별 가장 최근 실제 시세 행으로 다시 만든다. 그 행의 기준일이 공개 기준일보다 오래되면 '종가 미갱신'(`is_stale`)이고 `change_rate`·`trade_value`는 `null`이다. 목록 정렬과 표시가 이 테이블을 읽는다 |
 | `etf_fee` | `ticker`(PK), `total_fee`, `ter`, `trading_cost`, `components`(JSON, 세부 보수 항목), `as_of` | 덮어쓰기 |
 | `etf_fee_change` | `id`, `ticker`, `base_date`, `before_value`(JSON), `after_value`(JSON), `created_at` | 보수가 바뀐 날 한 행. 지우지 않는다 |
-| `etf_holding` | `ticker`, `rank`, `name`, `name_ko`, `symbol`, `code`, `market`, `weight`, `evaluation_amount`, `unit_per_cu`, `is_cash_or_derivative` | PK(`ticker`, `rank`). 전체 구성종목. 종목마다 통째로 덮어쓰고 구성 기준일은 `etf.holdings_as_of`에 둔다. 현금·파생 행은 `code`가 비어 있을 수 있어 순위를 키로 쓴다 |
-| `etf_holding_top10_snapshot` | `ticker`, `base_date`, `rank`, `name`, `code`, `weight` | PK(`ticker`, `base_date`, `rank`). 상위 10종목을 기준일별로 쌓는다(비중 추이·편입·편출 감지용). 가장 큰 테이블이다(하루 약 1.2만 행) |
+| `etf_holding` | `ticker`, `holding_rank`, `name`, `name_ko`, `symbol`, `code`, `market`, `weight`, `evaluation_amount`, `unit_per_cu`, `is_cash_or_derivative` | PK(`ticker`, `holding_rank`). 전체 구성종목. 종목마다 통째로 덮어쓰고 구성 기준일은 `etf.holdings_as_of`에 둔다. 현금·파생 행은 `code`가 비어 있을 수 있어 순위를 키로 쓴다. 순위 칼럼은 MySQL 예약어 `rank`를 피해 `holding_rank`다 |
+| `etf_holding_top10_snapshot` | `ticker`, `base_date`, `holding_rank`, `name`, `code`, `weight` | PK(`ticker`, `base_date`, `holding_rank`). 상위 10종목을 기준일별로 쌓는다(비중 추이·편입·편출 감지용). 가장 큰 테이블이다(하루 약 1.2만 행) |
 | `etf_distribution` | `ticker`, `record_date`(지급기준일), `pay_date`, `amount_per_share`, `updated_at` | PK(`ticker`, `record_date`) upsert. 금액·실지급일이 바뀌면 덮어쓰고 로그에 남긴다. ETFro 최근 목록에서 빠진 과거 건은 지우지 않는다 |
 | `etf_risk_level` | `ticker`(PK), `risk_level`(1~6, NULL 허용), `volatility`, `calc_base_date`, `method`(표준/대체 기준), `weeks_used`, `missing_reason`(NULL 허용) | 수집이 끝난 뒤 계산해 덮어쓴다. 계산할 수 없으면 `risk_level`이 `null`이고 사유를 둔다([risk-level.md](risk-level.md)). 계산 작업이 실패하면 이전 값을 유지한다 |
 | `etf_embedding` | `ticker`(PK), `vector`(BLOB), `input_text`, `text_hash`, `model`, `created_at` | [ADR 0024](../adr/0024-embedding-mysql-in-memory-gms.md). 갱신에 실패하면 마지막 성공 벡터와 그때의 해시·모델·생성 시각을 유지한다. 상장폐지 뒤 재생성할 수 있게 `input_text`를 보존한다. 실패·생성 불가는 `batch_failed_item`에 남긴다 |
 
-- 금액·비중은 `BIGINT`·`DECIMAL`로 저장한다. 비율의 원본 단위(퍼센트인지 소수인지)는 마이그레이션에 적고 이중 변환을 피한다.
+- `etf`를 뺀 공개 테이블은 `ticker`로 `etf`를 가리킨다(FK, 삭제 동작 없음. `etf` 행은 지우지 않는다).
+- 금액은 KRX 값(정수 원)이 `BIGINT`, ETFro 값이 `DECIMAL(20,2)`다. 비율은 원본 퍼센트 값 그대로 `DECIMAL(10,6)`에 두고, BE가 API 응답을 만들 때 한 번만 소수로 바꾼다(÷100). 위험 수준의 `volatility`만 소수 비율이다. 칼럼별 단위는 마이그레이션 주석에 있다.
 - 공개본은 [ADR 0030](../adr/0030-published-data-split-hybrid.md)대로 나눈다.
   - 기준일별로 쌓는 `etf_price_daily`·`etf_holding_top10_snapshot`은 준비 테이블 없이 조회할 때 `base_date <= publish_state.published_base_date`로 거른다.
-  - 덮어쓰거나 upsert하는 `etf`·`etf_current_price`·`etf_fee`·`etf_holding`·`etf_distribution`·`etf_risk_level`은 같은 구조의 준비 테이블(`etf_staging`, `etf_current_price_staging`, `etf_fee_staging`, `etf_holding_staging`, `etf_distribution_staging`, `etf_risk_level_staging`)을 둔다. 준비 테이블은 FK를 두지 않는다(새 종목이 아직 `etf`에 없다).
+  - 덮어쓰거나 upsert하는 `etf`·`etf_current_price`·`etf_fee`·`etf_holding`·`etf_distribution`·`etf_risk_level`은 같은 구조의 준비 테이블(`etf_staging`, `etf_current_price_staging`, `etf_fee_staging`, `etf_holding_staging`, `etf_distribution_staging`, `etf_risk_level_staging`)을 둔다. 준비 테이블은 `CREATE TABLE ... LIKE`로 만들어 칼럼·키·인덱스·CHECK가 공개 테이블과 같고, FK는 두지 않는다(새 종목이 아직 `etf`에 없다).
   - 공개는 한 트랜잭션에서 준비 테이블을 공개 테이블로 옮기고 `etf_fee_change`와 `publish_state`를 함께 적는다. 공개 테이블에서 행을 지우지 않는다(`etf_holding`만 종목별로 통째로 바꾼다).
   - `etf_embedding`은 공개와 따로 돈다. 준비 테이블이 없다.
 
@@ -160,4 +163,4 @@ erDiagram
 | `batch_run_log` | `id`, `job_name`, `base_date`, `status`, `total_count`, `success_count`, `fail_count`, `error_type`, `error_message`, `retry_count`, `started_at`, `heartbeat_at`, `finished_at` | UNIQUE(`job_name`, `base_date`). 재실행하면 같은 행을 갱신한다. `INITIAL_LOAD`는 `base_date`에 적재 시작일을 넣는다 |
 | `batch_failed_item` | `job_name`, `base_date`, `ticker`, `error_type`, `error_message`, `created_at` | PK(`job_name`, `base_date`, `ticker`). 다시 받아 성공하면 행을 지운다. ④ 검증 제외와 임베딩 '생성 불가'는 확인용으로 남긴다 |
 | `market_holiday` | `holiday_date`(PK), `name` | KRX 휴장일 시드. 초기 적재 시작일부터 시연 기간까지 |
-| `publish_state` | `id`(한 행), `published_base_date`, `published_at` | 공개 기준일. 전체 공개가 성공하면 공개 트랜잭션 안에서 갱신한다([ADR 0030](../adr/0030-published-data-split-hybrid.md)). ETF 테이블 마이그레이션에 함께 넣는다 |
+| `publish_state` | `id`(한 행), `published_base_date`, `published_at` | 공개 기준일. `id = 1` 한 행만 둔다(CHECK). 전체 공개가 성공하면 공개 트랜잭션 안에서 upsert한다([ADR 0030](../adr/0030-published-data-split-hybrid.md)). **확정**: `V5__create_etf_data_tables.sql`에 있다 |
