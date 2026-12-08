@@ -1,0 +1,47 @@
+package com.ssafy.etf.auth;
+
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.ssafy.etf.global.config.OpenApiConfig;
+import com.ssafy.etf.member.MemberWithdrawalService;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+
+@Tag(name = "member")
+@RestController
+public class WithdrawalController {
+	private final MemberWithdrawalService service;
+
+	public WithdrawalController(MemberWithdrawalService service) {
+		this.service = service;
+	}
+
+	@Operation(summary = "이메일 회원 탈퇴", description = "현재 비밀번호를 확인해 계정과 구현된 연관 데이터를 삭제한다. "
+		+ "카카오 계정은 지원하지 않는다. 모든 로그인 토큰은 이후 인증 요청부터 거부된다.")
+	@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
+	@ApiResponse(responseCode = "204", description = "삭제 완료. Refresh 쿠키 만료")
+	@ApiResponse(responseCode = "400", description = "INVALID_INPUT(비밀번호 누락·불일치 또는 이메일 계정 아님), MALFORMED_REQUEST")
+	@ApiResponse(responseCode = "401", description = "UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID")
+	@DeleteMapping("/api/v1/members/me")
+	public ResponseEntity<Void> withdraw(
+		@Parameter(hidden = true)
+		@AuthenticationPrincipal
+		AuthenticatedMember member,
+		@Valid
+		@RequestBody
+		WithdrawalRequest request) {
+		service.withdraw(member.memberId(), request.password());
+		return ResponseEntity.noContent()
+			.header(HttpHeaders.SET_COOKIE, RefreshTokenCookie.expired().toString()).build();
+	}
+}

@@ -1,6 +1,6 @@
 import './assets/main.css'
 
-import { createApp } from 'vue'
+import { createApp, watch } from 'vue'
 import { createPinia } from 'pinia'
 import { VueQueryPlugin } from '@tanstack/vue-query'
 
@@ -26,6 +26,15 @@ configureAuth({
   onAuthFailure: () => authStore.logout(),
 })
 app.use(router)
-app.use(VueQueryPlugin, { queryClient: createQueryClient() })
+const queryClient = createQueryClient()
+watch(
+  () => authStore.generation,
+  () => {
+    void queryClient.cancelQueries()
+    queryClient.clear()
+  },
+  { flush: 'sync' },
+)
+app.use(VueQueryPlugin, { queryClient })
 
 app.mount('#app')

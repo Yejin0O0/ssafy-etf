@@ -23,4 +23,9 @@ final class RefreshTokenCookie {
 			.path(PATH)
 			.build();
 	}
+
+	static ResponseCookie expired() {
+		return ResponseCookie.from(NAME, "")
+			.httpOnly(true).secure(true).sameSite("Strict").path(PATH).maxAge(0).build();
+	}
 }

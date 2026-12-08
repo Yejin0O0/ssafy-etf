@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 import { LoginForm } from '@/features/auth'
 import AppLayout from '@/shared/components/AppLayout.vue'
 
 const router = useRouter()
+const route = useRoute()
 const NAV = [{ to: '/community', label: '커뮤니티' }]
 
 // 원래 화면 복귀·비회원 투자 성향 결과 이전은 후속 작업에서 다룬다
 function onLoggedIn() {
-  router.replace('/')
+  router.replace(route.query.returnTo === '/me' ? '/me' : '/')
 }
 </script>
 

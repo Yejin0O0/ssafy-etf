@@ -1,0 +1,133 @@
+package com.ssafy.etf.member;
+
+import static org.assertj.core.api.Assertions.*;
+
+import java.time.Clock;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.ssafy.etf.auth.AccessTokenProvider;
+import com.ssafy.etf.auth.JwtProperties;
+import com.ssafy.etf.auth.LoginTokenService;
+import com.ssafy.etf.auth.LoginTokens;
+import com.ssafy.etf.auth.MyBatisRefreshTokenStore;
+import com.ssafy.etf.global.exception.BusinessException;
+import com.ssafy.etf.support.DbTest;
+
+@DbTest
+@Import({MemberWithdrawalService.class, MemberService.class, LoginTokenService.class,
+	AccessTokenProvider.class, MyBatisRefreshTokenStore.class, MemberWithdrawalFlowTest.Config.class})
+class MemberWithdrawalFlowTest {
+	@Autowired
+	private MemberService members;
+	@Autowired
+	private MemberWithdrawalService withdrawal;
+	@Autowired
+	private LoginTokenService tokens;
+	@Autowired
+	private JdbcTemplate jdbc;
+
+	@Test
+	@DisplayName("탈퇴하면 양방향 팔로우와 토큰을 삭제하고 글·댓글과 다른 회원을 보존한다")
+	void deletesRelationsAndTokensButPreservesContentAndOtherMember() {
+		long id = members.createEmailMember(new NewEmailMember("leave@example.com", "secret123", "탈퇴회원", "v1"));
+		long other = members.createEmailMember(new NewEmailMember("stay@example.com", "secret123", "유지회원", "v1"));
+		LoginTokens browserA = tokens.issue(id, MemberRole.USER);
+		LoginTokens browserB = tokens.issue(id, MemberRole.USER);
+		LoginTokens otherBrowser = tokens.issue(other, MemberRole.USER);
+		jdbc.update("INSERT INTO follow VALUES (?, ?, CURRENT_TIMESTAMP(6)), (?, ?, CURRENT_TIMESTAMP(6))", id, other,
+			other, id);
+		jdbc.update("INSERT INTO post (member_id, title, content) VALUES (?, '보존할글', '본문')", id);
+		Long post = jdbc.queryForObject("SELECT id FROM post WHERE member_id = ?", Long.class, id);
+		jdbc.update("INSERT INTO comment (post_id, member_id, content) VALUES (?, ?, '보존할댓글')", post, id);
+		jdbc.update("INSERT INTO login_failure VALUES (?, 5, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))",
+			"leave@example.com");
+		jdbc.update(
+			"INSERT INTO email_verification (email, code_hash, fail_count, sent_at, expires_at) "
+				+ "VALUES (?, ?, 0, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))",
+			"leave@example.com", "0".repeat(64));
+		withdrawal.withdraw(id, "secret123");
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM member WHERE id = ?", Integer.class, id)).isZero();
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM local_account WHERE member_id = ?", Integer.class, id))
+			.isZero();
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM login_session WHERE member_id = ?", Integer.class, id))
+			.isZero();
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM refresh_token WHERE member_id = ?", Integer.class, id))
+			.isZero();
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM follow", Integer.class)).isZero();
+		assertThat(
+			jdbc.queryForObject("SELECT COUNT(*) FROM login_failure WHERE email = 'leave@example.com'", Integer.class))
+			.isZero();
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM email_verification WHERE email = 'leave@example.com'",
+			Integer.class)).isZero();
+		assertThat(
+			jdbc.queryForObject("SELECT content FROM post WHERE id = ? AND member_id IS NULL", String.class, post))
+			.isEqualTo("본문");
+		assertThat(jdbc.queryForObject("SELECT content FROM comment WHERE post_id = ? AND member_id IS NULL",
+			String.class, post)).isEqualTo("보존할댓글");
+		for (LoginTokens old : new LoginTokens[] {browserA, browserB}) {
+			assertThatThrownBy(() -> tokens.authenticate(old.accessToken())).isInstanceOf(BusinessException.class);
+			assertThatThrownBy(() -> tokens.refresh(old.refreshToken())).isInstanceOf(BusinessException.class);
+		}
+		assertThat(tokens.authenticate(otherBrowser.accessToken()).memberId()).isEqualTo(other);
+		assertThat(members.createEmailMember(new NewEmailMember("leave@example.com", "secret123", "탈퇴회원", "v1")))
+			.isNotEqualTo(id);
+	}
+
+	@Test
+	@DisplayName("틀린 비밀번호와 카카오 계정은 삭제하지 않는다")
+	void wrongPasswordAndKakaoAccountArePreserved() {
+		long id = members.createEmailMember(new NewEmailMember("keep@example.com", "secret123", "보존회원", "v1"));
+		long kakao = members.createKakaoMember(new NewKakaoMember("test-kakao", "카카오회원", "v1"));
+		assertThatThrownBy(() -> withdrawal.withdraw(id, "wrong123")).isInstanceOf(BusinessException.class);
+		assertThatThrownBy(() -> withdrawal.withdraw(kakao, "secret123")).isInstanceOf(BusinessException.class);
+		assertThat(members.getMyInfo(id).email()).isEqualTo("keep@example.com");
+		assertThat(members.getMyInfo(kakao).loginType()).isEqualTo(LoginType.KAKAO);
+	}
+
+	@Test
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	@DisplayName("회원 삭제 SQL이 실패하면 먼저 지운 로그인 잠금도 롤백된다")
+	void rollsBackDeletionWhenTransactionFails() {
+		long id = members.createEmailMember(new NewEmailMember("rollback@example.com", "secret123", "롤백회원", "v1"));
+		jdbc.update("INSERT INTO login_failure VALUES (?, 5, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))",
+			"rollback@example.com");
+		jdbc.execute("CREATE TRIGGER fail_withdrawal BEFORE DELETE ON member FOR EACH ROW "
+			+ "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'test failure'");
+		try {
+			assertThatThrownBy(() -> withdrawal.withdraw(id, "secret123"))
+				.isInstanceOf(org.springframework.dao.DataAccessException.class);
+			assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM login_failure WHERE email = 'rollback@example.com'",
+				Integer.class)).isEqualTo(1);
+			assertThat(members.getMyInfo(id).email()).isEqualTo("rollback@example.com");
+		} finally {
+			jdbc.execute("DROP TRIGGER fail_withdrawal");
+			withdrawal.withdraw(id, "secret123");
+		}
+	}
+
+	@TestConfiguration(proxyBeanMethods = false)
+	@EnableConfigurationProperties(JwtProperties.class)
+	static class Config {
+		@Bean
+		Clock clock() {
+			return Clock.systemUTC();
+		}
+
+		@Bean
+		PasswordEncoder passwordEncoder() {
+			return new BCryptPasswordEncoder();
+		}
+	}
+}
