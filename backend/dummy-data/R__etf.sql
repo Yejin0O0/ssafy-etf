@@ -125,7 +125,7 @@ VALUES ('D00001', '2026-12-07', 36450, 72000, 98000, 0.150, 2, 0.1820, 'STANDARD
        ('D00027', '2026-12-07', 15400, 3900, 1100, 0.290, 2, 0.1655, 'STANDARD', 156, NULL),
        ('D00028', '2026-12-07', 11850, 850, 4600, 0.450, 1, NULL, 'ASSET_CLASS', 11, NULL),
        ('D00029', '2026-12-07', 10300, 600, 250, NULL, NULL, NULL, NULL, 48, NULL),
-       ('D00030', '2026-12-07', 21900, 4300, 2800, 0.690, 2, 0.2210, 'STANDARD', 145, NULL),
+       ('D00030', '2026-12-07', 21900, 4300, 2800, 0.690, 2, 0.2210, 'SHORT_HISTORY', 145, NULL),
        ('D00031', '2026-12-03', 8930, 1200, 150, 0.400, 2, 0.1988, 'STANDARD', 156, NULL),
        ('D00032', '2026-12-01', 7640, 900, 400, 0.450, 1, 0.3755, 'STANDARD', 156, NULL),
        ('D00033', '2026-11-30', 5210, 700, 300, 0.450, 1, 0.4410, 'STANDARD', 156, NULL);
@@ -364,9 +364,9 @@ WHERE e.ticker LIKE 'D%'
           WHEN 'UNDETERMINED' THEN MONTH(r.record_date) = 10
           ELSE FALSE END;
 
--- 위험 수준. 계산 기준일은 공개 기준일
+-- 위험 수준. 계산 기준일은 공개 기준일(상장폐지 종목은 마지막 시세일)
 INSERT INTO etf_risk_level (ticker, risk_level, volatility, calc_base_date, method, weeks_used, missing_reason)
-SELECT m.ticker, m.risk_level, m.volatility, DATE '2026-12-07', m.risk_method, m.weeks_used, m.risk_missing_reason
+SELECT m.ticker, m.risk_level, m.volatility, LEAST(DATE '2026-12-07', m.last_price_date), m.risk_method, m.weeks_used, m.risk_missing_reason
 FROM dummy_etf_market_seed m;
 
 DROP TEMPORARY TABLE dummy_etf_seed;

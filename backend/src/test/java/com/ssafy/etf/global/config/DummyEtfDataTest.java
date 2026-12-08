@@ -257,6 +257,27 @@ class DummyEtfDataTest {
 	}
 
 	@Test
+	@DisplayName("위험 수준이 변동성 구간·산출 방식과 맞는다(risk-level.md)")
+	void riskLevelFollowsRules() {
+		List<String> wrong = jdbc.queryForList("""
+			SELECT ticker FROM etf_risk_level
+			WHERE ticker LIKE 'D%' AND (
+				volatility IS NOT NULL AND risk_level <> CASE
+					WHEN volatility > 0.25 THEN 1 WHEN volatility > 0.15 THEN 2 WHEN volatility > 0.10 THEN 3
+					WHEN volatility > 0.05 THEN 4 WHEN volatility > 0.005 THEN 5 ELSE 6 END
+				OR method = 'STANDARD' AND weeks_used <> 156
+				OR method = 'SHORT_HISTORY' AND weeks_used NOT BETWEEN 52 AND 155
+				OR method = 'ASSET_CLASS' AND (weeks_used >= 52 OR volatility IS NOT NULL)
+				OR risk_level IS NOT NULL AND method IS NULL)
+			""", String.class);
+
+		assertThat(wrong).isEmpty();
+		assertThat(count("etf_risk_level r JOIN etf e ON e.ticker = r.ticker",
+			"r.ticker LIKE 'D%' AND e.listing_status = 'DELISTED' AND r.calc_base_date > e.etfro_last_success_date"))
+			.as("상장폐지 뒤 기준일").isZero();
+	}
+
+	@Test
 	@DisplayName("더미 데이터를 다시 적용해도 행이 겹치지 않고 오류가 나지 않는다")
 	void reapplyingKeepsSameRows() {
 		Map<String, Integer> before = countDummyRows();
