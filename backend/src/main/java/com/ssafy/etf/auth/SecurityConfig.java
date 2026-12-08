@@ -52,6 +52,8 @@ public class SecurityConfig {
 				// 팔로우·언팔로우는 회원 전용(MVP-C18)
 				.requestMatchers(HttpMethod.PUT, FOLLOW_PATH).authenticated()
 				.requestMatchers(HttpMethod.DELETE, FOLLOW_PATH).authenticated()
+				// 커뮤니티 팔로잉 탭은 회원 전용(MVP-C20)
+				.requestMatchers(HttpMethod.GET, "/api/v1/posts/following").authenticated()
 				// 회원 페이지 조회는 인증 선택(API 규약 9절). members/me 규칙이 먼저 걸린다
 				.requestMatchers(HttpMethod.GET, MEMBER_PAGE_PATH).access(optionalAuthentication())
 				.requestMatchers("/api/v1/admin/**").hasRole("ADMIN")

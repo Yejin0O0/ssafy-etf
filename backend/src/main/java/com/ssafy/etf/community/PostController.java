@@ -40,6 +40,24 @@ public class PostController {
 		return postService.getPostList(page, size);
 	}
 
+	@Operation(summary = "커뮤니티 팔로잉 탭 글 목록 조회", description = "로그인한 회원이 지금 팔로우 중인 회원의 삭제되지 않은 글. 정렬·행은 게시글 목록과 같다(MVP-C20).")
+	@ApiResponse(responseCode = "200", description = "조회 성공")
+	@ApiResponse(responseCode = "401", description = "UNAUTHORIZED")
+	@GetMapping("/posts/following")
+	public FollowingPostListResponse getFollowingPosts(
+		@Min(0)
+		@RequestParam(defaultValue = "0")
+		int page,
+		@Min(1)
+		@Max(100)
+		@RequestParam(defaultValue = "20")
+		int size,
+		@Parameter(hidden = true)
+		@AuthenticationPrincipal
+		AuthenticatedMember member) {
+		return postService.getFollowingPosts(member.memberId(), page, size);
+	}
+
 	@Operation(summary = "게시글 상세 조회")
 	@ApiResponse(responseCode = "200", description = "조회 성공")
 	@ApiResponse(responseCode = "404", description = "POST_NOT_FOUND")

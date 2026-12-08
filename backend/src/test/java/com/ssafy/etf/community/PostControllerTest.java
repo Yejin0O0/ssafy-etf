@@ -1,6 +1,7 @@
 package com.ssafy.etf.community;
 
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -113,5 +114,30 @@ class PostControllerTest {
 		mockMvc.perform(get("/api/v1/posts/99"))
 			.andExpect(status().isNotFound())
 			.andExpect(jsonPath("$.code").value("POST_NOT_FOUND"));
+	}
+
+	@Test
+	@DisplayName("토큰 없이 팔로잉 탭 글 목록을 조회하면 401 UNAUTHORIZED이고 서비스를 부르지 않는다")
+	void followingPostsRequireLogin() throws Exception {
+		mockMvc.perform(get("/api/v1/posts/following"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+		then(postService).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("로그인한 회원은 팔로잉 탭 글 목록과 followingCount를 받는다")
+	void followingPostsForMember() throws Exception {
+		given(loginTokenService.authenticate(ACCESS))
+			.willReturn(new AuthenticatedMember(42L, MemberRole.USER, FAMILY_ID));
+		given(postService.getFollowingPosts(42L, 1, 10)).willReturn(
+			new FollowingPostListResponse(List.of(), new PageInfo(1, 10, false, 11L), 3L));
+
+		mockMvc.perform(get("/api/v1/posts/following").param("page", "1").param("size", "10")
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + ACCESS))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.followingCount").value(3))
+			.andExpect(jsonPath("$.page.totalCount").value(11))
+			.andExpect(jsonPath("$.items").isArray());
 	}
 }

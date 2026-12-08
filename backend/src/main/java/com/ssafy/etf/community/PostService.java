@@ -41,6 +41,14 @@ public class PostService {
 			new PageInfo(page, size, ((long)page + 1) * size < totalCount, totalCount));
 	}
 
+	public FollowingPostListResponse getFollowingPosts(long memberId, int page, int size) {
+		List<PostRow> rows = postMapper.findFollowingPosts(memberId, (long)page * size, size);
+		long totalCount = postMapper.countFollowingPosts(memberId);
+		long followingCount = postMapper.countFollowings(memberId);
+		return new FollowingPostListResponse(rows.stream().map(this::toSummaryItem).toList(),
+			new PageInfo(page, size, ((long)page + 1) * size < totalCount, totalCount), followingCount);
+	}
+
 	private PostSummaryItem toSummaryItem(PostRow row) {
 		return new PostSummaryItem(
 			row.getId(),
