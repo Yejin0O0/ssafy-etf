@@ -38,6 +38,19 @@ const router = createRouter({
       name: 'member-page',
       component: () => import('@/pages/MemberPage.vue'),
     },
+    {
+      // 팔로워·팔로잉 목록은 공개다 (MVP-C19, 화면 주소 표)
+      path: '/members/:memberId/followers',
+      name: 'member-followers',
+      component: () => import('@/pages/FollowListPage.vue'),
+      props: { kind: 'followers' },
+    },
+    {
+      path: '/members/:memberId/following',
+      name: 'member-following',
+      component: () => import('@/pages/FollowListPage.vue'),
+      props: { kind: 'following' },
+    },
     // 도메인 라우트는 이 위에 추가한다. 이 줄은 항상 맨 끝에 둔다
     {
       path: '/:pathMatch(.*)*',

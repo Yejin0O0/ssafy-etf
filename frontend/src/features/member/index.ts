@@ -1,3 +1,6 @@
 export { default as MemberPageHeader } from './components/MemberPageHeader.vue'
 export { useMemberPage } from './api/useMemberPage'
 export type { MemberPageResponse } from './api/memberApi'
+export { default as FollowMemberList } from './components/FollowMemberList.vue'
+export { useFollowList } from './api/useFollowList'
+export type { FollowListKind } from './api/memberApi'
