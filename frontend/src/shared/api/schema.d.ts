@@ -149,9 +149,7 @@ export interface paths {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                postId: number;
-            };
+            path?: never;
             cookie?: never;
         };
         /** 게시글 상세 조회 */
@@ -225,34 +223,6 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        FieldErrorResponse: {
-            field?: string;
-            code?: string;
-            reason?: string;
-        };
-        /** @description RFC 9457 Problem Details + code, errors */
-        ProblemResponse: {
-            /** @example about:blank */
-            type: string;
-            /** @example Not Found */
-            title: string;
-            /**
-             * Format: int32
-             * @example 404
-             */
-            status: number;
-            /** @description 개발자용 설명. 화면에 그대로 띄우지 않는다 */
-            detail?: string;
-            /** @example /api/v1/members/2/follow */
-            instance?: string;
-            /**
-             * @description 오류 코드 (API 규약 7절)
-             * @example MEMBER_NOT_FOUND
-             */
-            code: string;
-            /** @description 필드별 검증 오류. 없으면 빈 배열 */
-            errors: components["schemas"]["FieldErrorResponse"][];
-        };
         FollowResponse: {
             /**
              * @description 요청한 회원이 대상 회원을 팔로우 중인지
@@ -392,6 +362,53 @@ export interface components {
              */
             reason?: "TOO_SHORT" | "TOO_LONG" | "INVALID_FORMAT" | "DUPLICATED" | null;
         };
+        /** @description 필드별 검증 오류. 없으면 빈 배열 */
+        FieldErrorResponse: {
+            /** @example email */
+            field: string;
+            /**
+             * @description 필드 검증 오류 코드 (API 규약 7절)
+             * @example INVALID_FORMAT
+             */
+            code: string;
+            /** @description 개발자용 설명. 화면에 그대로 띄우지 않는다 */
+            reason: string;
+        };
+        /** @description RFC 9457 Problem Details + code, errors */
+        ProblemResponse: {
+            /** @example about:blank */
+            type: string;
+            /** @example Not Found */
+            title: string;
+            /**
+             * Format: int32
+             * @example 404
+             */
+            status: number;
+            /** @description 개발자용 설명. 화면에 그대로 띄우지 않는다 */
+            detail?: string;
+            /** @example /api/v1/members/2/follow */
+            instance?: string;
+            /**
+             * @description 오류 코드 (API 규약 7절)
+             * @example MEMBER_NOT_FOUND
+             */
+            code: string;
+            /** @description 필드별 검증 오류. 없으면 빈 배열 */
+            errors: components["schemas"]["FieldErrorResponse"][];
+            /**
+             * Format: int32
+             * @description 남은 시도 횟수. AUTH_VERIFICATION_CODE_MISMATCH일 때만 있다
+             * @example 3
+             */
+            remainingAttempts?: number;
+            /**
+             * Format: int64
+             * @description 남은 초(Retry-After와 같다). TOO_MANY_REQUESTS일 때만
+             * @example 42
+             */
+            retryAfterSeconds?: number;
+        };
     };
     responses: never;
     parameters: never;
@@ -520,7 +537,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["AccessTokenResponse"];
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
                 };
             };
             /** @description MEMBER_NICKNAME_DUPLICATED(이미 쓰는 닉네임), MEMBER_EMAIL_DUPLICATED(이미 가입한 이메일) */
@@ -529,7 +546,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["AccessTokenResponse"];
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
                 };
             };
             /** @description AUTH_VERIFICATION_PROOF_EXPIRED(증표 없음, 만료, 사용됨, 새 코드로 무효) */
@@ -538,7 +555,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["AccessTokenResponse"];
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
                 };
             };
         };
@@ -567,7 +584,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["AccessTokenResponse"];
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
                 };
             };
         };
@@ -600,7 +617,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["AccessTokenResponse"];
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
                 };
             };
             /** @description AUTH_LOGIN_FAILED(이메일 또는 비밀번호 불일치) */
@@ -609,7 +626,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["AccessTokenResponse"];
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
                 };
             };
             /** @description AUTH_LOGIN_LOCKED(5번 연속 실패, 10분 잠금) */
@@ -618,7 +635,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["AccessTokenResponse"];
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
                 };
             };
         };
@@ -651,7 +668,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["EmailVerificationSentResponse"];
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
                 };
             };
             /** @description MEMBER_EMAIL_DUPLICATED(이미 가입한 이메일, 메일을 보내지 않음) */
@@ -660,7 +677,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["EmailVerificationSentResponse"];
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
                 };
             };
             /** @description TOO_MANY_REQUESTS(1분 안에 다시 보냄). 남은 초는 본문 retryAfterSeconds와 Retry-After 헤더 */
@@ -669,7 +686,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["EmailVerificationSentResponse"];
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
                 };
             };
             /** @description EXTERNAL_SERVICE_ERROR(메일 발송 실패, 바로 다시 보낼 수 있음) */
@@ -678,7 +695,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["EmailVerificationSentResponse"];
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
                 };
             };
         };
@@ -711,7 +728,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["VerificationProofResponse"];
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
                 };
             };
             /** @description AUTH_VERIFICATION_CODE_EXPIRED(10분 지남, 5번 틀림, 새 코드로 바뀜, 이미 확인함) */
@@ -720,7 +737,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["VerificationProofResponse"];
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
                 };
             };
         };
@@ -759,7 +776,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
+            /** @description 조회 성공 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -773,7 +790,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
             };
         };
     };
@@ -801,7 +820,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["MyInfoResponse"];
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
                 };
             };
             /** @description MEMBER_NOT_FOUND */
@@ -810,7 +829,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["MyInfoResponse"];
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
                 };
             };
         };
@@ -861,7 +880,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["NicknameAvailabilityResponse"];
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
                 };
             };
         };

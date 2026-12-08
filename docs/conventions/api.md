@@ -356,9 +356,11 @@ Controller와 DTO에 아래 내용을 반드시 적는다. 빠지면 Swagger에 
 | --- | --- | --- |
 | Controller | 도메인 묶음 | `@Tag(name = "etf")` |
 | API 메서드 | 한 줄 설명 | `@Operation(summary = ...)` |
-| API 메서드 | 성공 상태 코드, 반환할 수 있는 오류 상태와 오류 코드 | `@ApiResponse` — 오류는 `description`에 오류 코드를 적는다 |
+| API 메서드 | 성공 상태 코드, 반환할 수 있는 오류 상태와 오류 코드 | `@ApiResponse` — 오류는 `description`에 오류 코드를 적는다. 오류 응답의 `content`는 적지 않는다(아래) |
 | 요청 DTO | 검증 조건 | `@NotBlank`, `@Size` 등 검증 어노테이션. springdoc이 필수 여부로 읽는다 |
 | 응답 DTO | `null`이 될 수 있는 필드, 단위가 헷갈리는 필드 | `@Schema`에 null 가능 여부와 예시를 적는다 (예: 비율 `0.0045`) |
+
+- 오류 응답(4xx·5xx)의 본문 스키마는 공통 설정(`OpenApiConfig`)이 모두 `application/problem+json` + `ProblemResponse`로 붙인다. 6절의 오류 응답 형식과 같다. `content`를 적지 않으면 springdoc이 정상 반환형을 오류 응답에도 붙이므로, 컨트롤러가 따로 적지 않게 공통 설정에서 맞춘다.
 
 ### 명세 확인·타입 생성
 
