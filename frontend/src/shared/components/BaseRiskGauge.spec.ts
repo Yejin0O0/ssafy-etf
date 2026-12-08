@@ -108,4 +108,9 @@ describe('BaseRiskGauge (위험 수준)', () => {
     })
     expect(w.text()).toContain('가격 변동 확인 중')
   })
+
+  it('tipAlign을 ⓘ 설명 위치로 넘긴다', () => {
+    const w = mount(BaseRiskGauge, { props: { riskLevel: 4, tipAlign: 'end' } })
+    expect(w.get('[role="tooltip"]').classes()).toContain('right-0')
+  })
 })

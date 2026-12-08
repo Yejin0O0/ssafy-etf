@@ -19,8 +19,10 @@ const props = withDefaults(
     isFallback?: boolean
     /** 위험 수준이 없을 때의 결측 사유(응답 missingReasons.riskLevel). 없으면 미확인 */
     missingReason?: MissingReasonCode
+    /** 짧은 형 ⓘ 설명 위치. 게이지가 행 오른쪽 끝에 놓이면 end (BaseInfoTip align) */
+    tipAlign?: 'center' | 'end'
   }>(),
-  { variant: 'short', isFallback: false },
+  { variant: 'short', isFallback: false, tipAlign: 'center' },
 )
 
 const EXPLAIN =
@@ -69,7 +71,7 @@ const label = computed(() => (level.value ? LABEL[level.value - 1] : ''))
       </span>
       <span data-label class="text-14 font-bold text-ink">{{ label }}</span>
     </span>
-    <BaseInfoTip label="위험 수준" :text="EXPLAIN" />
+    <BaseInfoTip label="위험 수준" :text="EXPLAIN" :align="tipAlign" />
   </span>
 
   <div v-else class="grid gap-2">

@@ -32,4 +32,10 @@ describe('BaseInfoTip (ⓘ 설명)', () => {
     await btn.trigger('keydown', { key: 'Escape' })
     expect(btn.attributes('aria-expanded')).toBe('false')
   })
+
+  it('align이 end면 설명을 버튼 오른쪽 끝에 맞춰 화면 밖으로 나가지 않게 한다', () => {
+    const w = mount(BaseInfoTip, { props: { label: '위험 수준', text: '설명', align: 'end' } })
+    expect(w.get('[role="tooltip"]').classes()).toContain('right-0')
+    expect(w.get('[role="tooltip"]').classes()).not.toContain('left-1/2')
+  })
 })

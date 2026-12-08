@@ -74,7 +74,11 @@ const amounts = computed(() => [
     <div
       class="pointer-events-none relative z-10 [&_[tabindex]]:pointer-events-auto [&_button]:pointer-events-auto"
     >
-      <BaseRiskGauge :risk-level="etf.riskLevel" :missing-reason="etf.missingReasons.riskLevel" />
+      <BaseRiskGauge
+        :risk-level="etf.riskLevel"
+        :missing-reason="etf.missingReasons.riskLevel"
+        tip-align="end"
+      />
     </div>
 
     <dl class="flex flex-wrap items-center gap-x-6 gap-y-1 text-right">
