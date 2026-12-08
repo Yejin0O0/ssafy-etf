@@ -30,7 +30,8 @@ public class WithdrawalController {
 		+ "카카오 계정은 지원하지 않는다. 모든 로그인 토큰은 이후 인증 요청부터 거부된다.")
 	@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 	@ApiResponse(responseCode = "204", description = "삭제 완료. Refresh 쿠키 만료")
-	@ApiResponse(responseCode = "400", description = "INVALID_INPUT(비밀번호 누락·불일치 또는 이메일 계정 아님), MALFORMED_REQUEST")
+	@ApiResponse(responseCode = "400", description = "MEMBER_WITHDRAWAL_PASSWORD_MISMATCH(비밀번호 불일치), "
+		+ "MEMBER_WITHDRAWAL_NOT_EMAIL_ACCOUNT(이메일 계정 아님), INVALID_INPUT(비밀번호 누락·길이 초과), MALFORMED_REQUEST")
 	@ApiResponse(responseCode = "401", description = "UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID")
 	@DeleteMapping("/api/v1/members/me")
 	public ResponseEntity<Void> withdraw(

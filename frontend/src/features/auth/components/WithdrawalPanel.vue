@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import BaseDialog from '@/shared/components/BaseDialog.vue'
 import BaseInput from '@/shared/components/BaseInput.vue'
-import { ApiError, isRequestCanceled } from '@/shared/api'
+import { ApiError, getErrorMessage, isRequestCanceled } from '@/shared/api'
 import { useWithdrawal } from '../api/useWithdrawal'
 
 const emit = defineEmits<{ withdrawn: [] }>()
@@ -27,9 +27,10 @@ async function submit() {
     open.value = false
   } catch (cause) {
     if (isRequestCanceled(cause)) return
+    // 비밀번호 불일치만 입력 오류로 안내하고, 다른 사유는 비밀번호 문제로 보이지 않게 한다
     error.value =
-      cause instanceof ApiError && cause.code === 'INVALID_INPUT'
-        ? '비밀번호를 확인해 주세요.'
+      cause instanceof ApiError && cause.code === 'MEMBER_WITHDRAWAL_PASSWORD_MISMATCH'
+        ? getErrorMessage(cause)
         : '탈퇴를 완료하지 못했어요. 잠시 후 다시 시도해 주세요.'
   } finally {
     password.value = ''

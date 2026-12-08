@@ -20,7 +20,8 @@ class MemberWithdrawalServiceTest {
 		given(mapper.findEmailAccountForUpdate(1L)).willReturn(
 			new WithdrawalAccount("user@example.com", encoder.encode("secret123")));
 		assertThatThrownBy(() -> service.withdraw(1L, "wrong123"))
-			.isInstanceOf(BusinessException.class);
+			.isInstanceOf(BusinessException.class)
+			.extracting("errorCode").isEqualTo(MemberErrorCode.MEMBER_WITHDRAWAL_PASSWORD_MISMATCH);
 		then(mapper).should(never()).deleteMember(anyLong());
 		then(mapper).should(never()).deleteEmailVerification(anyString());
 		then(mapper).should(never()).deleteLoginFailure(anyString());
@@ -30,7 +31,8 @@ class MemberWithdrawalServiceTest {
 	@DisplayName("이메일 계정이 없으면 삭제하지 않는다")
 	void rejectsNonEmailAccountWithoutDeleting() {
 		assertThatThrownBy(() -> service.withdraw(1L, "secret123"))
-			.isInstanceOf(BusinessException.class);
+			.isInstanceOf(BusinessException.class)
+			.extracting("errorCode").isEqualTo(MemberErrorCode.MEMBER_WITHDRAWAL_NOT_EMAIL_ACCOUNT);
 		then(mapper).should(never()).deleteMember(anyLong());
 	}
 

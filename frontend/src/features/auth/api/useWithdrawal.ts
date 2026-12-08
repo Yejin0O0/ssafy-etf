@@ -48,6 +48,8 @@ export function useWithdrawal(onWithdrawn: () => void) {
         assertCurrent()
         if (!(cause instanceof ApiError) || cause.code !== 'AUTH_TOKEN_EXPIRED') throw cause
         // 같은 잠금을 다시 잡아야 하는 재발급은 탈퇴 잠금을 놓은 뒤 한 번만 수행한다.
+        // 전제: refresh()는 같은 계정의 Access만 바꾸고 generation을 올리지 않는다.
+        // refresh가 generation을 바꾸게 되면 아래 재시도의 assertCurrent()가 탈퇴를 조용히 취소한다.
         await auth.refresh()
         await remove()
       }

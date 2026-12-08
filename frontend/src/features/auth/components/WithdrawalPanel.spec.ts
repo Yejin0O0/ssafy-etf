@@ -62,8 +62,20 @@ describe('WithdrawalPanel', () => {
     expect(queries.getQueryData(['private'])).toBeUndefined()
     expect(wrapper.emitted('withdrawn')).toHaveLength(1)
   })
+  it('비밀번호가 아닌 사유의 400은 비밀번호 오류로 안내하지 않는다', async () => {
+    vi.spyOn(http, 'delete').mockRejectedValue(
+      new ApiError(400, 'MEMBER_WITHDRAWAL_NOT_EMAIL_ACCOUNT', []),
+    )
+    await open()
+    await submit()
+    const alert = document.querySelector('[role="alert"]')?.textContent
+    expect(alert).toContain('탈퇴를 완료하지 못했어요')
+    expect(alert).not.toContain('비밀번호')
+  })
   it('비밀번호 오류는 입력 옆에 표시하고 재시도할 수 있다', async () => {
-    vi.spyOn(http, 'delete').mockRejectedValue(new ApiError(400, 'INVALID_INPUT', []))
+    vi.spyOn(http, 'delete').mockRejectedValue(
+      new ApiError(400, 'MEMBER_WITHDRAWAL_PASSWORD_MISMATCH', []),
+    )
     await open()
     await submit()
     expect(document.querySelector('[role="alert"]')?.textContent).toContain('비밀번호를 확인')

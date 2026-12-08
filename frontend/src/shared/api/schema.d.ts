@@ -862,7 +862,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description INVALID_INPUT(비밀번호 누락·불일치 또는 이메일 계정 아님), MALFORMED_REQUEST */
+            /** @description MEMBER_WITHDRAWAL_PASSWORD_MISMATCH(비밀번호 불일치), MEMBER_WITHDRAWAL_NOT_EMAIL_ACCOUNT(이메일 계정 아님), INVALID_INPUT(비밀번호 누락·길이 초과), MALFORMED_REQUEST */
             400: {
                 headers: {
                     [name: string]: unknown;
