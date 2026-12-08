@@ -103,8 +103,9 @@ class MemberWithdrawalFlowTest {
 		long id = members.createEmailMember(new NewEmailMember("rollback@example.com", "secret123", "롤백회원", "v1"));
 		jdbc.update("INSERT INTO login_failure VALUES (?, 5, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))",
 			"rollback@example.com");
-		jdbc.execute("CREATE TRIGGER fail_withdrawal BEFORE DELETE ON member FOR EACH ROW "
-			+ "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'test failure'");
+		jdbc.execute("CREATE TABLE withdrawal_delete_blocker (member_id BIGINT PRIMARY KEY, "
+			+ "FOREIGN KEY (member_id) REFERENCES member(id) ON DELETE RESTRICT)");
+		jdbc.update("INSERT INTO withdrawal_delete_blocker VALUES (?)", id);
 		try {
 			assertThatThrownBy(() -> withdrawal.withdraw(id, "secret123"))
 				.isInstanceOf(org.springframework.dao.DataAccessException.class);
@@ -112,7 +113,7 @@ class MemberWithdrawalFlowTest {
 				Integer.class)).isEqualTo(1);
 			assertThat(members.getMyInfo(id).email()).isEqualTo("rollback@example.com");
 		} finally {
-			jdbc.execute("DROP TRIGGER fail_withdrawal");
+			jdbc.execute("DROP TABLE withdrawal_delete_blocker");
 			withdrawal.withdraw(id, "secret123");
 		}
 	}
