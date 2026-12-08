@@ -65,6 +65,7 @@ class MemberPageServiceTest {
 		assertThat(ex.getErrorCode()).isEqualTo(MemberErrorCode.MEMBER_NOT_FOUND);
 		then(postService).shouldHaveNoInteractions();
 	}
+
 	@Test
 	@DisplayName("팔로워 21명의 1페이지는 20명과 다음 페이지 있음, 2페이지는 1명과 다음 페이지 없음이다")
 	void followerPages() {

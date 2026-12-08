@@ -100,6 +100,7 @@ class MemberPageControllerTest {
 		mvc.perform(get("/api/v1/members/2/posts").header(HttpHeaders.AUTHORIZATION, "Bearer expired"))
 			.andExpect(status().isOk());
 	}
+
 	@Test
 	@DisplayName("비회원도 팔로워·팔로잉 목록을 조회하고 기본 크기는 20이다")
 	void publicFollowLists() throws Exception {
