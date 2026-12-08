@@ -11,6 +11,11 @@ const router = createRouter({
       component: () => import('@/pages/CommunityPage.vue'),
     },
     {
+      path: '/community/:postId',
+      name: 'community-post',
+      component: () => import('@/pages/PostDetailPage.vue'),
+    },
+    {
       // 이미 로그인했으면 메인으로 보낸다 (화면 주소 표)
       path: '/signup',
       name: 'signup',
