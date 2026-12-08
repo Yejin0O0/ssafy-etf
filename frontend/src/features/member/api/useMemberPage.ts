@@ -3,7 +3,7 @@ import { computed, ref, watch, type Ref } from 'vue'
 import { useAuthStore } from '@/features/auth'
 import { changeFollow, fetchMember, fetchMemberPosts, type MemberPageResponse } from './memberApi'
 
-// 인증 상태가 바뀌면 캐시를 분리한다. 토큰 자체는 캐시 키에 넣지 않는다.
+// �α��� ���밡 �ٲ�� ĳ�ø� �и��Ѵ�. ���� ������ ��ū ��߱��� ���¸� �����Ѵ�.
 let sessionSequence = 0
 
 export function useMemberPage(memberId: Ref<number>, page: Ref<number>) {
@@ -12,7 +12,7 @@ export function useMemberPage(memberId: Ref<number>, page: Ref<number>) {
   const session = ref(++sessionSequence)
   const infoKey = (id: number, scope: number) => ['member', id, 'info', scope] as const
   watch(
-    () => auth.accessToken,
+    () => auth.generation,
     () => {
       session.value = ++sessionSequence
     },
