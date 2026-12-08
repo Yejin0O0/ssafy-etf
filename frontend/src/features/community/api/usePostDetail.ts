@@ -7,5 +7,6 @@ export function usePostDetail(postId: MaybeRef<number>) {
   return useQuery({
     queryKey: computed(() => communityKeys.detail(toValue(postId))),
     queryFn: () => fetchPost(toValue(postId)),
+    enabled: computed(() => !isNaN(toValue(postId))),
   })
 }

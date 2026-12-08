@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ApiError } from '@/shared/api'
+import { ApiError, getErrorMessage } from '@/shared/api'
+import { useToast } from '@/shared/composables/useToast'
 import AppLayout from '@/shared/components/AppLayout.vue'
 import BaseBadge from '@/shared/components/BaseBadge.vue'
 import BaseErrorState from '@/shared/components/BaseErrorState.vue'
@@ -11,9 +12,11 @@ import { usePostDetail } from '@/features/community'
 
 const router = useRouter()
 const route = useRoute()
+const toast = useToast()
 const postId = computed(() => Number(route.params.postId))
 
 if (isNaN(postId.value)) {
+  toast.show(getErrorMessage(new ApiError(404, 'POST_NOT_FOUND', [])))
   router.replace('/community')
 }
 
@@ -28,7 +31,9 @@ const isPostNotFound = computed(
 watch(
   isPostNotFound,
   (val) => {
-    if (val) router.replace('/community')
+    if (!val) return
+    toast.show(getErrorMessage(error.value))
+    router.replace('/community')
   },
   { immediate: true },
 )
@@ -40,7 +45,7 @@ watch(
       <BaseSkeleton shape="text" :lines="3" />
     </div>
 
-    <BaseErrorState v-else-if="isError" @retry="refetch()" />
+    <BaseErrorState v-else-if="isError && !isPostNotFound" @retry="refetch()" />
 
     <article v-else-if="post">
       <header class="border-b border-line-soft pb-4">

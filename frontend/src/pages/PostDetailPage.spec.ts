@@ -5,9 +5,10 @@ import { ApiError } from '@/shared/api'
 import PostDetailPage from './PostDetailPage.vue'
 import type { PostDetailItem } from '@/features/community'
 
-const { mockRouter, mockRoute } = vi.hoisted(() => ({
+const { mockRouter, mockRoute, mockToast } = vi.hoisted(() => ({
   mockRouter: { push: vi.fn<() => void>(), replace: vi.fn<() => void>() },
   mockRoute: { params: { postId: '42' } },
+  mockToast: { show: vi.fn<(msg: string) => number>() },
 }))
 
 vi.mock('@/features/community', () => ({
@@ -22,6 +23,10 @@ vi.mock('vue-router', async () => {
     useRouter: () => mockRouter,
   }
 })
+
+vi.mock('@/shared/composables/useToast', () => ({
+  useToast: () => mockToast,
+}))
 
 import { usePostDetail } from '@/features/community'
 
@@ -100,10 +105,17 @@ describe('PostDetailPage', () => {
     expect(w.text()).not.toContain('(수정됨)')
   })
 
-  it('POST_NOT_FOUND 오류면 커뮤니티 목록으로 이동한다', async () => {
+  it('POST_NOT_FOUND 오류면 토스트를 띄우고 커뮤니티 목록으로 이동한다', async () => {
     mountWith({}, { error: new ApiError(404, 'POST_NOT_FOUND', []) })
     await flushPromises()
+    expect(mockToast.show).toHaveBeenCalledWith('찾을 수 없는 글이에요')
     expect(mockRouter.replace).toHaveBeenCalledWith('/community')
+  })
+
+  it('POST_NOT_FOUND일 때 BaseErrorState를 표시하지 않는다', async () => {
+    const w = mountWith({}, { error: new ApiError(404, 'POST_NOT_FOUND', []) })
+    await flushPromises()
+    expect(w.text()).not.toContain('오류')
   })
 
   it('서버 오류면 BaseErrorState를 표시한다', () => {
@@ -111,9 +123,10 @@ describe('PostDetailPage', () => {
     expect(w.text()).toContain('오류')
   })
 
-  it('숫자가 아닌 postId면 커뮤니티 목록으로 이동한다', () => {
+  it('숫자가 아닌 postId면 토스트를 띄우고 커뮤니티 목록으로 이동한다', () => {
     mockRoute.params.postId = 'abc'
     mountWith()
+    expect(mockToast.show).toHaveBeenCalledWith('찾을 수 없는 글이에요')
     expect(mockRouter.replace).toHaveBeenCalledWith('/community')
   })
 })
