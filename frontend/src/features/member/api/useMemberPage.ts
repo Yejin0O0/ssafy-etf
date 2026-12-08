@@ -3,7 +3,7 @@ import { computed, ref, watch, type Ref } from 'vue'
 import { useAuthStore } from '@/features/auth'
 import { changeFollow, fetchMember, fetchMemberPosts, type MemberPageResponse } from './memberApi'
 
-// �α��� ���밡 �ٲ�� ĳ�ø� �и��Ѵ�. ���� ������ ��ū ��߱��� ���¸� �����Ѵ�.
+// 로그인 세대가 바뀌면 캐시를 분리한다. 같은 세대의 토큰 재발급은 상태를 유지한다.
 let sessionSequence = 0
 
 export function useMemberPage(memberId: Ref<number>, page: Ref<number>) {
