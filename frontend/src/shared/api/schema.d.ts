@@ -396,6 +396,18 @@ export interface components {
             code: string;
             /** @description 필드별 검증 오류. 없으면 빈 배열 */
             errors: components["schemas"]["FieldErrorResponse"][];
+            /**
+             * Format: int32
+             * @description 남은 시도 횟수. AUTH_VERIFICATION_CODE_MISMATCH일 때만 있다
+             * @example 3
+             */
+            remainingAttempts?: number;
+            /**
+             * Format: int64
+             * @description 남은 초(Retry-After와 같다). TOO_MANY_REQUESTS일 때만
+             * @example 42
+             */
+            retryAfterSeconds?: number;
         };
     };
     responses: never;

@@ -19,7 +19,9 @@ public record ProblemResponse(
 	@Schema(description = "개발자용 설명. 화면에 그대로 띄우지 않는다") String detail,
 	@Schema(example = "/api/v1/members/2/follow") String instance,
 	@Schema(requiredMode = REQUIRED, description = "오류 코드 (API 규약 7절)", example = "MEMBER_NOT_FOUND") String code,
-	@Schema(requiredMode = REQUIRED, description = "필드별 검증 오류. 없으면 빈 배열") List<FieldErrorResponse> errors) {
+	@Schema(requiredMode = REQUIRED, description = "필드별 검증 오류. 없으면 빈 배열") List<FieldErrorResponse> errors,
+	@Schema(description = "남은 시도 횟수. AUTH_VERIFICATION_CODE_MISMATCH일 때만 있다", example = "3") Integer remainingAttempts,
+	@Schema(description = "남은 초(Retry-After와 같다). TOO_MANY_REQUESTS일 때만", example = "42") Long retryAfterSeconds) {
 
 	/** 오류 응답의 미디어 타입 */
 	public static final String MEDIA_TYPE = "application/problem+json";

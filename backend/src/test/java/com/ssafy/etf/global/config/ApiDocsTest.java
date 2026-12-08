@@ -97,6 +97,16 @@ class ApiDocsTest {
 			.containsExactlyInAnyOrder("field", "code", "reason");
 	}
 
+	@Test
+	@DisplayName("서버가 오류 응답에 더하는 확장 필드(remainingAttempts, retryAfterSeconds)를 선택 필드로 명세한다")
+	void describesExtensionFields() {
+		JsonNode problem = apiDocs.path("components").path("schemas").path("ProblemResponse");
+
+		assertThat(problem.path("properties").has("remainingAttempts")).isTrue();
+		assertThat(problem.path("properties").has("retryAfterSeconds")).isTrue();
+		assertThat(texts(problem.path("required"))).doesNotContain("remainingAttempts", "retryAfterSeconds");
+	}
+
 	private void forEachResponse(ResponseVisitor visitor) {
 		for (Map.Entry<String, JsonNode> path : apiDocs.path("paths").properties()) {
 			for (Map.Entry<String, JsonNode> method : path.getValue().properties()) {

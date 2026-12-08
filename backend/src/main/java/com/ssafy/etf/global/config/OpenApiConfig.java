@@ -2,7 +2,7 @@ package com.ssafy.etf.global.config;
 
 import static io.swagger.v3.oas.annotations.enums.SecuritySchemeType.*;
 
-import org.springdoc.core.customizers.OpenApiCustomizer;
+import org.springdoc.core.customizers.GlobalOpenApiCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -17,7 +17,7 @@ import io.swagger.v3.oas.models.media.MediaType;
 import io.swagger.v3.oas.models.media.Schema;
 
 /**
- * API 명세 공통 설정 (API 규약 8절).
+ * API 명세 공통 설정 (API 규약 8절). 명세 그룹을 나눠도 모든 그룹에 적용한다.
  * <ul>
  *   <li>로그인이 필요한 API는 {@code @SecurityRequirement(name = BEARER_AUTH)}로 표시한다 (API 규약 9절).</li>
  *   <li>모든 4xx·5xx 응답의 본문은 {@code application/problem+json} + {@link ProblemResponse}로 바꾼다 (API 규약 6절).
@@ -32,7 +32,7 @@ public class OpenApiConfig {
 	public static final String BEARER_AUTH = "bearerAuth";
 
 	@Bean
-	OpenApiCustomizer problemResponseCustomizer() {
+	GlobalOpenApiCustomizer problemResponseCustomizer() {
 		return openApi -> {
 			Components components = openApi.getComponents() != null ? openApi.getComponents() : new Components();
 			openApi.setComponents(components);
