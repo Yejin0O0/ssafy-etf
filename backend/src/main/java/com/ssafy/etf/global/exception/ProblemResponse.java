@@ -9,7 +9,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 /**
  * 오류 응답 본문의 명세용 모양 (API 규약 6절, ADR 0012). 실제 응답은 {@link GlobalExceptionHandler}와 보안 설정이
  * {@code ProblemDetail}로 만들고, 이 타입은 springdoc 명세의 {@code application/problem+json} 스키마로만 쓴다.
- * 오류 응답에 이 스키마를 지정하지 않으면 springdoc이 정상 반환형을 오류 응답에도 붙인다.
+ * 모든 4xx·5xx 응답에 붙이는 일은 {@code OpenApiConfig}가 한다. 컨트롤러는 오류 응답에 {@code content}를 적지 않는다.
  */
 @Schema(name = "ProblemResponse", description = "RFC 9457 Problem Details + code, errors")
 public record ProblemResponse(
