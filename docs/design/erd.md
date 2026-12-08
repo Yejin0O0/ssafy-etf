@@ -147,6 +147,16 @@ erDiagram
 | `etf_embedding` | `ticker`(PK), `vector`(BLOB), `input_text`, `text_hash`, `model`, `created_at` | [ADR 0024](../adr/0024-embedding-mysql-in-memory-gms.md). 갱신에 실패하면 마지막 성공 벡터와 그때의 해시·모델·생성 시각을 유지한다. 상장폐지 뒤 재생성할 수 있게 `input_text`를 보존한다. 실패·생성 불가는 `batch_failed_item`에 남긴다 |
 
 - `etf`를 뺀 공개 테이블은 `ticker`로 `etf`를 가리킨다(FK, 삭제 동작 없음. `etf` 행은 지우지 않는다).
+- 분류·상태 칼럼에 넣는 코드 값은 아래와 같다. `null`은 미확인이다. 코드의 enum 이름도 같게 둔다.
+
+  | 칼럼 | 코드 값 |
+  | --- | --- |
+  | `asset_class` | `STOCK`(주식) · `BOND`(채권) · `COMMODITY`(원자재) · `REAL_ESTATE`(부동산) · `CURRENCY`(통화) · `MIXED`(혼합) · `OTHER`(기타) |
+  | `region` | `DOMESTIC`(국내) · `US`(미국) · `OTHER_OVERSEAS`(기타 해외) |
+  | `themes` | 테마 이름 그대로의 JSON 배열(예: `["반도체", "AI·기술"]`). 관심 분야와 글자까지 같아야 해서 코드로 바꾸지 않는다 |
+  | `distribution_frequency` | `MONTHLY`(월) · `QUARTERLY`(분기) · `SEMI_ANNUAL`(반기) · `ANNUAL`(연) · `NONE`(없음) · `UNDETERMINED`(판단 불가). `null`은 정보 미확인 |
+  | `etf_risk_level.method` | `STANDARD`(156개) · `SHORT_HISTORY`(52~155개, 대체 기준) · `ASSET_CLASS`(52개 미만, 자산 분류 대체 기준) |
+  | `etf_risk_level.missing_reason` | 결측 사유 코드(`CHECKING` 등, GLOSSARY). 미확인은 `null` |
 - 금액은 KRX 값(정수 원)이 `BIGINT`, ETFro 값이 `DECIMAL(20,2)`다. 비율은 원본 퍼센트 값 그대로 `DECIMAL(10,6)`에 두고, BE가 API 응답을 만들 때 한 번만 소수로 바꾼다(÷100). 위험 수준의 `volatility`만 소수 비율이다. 칼럼별 단위는 마이그레이션 주석에 있다.
 - 공개본은 [ADR 0030](../adr/0030-published-data-split-hybrid.md)대로 나눈다.
   - 기준일별로 쌓는 `etf_price_daily`·`etf_holding_top10_snapshot`은 준비 테이블 없이 조회할 때 `base_date <= publish_state.published_base_date`로 거른다.
