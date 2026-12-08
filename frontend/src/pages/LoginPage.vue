@@ -8,7 +8,8 @@ const router = useRouter()
 const route = useRoute()
 const NAV = [{ to: '/community', label: '커뮤니티' }]
 
-// 원래 화면 복귀·비회원 투자 성향 결과 이전은 후속 작업에서 다룬다
+// 지금은 내 정보(/me) 복귀만 허용하는 임시 가드다. 서비스 안 경로 전체의 복귀와 sessionStorage 보관은
+// .scratch/auth/issues/06-login-prompt-and-return.md, 비회원 투자 성향 결과 이전은 07에서 다룬다
 function onLoggedIn() {
   router.replace(route.query.returnTo === '/me' ? '/me' : '/')
 }
