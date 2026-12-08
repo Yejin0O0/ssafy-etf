@@ -157,6 +157,7 @@ erDiagram
   | `distribution_frequency` | `MONTHLY`(월) · `QUARTERLY`(분기) · `SEMI_ANNUAL`(반기) · `ANNUAL`(연) · `NONE`(없음) · `UNDETERMINED`(판단 불가). `null`은 정보 미확인 |
   | `etf_risk_level.method` | `STANDARD`(156개) · `SHORT_HISTORY`(52~155개, 대체 기준) · `ASSET_CLASS`(52개 미만, 자산 분류 대체 기준) |
   | `etf_risk_level.missing_reason` | 결측 사유 코드(`CHECKING` 등, GLOSSARY). 미확인은 `null` |
+
 - 금액은 KRX 값(정수 원)이 `BIGINT`, ETFro 값이 `DECIMAL(20,2)`다. 비율은 원본 퍼센트 값 그대로 `DECIMAL(10,6)`에 두고, BE가 API 응답을 만들 때 한 번만 소수로 바꾼다(÷100). 위험 수준의 `volatility`만 소수 비율이다. 칼럼별 단위는 마이그레이션 주석에 있다.
 - 공개본은 [ADR 0030](../adr/0030-published-data-split-hybrid.md)대로 나눈다.
   - 기준일별로 쌓는 `etf_price_daily`·`etf_holding_top10_snapshot`은 준비 테이블 없이 조회할 때 `base_date <= publish_state.published_base_date`로 거른다.
