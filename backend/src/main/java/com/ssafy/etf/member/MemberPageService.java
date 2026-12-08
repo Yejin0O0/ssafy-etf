@@ -29,12 +29,17 @@ public class MemberPageService {
 
 	/** 회원 확인과 글 목록·개수를 한 트랜잭션에서 읽어 같은 시점의 결과를 준다. */
 	public PostListResponse getMemberPosts(long memberId, int page, int size) {
-		requireMember(memberId);
+		if (!mapper.existsMember(memberId)) {
+			throw notFound();
+		}
 		return postService.getMemberPosts(memberId, page, size);
 	}
 
-	MemberPageRow requireMember(long memberId) {
-		return mapper.findMember(memberId)
-			.orElseThrow(() -> new BusinessException(MemberErrorCode.MEMBER_NOT_FOUND, "회원이 없습니다."));
+	private MemberPageRow requireMember(long memberId) {
+		return mapper.findMember(memberId).orElseThrow(MemberPageService::notFound);
+	}
+
+	private static BusinessException notFound() {
+		return new BusinessException(MemberErrorCode.MEMBER_NOT_FOUND, "회원이 없습니다.");
 	}
 }

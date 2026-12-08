@@ -50,15 +50,16 @@ class MemberPageServiceTest {
 	@DisplayName("회원 글 목록은 회원을 확인한 뒤 조회한다")
 	void memberPostsAfterMemberCheck() {
 		PostListResponse posts = new PostListResponse(List.of(), new PageInfo(0, 10, false, 0L));
-		given(mapper.findMember(2L)).willReturn(Optional.of(new MemberPageRow(2L, "테스트회원", null, 0L, 0L)));
+		given(mapper.existsMember(2L)).willReturn(true);
 		given(postService.getMemberPosts(2L, 0, 10)).willReturn(posts);
 		assertThat(service.getMemberPosts(2L, 0, 10)).isSameAs(posts);
+		then(mapper).should(never()).findMember(anyLong());
 	}
 
 	@Test
 	@DisplayName("없거나 탈퇴한 회원의 글 목록은 MEMBER_NOT_FOUND이고 글을 조회하지 않는다")
 	void missingMemberPosts() {
-		given(mapper.findMember(99L)).willReturn(Optional.empty());
+		given(mapper.existsMember(99L)).willReturn(false);
 		BusinessException ex = catchThrowableOfType(BusinessException.class, () -> service.getMemberPosts(99L, 0, 10));
 		assertThat(ex.getErrorCode()).isEqualTo(MemberErrorCode.MEMBER_NOT_FOUND);
 		then(postService).shouldHaveNoInteractions();

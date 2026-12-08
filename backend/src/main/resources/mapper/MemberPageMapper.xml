@@ -8,6 +8,9 @@
                (SELECT COUNT(*) FROM follow WHERE follower_id = m.id) AS following_count
         FROM member m WHERE m.id = #{memberId}
     </select>
+    <select id="existsMember" resultType="boolean">
+        SELECT EXISTS(SELECT 1 FROM member WHERE id = #{memberId})
+    </select>
     <select id="isFollowing" resultType="boolean">
         SELECT EXISTS(SELECT 1 FROM follow WHERE follower_id = #{viewerId} AND followee_id = #{memberId})
     </select>

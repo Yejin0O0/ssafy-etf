@@ -34,12 +34,14 @@ class MemberPageMapperTest {
 		followMapper.insertFollow(memberA, memberB, Instant.now());
 		followMapper.insertFollow(memberB, memberA, Instant.now());
 		assertThat(memberPageMapper.findMember(memberB)).hasValue(new MemberPageRow(memberB, "테스트B", null, 1, 1));
+		assertThat(memberPageMapper.existsMember(memberB)).isTrue();
 		assertThat(memberPageMapper.isFollowing(memberA, memberB)).isTrue();
 		assertThat(memberPageMapper.isFollowing(memberB, memberB)).isFalse();
 		jdbc.update("DELETE FROM member WHERE id = ?", memberB);
 		// MyBatis 1차 캐시를 비우도록 기존 Mapper 쓰기를 거친다.
 		followMapper.deleteFollow(memberA, memberB);
 		assertThat(memberPageMapper.findMember(memberB)).isEmpty();
+		assertThat(memberPageMapper.existsMember(memberB)).isFalse();
 		assertThat(memberPageMapper.findMember(memberA).orElseThrow().followerCount()).isZero();
 	}
 
