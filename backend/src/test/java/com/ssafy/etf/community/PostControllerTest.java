@@ -3,6 +3,7 @@ package com.ssafy.etf.community;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -139,5 +140,13 @@ class PostControllerTest {
 			.andExpect(jsonPath("$.followingCount").value(3))
 			.andExpect(jsonPath("$.page.totalCount").value(11))
 			.andExpect(jsonPath("$.items").isArray());
+	}
+
+	@Test
+	@DisplayName("토큰 없이 팔로잉 탭 글 목록에 HEAD를 보내도 401 UNAUTHORIZED이고 서비스를 부르지 않는다")
+	void followingPostsHeadRequiresLogin() throws Exception {
+		mockMvc.perform(head("/api/v1/posts/following"))
+			.andExpect(status().isUnauthorized());
+		then(postService).shouldHaveNoInteractions();
 	}
 }

@@ -8,10 +8,12 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ssafy.etf.auth.AuthenticatedMember;
+import com.ssafy.etf.global.config.OpenApiConfig;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -43,6 +45,7 @@ public class PostController {
 	@Operation(summary = "커뮤니티 팔로잉 탭 글 목록 조회", description = "지금 팔로우 중인 회원의 삭제되지 않은 글. 정렬·행은 게시글 목록과 같다(MVP-C20)")
 	@ApiResponse(responseCode = "200", description = "조회 성공")
 	@ApiResponse(responseCode = "401", description = "UNAUTHORIZED")
+	@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 	@GetMapping("/posts/following")
 	public FollowingPostListResponse getFollowingPosts(
 		@Min(0)
