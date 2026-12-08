@@ -23,6 +23,10 @@ describe('formatLargeWon', () => {
     expect(formatLargeWon(999_960_000_000)).toBe('1.0조 원')
   })
 
+  it('조 원은 억 원으로 반올림한 값이 아니라 원금액에서 반올림한다', () => {
+    expect(formatLargeWon(1_049_960_000_000)).toBe('1.0조 원')
+  })
+
   it('0은 0억 원이다', () => {
     expect(formatLargeWon(0)).toBe('0억 원')
   })
