@@ -19,6 +19,7 @@ import com.ssafy.etf.auth.EmailVerificationMapper;
 import com.ssafy.etf.auth.LoginFailureMapper;
 import com.ssafy.etf.auth.LoginTokenMapper;
 import com.ssafy.etf.community.PostMapper;
+import com.ssafy.etf.interestetf.InterestEtfMapper;
 
 import tools.jackson.databind.json.JsonMapper;
 
@@ -29,7 +30,7 @@ import tools.jackson.databind.json.JsonMapper;
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @MockitoBean(types = {MemberMapper.class, MemberPageMapper.class, FollowMapper.class, PostMapper.class,
-	EmailVerificationMapper.class, LoginFailureMapper.class, LoginTokenMapper.class})
+	EmailVerificationMapper.class, LoginFailureMapper.class, LoginTokenMapper.class, InterestEtfMapper.class})
 class MemberPageApiDocsTest {
 
 	@Autowired
