@@ -3,6 +3,7 @@ package com.ssafy.etf.interestetf;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 
 import org.springframework.stereotype.Service;
@@ -46,7 +47,7 @@ public class InterestEtfService {
 			throw new BusinessException(InterestEtfErrorCode.INTEREST_ETF_LIMIT_EXCEEDED,
 				"관심 ETF는 " + LIMIT + "개까지 담을 수 있습니다.");
 		}
-		InterestEtf added = new InterestEtf(ticker, clock.instant());
+		InterestEtf added = new InterestEtf(ticker, clock.instant().truncatedTo(ChronoUnit.MICROS));
 		interestEtfMapper.insert(memberId, ticker, LocalDateTime.ofInstant(added.addedAt(), ZoneOffset.UTC));
 		return added;
 	}
