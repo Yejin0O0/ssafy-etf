@@ -48,7 +48,7 @@ flowchart LR
 
 ## 실행·배포 환경
 
-**로컬** : Vite 개발 서버(`/api`와 공유 HTML용 `/share/{code}` → proxy) → Spring Boot → MySQL(직접 설치 또는 docker compose, [로컬 DB 구축](../conventions/local-db.md))
+**로컬** : Vite 개발 서버(`/api`와 공유 HTML용 `/share/{code}` → proxy) → Spring Boot → MySQL(직접 설치 또는 docker compose, [로컬 DB 구축](../conventions/local-db.md)). 배치 없이 화면을 볼 때는 `dummy` 프로필로 더미 DB(`etf_dummy`, Docker는 3307)에 붙는다([ADR 0031](../adr/0031-separate-dummy-db.md))
 
 **시연(노트북)** : Nginx(`http://localhost`, Vue 정적 파일, `/api`·`/share/{code}` 프록시) → Spring Boot(API + @Scheduled 배치) → MySQL
 
@@ -61,7 +61,7 @@ flowchart LR
 - ngrok은 본 배포가 아니라 개발 중 공유·외부 콜백 테스트용 보조 도구로만 사용
 - 시연은 노트북에서 Nginx를 거쳐 `http://localhost`로 한다. CI(GitHub Actions)는 지금 붙이고, 서버·도메인·HTTPS·CD는 서버로 옮길 때 정한다 ([ADR 0007](../adr/0007-single-server-docker-compose.md), [서버 이전 체크리스트](server-migration.md))
 - 환경마다 다른 주소(카카오 리다이렉트, FE 주소)는 코드에 넣지 않고 환경변수로 둔다
-- 환경 분리(local / prod 프로필)는 [BE 컨벤션](../conventions/backend.md) 9절에서 정했다
+- 환경 분리(local / dummy / prod 프로필)는 [BE 컨벤션](../conventions/backend.md) 9절에서 정했다. dummy는 개발자 PC에서 더미 DB를 쓰는 프로필이고 배치를 켜지 않는다
 
 **정한 것**
 
