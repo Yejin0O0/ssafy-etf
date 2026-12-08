@@ -28,6 +28,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/members/me/interest-etfs/{ticker}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 관심 ETF 추가
+         * @description 이미 담겨 있으면 처음 찜한 시각 그대로 성공한다. 상장폐지 ETF도 추가할 수 있다
+         */
+        put: operations["add"];
+        post?: never;
+        /**
+         * 관심 ETF 해제
+         * @description 담겨 있지 않아도 성공한다
+         */
+        delete: operations["remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/signup": {
         parameters: {
             query?: never;
@@ -240,6 +264,59 @@ export interface components {
              */
             followerCount: number;
         };
+        /** @description 필드별 검증 오류. 없으면 빈 배열 */
+        FieldErrorResponse: {
+            /** @example email */
+            field: string;
+            /**
+             * @description 필드 검증 오류 코드 (API 규약 7절)
+             * @example INVALID_FORMAT
+             */
+            code: string;
+            /** @description 개발자용 설명. 화면에 그대로 띄우지 않는다 */
+            reason: string;
+        };
+        /** @description RFC 9457 Problem Details + code, errors */
+        ProblemResponse: {
+            /** @example about:blank */
+            type: string;
+            /** @example Not Found */
+            title: string;
+            /**
+             * Format: int32
+             * @example 404
+             */
+            status: number;
+            /** @description 개발자용 설명. 화면에 그대로 띄우지 않는다 */
+            detail?: string;
+            /** @example /api/v1/members/2/follow */
+            instance?: string;
+            /**
+             * @description 오류 코드 (API 규약 7절)
+             * @example MEMBER_NOT_FOUND
+             */
+            code: string;
+            /** @description 필드별 검증 오류. 없으면 빈 배열 */
+            errors: components["schemas"]["FieldErrorResponse"][];
+            /**
+             * Format: int32
+             * @description 남은 시도 횟수. AUTH_VERIFICATION_CODE_MISMATCH일 때만 있다
+             * @example 3
+             */
+            remainingAttempts?: number;
+            /**
+             * Format: int64
+             * @description 남은 초(Retry-After와 같다). TOO_MANY_REQUESTS일 때만
+             * @example 42
+             */
+            retryAfterSeconds?: number;
+        };
+        InterestEtfResponse: {
+            /** @example 005930 */
+            ticker: string;
+            /** Format: date-time */
+            addedAt: string;
+        };
         SignupRequest: {
             /** @description 이메일 인증 코드 확인에서 받은 인증 증표 */
             verificationProof?: string;
@@ -370,53 +447,6 @@ export interface components {
             /** @description 탈퇴할 이메일 계정의 현재 비밀번호 */
             password: string;
         };
-        /** @description 필드별 검증 오류. 없으면 빈 배열 */
-        FieldErrorResponse: {
-            /** @example email */
-            field: string;
-            /**
-             * @description 필드 검증 오류 코드 (API 규약 7절)
-             * @example INVALID_FORMAT
-             */
-            code: string;
-            /** @description 개발자용 설명. 화면에 그대로 띄우지 않는다 */
-            reason: string;
-        };
-        /** @description RFC 9457 Problem Details + code, errors */
-        ProblemResponse: {
-            /** @example about:blank */
-            type: string;
-            /** @example Not Found */
-            title: string;
-            /**
-             * Format: int32
-             * @example 404
-             */
-            status: number;
-            /** @description 개발자용 설명. 화면에 그대로 띄우지 않는다 */
-            detail?: string;
-            /** @example /api/v1/members/2/follow */
-            instance?: string;
-            /**
-             * @description 오류 코드 (API 규약 7절)
-             * @example MEMBER_NOT_FOUND
-             */
-            code: string;
-            /** @description 필드별 검증 오류. 없으면 빈 배열 */
-            errors: components["schemas"]["FieldErrorResponse"][];
-            /**
-             * Format: int32
-             * @description 남은 시도 횟수. AUTH_VERIFICATION_CODE_MISMATCH일 때만 있다
-             * @example 3
-             */
-            remainingAttempts?: number;
-            /**
-             * Format: int64
-             * @description 남은 초(Retry-After와 같다). TOO_MANY_REQUESTS일 때만
-             * @example 42
-             */
-            retryAfterSeconds?: number;
-        };
     };
     responses: never;
     parameters: never;
@@ -508,6 +538,101 @@ export interface operations {
             };
             /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    add: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 종목코드 6자리
+                 * @example 005930
+                 */
+                ticker: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 추가 성공 (이미 담겨 있어도 성공) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["InterestEtfResponse"];
+                };
+            };
+            /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description ETF_NOT_FOUND, MEMBER_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description INTEREST_ETF_LIMIT_EXCEEDED */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 종목코드 6자리
+                 * @example 005930
+                 */
+                ticker: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 해제 성공 (담겨 있지 않아도 성공) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description ETF_NOT_FOUND, MEMBER_NOT_FOUND */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
