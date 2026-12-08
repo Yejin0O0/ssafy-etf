@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.etf.member.MemberWithdrawalMapper">
+    <select id="findEmailAccountForUpdate" resultType="com.ssafy.etf.member.WithdrawalAccount">
+        SELECT la.email, la.password_hash
+        FROM member m JOIN local_account la ON la.member_id = m.id
+        WHERE m.id = #{memberId}
+        FOR UPDATE
+    </select>
+    <delete id="deleteEmailVerification">
+        DELETE FROM email_verification WHERE email = #{email}
+    </delete>
+    <delete id="deleteLoginFailure">
+        DELETE FROM login_failure WHERE email = #{email}
+    </delete>
+    <!-- 계정·동의·로그인·팔로우는 CASCADE, 글·댓글 작성자는 SET NULL -->
+    <delete id="deleteMember">
+        DELETE FROM member WHERE id = #{memberId}
+    </delete>
+</mapper>

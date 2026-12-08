@@ -20,7 +20,13 @@ withDefaults(
     >
     <AppHeader :nav="nav">
       <template v-if="$slots.search" #search><slot name="search" /></template>
-      <template #account><slot name="account" /></template>
+      <template #account>
+        <slot name="account">
+          <RouterLink to="/me" class="text-14 font-bold text-ink-label hover:text-brand"
+            >내 정보</RouterLink
+          >
+        </slot>
+      </template>
     </AppHeader>
     <main
       id="main"
