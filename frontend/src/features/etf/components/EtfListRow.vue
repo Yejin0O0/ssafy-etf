@@ -17,6 +17,11 @@ import type { EtfRowValues } from '../types'
 const props = defineProps<{ etf: EtfRowValues }>()
 
 const classTag = computed(() => etfClassTag(props.etf.assetClass, props.etf.region))
+// 주식인데 투자 지역이 없어 '주식·-'인 경우도 결측 툴팁을 붙인다
+const classTagMissing = computed(
+  () =>
+    props.etf.assetClass === null || (props.etf.assetClass === '주식' && props.etf.region === null),
+)
 const leverageBadge = computed(() => etfLeverageBadge(props.etf.yieldMultiple))
 // 종가 미갱신이면 등락률은 비운다(MVP-L01). 서버도 비워 보내지만 행에서 한 번 더 지킨다
 const changeRate = computed(() => (props.etf.stale ? null : props.etf.changeRate))
@@ -48,7 +53,7 @@ const amounts = computed(() => [
     <div class="min-w-0 flex-1 basis-56">
       <div class="flex flex-wrap items-center gap-1.5">
         <RouterLink
-          :to="`/etf/${etf.ticker}`"
+          :to="`/etf/${encodeURIComponent(etf.ticker)}`"
           class="text-15 font-bold text-ink after:absolute after:inset-0 focus-visible:outline-2 focus-visible:outline-focus"
           >{{ etf.name }}</RouterLink
         >
@@ -58,24 +63,25 @@ const amounts = computed(() => [
       <p class="mt-0.5 flex items-center gap-2 text-13 text-ink-mute">
         <span class="tabular-nums">{{ etf.ticker }}</span>
         <span aria-hidden="true">·</span>
-        <span class="relative z-10">
-          <BaseTooltip v-if="etf.assetClass === null" :text="MISSING_HINT">{{
-            classTag
-          }}</BaseTooltip>
-          <template v-else>{{ classTag }}</template>
-        </span>
+        <BaseTooltip v-if="classTagMissing" class="relative z-10" :text="MISSING_HINT">{{
+          classTag
+        }}</BaseTooltip>
+        <span v-else>{{ classTag }}</span>
       </p>
     </div>
 
-    <div class="relative z-10">
+    <!-- 게이지 글자를 눌러도 상세로 가고, ⓘ·툴팁만 링크 위에서 받는다 -->
+    <div
+      class="pointer-events-none relative z-10 [&_[tabindex]]:pointer-events-auto [&_button]:pointer-events-auto"
+    >
       <BaseRiskGauge :risk-level="etf.riskLevel" />
     </div>
 
     <dl class="flex flex-wrap items-center gap-x-6 gap-y-1 text-right">
       <div v-for="amount in amounts" :key="amount.key" :data-cell="amount.key" class="w-24">
         <dt class="text-12 text-ink-mute">{{ amount.label }}</dt>
-        <dd class="relative z-10 text-14 font-semibold text-ink tabular-nums">
-          <BaseTooltip v-if="amount.value === null" :text="MISSING_HINT">{{
+        <dd class="text-14 font-semibold text-ink tabular-nums">
+          <BaseTooltip v-if="amount.value === null" class="relative z-10" :text="MISSING_HINT">{{
             amount.text
           }}</BaseTooltip>
           <template v-else>{{ amount.text }}</template>
@@ -83,7 +89,7 @@ const amounts = computed(() => [
       </div>
       <div data-cell="changeRate" class="w-24">
         <dt class="text-12 text-ink-mute">등락률</dt>
-        <dd class="relative z-10 text-14">
+        <dd class="pointer-events-none relative z-10 text-14 [&_[tabindex]]:pointer-events-auto">
           <BaseChangeRate :rate="changeRate" />
         </dd>
       </div>

@@ -61,6 +61,12 @@ describe('ETF 목록 행', () => {
     expect(row.text()).not.toContain('NaN')
   })
 
+  it('주식인데 투자 지역이 없으면 분류 태그 주식·-에 데이터 미확인 툴팁을 붙인다', () => {
+    const row = render({ region: null })
+    expect(row.text()).toContain('주식·-')
+    expect(row.findAll('[role="tooltip"]').map((t) => t.text())).toContain('데이터 미확인')
+  })
+
   it('종가 미갱신 ETF는 배지를 붙이고 마지막 종가를 보여주며 등락률은 -다', () => {
     const row = render({ stale: true, closePrice: 9_870, changeRate: null })
     expect(row.text()).toContain('종가 미갱신')
