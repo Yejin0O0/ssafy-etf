@@ -33,11 +33,8 @@ ADR 0032에 따라 `/` 경로의 역할을 완전히 바꾼다. 랜딩 뼈대를
 
 ### 문서 수정 (같은 PR에서)
 
-- `docs/requirements/etf-list.md` — MVP-L01·L02·L05·L08의 "홈" 표현 → "ETF 목록 페이지(`/etfs`)"
-- `docs/requirements/etf-search.md` — MVP-S02의 "홈" 표현 교체
-- `docs/design/routes.md` — `/` 행을 "홈 랜딩"으로, `/etfs` 행 신설
-- GLOSSARY 필요 시 "랜딩" 용어 추가
-- ADR 0032(`/`는 랜딩) 상태를 Proposed → Accepted로 승격 + `docs/adr/README.md` 반영
+- GLOSSARY 필요 시 "랜딩" 용어 추가 (아직 등록 안 되어 있으면)
+- (요건 문서·routes·auth·ADR 승격은 PR #61에서 이미 처리됨)
 
 ## 수용 기준
 
@@ -48,11 +45,9 @@ ADR 0032에 따라 `/` 경로의 역할을 완전히 바꾼다. 랜딩 뼈대를
 - [ ] 하단 고지 문구가 보인다
 - [ ] 로그인·비회원이 같은 화면을 본다 (상태 분기 없음)
 - [ ] 라우트 테스트: `/` → HomePage 렌더링, `/etfs` → EtfListPage 플레이스홀더 렌더링
-- [ ] `etf-list.md`·`etf-search.md`·`routes.md`의 "홈" 표현이 "ETF 목록 페이지(`/etfs`)"로 바뀌었다
 - [ ] 로그인 사용자가 로고 눌러도 같은 랜딩을 본다(상태 분기 없음)
 - [ ] 디자인 토큰(잉크 네이비 `bg-ink`, 블루 `bg-brand`, 흰 바탕 `bg-page`) 유틸리티로 적용됨 (임의 색 `bg-[#...]` 사용 없음)
 - [ ] 캐러셀 플레이스홀더는 04 머지 시 실제 상태 바인딩으로 교체될 자리라는 걸 코드 코멘트 또는 TODO로 표시
-- [ ] ADR 0032 Accepted 승격 및 `docs/adr/README.md` 반영
 
 ## 시나리오
 

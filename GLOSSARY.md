@@ -154,6 +154,18 @@ _Avoid_: 투자 목표 기간
 코드: `interestTopic`
 _Avoid_: 관심 테마, 관심 종목
 
+## 홈 INDEX
+
+**홈 INDEX**:
+홈 랜딩 캐러셀 한 장이 소개하는 분류 축 하나. 각 홈 INDEX는 표시 이름과 ETF 선정 조건(자산 유형·투자 지역·테마·상품명 등의 조합)을 갖는다. MVP 시작은 8개(국내 대표지수·미국 대표지수·반도체·AI·기술·2차전지·국내 채권·커버드콜·리츠)다. ETF 분류 태그의 테마와 성격이 다르며([ADR 0033](docs/adr/0033-index-category-separate-from-themes.md)), `themes` 사전·MVP-L03 성향 점수 매칭과는 독립 체계다. 정의는 `docs/data/home-index.md`에 둔다.
+코드: `HomeIndex`
+_Avoid_: INDEX 카테고리, 카테고리, 홈 분류, 홈 테마, 홈 섹터
+
+**오늘의 INDEX 세트**:
+홈 랜딩 캐러셀이 하루 동안 보여주는 6장 묶음. 홈 INDEX 8개 중 시작 인덱스 `Day-of-year mod 홈 INDEX 풀 크기`로부터 6개를 순환 선택한다. 같은 날짜면 모든 사용자에게 같은 세트가 나온다. 날짜는 KST 기준이다([ADR 0034](docs/adr/0034-home-etf-index-api.md)).
+코드: 없음. BE 응답의 `baseDate` + `items`가 세트를 담는다
+_Avoid_: 오늘의 세트, 홈 세트(모호), 홈 카테고리 세트
+
 ## ETF 데이터
 
 **분류 태그**:

@@ -1,11 +1,11 @@
 # 0032. `/`를 ETF 목록이 아닌 랜딩으로 둔다
 
-- 상태: Proposed
+- 상태: Accepted
 - 날짜: 2026-12-08
 - 영역: 제품
 - 담당: 기록 없음
-- 관련: MVP-H01, MVP-H02, MVP-H03, MVP-A03(로그인 직후 돌아갈 곳), MVP-L01, MVP-L08, MVP-S02. 0033(INDEX 카테고리 분리), 0034(홈 캐러셀 API)의 전제
-- 참고: `docs/features/home/spec-fixed.md`(이 PR에서 삭제)에 grill 결과 보존
+- 관련: MVP-H01, MVP-H02, MVP-H03, MVP-A03(로그인 직후 돌아갈 곳), MVP-L01, MVP-L08, MVP-S02. 0033(홈 INDEX 분리), 0034(홈 캐러셀 API)의 전제
+- 참고: [Issue #59](https://github.com/Yejin0O0/ssafy-etf/issues/59)에서 grill 과정이 이어진다
 
 ## 맥락
 
@@ -30,8 +30,7 @@ CLAUDE.md는 서비스 정체성을 "ETF에 처음 투자하는 사람이 자신
 
 ## 결과
 
-- 같은 PR 범위는 아니지만, 후속 구현 이슈에서 `docs/requirements/etf-list.md`(MVP-L01·L02·L05·L08), `docs/requirements/etf-search.md`(MVP-S02), `docs/design/routes.md`의 "홈" 표현을 "ETF 목록 페이지(`/etfs`)"로 교체한다.
-- `docs/requirements/auth.md` MVP-A03를 "로그인 직후 돌아갈 곳이 비면 `/etfs`"로 수정한다. 이 수정은 홈 랜딩 구현 이슈 중 "로그인 직후 리다이렉트" 이슈 PR에서 함께 처리한다.
+- 이 ADR을 신설하는 PR에서 `docs/requirements/etf-list.md`(MVP-L01·L02·L05·L08), `docs/requirements/etf-search.md`(MVP-S02), `docs/design/routes.md`의 "홈" 표현을 "ETF 목록 페이지(`/etfs`)"로 교체하고 `docs/requirements/auth.md` MVP-A03를 "로그인 직후 돌아갈 곳이 비면 `/etfs`"로 수정한다. requirements 간 상충을 남기지 않기 위함이다.
 - MVP-H01·H02·H03를 새로 신설한다(이 PR에서 함께 등록).
 - AI 추천 카드(MVP-L03~L06) 자리는 `/etfs` 상단으로 이동한다. 랜딩에는 추천 카드가 노출되지 않는다. MVP-L05 "홈 추천 영역 표시"는 명칭·설명에서 `/etfs` 쪽으로 옮긴다.
 - 로그인 사용자가 자발적으로 로고를 눌러 `/`에 오면 랜딩을 본다. 이 피로는 수용한다(캐러셀이 매일 바뀌어 보상한다).
@@ -44,4 +43,4 @@ CLAUDE.md는 서비스 정체성을 "ETF에 처음 투자하는 사람이 자신
 
 ## 변경 이력
 
-- 2026-12-08: 작성
+- 2026-12-08: 작성 후 바로 Accepted로 채택. grill 결과 저장 위치를 삭제된 `spec-fixed.md`에서 Issue #59로 옮기고, 기존 문서(etf-list·etf-search·routes·auth)의 "홈" 표현 교체를 이 ADR과 같은 PR 범위에 포함.

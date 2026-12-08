@@ -12,7 +12,8 @@
 
 | 화면 | 주소 | 처리 | 권한 | 로그인 뒤 돌아올 곳·이어서 할 일 | 요구사항 |
 | --- | --- | --- | --- | --- | --- |
-| 홈·ETF 목록(검색 포함) | `/` (`?q=…&sort=…`) | FE | 공개. 로그인하면 개인화 | 같은 화면. 검색어·정렬·스크롤 위치를 유지한다 | MVP-L01·L08·S02, [ADR 0004](../adr/0004-search-narrows-general-list.md) |
+| 홈 랜딩 | `/` | FE | 공개. 로그인·비회원이 같은 화면 | 랜딩은 복귀 대상이 아니다. 자발적 진입만 가능 | MVP-H01·H02·H03, [ADR 0032](../adr/0032-home-is-landing.md) |
+| ETF 목록(검색 포함) | `/etfs` (`?q=…&sort=…`) | FE | 공개. 로그인하면 개인화 | 같은 화면. 검색어·정렬·스크롤 위치를 유지한다 | MVP-L01·L08·S02, [ADR 0004](../adr/0004-search-narrows-general-list.md) |
 | ETF 상세 | `/etf/{종목코드}` | FE | 공개. 관심 등록·평가는 회원 | 같은 ETF. 평가는 이어서 반영하고, 관심 ETF는 자동 등록하지 않는다 | MVP-D01·D08·W01 |
 | 투자 스타일 테스트 | `/test` | FE | 공개 | - | MVP-T01~T04 |
 | 테스트 결과 | `/test/result` | FE | 공개. 회원은 계정 결과, 비회원은 같은 탭에 보관한 결과를 읽는다 | 결과 저장 선택(MVP-T12 보충)을 마친 뒤 같은 화면 | MVP-T05·T06 |
@@ -28,28 +29,29 @@
 | 회원 페이지 | `/members/{회원 ID}` (`?page=N`) | FE | 공개. 팔로우는 회원 | 같은 회원 페이지. 팔로우는 이어서 하지 않는다 | MVP-C17·C18 |
 | 팔로워 목록 | `/members/{회원 ID}/followers` (`?page=N`) | FE | 공개 | - | MVP-C19 |
 | 팔로잉 목록 | `/members/{회원 ID}/following` (`?page=N`) | FE | 공개 | - | MVP-C19 |
-| 로그인 | `/login` | FE | 비회원 | 돌아갈 곳. 없으면 `/` | MVP-A02·A03 |
-| 이메일 가입 | `/signup` | FE | 비회원 | 돌아갈 곳. 없으면 `/` | MVP-A01·A03 |
-| 카카오 가입 동의 | `/signup/kakao` | FE | 가입용 쿠키가 있을 때만. 없거나 만료되면 `/login` | 돌아갈 곳. 없으면 `/` | MVP-A01 |
+| 로그인 | `/login` | FE | 비회원 | 돌아갈 곳. 없으면 `/etfs` | MVP-A02·A03 |
+| 이메일 가입 | `/signup` | FE | 비회원 | 돌아갈 곳. 없으면 `/etfs` | MVP-A01·A03 |
+| 카카오 가입 동의 | `/signup/kakao` | FE | 가입용 쿠키가 있을 때만. 없거나 만료되면 `/login` | 돌아갈 곳. 없으면 `/etfs` | MVP-A01 |
 | 비밀번호 찾기 | `/password/forgot` | FE | 공개 | - | MVP-A04 |
 | 비밀번호 재설정 | `/password/reset` (`?token=…`) | FE | 공개 | 재설정 뒤 `/login`('새 비밀번호로 로그인해 주세요') | MVP-A04 |
 | 카카오 로그인 시작 | `/api/v1/auth/oauth2/authorization/kakao` | **BE** | 시스템 | - | MVP-A02 |
-| 카카오 로그인 콜백 | `/api/v1/auth/login/oauth2/code/kakao` → `/auth/callback` | **BE** → FE | 시스템 | 돌아갈 곳. 처음 가입이면 `/signup/kakao` | MVP-A01·A02, [auth.md](auth.md) 04절 |
+| 카카오 로그인 콜백 | `/api/v1/auth/login/oauth2/code/kakao` → `/auth/callback` | **BE** → FE | 시스템 | 돌아갈 곳. 없으면 `/etfs`. 처음 가입이면 `/signup/kakao` | MVP-A01·A02, [auth.md](auth.md) 04절 |
 | 카카오 연결 끊기 알림 | `/api/v1/auth/kakao/unlink-callback` | **BE** | 시스템(카카오 서버) | - | MVP-A06 |
 | 없는 주소 | 위에 없는 모든 주소 | FE | 공개 | - | [design-system.md](design-system.md) `NotFoundPage` |
 
 ## 2. 공통 규칙
 
-- **돌아갈 곳**: FE가 sessionStorage에 보관한다(`returnTo`, [auth.md](auth.md) 카카오 로그인). 회원 화면에 비회원이 들어오면 `/login`으로 보내고 그 화면을 돌아갈 곳으로 둔다. 로그인 화면에 바로 들어왔으면 `/`로 간다. 서비스 밖 주소로는 돌려보내지 않는다(MVP-A03).
+- **돌아갈 곳**: FE가 sessionStorage에 보관한다(`returnTo`, [auth.md](auth.md) 카카오 로그인). 회원 화면에 비회원이 들어오면 `/login`으로 보내고 그 화면을 돌아갈 곳으로 둔다. 로그인 화면에 바로 들어왔으면 `/etfs`로 간다(랜딩 `/`은 거치지 않는다, [ADR 0032](../adr/0032-home-is-landing.md)). 서비스 밖 주소로는 돌려보내지 않는다(MVP-A03).
 - **커뮤니티 글쓰기 버튼**: 목록에서 비회원이 누르면 `/community/new`로 먼저 들어가지 않고 로그인을 유도한다. 로그인 후에는 눌렀던 목록으로 돌아간다(MVP-C03). `/community/new` 주소로 직접 들어온 비회원은 위 회원 화면의 일반 규칙을 따른다.
 - **팔로우 버튼**: 회원 페이지에서 비회원이 누르면 로그인을 유도하고, 로그인 후 같은 회원 페이지로 돌아온다. 팔로우는 자동으로 하지 않는다(MVP-C18).
 - **커뮤니티 팔로잉 탭**: `/community?tab=following`은 `tab` 값만 다른 같은 화면이지만 회원 화면으로 다룬다. 비회원이 이 주소로 들어오면 회원 화면의 일반 규칙대로 로그인 후 같은 주소로 돌아온다(MVP-C20).
-- **이미 로그인한 사용자**가 `/login`, `/signup`, `/signup/kakao`에 들어오면 `/`로 보낸다.
+- **이미 로그인한 사용자**가 `/login`, `/signup`, `/signup/kakao`에 들어오면 `/etfs`로 보낸다(랜딩 `/`은 자발적 진입만 두기 위함, [ADR 0032](../adr/0032-home-is-landing.md)).
 - **BE가 처리하는 주소**는 `/api`와 `/share` 두 갈래뿐이다. 로컬은 Vite 프록시([ADR 0017](../adr/0017-vite-proxy-relative-api-path.md)), 시연은 Nginx가 이 두 갈래를 BE로 넘기고 나머지는 FE의 `index.html`을 돌려준다.
 - 없는 ETF·없는 글처럼 주소 형식은 맞지만 대상이 없으면 각 화면이 안내 후 목록으로 보낸다(MVP-D01·C02). 없거나 탈퇴한 회원의 회원 페이지와 팔로워·팔로잉 목록은 '찾을 수 없는 회원이에요'를 보여준다(MVP-C17·C19). `NotFoundPage`는 위 표에 없는 주소만 맡는다.
 
 ## 변경 이력
 
+- 2026-12-08: `/`를 ETF 입문자용 랜딩으로 분리하고 ETF 목록(검색 포함)을 `/etfs`로 옮겼다. 로그인·가입 복귀 기본 위치를 `/`에서 `/etfs`로 바꿨다([ADR 0032](../adr/0032-home-is-landing.md), MVP-H01·H02·H03, MVP-A03).
 - 2026-12-08: 회원 페이지, 팔로워·팔로잉 목록, 커뮤니티 팔로잉 탭 주소와 팔로우 버튼의 로그인 후 복귀를 더했다(MVP-C17~C20).
 - 2026-12-07: 커뮤니티 목록의 글쓰기 버튼과 글쓰기 주소 직접 진입의 로그인 후 복귀 위치를 구분해 MVP-C03과 맞췄다.
 - 2026-12-07: 작성. API 규약 9절, MVP-A03·T09, ADR 0017에 흩어진 주소를 모으고, 주소가 없던 화면(테스트 결과, 관심 ETF, 내 정보, 글쓰기·수정, 로그인·가입, 비밀번호 찾기·재설정)의 주소를 정했다.

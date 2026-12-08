@@ -22,9 +22,7 @@ ADR 0032의 결과: 로그인 사용자가 "ETF 쓰러 로그인했는데 왜 �
 
 ### 문서 (같은 PR에서)
 
-- `docs/requirements/auth.md` MVP-A03 — "돌아갈 곳이 없으면 `/`로 간다" → "돌아갈 곳이 없으면 `/etfs`로 간다"
-- `docs/design/routes.md` 하단 "돌아갈 곳" 설명 — 같은 수정
-- `docs/design/auth.md` 참조 문단도 "로그인 직후 돌아갈 곳" 언급 있으면 수정
+- (`docs/requirements/auth.md` MVP-A03·`docs/design/routes.md`는 PR #61에서 이미 `/etfs`로 수정됨. 남은 문서가 있으면 함께 손봄)
 
 ### FE
 
@@ -38,8 +36,6 @@ ADR 0032의 결과: 로그인 사용자가 "ETF 쓰러 로그인했는데 왜 �
 
 ## 수용 기준
 
-- [ ] `requirements/auth.md` MVP-A03 수정됨 (`/` → `/etfs`)
-- [ ] `design/routes.md` 하단 설명도 수정됨
 - [ ] 이메일 로그인 성공 후 `returnTo`가 비어 있으면 `/etfs`로 이동
 - [ ] 이메일 로그인 성공 후 `returnTo`가 있으면 그쪽으로 이동
 - [ ] 카카오 로그인(기존 사용자) 성공 후 `returnTo`가 비어 있으면 `/etfs`로 이동
