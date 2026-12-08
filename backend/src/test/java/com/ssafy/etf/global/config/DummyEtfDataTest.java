@@ -100,12 +100,12 @@ class DummyEtfDataTest {
 			JOIN etf_price_daily d ON d.ticker = c.ticker AND d.base_date = c.price_base_date
 			JOIN publish_state p ON p.id = 1
 			WHERE c.ticker LIKE 'D%'
-			  AND (c.close_price <> d.close_price
-			    OR c.net_assets <> d.net_assets
-			    OR c.price_base_date <> (SELECT MAX(base_date) FROM etf_price_daily x WHERE x.ticker = c.ticker)
-			    OR c.is_stale <> (c.price_base_date < p.published_base_date)
-			    OR (c.is_stale AND (c.change_rate IS NOT NULL OR c.trade_value IS NOT NULL))
-			    OR (NOT c.is_stale AND (c.change_rate IS NULL OR c.trade_value IS NULL)))
+				AND (c.close_price <> d.close_price
+				OR c.net_assets <> d.net_assets
+				OR c.price_base_date <> (SELECT MAX(base_date) FROM etf_price_daily x WHERE x.ticker = c.ticker)
+				OR c.is_stale <> (c.price_base_date < p.published_base_date)
+				OR (c.is_stale AND (c.change_rate IS NOT NULL OR c.trade_value IS NOT NULL))
+				OR (NOT c.is_stale AND (c.change_rate IS NULL OR c.trade_value IS NULL)))
 			""", Integer.class);
 
 		assertThat(mismatched).isZero();
@@ -115,24 +115,19 @@ class DummyEtfDataTest {
 	@Test
 	@DisplayName("분배 주기가 최근 12개월 분배금 건수와 맞는다")
 	void distributionsMatchDistributionFrequency() {
-		Map<String, String> wrong = jdbc.query("""
+		List<Map<String, Object>> rows = jdbc.queryForList("""
 			SELECT e.ticker, e.distribution_frequency,
-			       (SELECT COUNT(*) FROM etf_distribution d
-			        WHERE d.ticker = e.ticker
-			          AND d.record_date > DATE_SUB(p.published_base_date, INTERVAL 12 MONTH)) AS paid
+				(SELECT COUNT(*) FROM etf_distribution d
+				WHERE d.ticker = e.ticker
+				AND d.record_date > DATE_SUB(p.published_base_date, INTERVAL 12 MONTH)) AS paid
 			FROM etf e JOIN publish_state p ON p.id = 1
 			WHERE e.ticker LIKE 'D%'
-			""", rs -> {
-			Map<String, String> result = new LinkedHashMap<>();
-			while (rs.next()) {
-				String frequency = rs.getString("distribution_frequency");
-				int paid = rs.getInt("paid");
-				if (!matchesFrequency(frequency, paid)) {
-					result.put(rs.getString("ticker"), frequency + " " + paid + "회");
-				}
-			}
-			return result;
-		});
+			""");
+		List<String> wrong = rows.stream()
+			.filter(row -> !matchesFrequency((String)row.get("distribution_frequency"),
+				((Number)row.get("paid")).intValue()))
+			.map(row -> row.get("ticker") + " " + row.get("distribution_frequency") + " " + row.get("paid") + "회")
+			.toList();
 
 		assertThat(wrong).isEmpty();
 		assertThat(distinctValues("distribution_frequency"))
@@ -225,36 +220,36 @@ class DummyEtfDataTest {
 		Map<String, String> violations = new LinkedHashMap<>();
 		violations.put("자산 유형", """
 			asset_path IS NOT NULL AND asset_class <> CASE SUBSTRING_INDEX(asset_path, ' > ', 1)
-			  WHEN '주식' THEN 'STOCK' WHEN '채권' THEN 'BOND' WHEN '원자재' THEN 'COMMODITY'
-			  WHEN '부동산' THEN 'REAL_ESTATE' WHEN '통화' THEN 'CURRENCY' WHEN '혼합자산' THEN 'MIXED'
-			  ELSE 'OTHER' END
+				WHEN '주식' THEN 'STOCK' WHEN '채권' THEN 'BOND' WHEN '원자재' THEN 'COMMODITY'
+				WHEN '부동산' THEN 'REAL_ESTATE' WHEN '통화' THEN 'CURRENCY' WHEN '혼합자산' THEN 'MIXED'
+				ELSE 'OTHER' END
 			OR (asset_path IS NULL AND asset_class IS NOT NULL)""");
 		violations.put("투자 지역", """
 			market_path IS NOT NULL AND region <> CASE
-			  WHEN market_path LIKE '국내%' THEN 'DOMESTIC' WHEN market_path LIKE '%미국%' THEN 'US'
-			  ELSE 'OTHER_OVERSEAS' END
+				WHEN market_path LIKE '국내%' THEN 'DOMESTIC' WHEN market_path LIKE '%미국%' THEN 'US'
+				ELSE 'OTHER_OVERSEAS' END
 			OR (market_path IS NULL AND region IS NOT NULL)""");
 		violations.put("시장대표 여부", """
 			(asset_path IS NULL OR yield_multiple IS NULL) AND is_market_representative IS NOT NULL
 			OR asset_path IS NOT NULL AND yield_multiple IS NOT NULL AND is_market_representative <> (
-			  SUBSTRING_INDEX(SUBSTRING_INDEX(asset_path, ' > ', 2), ' > ', -1) = '시장대표'
-			  AND asset_path LIKE '% > %' AND yield_multiple = 1 AND name NOT LIKE '%커버드콜%')""");
+				SUBSTRING_INDEX(SUBSTRING_INDEX(asset_path, ' > ', 2), ' > ', -1) = '시장대표'
+				AND asset_path LIKE '% > %' AND yield_multiple = 1 AND name NOT LIKE '%커버드콜%')""");
 		violations.put("단기 자금용", """
 			theme_code IS NOT NULL AND asset_path IS NOT NULL AND is_short_term_cash <> (
-			  theme_code IN ('0108001', '0108002', '0108003', '0102004')
-			  OR asset_path IN ('채권 > 국공채 > 단기', '채권 > 혼합 > 단기'))
+				theme_code IN ('0108001', '0108002', '0108003', '0102004')
+				OR asset_path IN ('채권 > 국공채 > 단기', '채권 > 혼합 > 단기'))
 			OR (theme_code IS NULL OR asset_path IS NULL) AND is_short_term_cash IS NOT NULL""");
-		violations.put("환헤지",
-			"""
-				(region IS NULL OR region = 'DOMESTIC') AND currency_hedged IS NOT NULL
-				OR region IN ('US', 'OTHER_OVERSEAS') AND currency_hedged <> (name LIKE '%(H)%' OR name LIKE '%(합성 H)%')""");
+		violations.put("환헤지", """
+			(region IS NULL OR region = 'DOMESTIC') AND currency_hedged IS NOT NULL
+			OR region IN ('US', 'OTHER_OVERSEAS')
+				AND currency_hedged <> (name LIKE '%(H)%' OR name LIKE '%(합성 H)%')""");
 		violations.put("테마", """
 			JSON_CONTAINS(themes, JSON_QUOTE('반도체'))
-			  <> (CONCAT(name, IFNULL(index_name_krx, '')) REGEXP '반도체|메모리|DRAM|낸드|CPU|필라델피아')
+				<> (CONCAT(name, IFNULL(index_name_krx, '')) REGEXP '반도체|메모리|DRAM|낸드|CPU|필라델피아')
 			OR JSON_CONTAINS(themes, JSON_QUOTE('AI·기술'))
-			  <> (CONCAT(name, IFNULL(index_name_krx, '')) REGEXP 'AI|인공지능|빅테크|생성형')
+				<> (CONCAT(name, IFNULL(index_name_krx, '')) REGEXP 'AI|인공지능|빅테크|생성형')
 			OR JSON_CONTAINS(themes, JSON_QUOTE('2차전지'))
-			  <> (CONCAT(name, IFNULL(index_name_krx, '')) REGEXP '2차전지|배터리|전고체|리튬')""");
+				<> (CONCAT(name, IFNULL(index_name_krx, '')) REGEXP '2차전지|배터리|전고체|리튬')""");
 
 		violations.forEach((rule, condition) -> assertThat(
 			jdbc.queryForList("SELECT ticker FROM etf WHERE " + DUMMY + " AND (" + condition + ")", String.class))
