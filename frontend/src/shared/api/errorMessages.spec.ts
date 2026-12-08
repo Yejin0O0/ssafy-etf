@@ -46,6 +46,12 @@ describe('getErrorMessage', () => {
     )
   })
 
+  it('자기 자신 팔로우는 정해진 문구를 보여준다 (MVP-C18)', () => {
+    expect(getErrorMessage(new ApiError(400, 'FOLLOW_SELF_NOT_ALLOWED', []))).toBe(
+      '자기 자신은 팔로우할 수 없어요',
+    )
+  })
+
   it('표에 없는 코드는 기본 메시지를 보여준다', () => {
     expect(getErrorMessage(new ApiError(500, 'SOMETHING_NEW', []))).toBe(DEFAULT_ERROR_MESSAGE)
   })
