@@ -1,6 +1,11 @@
-import { mount } from '@vue/test-utils'
+import { mount as baseMount, RouterLinkStub } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import MemberPageHeader from './MemberPageHeader.vue'
+
+// 팔로워·팔로잉 수는 목록 링크다(MVP-C19). 라우터 없이 링크 대상만 본다.
+type HeaderProps = InstanceType<typeof MemberPageHeader>['$props']
+const mount = (component: typeof MemberPageHeader, options: { props: HeaderProps }) =>
+  baseMount(component, { ...options, global: { stubs: { RouterLink: RouterLinkStub } } })
 
 const member = {
   memberId: 2,
@@ -58,6 +63,17 @@ describe('회원 페이지 상단', () => {
     expect(wrapper.find('button').text()).toBe('팔로잉')
     expect(wrapper.text()).toContain('팔로워 3')
     expect(wrapper.get('[role="alert"]').text()).toBe('잠시 후 다시 시도해 주세요')
+  })
+
+  it('팔로워 수는 팔로워 목록, 팔로잉 수는 팔로잉 목록으로 가는 링크다', () => {
+    const wrapper = mount(MemberPageHeader, {
+      props: { member, isLoggedIn: false, pending: false, failed: false },
+    })
+    const links = wrapper.findAllComponents(RouterLinkStub)
+    expect(links.map((link) => [link.text(), link.props('to')])).toEqual([
+      ['팔로워 3', '/members/2/followers'],
+      ['팔로잉 4', '/members/2/following'],
+    ])
   })
 
   it('비회원도 팔로우를 누를 수 있고 상위 화면에 로그인을 요청한다', async () => {

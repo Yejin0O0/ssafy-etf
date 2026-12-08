@@ -26,8 +26,16 @@ defineEmits<{ follow: [] }>()
       <h1 class="text-24 font-black text-ink">{{ member.nickname }}</h1>
     </div>
     <div class="mt-4 flex gap-4 text-15 text-ink-label">
-      <span>팔로워 {{ member.followerCount }}</span>
-      <span>팔로잉 {{ member.followingCount }}</span>
+      <RouterLink
+        :to="`/members/${member.memberId}/followers`"
+        class="hover:text-ink hover:underline"
+        >팔로워 {{ member.followerCount }}</RouterLink
+      >
+      <RouterLink
+        :to="`/members/${member.memberId}/following`"
+        class="hover:text-ink hover:underline"
+        >팔로잉 {{ member.followingCount }}</RouterLink
+      >
     </div>
     <BaseButton
       v-if="!isLoggedIn || member.following !== null"
