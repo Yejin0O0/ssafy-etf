@@ -13,6 +13,7 @@
 
 | 대분류 | 파일 | MVP | Next |
 |---|---|---|---|
+| 홈 | [home.md](home.md) | 3 | 0 |
 | 인증 | [auth.md](auth.md) | 6 | 4 |
 | ETF 목록 | [etf-list.md](etf-list.md) | 8 | 2 |
 | ETF 검색 | [etf-search.md](etf-search.md) | 2 | 0 |

@@ -44,3 +44,6 @@
 | [0029](0029-no-db-dump-restore.md) | 시연과 개발에서 DB 덤프를 복원해 쓰지 않는다 | Accepted (0007 일부를 대체한다) | Architecture | 2026-12-07 |
 | [0030](0030-published-data-split-hybrid.md) | 공개본은 쌓는 테이블은 공개 기준일로, 덮어쓰는 테이블은 준비 테이블로 나눈다 | Accepted | 데이터 | 2026-12-07 |
 | [0031](0031-separate-dummy-db.md) | 더미 데이터는 운영 DB와 떨어진 더미 DB에 dummy 프로필로만 넣는다 | Accepted | Architecture | 2026-12-08 |
+| [0032](0032-home-is-landing.md) | `/`를 ETF 목록이 아닌 랜딩으로 둔다 | Proposed | 제품 | 2026-12-08 |
+| [0033](0033-index-category-separate-from-themes.md) | 홈 INDEX 카테고리는 `themes` 사전과 분리한다 | Proposed | 데이터 | 2026-12-08 |
+| [0034](0034-home-etf-index-api.md) | 홈 캐러셀은 전용 BE API `GET /api/v1/home/etf-index`로 제공한다 | Proposed | Architecture | 2026-12-08 |
