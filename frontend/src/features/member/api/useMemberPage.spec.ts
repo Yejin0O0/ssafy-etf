@@ -1,5 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
+import { onlineManager, QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -46,7 +46,7 @@ async function setup(path = '/members/2', loggedIn = true) {
     },
   })
   await flushPromises()
-  return { wrapper, router }
+  return { wrapper, router, queryClient }
 }
 
 describe('회원 페이지', () => {
@@ -90,6 +90,54 @@ describe('회원 페이지', () => {
     expect(wrapper.text()).toContain('팔로워 11')
     expect(button.text()).toBe('팔로우')
     wrapper.unmount()
+  })
+
+  it('팔로우 중에 시작된 재조회가 늦게 도착해도 성공 응답을 덮지 않는다', async () => {
+    let resolveFollow!: (value: { following: boolean; followerCount: number }) => void
+    vi.mocked(changeFollow).mockReturnValue(
+      new Promise((done) => {
+        resolveFollow = done
+      }),
+    )
+    const { wrapper, queryClient } = await setup()
+    await wrapper
+      .findAll('button')
+      .find((item) => item.text() === '팔로우')!
+      .trigger('click')
+    let resolveStale!: (value: typeof member) => void
+    vi.mocked(fetchMember).mockReturnValue(
+      new Promise((done) => {
+        resolveStale = done
+      }),
+    )
+    // 창 포커스 재조회처럼 팔로우 요청 중에 새 조회가 시작된다.
+    void queryClient.refetchQueries({ queryKey: ['member', 2, 'info'] })
+    await flushPromises()
+    resolveFollow({ following: true, followerCount: 12 })
+    await flushPromises()
+    resolveStale(member)
+    await flushPromises()
+    expect(wrapper.text()).toContain('팔로워 12')
+    expect(wrapper.findAll('button').some((item) => item.text() === '팔로잉')).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('오프라인이어도 팔로우 요청을 멈춰 두지 않고 바로 보낸다', async () => {
+    vi.mocked(changeFollow).mockRejectedValue(new Error('offline'))
+    const { wrapper } = await setup()
+    onlineManager.setOnline(false)
+    try {
+      await wrapper
+        .findAll('button')
+        .find((item) => item.text() === '팔로우')!
+        .trigger('click')
+      await flushPromises()
+      expect(changeFollow).toHaveBeenCalledWith(2, true)
+      expect(wrapper.text()).toContain('잠시 후 다시 시도해 주세요')
+    } finally {
+      onlineManager.setOnline(true)
+      wrapper.unmount()
+    }
   })
 
   it('요청 실패는 기존 상태와 수를 유지한다', async () => {

@@ -30,11 +30,15 @@ export function useMemberPage(memberId: Ref<number>, page: Ref<number>) {
     enabled: computed(() => validId.value && !!member.data.value),
   })
   const follow = useMutation({
+    // 오프라인이면 멈춰 있다가 계정이 바뀐 뒤 보내지 않도록 바로 보내고, 실패는 실패로 보인다.
+    networkMode: 'always',
     onMutate: (input) =>
       client.cancelQueries({ queryKey: infoKey(input.memberId, input.session), exact: true }),
     mutationFn: (input: { memberId: number; following: boolean; session: number }) =>
       changeFollow(input.memberId, input.following),
-    onSuccess: (result, input) => {
+    onSuccess: async (result, input) => {
+      // 요청 중에 시작된 재조회가 변경 전 상태로 늦게 도착해 성공 응답을 덮지 않게 한다.
+      await client.cancelQueries({ queryKey: infoKey(input.memberId, input.session), exact: true })
       client.setQueryData<MemberPageResponse>(infoKey(input.memberId, input.session), (old) =>
         old ? { ...old, ...result } : old,
       )
