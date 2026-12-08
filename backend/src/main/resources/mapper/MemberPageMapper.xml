@@ -14,4 +14,19 @@
     <select id="isFollowing" resultType="boolean">
         SELECT EXISTS(SELECT 1 FROM follow WHERE follower_id = #{viewerId} AND followee_id = #{memberId})
     </select>
+    <!-- 투자 스타일 결과 저장은 아직 미구현이다. findMember와 같이 저장 기능 완료 후 현재 결과를 JOIN한다. -->
+    <select id="findFollowers" resultType="com.ssafy.etf.member.FollowMemberRow">
+        SELECT m.id AS member_id, m.nickname, NULL AS profile_type
+        FROM follow f JOIN member m ON m.id = f.follower_id
+        WHERE f.followee_id = #{memberId}
+        ORDER BY f.created_at DESC, m.id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+    <select id="findFollowings" resultType="com.ssafy.etf.member.FollowMemberRow">
+        SELECT m.id AS member_id, m.nickname, NULL AS profile_type
+        FROM follow f JOIN member m ON m.id = f.followee_id
+        WHERE f.follower_id = #{memberId}
+        ORDER BY f.created_at DESC, m.id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
 </mapper>

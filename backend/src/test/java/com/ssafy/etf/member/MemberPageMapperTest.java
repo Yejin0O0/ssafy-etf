@@ -70,6 +70,52 @@ class MemberPageMapperTest {
 			.allSatisfy(row -> assertThat(row.getCommentCount()).isZero());
 	}
 
+	@Test
+	@DisplayName("팔로워·팔로잉 목록은 팔로우 시각 최신순이고 같으면 회원 ID 역순이다")
+	void followListNewestFirst() {
+		long memberA = insertMember("테스트A");
+		long memberB = insertMember("테스트B");
+		long memberC = insertMember("테스트C");
+		long memberD = insertMember("테스트D");
+		Instant base = Instant.parse("2026-12-08T00:00:00Z");
+		followMapper.insertFollow(memberA, memberB, base);
+		followMapper.insertFollow(memberC, memberB, base.plusSeconds(60));
+		followMapper.insertFollow(memberD, memberB, base);
+		assertThat(memberPageMapper.findFollowers(memberB, 0, 20)).extracting(FollowMemberRow::nickname)
+			.containsExactly("테스트C", "테스트D", "테스트A");
+		followMapper.insertFollow(memberB, memberA, base);
+		followMapper.insertFollow(memberB, memberC, base.plusSeconds(60));
+		assertThat(memberPageMapper.findFollowings(memberB, 0, 20))
+			.containsExactly(new FollowMemberRow(memberC, "테스트C", null), new FollowMemberRow(memberA, "테스트A", null));
+	}
+
+	@Test
+	@DisplayName("팔로워 21명은 20명과 1명으로 나뉘고 탈퇴한 팔로워는 목록과 수에서 빠진다")
+	void followerPaginationAndWithdrawal() {
+		long memberB = insertMember("테스트B");
+		Instant base = Instant.parse("2026-12-08T00:00:00Z");
+		long first = 0;
+		for (int i = 0; i < 21; i++) {
+			long follower = insertMember("팔로워" + i);
+			if (i == 0) {
+				first = follower;
+			}
+			followMapper.insertFollow(follower, memberB, base.plusSeconds(i));
+		}
+		assertThat(followMapper.countFollowers(memberB)).isEqualTo(21);
+		assertThat(memberPageMapper.findFollowers(memberB, 0, 20)).hasSize(20)
+			.first().extracting(FollowMemberRow::nickname).isEqualTo("팔로워20");
+		assertThat(memberPageMapper.findFollowers(memberB, 20, 20)).extracting(FollowMemberRow::nickname)
+			.containsExactly("팔로워0");
+		jdbc.update("DELETE FROM member WHERE id = ?", first);
+		// MyBatis 1차 캐시를 비우도록 기존 Mapper 쓰기를 거친다.
+		followMapper.deleteFollow(first, memberB);
+		assertThat(followMapper.countFollowers(memberB)).isEqualTo(20);
+		assertThat(memberPageMapper.findFollowers(memberB, 0, 20)).extracting(FollowMemberRow::nickname)
+			.doesNotContain("팔로워0");
+		assertThat(followMapper.countFollowings(memberB)).isZero();
+	}
+
 	private long insertMember(String nickname) {
 		NewMemberRow row = new NewMemberRow(nickname, MemberRole.USER, "2026-12-01", Instant.now());
 		memberMapper.insertMember(row);
