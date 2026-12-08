@@ -9,7 +9,7 @@
 접근권한: "전체(비회원 포함)"
 기획범위: "MVP"
 _status: ready-for-agent
-_blocked_by: [03]
+_blocked_by: ["#47"]
 ---
 
 # 팔로워·팔로잉 목록

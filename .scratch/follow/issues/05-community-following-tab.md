@@ -9,7 +9,7 @@
 접근권한: "회원"
 기획범위: "MVP"
 _status: ready-for-agent
-_blocked_by: [03]
+_blocked_by: ["#47"]
 ---
 
 # 커뮤니티 '팔로잉' 탭

@@ -9,7 +9,7 @@
 접근권한: "전체(비회원 포함). 내 정보는 회원"
 기획범위: "MVP"
 _status: ready-for-agent
-_blocked_by: [03, "auth/10", "#31", "community/07", "#18"]
+_blocked_by: ["#47", "auth/10", "#31", "community/07", "#18"]
 ---
 
 # 회원 페이지 진입점 연결

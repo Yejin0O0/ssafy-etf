@@ -17,6 +17,16 @@ public interface PostMapper {
 
 	long countPosts();
 
+	List<PostRow> findMemberPosts(
+		@Param("memberId")
+		long memberId,
+		@Param("offset")
+		long offset,
+		@Param("size")
+		int size);
+
+	long countMemberPosts(long memberId);
+
 	Optional<PostDetailRow> findPostById(
 		@Param("postId")
 		long postId);
