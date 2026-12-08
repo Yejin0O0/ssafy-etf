@@ -96,7 +96,18 @@ class EtfListServiceTest {
 		given(mapper.findPublishedBaseDate()).willReturn(null);
 
 		assertThatThrownBy(() -> service.list(EtfListSort.NET_ASSETS_DESC, 1, 20, BASE_DATE))
-			.isInstanceOf(BusinessException.class);
+			.isInstanceOf(BusinessException.class)
+			.extracting(ex -> ((BusinessException)ex).getErrorCode())
+			.isEqualTo(EtfErrorCode.ETF_LIST_BASE_DATE_CHANGED);
+	}
+
+	@Test
+	@DisplayName("모든 정렬의 sort 파라미터 값은 컨트롤러 검증 패턴을 통과하고 같은 정렬로 돌아온다")
+	void everySortMatchesParamPattern() {
+		for (EtfListSort sort : EtfListSort.values()) {
+			assertThat(sort.getParam()).matches(EtfListSort.PARAM_PATTERN);
+			assertThat(EtfListSort.fromParam(sort.getParam())).isEqualTo(sort);
+		}
 	}
 
 	private static EtfListRow row(String ticker) {

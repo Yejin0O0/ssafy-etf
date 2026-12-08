@@ -13,11 +13,7 @@
 		LEFT JOIN etf_fee f ON f.ticker = e.ticker
 		LEFT JOIN etf_risk_level r ON r.ticker = e.ticker
 		WHERE e.listing_status = 'LISTED'
-		ORDER BY
-		<choose>
-			<when test="sort.name() == 'NET_ASSETS_DESC'">(p.net_assets IS NULL) ASC, p.net_assets DESC,</when>
-		</choose>
-		e.ticker ASC
+		ORDER BY ${sort.orderBy}, e.ticker ASC
 		LIMIT #{limit} OFFSET #{offset}
 	</select>
 

@@ -30,8 +30,9 @@ public class EtfListService {
 	public EtfListResponse list(EtfListSort sort, int page, int size, LocalDate baseDate) {
 		LocalDate publishedBaseDate = etfListMapper.findPublishedBaseDate();
 		if (baseDate != null && !Objects.equals(baseDate, publishedBaseDate)) {
+			String server = publishedBaseDate == null ? "아직 공개 전" : publishedBaseDate.toString();
 			throw new BusinessException(EtfErrorCode.ETF_LIST_BASE_DATE_CHANGED,
-				"요청 기준일 " + baseDate + "이 서버 기준일 " + publishedBaseDate + "과 다릅니다.");
+				"요청 기준일 " + baseDate + "이 서버 기준일(" + server + ")과 다릅니다.");
 		}
 		long offset = (long)page * size;
 		long totalCount = etfListMapper.countListed();
