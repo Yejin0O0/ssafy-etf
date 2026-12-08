@@ -1,0 +1,407 @@
+-- 더미 ETF 목록·상세 데이터 (ADR 0030, ADR 0031, Issue #35). dummy 프로필에서만 적용된다
+-- 실제 KRX·ETFro 값과 실제 종목명·종목코드를 쓰지 않는다. 종목코드는 실제 종목코드(숫자로 시작)와 겹치지 않게
+-- 'D'와 숫자 5자리로 쓰고, 종목명·기초지수명·구성종목명에는 '더미'를 넣는다
+-- 분류 값은 docs/data/classification.md 규칙에 맞게 직접 넣는다. 저장 코드는 docs/design/erd.md 7절을 따른다
+-- 공개 테이블과 publish_state만 채운다. 준비 테이블(*_staging)은 비워 둔다
+--
+-- repeatable 마이그레이션이라 파일이 바뀌면 다시 적용된다. 다시 적용돼도 겹치지 않게
+-- etf는 종목코드로 덮어쓰고(관심 ETF·게시글이 가리킬 수 있어 지우지 않는다), 나머지 공개 테이블은 더미 종목 행을 지우고 다시 넣는다
+--
+-- 화면 경우별 종목
+-- - 시장대표: D00001~D00006 / 테마: D00007~D00012, D00028, D00032 / 커버드콜(시장대표 경로지만 아님): D00026
+-- - 레버리지·인버스: D00013(2배), D00014(-1배), D00015(-2배, 합성 H)
+-- - 단기 자금용: D00017(단기 국공채), D00018(단기금리), D00019(MMF)
+-- - 자산 유형·투자 지역: 채권 D00016·D00020(미국), 원자재 D00021·D00022(기타 해외), 부동산 D00023, 통화 D00024, 혼합 D00025, 기타 D00018
+-- - 분배 주기: 월·분기·반기·연·없음·판단 불가(D00028), 정보 미확인(D00029)
+-- - 결측: 분류·총보수·위험 수준 미확인(D00029), 구성 비중 미공개(D00030), 1년 수익률 해당 없음(D00028, 상장 1년 미만),
+--   위험 수준 확인 중(D00022)
+-- - 종가 미갱신: D00031(상장 상태, 12-03 시세가 마지막) / 상장폐지: D00032(폐지일 있음), D00033(폐지일 미확인)
+
+DROP TEMPORARY TABLE IF EXISTS dummy_etf_seed;
+DROP TEMPORARY TABLE IF EXISTS dummy_etf_market_seed;
+
+-- 기본 정보와 분류 값
+CREATE TEMPORARY TABLE dummy_etf_seed (
+	ticker                   VARCHAR(6)    NOT NULL PRIMARY KEY,
+	name                     VARCHAR(200)  NOT NULL,
+	listed_date              DATE          NOT NULL,
+	index_name               VARCHAR(200)  NOT NULL,
+	asset_class              VARCHAR(20)   NULL,
+	region                   VARCHAR(20)   NULL,
+	themes                   JSON          NOT NULL,
+	is_market_representative BOOLEAN       NULL,
+	is_short_term_cash       BOOLEAN       NULL,
+	currency_hedged          BOOLEAN       NULL,
+	yield_multiple           DECIMAL(5, 2) NULL,
+	asset_path               VARCHAR(200)  NULL,
+	market_path              VARCHAR(200)  NULL,
+	theme_code               VARCHAR(10)   NULL,
+	distribution_frequency   VARCHAR(20)   NULL,
+	return_1m                DECIMAL(10, 6) NULL,
+	return_3m                DECIMAL(10, 6) NULL,
+	return_1y                DECIMAL(10, 6) NULL,
+	return_2y                DECIMAL(10, 6) NULL,
+	listing_status           VARCHAR(10)   NOT NULL,
+	delisted_on              DATE          NULL
+);
+
+INSERT INTO dummy_etf_seed
+VALUES ('D00001', '더미 국내대표200', '2015-03-02', '더미 국내대표200 지수', 'STOCK', 'DOMESTIC', '[]', TRUE, FALSE, NULL, 1, '주식 > 시장대표 > 시장대표', '국내', '0101999', 'QUARTERLY', 2.1, 6.3, 18.4, 25.7, 'LISTED', NULL),
+       ('D00002', '더미 국내중소형150', '2016-05-10', '더미 국내중소형150 지수', 'STOCK', 'DOMESTIC', '[]', TRUE, FALSE, NULL, 1, '주식 > 시장대표 > 시장대표', '국내', '0101999', 'ANNUAL', 1.2, 3.4, 9.8, 4.5, 'LISTED', NULL),
+       ('D00003', '더미 미국대표500', '2019-08-20', '더미 미국대표500 지수', 'STOCK', 'US', '[]', TRUE, FALSE, FALSE, 1, '주식 > 시장대표 > 시장대표', '해외 > 미국', '0101999', 'QUARTERLY', 1.8, 5.2, 21.3, 48.9, 'LISTED', NULL),
+       ('D00004', '더미 미국대표500(H)', '2019-08-20', '더미 미국대표500 지수', 'STOCK', 'US', '[]', TRUE, FALSE, TRUE, 1, '주식 > 시장대표 > 시장대표', '해외 > 미국', '0101999', 'QUARTERLY', 1.5, 4.1, 17.6, 39.2, 'LISTED', NULL),
+       ('D00005', '더미 선진국대표', '2018-01-15', '더미 선진국대표 지수', 'STOCK', 'OTHER_OVERSEAS', '[]', TRUE, FALSE, FALSE, 1, '주식 > 시장대표 > 시장대표', '해외 > 선진국', '0101999', 'SEMI_ANNUAL', 0.9, 3.8, 14.2, 27.5, 'LISTED', NULL),
+       ('D00006', '더미 신흥국대표(H)', '2017-06-01', '더미 신흥국대표 지수', 'STOCK', 'OTHER_OVERSEAS', '[]', TRUE, FALSE, TRUE, 1, '주식 > 시장대표 > 시장대표', '해외 > 신흥국', '0101999', 'ANNUAL', -1.4, 2.2, 8.7, 6.1, 'LISTED', NULL),
+       ('D00007', '더미 반도체', '2012-04-02', '더미 반도체 지수', 'STOCK', 'DOMESTIC', '["반도체"]', FALSE, FALSE, NULL, 1, '주식 > 업종섹터 > 업종테마', '국내', '0101999', 'ANNUAL', 4.8, 12.6, 35.2, 41.8, 'LISTED', NULL),
+       ('D00008', '더미 인공지능', '2021-10-12', '더미 인공지능 지수', 'STOCK', 'DOMESTIC', '["AI·기술"]', FALSE, FALSE, NULL, 1, '주식 > 업종섹터 > 업종테마', '국내', '0101999', 'ANNUAL', 3.6, 9.4, 28.1, 22.3, 'LISTED', NULL),
+       ('D00009', '더미 2차전지', '2018-09-12', '더미 2차전지 지수', 'STOCK', 'DOMESTIC', '["2차전지"]', FALSE, FALSE, NULL, 1, '주식 > 업종섹터 > 업종테마', '국내', '0101999', 'ANNUAL', -3.2, -8.5, -12.4, -30.6, 'LISTED', NULL),
+       ('D00010', '더미 AI반도체', '2023-05-16', '더미 AI반도체 지수', 'STOCK', 'DOMESTIC', '["반도체", "AI·기술"]', FALSE, FALSE, NULL, 1, '주식 > 업종섹터 > 업종테마', '국내', '0101999', 'NONE', 5.1, 14.2, 39.7, 52.4, 'LISTED', NULL),
+       ('D00011', '더미 미국필라델피아반도체', '2021-08-10', '더미 미국필라델피아반도체 지수', 'STOCK', 'US', '["반도체"]', FALSE, FALSE, FALSE, 1, '주식 > 업종섹터 > 업종테마', '해외 > 미국', '0101999', 'QUARTERLY', 3.9, 11.8, 31.5, 63.2, 'LISTED', NULL),
+       ('D00012', '더미 미국빅테크10', '2022-03-08', '더미 미국빅테크10 지수', 'STOCK', 'US', '["AI·기술"]', FALSE, FALSE, FALSE, 1, '주식 > 업종섹터 > 업종테마', '해외 > 미국', '0101999', 'NONE', 2.7, 8.9, 29.4, 71.8, 'LISTED', NULL),
+       ('D00013', '더미 국내대표200레버리지', '2014-01-06', '더미 국내대표200 지수', 'STOCK', 'DOMESTIC', '[]', FALSE, FALSE, NULL, 2, '주식 > 시장대표 > 시장대표', '국내', '0301002', 'NONE', 4.0, 12.1, 33.5, 41.2, 'LISTED', NULL),
+       ('D00014', '더미 국내대표200인버스', '2014-01-06', '더미 국내대표200 지수', 'STOCK', 'DOMESTIC', '[]', FALSE, FALSE, NULL, -1, '주식 > 시장대표 > 시장대표', '국내', '0301004', 'NONE', -2.2, -6.0, -15.8, -22.4, 'LISTED', NULL),
+       ('D00015', '더미 미국대표500인버스2X(합성 H)', '2020-11-03', '더미 미국대표500 선물지수', 'STOCK', 'US', '[]', FALSE, FALSE, TRUE, -2, '주식 > 시장대표 > 시장대표', '해외 > 미국', '0301004', 'NONE', -3.7, -9.9, -32.6, -55.1, 'LISTED', NULL),
+       ('D00016', '더미 국고채3년', '2011-07-20', '더미 국고채3년 지수', 'BOND', 'DOMESTIC', '[]', FALSE, FALSE, NULL, 1, '채권 > 국공채 > 중기', '국내', '0102001', 'SEMI_ANNUAL', 0.2, 0.8, 3.1, 6.4, 'LISTED', NULL),
+       ('D00017', '더미 단기채권', '2013-02-25', '더미 단기국공채 지수', 'BOND', 'DOMESTIC', '[]', FALSE, TRUE, NULL, 1, '채권 > 국공채 > 단기', '국내', '0102001', 'MONTHLY', 0.3, 0.8, 3.3, 6.8, 'LISTED', NULL),
+       ('D00018', '더미 CD금리액티브', '2020-07-29', '더미 CD금리 지수', 'OTHER', 'DOMESTIC', '[]', FALSE, TRUE, NULL, 1, '기타 > 기타', '국내', '0108001', 'NONE', 0.3, 0.8, 3.4, 7.1, 'LISTED', NULL),
+       ('D00019', '더미 머니마켓액티브', '2023-03-14', '더미 머니마켓 지수', 'OTHER', 'DOMESTIC', '[]', FALSE, TRUE, NULL, 1, '기타 > 기타', '국내', '0108002', 'MONTHLY', 0.3, 0.8, 3.2, 6.6, 'LISTED', NULL),
+       ('D00020', '더미 미국국채10년(H)', '2021-04-06', '더미 미국국채10년 지수', 'BOND', 'US', '[]', FALSE, FALSE, TRUE, 1, '채권 > 국공채 > 장기', '해외 > 미국', '0102001', 'MONTHLY', -0.6, 1.2, 2.4, -1.8, 'LISTED', NULL),
+       ('D00021', '더미 금현물', '2021-12-15', '더미 금현물 지수', 'COMMODITY', 'DOMESTIC', '[]', FALSE, FALSE, NULL, 1, '원자재 > 귀금속 > 금', '국내', '0201001', 'NONE', 1.9, 7.4, 24.8, 46.3, 'LISTED', NULL),
+       ('D00022', '더미 원유선물(H)', '2016-12-27', '더미 원유선물 지수', 'COMMODITY', 'OTHER_OVERSEAS', '[]', FALSE, FALSE, TRUE, 1, '원자재 > 에너지 > 원유', '해외 > 기타', '0203001', 'NONE', -4.5, -2.1, -9.3, -14.7, 'LISTED', NULL),
+       ('D00023', '더미 리츠부동산', '2020-08-07', '더미 리츠 지수', 'REAL_ESTATE', 'DOMESTIC', '[]', FALSE, FALSE, NULL, 1, '부동산 > 리츠', '국내', '0401001', 'MONTHLY', 0.7, 1.9, 5.6, 3.2, 'LISTED', NULL),
+       ('D00024', '더미 미국달러선물', '2016-12-27', '더미 미국달러선물 지수', 'CURRENCY', 'DOMESTIC', '[]', FALSE, FALSE, NULL, 1, '통화 > 달러', '국내', '0501001', 'NONE', 0.4, 1.7, 4.2, 8.9, 'LISTED', NULL),
+       ('D00025', '더미 자산배분혼합', '2019-03-19', '더미 주식채권혼합 지수', 'MIXED', 'DOMESTIC', '[]', FALSE, FALSE, NULL, 1, '혼합자산 > 주식혼합', '국내', '0601001', 'QUARTERLY', 0.8, 2.6, 7.9, 12.3, 'LISTED', NULL),
+       ('D00026', '더미 미국배당커버드콜액티브', '2023-06-20', '더미 미국배당 지수', 'STOCK', 'US', '[]', FALSE, FALSE, FALSE, 1, '주식 > 시장대표 > 시장대표', '해외 > 미국', '0101999', 'MONTHLY', 0.6, 2.3, 9.1, 15.4, 'LISTED', NULL),
+       ('D00027', '더미 국내고배당TR', '2022-01-11', '더미 국내고배당 지수', 'STOCK', 'DOMESTIC', '[]', FALSE, FALSE, NULL, 1, '주식 > 전략 > 배당', '국내', '0101999', 'NONE', 1.5, 4.7, 16.2, 28.9, 'LISTED', NULL),
+       ('D00028', '더미 전고체배터리', '2026-09-15', '더미 전고체배터리 지수', 'STOCK', 'DOMESTIC', '["2차전지"]', FALSE, FALSE, NULL, 1, '주식 > 업종섹터 > 업종테마', '국내', '0101999', 'UNDETERMINED', 6.2, NULL, NULL, NULL, 'LISTED', NULL),
+       ('D00029', '더미 분류미확인', '2026-01-05', '더미 분류미확인 지수', NULL, NULL, '[]', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'LISTED', NULL),
+       ('D00030', '더미 비중미공개액티브', '2024-02-20', '더미 액티브 비교지수', 'STOCK', 'DOMESTIC', '[]', FALSE, FALSE, NULL, 1, '주식 > 전략 > 액티브', '국내', '0101999', 'ANNUAL', 2.4, 5.9, 19.7, 26.1, 'LISTED', NULL),
+       ('D00031', '더미 국내소비재', '2019-10-01', '더미 국내소비재 지수', 'STOCK', 'DOMESTIC', '[]', FALSE, FALSE, NULL, 1, '주식 > 업종섹터 > 업종테마', '국내', '0101999', 'ANNUAL', -0.8, 1.1, 4.3, -2.7, 'LISTED', NULL),
+       ('D00032', '더미 메모리', '2018-05-08', '더미 메모리 지수', 'STOCK', 'DOMESTIC', '["반도체"]', FALSE, FALSE, NULL, 1, '주식 > 업종섹터 > 업종테마', '국내', '0101999', 'ANNUAL', -6.1, -15.3, -22.8, -35.4, 'DELISTED', '2026-12-02'),
+       ('D00033', '더미 국내바이오', '2017-11-14', '더미 국내바이오 지수', 'STOCK', 'DOMESTIC', '[]', FALSE, FALSE, NULL, 1, '주식 > 업종섹터 > 업종테마', '국내', '0101999', 'NONE', -7.4, -18.2, -29.5, -41.3, 'DELISTED', NULL);
+
+-- 시세·보수·위험 수준의 바탕값. 순자산총액은 억 원, 거래대금은 백만 원, 총보수는 퍼센트
+-- 위험 수준과 변동성은 손으로 정한 값이다(시세 이력으로 다시 계산하지 않는다). 산출 방식과 주간 수익률 개수는
+-- 아래 위험 수준 INSERT가 상장일과 시세 이력 기간으로 정한다
+CREATE TEMPORARY TABLE dummy_etf_market_seed (
+	ticker             VARCHAR(6)     NOT NULL PRIMARY KEY,
+	last_price_date    DATE           NOT NULL,
+	close_price        BIGINT         NOT NULL,
+	net_assets_eok     BIGINT         NOT NULL,
+	trade_value_mil    BIGINT         NOT NULL,
+	total_fee          DECIMAL(10, 6) NULL,
+	risk_level         TINYINT        NULL,
+	volatility         DECIMAL(6, 4)  NULL,
+	risk_missing_reason VARCHAR(50)   NULL
+);
+
+INSERT INTO dummy_etf_market_seed
+VALUES ('D00001', '2026-12-07', 36450, 72000, 98000, 0.150, 2, 0.1820, NULL),
+       ('D00002', '2026-12-07', 14200, 8500, 4200, 0.150, 2, 0.2105, NULL),
+       ('D00003', '2026-12-07', 18900, 95000, 65000, 0.070, 3, 0.1420, NULL),
+       ('D00004', '2026-12-07', 16200, 21000, 8800, 0.090, 3, 0.1395, NULL),
+       ('D00005', '2026-12-07', 12850, 6300, 1500, 0.200, 3, 0.1288, NULL),
+       ('D00006', '2026-12-07', 10450, 2100, 600, 0.350, 2, 0.1710, NULL),
+       ('D00007', '2026-12-07', 41200, 15800, 52000, 0.450, 1, 0.3215, NULL),
+       ('D00008', '2026-12-07', 15800, 5200, 18000, 0.500, 1, 0.3480, NULL),
+       ('D00009', '2026-12-07', 9850, 11800, 41000, 0.450, 1, 0.4102, NULL),
+       ('D00010', '2026-12-07', 13400, 7600, 27000, 0.490, 1, 0.3876, NULL),
+       ('D00011', '2026-12-07', 22100, 18400, 31000, 0.490, 1, 0.3367, NULL),
+       ('D00012', '2026-12-07', 17650, 9300, 14500, 0.490, 1, 0.2954, NULL),
+       ('D00013', '2026-12-07', 23800, 19500, 145000, 0.640, 1, 0.3640, NULL),
+       ('D00014', '2026-12-07', 4120, 9800, 62000, 0.640, 2, 0.1815, NULL),
+       ('D00015', '2026-12-07', 3180, 2600, 9800, 0.680, 1, 0.3602, NULL),
+       ('D00016', '2026-12-07', 104500, 42000, 3500, 0.050, 5, 0.0285, NULL),
+       ('D00017', '2026-12-07', 106200, 28000, 2100, 0.050, 6, 0.0042, NULL),
+       ('D00018', '2026-12-07', 54300, 78000, 8400, 0.020, 6, 0.0011, NULL),
+       ('D00019', '2026-12-07', 103800, 31000, 5100, 0.050, 6, 0.0009, NULL),
+       ('D00020', '2026-12-07', 9250, 8800, 2300, 0.150, 4, 0.0712, NULL),
+       ('D00021', '2026-12-07', 18750, 12500, 9700, 0.190, 3, 0.1356, NULL),
+       ('D00022', '2026-12-07', 6820, 1900, 3200, 0.690, NULL, NULL, 'CHECKING'),
+       ('D00023', '2026-12-07', 4980, 3600, 900, 0.290, 3, 0.1123, NULL),
+       ('D00024', '2026-12-07', 13650, 4800, 6600, 0.450, 4, 0.0805, NULL),
+       ('D00025', '2026-12-07', 11320, 1700, 300, 0.250, 4, 0.0890, NULL),
+       ('D00026', '2026-12-07', 10150, 14600, 21000, 0.390, 3, 0.1180, NULL),
+       ('D00027', '2026-12-07', 15400, 3900, 1100, 0.290, 2, 0.1655, NULL),
+       ('D00028', '2026-12-07', 11850, 850, 4600, 0.450, 1, NULL, NULL),
+       ('D00029', '2026-12-07', 10300, 600, 250, NULL, NULL, NULL, NULL),
+       ('D00030', '2026-12-07', 21900, 4300, 2800, 0.690, 2, 0.2210, NULL),
+       ('D00031', '2026-12-03', 8930, 1200, 150, 0.400, 2, 0.1988, NULL),
+       ('D00032', '2026-12-01', 7640, 900, 400, 0.450, 1, 0.3755, NULL),
+       ('D00033', '2026-11-30', 5210, 700, 300, 0.450, 1, 0.4410, NULL);
+
+DELETE FROM etf_current_price WHERE ticker LIKE 'D%';
+DELETE FROM etf_price_daily WHERE ticker LIKE 'D%';
+DELETE FROM etf_fee WHERE ticker LIKE 'D%';
+DELETE FROM etf_holding WHERE ticker LIKE 'D%';
+DELETE FROM etf_holding_top10_snapshot WHERE ticker LIKE 'D%';
+DELETE FROM etf_distribution WHERE ticker LIKE 'D%';
+DELETE FROM etf_risk_level WHERE ticker LIKE 'D%';
+
+-- ETFro 기준일은 2026-12-04, 마지막 성공 수집일은 공개 기준일(2026-12-07). 상장폐지 종목은 마지막 시세일까지다
+-- 상장폐지는 처음 빠진 거래일(마지막 시세일 다음 거래일)을 감지일로 둔다
+INSERT INTO etf (ticker, name, isin, issuer, listed_date, index_name_krx, index_name_etfro, asset_class, region, themes,
+                 is_market_representative, is_short_term_cash, currency_hedged, yield_multiple, asset_path, market_path,
+                 theme_code, distribution_frequency, return_1m, return_3m, return_1y, return_2y, etfro_as_of,
+                 etfro_last_success_date, holdings_as_of, listing_status, missing_since, delisted_detected_on,
+                 delisted_on, created_at, updated_at)
+SELECT *
+FROM (SELECT s.ticker,
+             s.name,
+             NULL AS isin,
+             IF(CAST(SUBSTRING(s.ticker, 2) AS SIGNED) % 2 = 1, '더미자산운용', '샘플더미운용') AS issuer,
+             s.listed_date,
+             s.index_name AS index_name_krx,
+             IF(s.asset_path IS NULL, NULL, s.index_name) AS index_name_etfro,
+             s.asset_class,
+             s.region,
+             s.themes,
+             s.is_market_representative,
+             s.is_short_term_cash,
+             s.currency_hedged,
+             s.yield_multiple,
+             s.asset_path,
+             s.market_path,
+             s.theme_code,
+             s.distribution_frequency,
+             s.return_1m,
+             s.return_3m,
+             s.return_1y,
+             s.return_2y,
+             LEAST(DATE '2026-12-04', m.last_price_date) AS etfro_as_of,
+             IF(s.listing_status = 'DELISTED', m.last_price_date, DATE '2026-12-07') AS etfro_last_success_date,
+             LEAST(DATE '2026-12-04', m.last_price_date) AS holdings_as_of,
+             s.listing_status,
+             IF(s.listing_status = 'DELISTED', next_day.base_date, NULL) AS missing_since,
+             IF(s.listing_status = 'DELISTED', next_day.base_date, NULL) AS delisted_detected_on,
+             s.delisted_on,
+             TIMESTAMP '2026-12-01 00:00:00' AS created_at,
+             TIMESTAMP '2026-12-07 00:00:00' AS updated_at
+      FROM dummy_etf_seed s
+      JOIN dummy_etf_market_seed m ON m.ticker = s.ticker
+      LEFT JOIN (VALUES ROW (DATE '2026-11-30', DATE '2026-12-01'),
+                        ROW (DATE '2026-12-01', DATE '2026-12-02'),
+                        ROW (DATE '2026-12-02', DATE '2026-12-03'),
+                        ROW (DATE '2026-12-03', DATE '2026-12-04'),
+                        ROW (DATE '2026-12-04', DATE '2026-12-07')) AS next_day (prev_date, base_date)
+             ON next_day.prev_date = m.last_price_date) AS d
+ON DUPLICATE KEY UPDATE name                     = d.name,
+                        isin                     = d.isin,
+                        issuer                   = d.issuer,
+                        listed_date              = d.listed_date,
+                        index_name_krx           = d.index_name_krx,
+                        index_name_etfro         = d.index_name_etfro,
+                        asset_class              = d.asset_class,
+                        region                   = d.region,
+                        themes                   = d.themes,
+                        is_market_representative = d.is_market_representative,
+                        is_short_term_cash       = d.is_short_term_cash,
+                        currency_hedged          = d.currency_hedged,
+                        yield_multiple           = d.yield_multiple,
+                        asset_path               = d.asset_path,
+                        market_path              = d.market_path,
+                        theme_code               = d.theme_code,
+                        distribution_frequency   = d.distribution_frequency,
+                        return_1m                = d.return_1m,
+                        return_3m                = d.return_3m,
+                        return_1y                = d.return_1y,
+                        return_2y                = d.return_2y,
+                        etfro_as_of              = d.etfro_as_of,
+                        etfro_last_success_date  = d.etfro_last_success_date,
+                        holdings_as_of           = d.holdings_as_of,
+                        listing_status           = d.listing_status,
+                        missing_since            = d.missing_since,
+                        delisted_detected_on     = d.delisted_detected_on,
+                        delisted_on              = d.delisted_on,
+                        updated_at               = d.updated_at;
+
+-- 일별 시세. 2023-11-27(공개 기준일에서 157주 전)부터 마지막 시세일까지 평일마다 한 행. 상장일 전은 넣지 않는다
+-- 위험 수준 산출 방식(156주·52~155주·52주 미만)이 이 기간과 맞는다. 휴장일은 따로 빼지 않는다
+-- 종가는 1년 수익률만큼 기울어진 추세에 ±1% 안의 흔들림을 더한 값이다
+INSERT INTO etf_price_daily (ticker, base_date, close_price, change_price, change_rate, open_price, high_price, low_price,
+                             volume, trade_value, market_cap, net_assets, nav, listed_shares, collected_at)
+SELECT p.ticker,
+       p.base_date,
+       p.close_price,
+       p.close_price - p.prev_close,
+       ROUND((p.close_price - p.prev_close) / p.prev_close * 100, 6),
+       IFNULL(p.prev_close, p.close_price),
+       ROUND(GREATEST(IFNULL(p.prev_close, p.close_price), p.close_price) * 1.003),
+       ROUND(LEAST(IFNULL(p.prev_close, p.close_price), p.close_price) * 0.997),
+       ROUND(p.trade_value / p.close_price),
+       p.trade_value,
+       ROUND(p.net_assets / ROUND(p.close_price * 1.0005, 2)) * p.close_price,
+       p.net_assets,
+       ROUND(p.close_price * 1.0005, 2),
+       ROUND(p.net_assets / ROUND(p.close_price * 1.0005, 2)),
+       TIMESTAMP(p.base_date, '09:00:00')
+FROM (SELECT q.*, LAG(q.close_price) OVER (PARTITION BY q.ticker ORDER BY q.base_date) AS prev_close
+      FROM (SELECT m.ticker,
+                   t.base_date,
+                   ROUND(m.close_price
+                       * GREATEST(0.3, 1 - DATEDIFF(DATE '2026-12-07', t.base_date) / 365 * IFNULL(s.return_1y, 0) / 100)
+                       * (1 + (MOD(CAST(SUBSTRING(m.ticker, 2) AS SIGNED) * 7
+                           + DATEDIFF(DATE '2026-12-07', t.base_date) * 3, 11) - 5) * 0.002)) AS close_price,
+                   m.trade_value_mil * 1000000
+                       * (10 + MOD(CAST(SUBSTRING(m.ticker, 2) AS SIGNED) + DATEDIFF(DATE '2026-12-07', t.base_date), 5))
+                       DIV 10 AS trade_value,
+                   m.net_assets_eok * 100000000 AS net_assets
+            FROM dummy_etf_market_seed m
+            JOIN dummy_etf_seed s ON s.ticker = m.ticker
+            JOIN (SELECT DATE_ADD(DATE '2023-11-27', INTERVAL d.n DAY) AS base_date
+                  FROM (SELECT a.n + b.n * 10 + c.n * 100 + e.n * 1000 AS n
+                        FROM (VALUES ROW (0), ROW (1), ROW (2), ROW (3), ROW (4), ROW (5), ROW (6), ROW (7), ROW (8),
+                                     ROW (9)) AS a (n)
+                        CROSS JOIN (VALUES ROW (0), ROW (1), ROW (2), ROW (3), ROW (4), ROW (5), ROW (6), ROW (7),
+                                           ROW (8), ROW (9)) AS b (n)
+                        CROSS JOIN (VALUES ROW (0), ROW (1), ROW (2), ROW (3), ROW (4), ROW (5), ROW (6), ROW (7),
+                                           ROW (8), ROW (9)) AS c (n)
+                        CROSS JOIN (VALUES ROW (0), ROW (1)) AS e (n)) AS d
+                  WHERE DAYOFWEEK(DATE_ADD(DATE '2023-11-27', INTERVAL d.n DAY)) BETWEEN 2 AND 6) AS t
+                 ON t.base_date BETWEEN s.listed_date AND m.last_price_date) AS q) AS p;
+
+-- 공개 기준일. 한 행(id = 1)
+INSERT INTO publish_state (id, published_base_date, published_at)
+VALUES (1, '2026-12-07', '2026-12-07 04:00:00')
+AS d
+ON DUPLICATE KEY UPDATE published_base_date = d.published_base_date,
+                        published_at        = d.published_at;
+
+-- 종가 스냅샷. 공개 때처럼 종목별 가장 최근 시세 행으로 만들고, 공개 기준일보다 오래되면 종가 미갱신이다
+INSERT INTO etf_current_price (ticker, price_base_date, close_price, change_rate, trade_value, net_assets, is_stale)
+SELECT d.ticker,
+       d.base_date,
+       d.close_price,
+       IF(d.base_date < p.published_base_date, NULL, d.change_rate),
+       IF(d.base_date < p.published_base_date, NULL, d.trade_value),
+       d.net_assets,
+       d.base_date < p.published_base_date
+FROM (SELECT x.*, ROW_NUMBER() OVER (PARTITION BY x.ticker ORDER BY x.base_date DESC) AS recency
+      FROM etf_price_daily x
+      WHERE x.ticker LIKE 'D%') AS d
+JOIN publish_state p ON p.id = 1
+WHERE d.recency = 1;
+
+-- 보수. 총보수를 세부 항목으로 나눠 둔다. 총보수가 없으면(미확인) 세부 항목도 비운다
+INSERT INTO etf_fee (ticker, total_fee, ter, trading_cost, components, as_of)
+SELECT m.ticker,
+       m.total_fee,
+       m.total_fee + 0.012,
+       IF(m.total_fee IS NULL, NULL, 0.01 + MOD(CAST(SUBSTRING(m.ticker, 2) AS SIGNED), 5) * 0.01),
+       IF(m.total_fee IS NULL, NULL,
+          JSON_OBJECT('운용보수', ROUND(m.total_fee * 0.8, 6),
+                      '판매보수', ROUND(m.total_fee * 0.1, 6),
+                      '수탁보수', ROUND(m.total_fee * 0.05, 6),
+                      '사무관리보수', m.total_fee - ROUND(m.total_fee * 0.8, 6) - ROUND(m.total_fee * 0.1, 6)
+                          - ROUND(m.total_fee * 0.05, 6))),
+       e.etfro_as_of
+FROM dummy_etf_market_seed m
+JOIN etf e ON e.ticker = m.ticker;
+
+-- 구성종목. 종목 11개와 현금 1행. 전체 보기(10개 초과)가 나오게 12행이다
+-- 비중은 현금을 뺀 퍼센트이고, D00030은 비중을 주지 않은 경우(미공개)다
+INSERT INTO etf_holding (ticker, holding_rank, name, name_ko, symbol, code, market, weight, evaluation_amount, unit_per_cu,
+                         is_cash_or_derivative)
+SELECT e.ticker,
+       h.holding_rank,
+       h.holding_name,
+       h.holding_name,
+       NULL,
+       IF(h.is_cash, NULL, CONCAT('DM', LPAD(h.holding_rank, 4, '0'))),
+       IF(h.is_cash, NULL, IF(e.region IS NULL OR e.region = 'DOMESTIC', '국내', '해외')),
+       IF(e.ticker = 'D00030', NULL, h.weight),
+       IF(e.ticker = 'D00030', NULL, ROUND(m.net_assets_eok * 100000000 * IFNULL(h.weight, 2) / 100 * 0.98, 2)),
+       IF(h.is_cash, NULL, 120 - h.holding_rank * 9),
+       h.is_cash
+FROM etf e
+JOIN dummy_etf_market_seed m ON m.ticker = e.ticker
+JOIN (SELECT n.holding_rank,
+             n.weight,
+             n.holding_rank = 12 AS is_cash,
+             g.asset_group,
+             CASE g.asset_group WHEN 'BOND' THEN n.bond_name WHEN 'REAL' THEN n.real_name ELSE n.stock_name END
+                 AS holding_name
+      FROM (VALUES ROW (1, 20, '더미전자', '더미국고채 2029-06', '더미 기초자산 근월물'),
+                   ROW (2, 15, '더미반도체소재', '더미국고채 2031-12', '더미 기초자산 차월물'),
+                   ROW (3, 12, '더미화학', '더미통안채 2027-03', '더미 기초자산 3월물'),
+                   ROW (4, 10, '더미자동차', '더미국고채 2028-09', '더미 기초자산 6월물'),
+                   ROW (5, 9, '더미금융지주', '더미산금채 2027-11', '더미 기초자산 9월물'),
+                   ROW (6, 8, '더미바이오', '더미국고채 2033-06', '더미 기초자산 12월물'),
+                   ROW (7, 7, '더미소프트웨어', '더미통안채 2027-09', '더미 실물 보관분 A'),
+                   ROW (8, 6, '더미통신', '더미국고채 2030-03', '더미 실물 보관분 B'),
+                   ROW (9, 5, '더미건설', '더미중기채 2028-03', '더미 실물 보관분 C'),
+                   ROW (10, 4, '더미식품', '더미국고채 2034-12', '더미 실물 보관분 D'),
+                   ROW (11, 4, '더미유통', '더미통안채 2027-12', '더미 실물 보관분 E'),
+                   ROW (12, NULL, '원화예금', '원화예금', '원화예금'))
+               AS n (holding_rank, weight, stock_name, bond_name, real_name)
+      CROSS JOIN (VALUES ROW ('STOCK'), ROW ('BOND'), ROW ('REAL')) AS g (asset_group)) AS h
+     ON h.asset_group = CASE
+                            WHEN e.asset_class IN ('BOND', 'OTHER') THEN 'BOND'
+                            WHEN e.asset_class IN ('COMMODITY', 'CURRENCY') THEN 'REAL'
+                            ELSE 'STOCK' END
+WHERE e.ticker LIKE 'D%';
+
+-- 상위 10종목 스냅샷. 구성 기준일 하루치만 둔다
+INSERT INTO etf_holding_top10_snapshot (ticker, base_date, holding_rank, name, code, weight)
+SELECT h.ticker, e.holdings_as_of, h.holding_rank, h.name, h.code, h.weight
+FROM etf_holding h
+JOIN etf e ON e.ticker = h.ticker
+WHERE h.ticker LIKE 'D%'
+  AND h.holding_rank <= 10
+  AND NOT h.is_cash_or_derivative;
+
+-- 분배금. 2025-12 ~ 2026-11 월말을 지급기준일로, 분배 주기에 맞는 달에만 넣는다. 상장일 전·상장폐지 뒤 달은 넣지 않는다
+-- 월 12회, 분기 4회(1·4·7·10월), 반기 2회(4·10월), 연 1회(4월), 판단 불가는 상장 뒤 1회(10월), 없음·정보 미확인은 0회
+INSERT INTO etf_distribution (ticker, record_date, pay_date, amount_per_share, updated_at)
+SELECT e.ticker,
+       r.record_date,
+       DATE_ADD(r.record_date, INTERVAL 3 DAY),
+       ROUND(m.close_price * CASE e.distribution_frequency
+                                 WHEN 'MONTHLY' THEN 0.004
+                                 WHEN 'QUARTERLY' THEN 0.005
+                                 WHEN 'SEMI_ANNUAL' THEN 0.009
+                                 ELSE 0.012 END),
+       TIMESTAMP '2026-12-07 00:00:00'
+FROM etf e
+JOIN dummy_etf_market_seed m ON m.ticker = e.ticker
+JOIN (SELECT LAST_DAY(DATE_SUB(DATE '2026-11-01', INTERVAL n.months_ago MONTH)) AS record_date
+      FROM (VALUES ROW (0), ROW (1), ROW (2), ROW (3), ROW (4), ROW (5), ROW (6), ROW (7), ROW (8), ROW (9), ROW (10),
+                   ROW (11)) AS n (months_ago)) AS r
+     ON r.record_date BETWEEN e.listed_date AND m.last_price_date
+WHERE e.ticker LIKE 'D%'
+  AND CASE e.distribution_frequency
+          WHEN 'MONTHLY' THEN TRUE
+          WHEN 'QUARTERLY' THEN MONTH(r.record_date) IN (1, 4, 7, 10)
+          WHEN 'SEMI_ANNUAL' THEN MONTH(r.record_date) IN (4, 10)
+          WHEN 'ANNUAL' THEN MONTH(r.record_date) = 4
+          WHEN 'UNDETERMINED' THEN MONTH(r.record_date) = 10
+          ELSE FALSE END;
+
+-- 위험 수준. 계산 기준일은 공개 기준일(상장폐지 종목은 마지막 시세일)
+-- 주간 수익률 개수는 시세 이력(2023-11-27 또는 상장일부터 계산 기준일까지)의 주 수이고 156개에서 자른다
+-- 산출 방식은 개수로 정한다(risk-level.md 1-4). 확인 중이면 개수를 두지 않는다
+INSERT INTO etf_risk_level (ticker, risk_level, volatility, calc_base_date, method, weeks_used, missing_reason)
+SELECT r.ticker,
+       r.risk_level,
+       r.volatility,
+       r.calc_base_date,
+       CASE
+           WHEN r.risk_level IS NULL THEN NULL
+           WHEN r.weeks_used >= 156 THEN 'STANDARD'
+           WHEN r.weeks_used >= 52 THEN 'SHORT_HISTORY'
+           ELSE 'ASSET_CLASS' END,
+       r.weeks_used,
+       r.risk_missing_reason
+FROM (SELECT m.ticker,
+             m.risk_level,
+             m.volatility,
+             LEAST(DATE '2026-12-07', m.last_price_date) AS calc_base_date,
+             IF(m.risk_missing_reason = 'CHECKING', NULL,
+                LEAST(156, DATEDIFF(LEAST(DATE '2026-12-07', m.last_price_date),
+                                    GREATEST(DATE '2023-11-27', s.listed_date)) DIV 7)) AS weeks_used,
+             m.risk_missing_reason
+      FROM dummy_etf_market_seed m
+      JOIN dummy_etf_seed s ON s.ticker = m.ticker) AS r;
+
+DROP TEMPORARY TABLE dummy_etf_seed;
+DROP TEMPORARY TABLE dummy_etf_market_seed;
