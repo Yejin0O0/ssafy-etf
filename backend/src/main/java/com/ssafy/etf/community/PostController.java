@@ -11,6 +11,7 @@ import com.ssafy.etf.auth.AuthenticatedMember;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -40,6 +41,8 @@ public class PostController {
 	}
 
 	@Operation(summary = "게시글 상세 조회")
+	@ApiResponse(responseCode = "200", description = "조회 성공")
+	@ApiResponse(responseCode = "404", description = "POST_NOT_FOUND")
 	@GetMapping("/posts/{postId}")
 	public PostDetailItem getPostDetail(
 		@PathVariable

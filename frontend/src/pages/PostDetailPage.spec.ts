@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import { mount } from '@vue/test-utils'
 import { RouterLinkStub } from '@vue/test-utils'
+import { ApiError } from '@/shared/api'
 import PostDetailPage from './PostDetailPage.vue'
 import type { PostDetailItem } from '@/features/community'
 
@@ -34,17 +35,22 @@ const basePost: PostDetailItem = {
   etfIsDelisted: null,
 }
 
-function mountWith(overrides: Partial<PostDetailItem> = {}, { isError = false } = {}) {
+function mountWith(overrides: Partial<PostDetailItem> = {}, { error = null as Error | null } = {}) {
+  const isError = error !== null
   vi.mocked(usePostDetail).mockReturnValue({
     data: ref(isError ? undefined : { ...basePost, ...overrides }),
     isPending: ref(false),
     isError: ref(isError),
-  } as ReturnType<typeof usePostDetail>)
+    error: ref(error),
+    refetch: vi.fn<() => void>(),
+  } as unknown as ReturnType<typeof usePostDetail>)
   return mount(PostDetailPage, {
     global: {
       stubs: {
         RouterLink: RouterLinkStub,
         AppLayout: { template: '<slot />' },
+        BaseErrorState: { template: '<div>오류</div>', emits: ['retry'] },
+        BaseSkeleton: { template: '<div />' },
       },
     },
   })
@@ -85,8 +91,15 @@ describe('PostDetailPage', () => {
     expect(w.text()).not.toContain('(수정됨)')
   })
 
-  it('조회 오류가 발생하면 "찾을 수 없는 글이에요"를 표시한다', () => {
-    const w = mountWith({}, { isError: true })
+  it('POST_NOT_FOUND 오류면 "찾을 수 없는 글이에요"를 표시한다', () => {
+    const w = mountWith({}, { error: new ApiError(404, 'POST_NOT_FOUND', []) })
     expect(w.text()).toContain('찾을 수 없는 글이에요')
+    expect(w.text()).not.toContain('오류')
+  })
+
+  it('서버 오류면 BaseErrorState를 표시한다', () => {
+    const w = mountWith({}, { error: new ApiError(500, 'INTERNAL_ERROR', []) })
+    expect(w.text()).toContain('오류')
+    expect(w.text()).not.toContain('찾을 수 없는 글이에요')
   })
 })

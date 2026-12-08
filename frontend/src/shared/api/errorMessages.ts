@@ -27,6 +27,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   AUTH_TOKEN_INVALID: '로그인이 끝났어요. 다시 로그인해 주세요.',
   AUTH_REFRESH_INVALID: '로그인이 끝났어요. 다시 로그인해 주세요.',
   AUTH_REFRESH_REUSED: '보안을 위해 로그아웃했어요. 다시 로그인해 주세요.',
+  // 커뮤니티 (MVP-C02). 삭제된 글에 댓글 쓰기·수정·삭제 시에도 같은 코드가 나온다
+  POST_NOT_FOUND: '찾을 수 없는 글이에요',
 }
 
 export function getErrorMessage(error: unknown): string {
