@@ -110,6 +110,13 @@ class EtfListServiceTest {
 		}
 	}
 
+	@Test
+	@DisplayName("기본 정렬 값은 검증 패턴을 통과하고 순자산총액순이다")
+	void defaultSortMatchesParamPattern() {
+		assertThat(EtfListSort.DEFAULT_PARAM).matches(EtfListSort.PARAM_PATTERN);
+		assertThat(EtfListSort.fromParam(EtfListSort.DEFAULT_PARAM)).isEqualTo(EtfListSort.NET_ASSETS_DESC);
+	}
+
 	private static EtfListRow row(String ticker) {
 		EtfListRow row = new EtfListRow();
 		row.setTicker(ticker);
