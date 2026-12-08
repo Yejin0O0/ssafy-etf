@@ -1,9 +1,12 @@
 package com.ssafy.etf.interestetf;
 
 import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.Optional;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.etf.etf.EtfErrorCode;
@@ -30,12 +33,12 @@ public class InterestEtfService {
 	/**
 	 * 관심 ETF에 추가한다. 이미 찜했으면 처음 찜한 시각 그대로 성공한다(멱등). 상장폐지 ETF도 받는다.
 	 */
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public InterestEtf add(long memberId, String ticker) {
-		lockMember(memberId);
 		ensureEtfExists(ticker);
+		lockMember(memberId);
 		Optional<InterestEtf> existing = interestEtfMapper.findAddedAt(memberId, ticker)
-			.map(addedAt -> new InterestEtf(ticker, addedAt));
+			.map(addedAt -> new InterestEtf(ticker, addedAt.toInstant(ZoneOffset.UTC)));
 		if (existing.isPresent()) {
 			return existing.get();
 		}
@@ -44,17 +47,17 @@ public class InterestEtfService {
 				"관심 ETF는 " + LIMIT + "개까지 담을 수 있습니다.");
 		}
 		InterestEtf added = new InterestEtf(ticker, clock.instant());
-		interestEtfMapper.insert(memberId, ticker, added.addedAt());
+		interestEtfMapper.insert(memberId, ticker, LocalDateTime.ofInstant(added.addedAt(), ZoneOffset.UTC));
 		return added;
 	}
 
 	/**
 	 * 관심 ETF에서 해제한다. 찜하지 않은 ETF여도 성공한다(멱등).
 	 */
-	@Transactional
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public void remove(long memberId, String ticker) {
-		lockMember(memberId);
 		ensureEtfExists(ticker);
+		lockMember(memberId);
 		interestEtfMapper.delete(memberId, ticker);
 	}
 

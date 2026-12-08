@@ -32,4 +32,30 @@
         WHERE deleted_at IS NULL
     </select>
 
+    <!-- AC: 삭제된 글은 없는 것과 같이 처리 (POST_NOT_FOUND, MVP-C02)                      -->
+    <!-- character_type JOIN은 risk_profile_result 테이블 생성 후 복원 예정                   -->
+    <select id="findPostById" resultType="com.ssafy.etf.community.PostDetailRow">
+        SELECT p.id,
+               p.member_id,
+               p.title,
+               p.content,
+               m.nickname                                                      AS author_nickname,
+               NULL                                                            AS character_type,
+               p.created_at,
+               p.updated_at,
+               COUNT(CASE WHEN c.deleted_at IS NULL THEN 1 END)               AS comment_count,
+               p.etf_ticker,
+               CASE WHEN p.etf_ticker IS NULL THEN NULL
+                    WHEN e.listing_status = 'DELISTED' THEN TRUE
+                    ELSE FALSE END                                             AS etf_is_delisted
+        FROM post p
+                 LEFT JOIN member m ON m.id = p.member_id
+                 LEFT JOIN comment c ON c.post_id = p.id
+                 LEFT JOIN etf e ON e.ticker = p.etf_ticker
+        WHERE p.id = #{postId}
+          AND p.deleted_at IS NULL
+        GROUP BY p.id, p.member_id, p.title, p.content, m.nickname,
+                 p.created_at, p.updated_at, p.etf_ticker, e.listing_status
+    </select>
+
 </mapper>

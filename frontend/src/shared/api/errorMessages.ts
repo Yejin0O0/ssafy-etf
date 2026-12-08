@@ -31,6 +31,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   ETF_NOT_FOUND: '찾을 수 없는 ETF예요',
   // 관심 ETF (MVP-W01)
   INTEREST_ETF_LIMIT_EXCEEDED: '관심 ETF는 30개까지 담을 수 있어요',
+  // 커뮤니티 (MVP-C02). 삭제된 글에 댓글 쓰기·수정·삭제 시에도 같은 코드가 나온다
+  POST_NOT_FOUND: '찾을 수 없는 글이에요',
 }
 
 export function getErrorMessage(error: unknown): string {

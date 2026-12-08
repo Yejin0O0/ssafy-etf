@@ -1,6 +1,6 @@
 package com.ssafy.etf.interestetf;
 
-import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 import org.apache.ibatis.annotations.Mapper;
@@ -17,13 +17,13 @@ public interface InterestEtfMapper {
 
 	boolean existsEtf(String ticker);
 
-	Optional<Instant> findAddedAt(
+	Optional<LocalDateTime> findAddedAt(
 		@Param("memberId")
 		long memberId,
 		@Param("ticker")
 		String ticker);
 
-	/** 최신 커밋 상태로 센다 */
+	/** READ COMMITTED에서 최신 커밋 상태로 센다 */
 	int countByMember(long memberId);
 
 	void insert(
@@ -32,7 +32,7 @@ public interface InterestEtfMapper {
 		@Param("ticker")
 		String ticker,
 		@Param("addedAt")
-		Instant addedAt);
+		LocalDateTime addedAt);
 
 	void delete(
 		@Param("memberId")

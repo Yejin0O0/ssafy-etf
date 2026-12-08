@@ -4,6 +4,30 @@
  */
 
 export interface paths {
+    "/api/v1/members/me/interest-etfs/{ticker}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 관심 ETF 추가
+         * @description 이미 담겨 있으면 처음 찜한 시각 그대로 성공한다. 상장폐지 ETF도 추가할 수 있다
+         */
+        put: operations["add"];
+        post?: never;
+        /**
+         * 관심 ETF 해제
+         * @description 담겨 있지 않아도 성공한다
+         */
+        delete: operations["remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/signup": {
         parameters: {
             query?: never;
@@ -121,6 +145,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/posts/{postId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 게시글 상세 조회 */
+        get: operations["getPostDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/members/me": {
         parameters: {
             query?: never;
@@ -182,6 +223,12 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        InterestEtfResponse: {
+            /** @example 005930 */
+            ticker: string;
+            /** Format: date-time */
+            addedAt: string;
+        };
         SignupRequest: {
             /** @description 이메일 인증 코드 확인에서 받은 인증 증표 */
             verificationProof?: string;
@@ -268,6 +315,23 @@ export interface components {
             etfTicker?: string | null;
             etfIsDelisted?: boolean | null;
         };
+        PostDetailItem: {
+            /** Format: int64 */
+            id: number;
+            title: string;
+            content: string;
+            authorNickname?: string | null;
+            characterType?: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt?: string | null;
+            isOwner: boolean;
+            /** Format: int32 */
+            commentCount: number;
+            etfTicker?: string | null;
+            etfIsDelisted?: boolean | null;
+        };
         MyInfoResponse: {
             /** @example 투자자 */
             nickname?: string;
@@ -300,6 +364,97 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    add: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 종목코드 6자리
+                 * @example 005930
+                 */
+                ticker: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 추가 성공 (이미 담겨 있어도 성공) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["InterestEtfResponse"];
+                };
+            };
+            /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["InterestEtfResponse"];
+                };
+            };
+            /** @description ETF_NOT_FOUND, MEMBER_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["InterestEtfResponse"];
+                };
+            };
+            /** @description INTEREST_ETF_LIMIT_EXCEEDED */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["InterestEtfResponse"];
+                };
+            };
+        };
+    };
+    remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 종목코드 6자리
+                 * @example 005930
+                 */
+                ticker: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 해제 성공 (담겨 있지 않아도 성공) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ETF_NOT_FOUND, MEMBER_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     signup: {
         parameters: {
             query?: never;
@@ -552,6 +707,37 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PostListResponse"];
+                };
+            };
+        };
+    };
+    getPostDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                postId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 조회 성공 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PostDetailItem"];
+                };
+            };
+            /** @description POST_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PostDetailItem"];
                 };
             };
         };

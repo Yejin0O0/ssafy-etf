@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.*;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -29,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.ssafy.etf.etf.EtfErrorCode;
 import com.ssafy.etf.global.exception.BusinessException;
 import com.ssafy.etf.global.exception.ErrorCode;
+import com.ssafy.etf.member.MemberErrorCode;
 import com.ssafy.etf.support.DbTest;
 import com.ssafy.etf.support.MutableClock;
 
@@ -70,6 +73,10 @@ class InterestEtfFlowTest {
 		assertThat(second).isEqualTo(first);
 		assertThat(countInterestEtfs(memberId)).isEqualTo(1);
 		assertThat(addedAt(memberId, "069500")).isEqualTo(firstAddedAt);
+		assertThat(jdbc.queryForObject(
+			"SELECT DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%s') FROM interest_etf "
+				+ "WHERE member_id = ? AND etf_ticker = ?",
+			String.class, memberId, "069500")).isEqualTo("2026-12-08T00:00:00");
 	}
 
 	@Test
@@ -178,7 +185,8 @@ class InterestEtfFlowTest {
 	void rejectsMissingMember() {
 		insertEtf("069500", "LISTED");
 
-		assertThat(errorCodeOf(() -> interestEtfService.add(-1L, "069500")).name()).isEqualTo("MEMBER_NOT_FOUND");
+		assertThat(errorCodeOf(() -> interestEtfService.add(-1L, "069500")))
+			.isEqualTo(MemberErrorCode.MEMBER_NOT_FOUND);
 	}
 
 	@Test
@@ -216,7 +224,12 @@ class InterestEtfFlowTest {
 			executor.shutdownNow();
 			// 트랜잭션 밖이라 직접 지운다. 관심 ETF는 회원과 함께 지워진다
 			jdbc.update("DELETE FROM member WHERE id = ?", memberId);
-			jdbc.update("DELETE FROM etf WHERE ticker LIKE '1000%' OR ticker LIKE '2000%'");
+			for (int i = 0; i < 29; i++) {
+				jdbc.update("DELETE FROM etf WHERE ticker = ?", String.valueOf(100000 + i));
+			}
+			for (String ticker : List.of("200001", "200002", "200003", "200004", "200005")) {
+				jdbc.update("DELETE FROM etf WHERE ticker = ?", ticker);
+			}
 		}
 	}
 
@@ -248,7 +261,7 @@ class InterestEtfFlowTest {
 
 	private Instant addedAt(long memberId, String ticker) {
 		return jdbc.queryForObject("SELECT created_at FROM interest_etf WHERE member_id = ? AND etf_ticker = ?",
-			Timestamp.class, memberId, ticker).toInstant();
+			LocalDateTime.class, memberId, ticker).toInstant(ZoneOffset.UTC);
 	}
 
 	private static ErrorCode errorCodeOf(Runnable action) {
