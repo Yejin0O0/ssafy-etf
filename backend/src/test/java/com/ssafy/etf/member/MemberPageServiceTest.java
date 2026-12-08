@@ -106,4 +106,18 @@ class MemberPageServiceTest {
 		then(mapper).should(never()).findFollowers(anyLong(), anyLong(), anyInt());
 		then(mapper).should(never()).findFollowings(anyLong(), anyLong(), anyInt());
 	}
+
+	@Test
+	@DisplayName("범위를 넘은 페이지와 팔로워·팔로잉이 없는 회원은 목록을 조회하지 않고 빈 목록이다")
+	void outOfRangeFollowPageSkipsList() {
+		given(memberMapper.existsById(2L)).willReturn(true);
+		given(followMapper.countFollowers(2L)).willReturn(21L);
+		given(followMapper.countFollowings(2L)).willReturn(0L);
+		FollowMemberListResponse followers = service.getFollowers(2L, 2, 20);
+		assertThat(followers.items()).isEmpty();
+		assertThat(followers.page()).isEqualTo(new PageInfo(2, 20, false, 21));
+		assertThat(service.getFollowings(2L, 0, 20).items()).isEmpty();
+		then(mapper).should(never()).findFollowers(anyLong(), anyLong(), anyInt());
+		then(mapper).should(never()).findFollowings(anyLong(), anyLong(), anyInt());
+	}
 }

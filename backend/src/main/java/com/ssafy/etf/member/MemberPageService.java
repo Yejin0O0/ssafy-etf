@@ -41,20 +41,25 @@ public class MemberPageService {
 		return postService.getMemberPosts(memberId, page, size);
 	}
 
-	/** 이 회원을 팔로우하는 회원 (MVP-C19). 회원 확인과 목록·개수를 한 트랜잭션에서 읽는다. */
+	/**
+	 * 이 회원을 팔로우하는 회원 (MVP-C19). 회원 확인과 목록·개수를 한 트랜잭션에서 읽는다.
+	 * 개수를 먼저 세고, 범위를 넘은 페이지는 목록 쿼리를 보내지 않는다.
+	 */
 	public FollowMemberListResponse getFollowers(long memberId, int page, int size) {
 		requireExists(memberId);
+		long total = followMapper.countFollowers(memberId);
 		long offset = (long)page * size;
-		return toResponse(mapper.findFollowers(memberId, offset, size), page, size,
-			followMapper.countFollowers(memberId));
+		List<FollowMemberRow> rows = offset < total ? mapper.findFollowers(memberId, offset, size) : List.of();
+		return toResponse(rows, page, size, total);
 	}
 
 	/** 이 회원이 팔로우하는 회원 (MVP-C19). */
 	public FollowMemberListResponse getFollowings(long memberId, int page, int size) {
 		requireExists(memberId);
+		long total = followMapper.countFollowings(memberId);
 		long offset = (long)page * size;
-		return toResponse(mapper.findFollowings(memberId, offset, size), page, size,
-			followMapper.countFollowings(memberId));
+		List<FollowMemberRow> rows = offset < total ? mapper.findFollowings(memberId, offset, size) : List.of();
+		return toResponse(rows, page, size, total);
 	}
 
 	private static FollowMemberListResponse toResponse(List<FollowMemberRow> rows, int page, int size,
