@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.etf.member.FollowMapper">
+
+	<!-- INSERT IGNORE는 FK 위반도 경고로 넘겨 탈퇴한 대상을 알 수 없다. 중복만 무시하도록 ON DUPLICATE KEY를 쓴다 -->
+	<insert id="insertFollow">
+		INSERT INTO follow (follower_id, followee_id, created_at)
+		VALUES (#{followerId}, #{followeeId}, #{createdAt})
+		ON DUPLICATE KEY UPDATE follower_id = follower_id
+	</insert>
+
+	<delete id="deleteFollow">
+		DELETE FROM follow WHERE follower_id = #{followerId} AND followee_id = #{followeeId}
+	</delete>
+
+	<select id="countFollowers" resultType="long">
+		SELECT COUNT(*) FROM follow WHERE followee_id = #{memberId}
+	</select>
+
+	<select id="countFollowings" resultType="long">
+		SELECT COUNT(*) FROM follow WHERE follower_id = #{memberId}
+	</select>
+</mapper>
