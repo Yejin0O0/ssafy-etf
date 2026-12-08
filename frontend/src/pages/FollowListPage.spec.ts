@@ -129,8 +129,11 @@ describe('팔로워·팔로잉 목록 화면', () => {
   })
 
   it('없거나 탈퇴한 회원이면 찾을 수 없는 회원이에요를 보여준다', async () => {
-    vi.spyOn(http, 'get').mockRejectedValue(new ApiError(404, 'MEMBER_NOT_FOUND', []))
+    const get = vi.spyOn(http, 'get').mockRejectedValue(new ApiError(404, 'MEMBER_NOT_FOUND', []))
     await render('/members/99/followers')
     expect(wrapper.text()).toContain('찾을 수 없는 회원이에요')
+    // 회원을 확인한 뒤에 목록을 요청하므로 없는 회원에게는 목록 요청을 보내지 않는다
+    expect(get).toHaveBeenCalledTimes(1)
+    expect(get).toHaveBeenCalledWith('/api/v1/members/99')
   })
 })
