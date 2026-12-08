@@ -19,3 +19,10 @@ describe('로그인 라우트', () => {
     expect(router.currentRoute.value.name).toBe('login')
   })
 })
+
+describe('ETF 목록 라우트', () => {
+  it('/는 ETF 목록 화면이다 (화면 주소 표)', async () => {
+    await router.push('/')
+    expect(router.currentRoute.value.name).toBe('etf-list')
+  })
+})

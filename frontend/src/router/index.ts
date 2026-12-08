@@ -6,6 +6,12 @@ const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     {
+      // 홈이 곧 ETF 목록이다. 검색·정렬은 같은 화면의 쿼리로 붙는다 (화면 주소 표)
+      path: '/',
+      name: 'etf-list',
+      component: () => import('@/pages/EtfListPage.vue'),
+    },
+    {
       path: '/me',
       name: 'my-info',
       component: () => import('@/pages/MyInfoPage.vue'),
