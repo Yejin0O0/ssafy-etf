@@ -287,6 +287,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/etfs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 일반 ETF 목록 조회
+         * @description 상장 ETF 전체를 정렬해 page/size로 나눈다. 정렬 마지막 키는 종목코드다(ADR 0013)
+         */
+        get: operations["listEtfs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/nicknames/availability": {
         parameters: {
             query?: never;
@@ -532,11 +552,9 @@ export interface components {
             /** Format: date-time */
             addedAt: string;
             missingReasons: {
-                [key: string]: components["schemas"]["MissingReason"];
+                [key: string]: "UNDISCLOSED" | "NOT_APPLICABLE" | "CHECKING";
             };
         };
-        /** @enum {string} */
-        MissingReason: "UNDISCLOSED" | "NOT_APPLICABLE" | "CHECKING";
         InterestEtfListResponse: {
             items: components["schemas"]["InterestEtfListItem"][];
             /**
@@ -548,6 +566,44 @@ export interface components {
         HealthResponse: {
             /** @example UP */
             status?: string;
+        };
+        EtfListItem: {
+            ticker: string;
+            name: string;
+            assetClass: string | null;
+            region: string | null;
+            yieldMultiple: number | null;
+            shortTermCash: boolean | null;
+            /** Format: int32 */
+            riskLevel: number | null;
+            /** @description 총보수(비율) */
+            totalFee: number | null;
+            /**
+             * Format: int64
+             * @description 순자산총액, 원
+             */
+            netAssets: number | null;
+            /**
+             * Format: int64
+             * @description 최근 거래일 종가, 원
+             */
+            closePrice: number | null;
+            /** @description 등락률 */
+            changeRate: number | null;
+            /** @description 종가 미갱신 */
+            stale: boolean;
+            missingReasons: {
+                [key: string]: "UNDISCLOSED" | "NOT_APPLICABLE" | "CHECKING";
+            };
+        };
+        EtfListResponse: {
+            items: components["schemas"]["EtfListItem"][];
+            /**
+             * Format: date
+             * @description 종가 기준일. 다음 페이지 요청에 그대로 보낸다
+             */
+            baseDate: string | null;
+            page: components["schemas"]["PageInfo"];
         };
         NicknameAvailabilityResponse: {
             available?: boolean;
@@ -1173,35 +1229,6 @@ export interface operations {
             };
         };
     };
-    listInterestEtfs: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 조회 성공 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["InterestEtfListResponse"];
-                };
-            };
-            /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemResponse"];
-                };
-            };
-        };
-    };
     withdraw: {
         parameters: {
             query?: never;
@@ -1242,6 +1269,35 @@ export interface operations {
             };
         };
     };
+    listInterestEtfs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 조회 성공 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["InterestEtfListResponse"];
+                };
+            };
+            /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
     health: {
         parameters: {
             query?: never;
@@ -1258,6 +1314,53 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["HealthResponse"];
+                };
+            };
+        };
+    };
+    listEtfs: {
+        parameters: {
+            query?: {
+                /** @description 0부터 시작 */
+                page?: number;
+                /** @description 기본 20, 최대 100 */
+                size?: number;
+                /** @description 필드,방향. 지금은 netAssets,desc(순자산총액순)만 받는다 */
+                sort?: string;
+                /** @description 첫 페이지 응답의 baseDate. 두 번째 페이지부터 보낸다 */
+                baseDate?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 조회 성공. 범위를 넘은 page는 빈 items */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EtfListResponse"];
+                };
+            };
+            /** @description INVALID_INPUT(page·size 범위, 지원하지 않는 sort), MALFORMED_REQUEST */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description ETF_LIST_BASE_DATE_CHANGED(baseDate가 서버 기준일과 다름) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
                 };
             };
         };

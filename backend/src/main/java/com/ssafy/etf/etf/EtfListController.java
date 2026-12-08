@@ -31,7 +31,7 @@ public class EtfListController {
 		this.etfListService = etfListService;
 	}
 
-	@Operation(operationId = "listEtfs", summary = "일반 ETF 목록 조회", description = "상장 ETF 전체를 정렬해 page/size로 나눈다. 정렬 마지막 키는 종목코드다(ADR 0013)")
+	@Operation(operationId = "listEtfs", summary = "일반 ETF 목록 조회", description = "상장 ETF를 page/size로 나눈다(ADR 0013)")
 	// @formatter:off (오류 응답 명세가 한 줄 120자를 넘는다)
 	@ApiResponse(responseCode = "200", description = "조회 성공. 범위를 넘은 page는 빈 items")
 	@ApiResponse(responseCode = "400", description = "INVALID_INPUT(page·size 범위, 지원하지 않는 sort), MALFORMED_REQUEST",
