@@ -206,6 +206,34 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        FieldErrorResponse: {
+            field?: string;
+            code?: string;
+            reason?: string;
+        };
+        /** @description RFC 9457 Problem Details + code, errors */
+        ProblemResponse: {
+            /** @example about:blank */
+            type: string;
+            /** @example Not Found */
+            title: string;
+            /**
+             * Format: int32
+             * @example 404
+             */
+            status: number;
+            /** @description 개발자용 설명. 화면에 그대로 띄우지 않는다 */
+            detail?: string;
+            /** @example /api/v1/members/2/follow */
+            instance?: string;
+            /**
+             * @description 오류 코드 (API 규약 7절)
+             * @example MEMBER_NOT_FOUND
+             */
+            code: string;
+            /** @description 필드별 검증 오류. 없으면 빈 배열 */
+            errors: components["schemas"]["FieldErrorResponse"][];
+        };
         FollowResponse: {
             /**
              * @description 요청한 회원이 대상 회원을 팔로우 중인지
@@ -364,7 +392,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["FollowResponse"];
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
                 };
             };
             /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
@@ -373,7 +401,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["FollowResponse"];
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
                 };
             };
             /** @description MEMBER_NOT_FOUND (대상이 없거나 탈퇴함. 처리 중 탈퇴해 저장이 실패해도 같다) */
@@ -382,7 +410,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["FollowResponse"];
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
                 };
             };
         };
@@ -414,7 +442,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["FollowResponse"];
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
                 };
             };
             /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
@@ -423,7 +451,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["FollowResponse"];
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
                 };
             };
         };
