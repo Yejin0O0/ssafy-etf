@@ -2,10 +2,18 @@ import { expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import LoginPage from './LoginPage.vue'
 
-const { replace } = vi.hoisted(() => ({ replace: vi.fn<(to: string) => void>() }))
-vi.mock('vue-router', () => ({ useRouter: () => ({ replace }) }))
+const { replace, query } = vi.hoisted(() => ({
+  replace: vi.fn<(to: string) => void>(),
+  query: {} as { returnTo?: string },
+}))
+vi.mock('vue-router', () => ({ useRouter: () => ({ replace }), useRoute: () => ({ query }) }))
 
-it('로그인 성공 뒤 /로 이동한다', async () => {
+it.each([
+  [undefined, '/'],
+  ['/me', '/me'],
+  ['https://example.com', '/'],
+])('로그인 성공 뒤 허용된 복귀 주소만 사용한다: %s', async (returnTo, destination) => {
+  query.returnTo = returnTo
   const wrapper = mount(LoginPage, {
     global: {
       stubs: {
@@ -18,6 +26,6 @@ it('로그인 성공 뒤 /로 이동한다', async () => {
     },
   })
   await wrapper.get('button').trigger('click')
-  expect(replace).toHaveBeenCalledWith('/')
+  expect(replace).toHaveBeenLastCalledWith(destination)
   wrapper.unmount()
 })

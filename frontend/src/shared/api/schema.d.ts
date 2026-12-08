@@ -200,7 +200,11 @@ export interface paths {
         get: operations["getMyInfo"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * 이메일 회원 탈퇴
+         * @description 현재 비밀번호를 확인해 계정과 구현된 연관 데이터를 삭제한다. 카카오 계정은 지원하지 않는다. 모든 로그인 토큰은 이후 인증 요청부터 거부된다.
+         */
+        delete: operations["withdraw"];
         options?: never;
         head?: never;
         patch?: never;
@@ -499,6 +503,10 @@ export interface components {
              * @enum {string|null}
              */
             reason?: "TOO_SHORT" | "TOO_LONG" | "INVALID_FORMAT" | "DUPLICATED" | null;
+        };
+        WithdrawalRequest: {
+            /** @description 탈퇴할 이메일 계정의 현재 비밀번호 */
+            password: string;
         };
     };
     responses: never;
@@ -1036,6 +1044,46 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["InterestEtfListResponse"];
+                };
+            };
+            /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    withdraw: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithdrawalRequest"];
+            };
+        };
+        responses: {
+            /** @description 삭제 완료. Refresh 쿠키 만료 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description MEMBER_WITHDRAWAL_PASSWORD_MISMATCH(비밀번호 불일치), MEMBER_WITHDRAWAL_NOT_EMAIL_ACCOUNT(이메일 계정 아님), INVALID_INPUT(비밀번호 누락·길이 초과), MALFORMED_REQUEST */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
                 };
             };
             /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */

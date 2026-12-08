@@ -354,3 +354,20 @@ describe('http', () => {
     expect(result).toMatchObject({ kind: 'offline' })
   })
 })
+
+it('세션 잠금 안의 만료 요청은 자동 재발급하지 않는다', async () => {
+  const refresh = vi.fn<() => Promise<string>>()
+  configureAuth({
+    getAccessToken: () => 'expired',
+    getGeneration: () => 0,
+    refresh,
+    onAuthFailure: vi.fn<() => void>(),
+  })
+  await expect(
+    http.delete('/api/v1/members/me', {
+      skipAuthRefresh: true,
+      adapter: (config) => Promise.reject(unauthorized(config)),
+    }),
+  ).rejects.toMatchObject({ code: 'AUTH_TOKEN_EXPIRED' })
+  expect(refresh).not.toHaveBeenCalled()
+})
