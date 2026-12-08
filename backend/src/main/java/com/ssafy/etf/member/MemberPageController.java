@@ -26,9 +26,11 @@ public class MemberPageController {
 		this.memberPageService = memberPageService;
 	}
 
-	@Operation(summary = "공개 회원 페이지 조회", description = "이메일과 로그인 방식 등 비공개 정보는 포함하지 않는다")
+	@Operation(summary = "공개 회원 페이지 조회", description = "이메일과 로그인 방식 등 비공개 정보는 포함하지 않는다. 인증 선택: 토큰이 없으면 비회원으로 보고, "
+		+ "보낸 토큰이 만료·무효면 401을 준다")
 	@ApiResponse(responseCode = "200", description = "조회 성공")
 	@ApiResponse(responseCode = "400", description = "MALFORMED_REQUEST")
+	@ApiResponse(responseCode = "401", description = "AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID")
 	@ApiResponse(responseCode = "404", description = "MEMBER_NOT_FOUND")
 	@GetMapping("/api/v1/members/{memberId}")
 	public MemberPageResponse getMemberPage(

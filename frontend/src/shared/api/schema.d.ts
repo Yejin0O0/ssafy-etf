@@ -195,7 +195,7 @@ export interface paths {
         };
         /**
          * 공개 회원 페이지 조회
-         * @description 이메일과 로그인 방식 등 비공개 정보는 포함하지 않는다
+         * @description 이메일과 로그인 방식 등 비공개 정보는 포함하지 않는다. 인증 선택: 토큰이 없으면 비회원으로 보고, 보낸 토큰이 만료·무효면 401을 준다
          */
         get: operations["getMemberPage"];
         put?: never;
@@ -996,6 +996,15 @@ export interface operations {
             };
             /** @description MALFORMED_REQUEST */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

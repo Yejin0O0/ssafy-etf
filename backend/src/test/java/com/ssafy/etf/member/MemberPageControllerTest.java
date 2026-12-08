@@ -9,9 +9,12 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import com.ssafy.etf.auth.AuthErrorCode;
+import com.ssafy.etf.auth.LoginTokenService;
 import com.ssafy.etf.community.PostListResponse;
 import com.ssafy.etf.global.exception.BusinessException;
 import com.ssafy.etf.global.pagination.PageInfo;
@@ -24,6 +27,8 @@ class MemberPageControllerTest {
 	private MockMvc mvc;
 	@MockitoBean
 	private MemberPageService memberPageService;
+	@Autowired
+	private LoginTokenService loginTokenService;
 
 	@Test
 	@DisplayName("비회원도 공개 정보를 조회하고 이메일과 로그인 방식은 응답에 없다")
@@ -69,5 +74,30 @@ class MemberPageControllerTest {
 			.andExpect(status().isBadRequest());
 		mvc.perform(get("/api/v1/members/2/posts").param("size", "101"))
 			.andExpect(status().isBadRequest());
+	}
+
+	@Test
+	@DisplayName("회원 조회에 만료·무효 토큰을 보내면 비회원으로 넘기지 않고 401 오류 코드를 준다")
+	void rejectsSentTokenFailure() throws Exception {
+		given(loginTokenService.authenticate("expired"))
+			.willThrow(new BusinessException(AuthErrorCode.AUTH_TOKEN_EXPIRED, "만료"));
+		given(loginTokenService.authenticate("revoked"))
+			.willThrow(new BusinessException(AuthErrorCode.AUTH_TOKEN_INVALID, "끝난 묶음"));
+		mvc.perform(get("/api/v1/members/2").header(HttpHeaders.AUTHORIZATION, "Bearer expired"))
+			.andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("AUTH_TOKEN_EXPIRED"));
+		mvc.perform(get("/api/v1/members/2").header(HttpHeaders.AUTHORIZATION, "Bearer revoked"))
+			.andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("AUTH_TOKEN_INVALID"));
+		then(memberPageService).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("회원의 글 목록은 만료된 토큰이 와도 공개로 조회한다")
+	void memberPostsStayPublic() throws Exception {
+		given(loginTokenService.authenticate("expired"))
+			.willThrow(new BusinessException(AuthErrorCode.AUTH_TOKEN_EXPIRED, "만료"));
+		given(memberPageService.getMemberPosts(2L, 0, 10))
+			.willReturn(new PostListResponse(List.of(), new PageInfo(0, 10, false, 0L)));
+		mvc.perform(get("/api/v1/members/2/posts").header(HttpHeaders.AUTHORIZATION, "Bearer expired"))
+			.andExpect(status().isOk());
 	}
 }
