@@ -29,6 +29,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   // 로그인 토큰 (API 규약 9절). 재발급 흐름이 먼저 처리하고, 화면에는 다시 로그인 안내만 남는다
   AUTH_TOKEN_INVALID: '로그인이 끝났어요. 다시 로그인해 주세요.',
   AUTH_REFRESH_INVALID: '로그인이 끝났어요. 다시 로그인해 주세요.',
+  // 저장소가 한 번 더 재발급한 뒤에도 실패한 경우에만 화면으로 전달된다
+  AUTH_REFRESH_RETRY: '로그인이 끝났어요. 다시 로그인해 주세요.',
   AUTH_REFRESH_REUSED: '보안을 위해 로그아웃했어요. 다시 로그인해 주세요.',
   // ETF (MVP-D01, MVP-W01)
   ETF_NOT_FOUND: '찾을 수 없는 ETF예요',

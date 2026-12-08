@@ -84,6 +84,19 @@ class DummyProfileMigrationTest {
 	}
 
 	@Test
+	@DisplayName("공개 테이블에 더미 ETF가 들어 있고 공개 기준일로 조회된다")
+	void publishesDummyEtfs() {
+		Integer visible = jdbc().queryForObject("""
+			SELECT COUNT(DISTINCT d.ticker) FROM etf_price_daily d
+			JOIN publish_state p ON p.id = 1 AND d.base_date <= p.published_base_date
+			JOIN etf e ON e.ticker = d.ticker AND e.name LIKE '더미%'
+			""", Integer.class);
+
+		assertThat(visible).isGreaterThanOrEqualTo(30);
+		assertThat(jdbc().queryForObject("SELECT COUNT(*) FROM etf_staging", Integer.class)).isZero();
+	}
+
+	@Test
 	@DisplayName("배치 자동 실행이 꺼져 있다")
 	void disablesBatch() {
 		assertThat(environment.getProperty("etf.batch.enabled", Boolean.class)).isFalse();

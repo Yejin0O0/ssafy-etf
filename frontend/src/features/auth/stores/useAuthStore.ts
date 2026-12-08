@@ -1,16 +1,58 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, onScopeDispose, ref } from 'vue'
+
+import { ApiError, createAuthCanceledError } from '@/shared/api'
+import { refreshAccessToken } from '../api/authApi'
+import { announceAuthSessionChange, onAuthSessionChange } from '../api/authSession'
 
 // 로그인 상태 (FE 컨벤션 6절 "인증 토큰과 재발급"). Access 토큰은 메모리에만 둔다.
-// 요청 헤더 첨부·재발급·로그아웃(configureAuth)은 로그인 화면 작업에서 더한다
 export const useAuthStore = defineStore('auth', () => {
   const accessToken = ref<string | null>(null)
+  const generation = ref(0)
   const isLoggedIn = computed(() => accessToken.value !== null)
+
+  onScopeDispose(
+    onAuthSessionChange(() => {
+      generation.value++
+      accessToken.value = null
+    }),
+  )
 
   /** 로그인·가입에 성공해 받은 Access 토큰을 둔다. Refresh는 서버가 쿠키로 준다 */
   function setAccessToken(token: string) {
+    generation.value++
     accessToken.value = token
+    announceAuthSessionChange()
   }
 
-  return { accessToken, isLoggedIn, setAccessToken }
+  async function refresh(): Promise<string> {
+    const startedGeneration = generation.value
+    function assertCurrentGeneration() {
+      if (generation.value !== startedGeneration) throw createAuthCanceledError()
+    }
+    let data
+    try {
+      data = await refreshAccessToken()
+    } catch (error) {
+      assertCurrentGeneration()
+      if (!(error instanceof ApiError) || error.code !== 'AUTH_REFRESH_RETRY') throw error
+      data = await refreshAccessToken().catch((cause: unknown) => {
+        assertCurrentGeneration()
+        throw cause
+      })
+    }
+    assertCurrentGeneration()
+    if (!data.accessToken) throw new ApiError(502, 'UNKNOWN', [])
+    accessToken.value = data.accessToken
+    return data.accessToken
+  }
+
+  // 서버 로그아웃 API 호출과 개인화 캐시 정리는 후속 작업에서 다룬다
+  function logout() {
+    generation.value++
+    accessToken.value = null
+    announceAuthSessionChange()
+  }
+
+  return { accessToken, generation, isLoggedIn, setAccessToken, refresh, logout }
 })

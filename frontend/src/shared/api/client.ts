@@ -1,16 +1,96 @@
-import axios, { type AxiosError } from 'axios'
+import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios'
 
 import { ApiError, NetworkError, type ProblemDetail } from './errors'
 
 // baseURL 없이 /api 상대 경로로 호출한다. 로컬은 Vite 프록시, 배포는 Nginx가 BE로 넘긴다 (ADR 0017)
 export const http = axios.create({ timeout: 10_000 })
 
-// Access 토큰 첨부와 AUTH_TOKEN_EXPIRED 재발급은 인증 기능을 만들 때 여기에 추가한다
-// (FE 컨벤션 6절 "인증 토큰과 재발급", configureAuth)
+const AUTH_PATH = '/api/v1/auth/'
+
+type AuthHandlers = {
+  getAccessToken: () => string | null
+  getGeneration: () => number
+  refresh: () => Promise<string>
+  onAuthFailure: () => void
+}
+
+let auth: AuthHandlers | null = null
+let authContext = 0
+type AuthRequestConfig = InternalAxiosRequestConfig & {
+  _retried?: boolean
+  _authContext?: number
+  _authGeneration?: number
+}
+
+let refreshing: { handlers: AuthHandlers; generation: number; promise: Promise<string> } | null =
+  null
+
+export function configureAuth(handlers: AuthHandlers | null) {
+  auth = handlers
+  authContext++
+  refreshing = null
+}
+
+export function createAuthCanceledError() {
+  return new axios.CanceledError('인증 상태가 변경되어 이전 요청을 취소했습니다.')
+}
+
+export function isRequestCanceled(error: unknown) {
+  return axios.isCancel(error)
+}
+
+function assertCurrentAuth(config: AuthRequestConfig | undefined) {
+  if (config?._authGeneration === undefined) return
+  if (config._authContext !== authContext || config._authGeneration !== auth?.getGeneration()) {
+    throw createAuthCanceledError()
+  }
+}
+
+http.interceptors.request.use((config: AuthRequestConfig) => {
+  assertCurrentAuth(config)
+  config._authContext = authContext
+  config._authGeneration = auth?.getGeneration()
+  const token = auth?.getAccessToken()
+  if (token) config.headers.Authorization = `Bearer ${token}`
+  else if (!config._retried) config.headers.delete('Authorization')
+  return config
+})
 
 http.interceptors.response.use(
-  (response) => response,
-  (error: AxiosError<ProblemDetail>) => {
+  (response) => {
+    assertCurrentAuth(response.config)
+    return response
+  },
+  async (error: AxiosError<ProblemDetail>) => {
+    const handlers = auth
+    const config = error.config as AuthRequestConfig | undefined
+    assertCurrentAuth(config)
+    const code = error.response?.status === 401 ? error.response.data?.code : undefined
+    const isAuthApi = config?.url?.startsWith(AUTH_PATH) ?? false
+
+    if (code === 'AUTH_TOKEN_EXPIRED' && handlers && config && !config._retried && !isAuthApi) {
+      config._retried = true
+      const generation = handlers.getGeneration()
+      if (refreshing?.handlers !== handlers || refreshing.generation !== generation) {
+        // 같은 인증 세대의 요청만 재발급 하나를 함께 기다린다
+        const promise = Promise.resolve()
+          .then(() => handlers.refresh())
+          .catch((cause: unknown) => {
+            assertCurrentAuth(config)
+            handlers.onAuthFailure()
+            throw cause
+          })
+          .finally(() => {
+            if (refreshing?.promise === promise) refreshing = null
+          })
+        refreshing = { handlers, generation, promise }
+      }
+      const token = await refreshing.promise
+      assertCurrentAuth(config)
+      config.headers.Authorization = `Bearer ${token}`
+      return http(config)
+    }
+    if (code === 'AUTH_TOKEN_INVALID' && !isAuthApi) handlers?.onAuthFailure()
     throw toAppError(error)
   },
 )
