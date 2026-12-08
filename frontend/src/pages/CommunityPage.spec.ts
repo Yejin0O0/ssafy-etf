@@ -97,7 +97,7 @@ describe('커뮤니티 목록 탭', () => {
     const router = await render('/community?tab=following&page=2')
     expect(router.currentRoute.value.path).toBe('/login')
     expect(router.currentRoute.value.query.returnTo).toBe('/community?tab=following&page=2')
-    expect(get).not.toHaveBeenCalledWith(expect.stringContaining('/following'), expect.anything())
+    expect(get).not.toHaveBeenCalledWith('/api/v1/posts/following', expect.anything())
 
     router.back()
     await flushPromises()
@@ -143,5 +143,19 @@ describe('커뮤니티 목록 탭', () => {
     expect(get).toHaveBeenCalledWith('/api/v1/posts', { params: { page: 0, size: 10 } })
     expect(get).not.toHaveBeenCalledWith('/api/v1/posts/following', expect.anything())
     expect(wrapper.text()).toContain('테스트글1')
+  })
+
+  it('팔로잉 탭을 떠나면 팔로잉 목록 캐시를 버려 돌아왔을 때 예전 목록을 먼저 그리지 않는다', async () => {
+    useAuthStore().setAccessToken('access')
+    mockApi()
+    await render('/community?tab=following')
+    expect(
+      queries.getQueryCache().findAll({ queryKey: ['community', 'list', 'following'] }),
+    ).toHaveLength(1)
+    wrapper.unmount()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(
+      queries.getQueryCache().findAll({ queryKey: ['community', 'list', 'following'] }),
+    ).toHaveLength(0)
   })
 })

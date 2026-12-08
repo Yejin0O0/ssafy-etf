@@ -46,7 +46,7 @@ const selectedTab = computed<Tab>({
 
 const all = usePostList(
   apiPage,
-  computed(() => !showFollowing.value),
+  computed(() => tab.value === 'all'),
 )
 const following = useFollowingPostList(apiPage, showFollowing)
 const current = computed(() => (showFollowing.value ? following : all))
@@ -95,9 +95,20 @@ function goToPage(page: number) {
       <!-- 글쓰기 버튼: /community/new 라우트·비회원 로그인 유도 구현 후 활성화 (#18) -->
     </div>
 
-    <BaseTabs v-model="selectedTab" :items="tabItems" label="게시글 탭" class="mt-6" />
+    <BaseTabs
+      v-model="selectedTab"
+      :items="tabItems"
+      label="게시글 탭"
+      id-prefix="community"
+      class="mt-6"
+    />
 
-    <div class="mt-4">
+    <div
+      :id="`community-panel-${tab}`"
+      role="tabpanel"
+      :aria-labelledby="`community-tab-${tab}`"
+      class="mt-4"
+    >
       <PostList
         :data="data"
         :is-pending="isPending"
