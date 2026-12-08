@@ -15,7 +15,7 @@
 		LEFT JOIN etf_risk_level r ON r.ticker = e.ticker
 		WHERE i.member_id = #{memberId}
 		ORDER BY (e.listing_status = 'DELISTED') ASC, i.created_at DESC, e.ticker ASC
-		LIMIT 30
+		LIMIT #{limit}
 	</select>
 
 	<select id="findPublishedBaseDate" resultType="java.time.LocalDate">

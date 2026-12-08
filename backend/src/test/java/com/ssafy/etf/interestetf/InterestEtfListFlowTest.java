@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.*;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Map;
 
 import javax.sql.DataSource;
 
@@ -15,6 +16,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import com.ssafy.etf.etf.EtfMissingKeys;
+import com.ssafy.etf.etf.MissingReason;
 import com.ssafy.etf.global.config.ClockConfig;
 import com.ssafy.etf.support.DbTest;
 
@@ -137,6 +140,51 @@ class InterestEtfListFlowTest {
 
 		assertThat(service.list(memberId).items()).hasSize(30);
 		assertThat(service.list(memberId).items().getFirst().ticker()).isEqualTo("D14001");
+	}
+
+	@Test
+	@DisplayName("위험 수준이 비고 사유가 CHECKING인 행은 missingReasons.riskLevel=CHECKING을 담는다")
+	void riskLevelCheckingFillsMissingReason() {
+		long memberId = member("목록회원7");
+		etf("D15001", "LISTED", null, false, 1);
+		interest(memberId, "D15001", "2026-12-08 01:00:00");
+		jdbc.update("INSERT INTO etf_risk_level (ticker, risk_level, missing_reason, calc_base_date) "
+			+ "VALUES ('D15001', NULL, 'CHECKING', '2026-12-07')");
+
+		InterestEtfListItem item = service.list(memberId).items().getFirst();
+
+		assertThat(item.riskLevel()).isNull();
+		assertThat(item.missingReasons()).containsExactly(Map.entry(EtfMissingKeys.RISK_LEVEL, MissingReason.CHECKING));
+	}
+
+	@Test
+	@DisplayName("종가 미갱신 행은 stale=true, 종가·순자산을 유지하고 등락률은 null이다")
+	void staleRowKeepsPriceAndClearsChangeRate() {
+		long memberId = member("목록회원8");
+		etf("D16001", "LISTED", null, false, 1);
+		interest(memberId, "D16001", "2026-12-08 01:00:00");
+		jdbc.update("INSERT INTO etf_current_price (ticker, price_base_date, close_price, change_rate, "
+			+ "trade_value, net_assets, is_stale) "
+			+ "VALUES ('D16001', '2026-12-05', 10234, NULL, 0, 700000000, true)");
+
+		InterestEtfListItem item = service.list(memberId).items().getFirst();
+
+		assertThat(item.stale()).isTrue();
+		assertThat(item.closePrice()).isEqualTo(10234L);
+		assertThat(item.netAssets()).isEqualTo(700000000L);
+		assertThat(item.changeRate()).isNull();
+	}
+
+	@Test
+	@DisplayName("공개 기준일이 아직 없으면 baseDate는 null이다")
+	void baseDateIsNullBeforePublish() {
+		jdbc.update("DELETE FROM publish_state WHERE id = 1");
+		long memberId = member("목록회원9");
+
+		InterestEtfListResponse response = service.list(memberId);
+
+		assertThat(response.baseDate()).isNull();
+		assertThat(response.items()).isEmpty();
 	}
 
 	private long member(String nickname) {

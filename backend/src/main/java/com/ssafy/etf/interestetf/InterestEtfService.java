@@ -37,7 +37,7 @@ public class InterestEtfService {
 	/** 회원의 관심 ETF를 상장 여부와 등록 시각으로 정렬해 조회한다. */
 	@Transactional(readOnly = true)
 	public InterestEtfListResponse list(long memberId) {
-		return new InterestEtfListResponse(interestEtfListMapper.findByMember(memberId).stream()
+		return new InterestEtfListResponse(interestEtfListMapper.findByMember(memberId, LIMIT).stream()
 			.map(InterestEtfListItem::from).toList(), interestEtfListMapper.findPublishedBaseDate());
 	}
 

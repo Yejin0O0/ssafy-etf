@@ -475,9 +475,11 @@ export interface components {
             /** Format: date-time */
             addedAt: string;
             missingReasons: {
-                [key: string]: string;
+                [key: string]: components["schemas"]["MissingReason"];
             };
         };
+        /** @enum {string} */
+        MissingReason: "UNDISCLOSED" | "NOT_APPLICABLE" | "CHECKING";
         InterestEtfListResponse: {
             items: components["schemas"]["InterestEtfListItem"][];
             /**
