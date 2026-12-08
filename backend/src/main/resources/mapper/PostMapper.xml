@@ -42,6 +42,26 @@
         SELECT COUNT(*) FROM post WHERE member_id = #{memberId} AND deleted_at IS NULL
     </select>
 
+    <!-- 커뮤니티 팔로잉 탭 (MVP-C20). 탈퇴한 회원은 follow 행이 CASCADE로 지워져 자연히 빠진다 -->
+    <select id="findFollowingPosts" resultType="com.ssafy.etf.community.PostRow">
+        <include refid="postListRows"/>
+          AND p.member_id IN (SELECT f.followee_id FROM follow f WHERE f.follower_id = #{memberId})
+        GROUP BY p.id, p.title, m.nickname, p.created_at, p.etf_ticker
+        ORDER BY p.created_at DESC, p.id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="countFollowingPosts" resultType="long">
+        SELECT COUNT(*)
+        FROM post p
+        WHERE p.deleted_at IS NULL
+          AND p.member_id IN (SELECT f.followee_id FROM follow f WHERE f.follower_id = #{memberId})
+    </select>
+
+    <select id="countFollowings" resultType="long">
+        SELECT COUNT(*) FROM follow WHERE follower_id = #{memberId}
+    </select>
+
     <select id="countPosts" resultType="long">
         SELECT COUNT(*)
         FROM post
