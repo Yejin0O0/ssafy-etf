@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.etf.interestetf.InterestEtfMapper">
+
+	<!-- 같은 회원의 추가·해제를 한 번에 하나씩 처리한다(BE 컨벤션 동시성) -->
+	<select id="lockMember" resultType="boolean">
+		SELECT EXISTS (SELECT 1 FROM member WHERE id = #{memberId} FOR UPDATE)
+	</select>
+
+	<select id="existsEtf" resultType="boolean">
+		SELECT EXISTS (SELECT 1 FROM etf WHERE ticker = #{ticker})
+	</select>
+
+	<select id="findAddedAt" resultType="java.time.Instant">
+		SELECT created_at FROM interest_etf WHERE member_id = #{memberId} AND etf_ticker = #{ticker}
+	</select>
+
+	<!-- 잠금 읽기라 REPEATABLE READ의 스냅숏이 아닌 최신 커밋 상태를 센다 -->
+	<select id="countByMember" resultType="int">
+		SELECT COUNT(*) FROM interest_etf WHERE member_id = #{memberId} FOR SHARE
+	</select>
+
+	<insert id="insert">
+		INSERT INTO interest_etf (member_id, etf_ticker, created_at)
+		VALUES (#{memberId}, #{ticker}, #{addedAt})
+	</insert>
+
+	<delete id="delete">
+		DELETE FROM interest_etf WHERE member_id = #{memberId} AND etf_ticker = #{ticker}
+	</delete>
+</mapper>
