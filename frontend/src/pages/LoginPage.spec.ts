@@ -11,6 +11,10 @@ vi.mock('vue-router', () => ({ useRouter: () => ({ replace }), useRoute: () => (
 it.each([
   [undefined, '/'],
   ['/me', '/me'],
+  ['/community?tab=following&page=2', '/community?tab=following&page=2'],
+  ['/community', '/community'],
+  ['/communityx', '/'],
+  ['//example.com/community', '/'],
   ['https://example.com', '/'],
 ])('로그인 성공 뒤 허용된 복귀 주소만 사용한다: %s', async (returnTo, destination) => {
   query.returnTo = returnTo

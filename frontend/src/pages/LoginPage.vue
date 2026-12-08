@@ -8,10 +8,19 @@ const router = useRouter()
 const route = useRoute()
 const NAV = [{ to: '/community', label: '커뮤니티' }]
 
-// 지금은 내 정보(/me) 복귀만 허용하는 임시 가드다. 서비스 안 경로 전체의 복귀와 sessionStorage 보관은
+// 지금은 내 정보(/me)와 커뮤니티 목록(/community, 팔로잉 탭 MVP-C20) 복귀만 허용하는 임시 가드다.
+// 서비스 안 경로 전체의 복귀와 sessionStorage 보관은
 // .scratch/auth/issues/06-login-prompt-and-return.md, 비회원 투자 성향 결과 이전은 07에서 다룬다
+const COMMUNITY_LIST = /^\/community(\?|$)/
+
+function returnPath(returnTo: unknown): string {
+  if (typeof returnTo !== 'string') return '/'
+  if (returnTo === '/me' || COMMUNITY_LIST.test(returnTo)) return returnTo
+  return '/'
+}
+
 function onLoggedIn() {
-  router.replace(route.query.returnTo === '/me' ? '/me' : '/')
+  router.replace(returnPath(route.query.returnTo))
 }
 </script>
 

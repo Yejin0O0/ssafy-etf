@@ -6,6 +6,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { useAuthStore } from '@/features/auth'
 import { http } from '@/shared/api'
 import CommunityPage from './CommunityPage.vue'
+import LoginPage from './LoginPage.vue'
 
 let wrapper: VueWrapper
 let queries: QueryClient
@@ -157,5 +158,62 @@ describe('커뮤니티 목록 탭', () => {
     expect(
       queries.getQueryCache().findAll({ queryKey: ['community', 'list', 'following'] }),
     ).toHaveLength(0)
+  })
+
+  it('팔로잉 탭에서 전체 탭으로 바꾸면 팔로잉 목록 데이터를 캐시에서 버린다', async () => {
+    useAuthStore().setAccessToken('access')
+    mockApi()
+    await render('/community?tab=following')
+    expect(
+      queries.getQueryCache().findAll({ queryKey: ['community', 'list', 'following'] }),
+    ).toHaveLength(1)
+    await wrapper.findAll(`${TABS} [role="tab"]`)[0]!.trigger('click')
+    await flushPromises()
+    const cached = queries
+      .getQueryCache()
+      .findAll({ queryKey: ['community', 'list', 'following'] })
+      .map((query) => query.state.data)
+    expect(cached.filter((data) => data !== undefined)).toEqual([])
+  })
+
+  it('비회원이 팔로잉 탭 주소에서 로그인하면 같은 탭·같은 페이지로 돌아온다', async () => {
+    const get = mockApi({
+      items: [post(11)],
+      page: { number: 1, size: 10, hasNext: false, totalCount: 11 },
+      followingCount: 1,
+    })
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/', component: { template: '<div />' } },
+        { path: '/community', component: CommunityPage },
+        { path: '/login', component: LoginPage },
+      ],
+    })
+    await router.push('/community?tab=following&page=2')
+    wrapper = mount(
+      { template: '<RouterView />' },
+      {
+        global: {
+          plugins: [router, [VueQueryPlugin, { queryClient: queries }]],
+          stubs: {
+            LoginForm: {
+              template: `<button type="button" data-test="login" @click="$emit('logged-in')">로그인</button>`,
+              emits: ['logged-in'],
+            },
+          },
+        },
+      },
+    )
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/login')
+
+    useAuthStore().setAccessToken('access')
+    await wrapper.get('[data-test="login"]').trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.fullPath).toBe('/community?tab=following&page=2')
+    expect(get).toHaveBeenCalledWith('/api/v1/posts/following', { params: { page: 1, size: 10 } })
+    expect(wrapper.text()).toContain('테스트글11')
   })
 })
