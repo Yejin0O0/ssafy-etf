@@ -1,7 +1,9 @@
 import type { components } from '@/shared/api/schema'
 import { apiPath, http } from '@/shared/api'
+import { withAuthSessionLock } from './authSession'
 
 export type SignupRequest = components['schemas']['SignupRequest']
+export type LoginRequest = components['schemas']['LoginRequest']
 export type AccessTokenResponse = components['schemas']['AccessTokenResponse']
 export type EmailVerificationSentResponse = components['schemas']['EmailVerificationSentResponse']
 export type VerificationProofResponse = components['schemas']['VerificationProofResponse']
@@ -35,6 +37,25 @@ export async function checkNicknameAvailability(
 }
 
 export async function signup(request: SignupRequest): Promise<AccessTokenResponse> {
-  const res = await http.post(apiPath('post', '/api/v1/auth/signup'), request)
-  return res.data
+  return withAuthSessionLock(async () => {
+    const res = await http.post(apiPath('post', '/api/v1/auth/signup'), request)
+    return res.data
+  })
+}
+
+export async function login(request: LoginRequest): Promise<AccessTokenResponse> {
+  return withAuthSessionLock(async () => {
+    const { data } = await http.post<AccessTokenResponse>(
+      apiPath('post', '/api/v1/auth/login'),
+      request,
+    )
+    return data
+  })
+}
+
+export async function refreshAccessToken(): Promise<AccessTokenResponse> {
+  return withAuthSessionLock(async () => {
+    const { data } = await http.post<AccessTokenResponse>(apiPath('post', '/api/v1/auth/refresh'))
+    return data
+  })
 }

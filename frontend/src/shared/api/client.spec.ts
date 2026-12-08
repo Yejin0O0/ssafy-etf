@@ -4,12 +4,278 @@ import {
   type AxiosResponse,
   type InternalAxiosRequestConfig,
 } from 'axios'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { http } from './client'
+import { configureAuth, http } from './client'
 import { ApiError, NetworkError } from './errors'
 
 const config = { headers: new AxiosHeaders() } as InternalAxiosRequestConfig
+
+afterEach(() => configureAuth(null))
+
+function unauthorized(config: InternalAxiosRequestConfig, code = 'AUTH_TOKEN_EXPIRED') {
+  return new AxiosError('fail', 'ERR_BAD_REQUEST', config, undefined, {
+    status: 401,
+    data: { code },
+    config,
+    statusText: '',
+    headers: {},
+  })
+}
+
+describe('인증 요청', () => {
+  it('Access 토큰이 있으면 Bearer를 붙이고 없으면 붙이지 않는다', async () => {
+    let token: string | null = 'access'
+    configureAuth({
+      getAccessToken: () => token,
+      getGeneration: () => 0,
+      refresh: vi.fn<() => Promise<string>>(),
+      onAuthFailure: vi.fn<() => void>(),
+    })
+    const adapter = vi.fn<(config: InternalAxiosRequestConfig) => Promise<AxiosResponse>>(
+      async (config: InternalAxiosRequestConfig) => ({
+        status: 200,
+        data: {},
+        config,
+        statusText: '',
+        headers: {},
+      }),
+    )
+    await http.get('/api/v1/test', { adapter })
+    expect(adapter.mock.calls[0]![0].headers.Authorization).toBe('Bearer access')
+    token = null
+    await http.get('/api/v1/test', { adapter })
+    expect(adapter.mock.calls[1]![0].headers.Authorization).toBeUndefined()
+  })
+
+  it.each(['AUTH_LOGIN_FAILED', 'AUTH_TOKEN_EXPIRED', 'AUTH_TOKEN_INVALID'])(
+    '인증 API의 401 %s는 재발급하거나 로그아웃하지 않는다',
+    async (code) => {
+      const refresh = vi.fn<() => Promise<string>>()
+      const onAuthFailure = vi.fn<() => void>()
+      configureAuth({ getAccessToken: () => null, getGeneration: () => 0, refresh, onAuthFailure })
+      await expect(
+        http.post(
+          '/api/v1/auth/login',
+          {},
+          {
+            adapter: (config) => Promise.reject(unauthorized(config, code)),
+          },
+        ),
+      ).rejects.toMatchObject({ code })
+      expect(refresh).not.toHaveBeenCalled()
+      expect(onAuthFailure).not.toHaveBeenCalled()
+    },
+  )
+
+  it('만료되면 재발급한 새 토큰으로 원래 요청을 한 번 다시 보낸다', async () => {
+    let token = 'old'
+    const refresh = vi.fn<() => Promise<string>>(async () => (token = 'new'))
+    configureAuth({
+      getAccessToken: () => token,
+      getGeneration: () => 0,
+      refresh,
+      onAuthFailure: vi.fn<() => void>(),
+    })
+    const adapter = vi.fn<(config: InternalAxiosRequestConfig) => Promise<AxiosResponse>>(
+      async (config: InternalAxiosRequestConfig) => {
+        if (config.headers.Authorization === 'Bearer old') throw unauthorized(config)
+        return { status: 200, data: 'ok', config, statusText: '', headers: {} }
+      },
+    )
+    const result = await http.get('/api/v1/test', { adapter })
+    expect(result.data).toBe('ok')
+    expect(refresh).toHaveBeenCalledTimes(1)
+    expect(adapter).toHaveBeenCalledTimes(2)
+    expect(adapter.mock.calls[1]![0].headers.Authorization).toBe('Bearer new')
+  })
+
+  it('동시에 만료된 요청은 재발급 하나를 함께 기다린다', async () => {
+    let resolveRefresh!: (token: string) => void
+    const refresh = vi.fn<() => Promise<string>>(
+      () =>
+        new Promise<string>((resolve) => {
+          resolveRefresh = resolve
+        }),
+    )
+    configureAuth({
+      getAccessToken: () => null,
+      getGeneration: () => 0,
+      refresh,
+      onAuthFailure: vi.fn<() => void>(),
+    })
+    const adapter = vi.fn<(config: InternalAxiosRequestConfig) => Promise<AxiosResponse>>(
+      async (config: InternalAxiosRequestConfig) => {
+        if (config.headers.Authorization !== 'Bearer new') throw unauthorized(config)
+        return { status: 200, data: 'ok', config, statusText: '', headers: {} }
+      },
+    )
+    const requests = [http.get('/api/v1/one', { adapter }), http.get('/api/v1/two', { adapter })]
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1))
+    resolveRefresh('new')
+    await Promise.all(requests)
+    expect(refresh).toHaveBeenCalledTimes(1)
+    expect(adapter).toHaveBeenCalledTimes(4)
+  })
+
+  it('다시 보낸 요청이 또 만료돼도 추가 재발급하지 않는다', async () => {
+    const refresh = vi.fn<() => Promise<string>>(async () => 'new')
+    configureAuth({
+      getAccessToken: () => null,
+      getGeneration: () => 0,
+      refresh,
+      onAuthFailure: vi.fn<() => void>(),
+    })
+    const adapter = vi.fn<(config: InternalAxiosRequestConfig) => Promise<AxiosResponse>>(
+      (config: InternalAxiosRequestConfig) => Promise.reject(unauthorized(config)),
+    )
+    await expect(http.get('/api/v1/test', { adapter })).rejects.toMatchObject({
+      code: 'AUTH_TOKEN_EXPIRED',
+    })
+    expect(refresh).toHaveBeenCalledTimes(1)
+    expect(adapter).toHaveBeenCalledTimes(2)
+  })
+
+  it('재발급 실패 시 로그아웃하고 재로그인을 안내할 실패 원인을 넘긴다', async () => {
+    const onAuthFailure = vi.fn<() => void>()
+    configureAuth({
+      getAccessToken: () => null,
+      getGeneration: () => 0,
+      refresh: vi
+        .fn<() => Promise<string>>()
+        .mockRejectedValue(new ApiError(401, 'AUTH_REFRESH_INVALID', [])),
+      onAuthFailure,
+    })
+    await expect(
+      http.get('/api/v1/test', { adapter: (config) => Promise.reject(unauthorized(config)) }),
+    ).rejects.toMatchObject({ code: 'AUTH_REFRESH_INVALID' })
+    expect(onAuthFailure).toHaveBeenCalledTimes(1)
+  })
+
+  it('잘못된 Access 토큰은 재발급 없이 로그아웃한다', async () => {
+    const refresh = vi.fn<() => Promise<string>>()
+    const onAuthFailure = vi.fn<() => void>()
+    configureAuth({ getAccessToken: () => null, getGeneration: () => 0, refresh, onAuthFailure })
+    await expect(
+      http.get('/api/v1/test', {
+        adapter: (config) => Promise.reject(unauthorized(config, 'AUTH_TOKEN_INVALID')),
+      }),
+    ).rejects.toMatchObject({ code: 'AUTH_TOKEN_INVALID' })
+    expect(refresh).not.toHaveBeenCalled()
+    expect(onAuthFailure).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('인증 전환 중 요청', () => {
+  it('새 계정의 만료 요청은 이전 계정의 재발급을 공유하지 않는다', async () => {
+    let generation = 1
+    let token = 'old-A'
+    let finishA!: (token: string) => void
+    const refresh = vi
+      .fn<() => Promise<string>>()
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishA = resolve
+          }),
+      )
+      .mockImplementationOnce(async () => (token = 'new-B'))
+    const onAuthFailure = vi.fn<() => void>()
+    configureAuth({
+      getAccessToken: () => token,
+      getGeneration: () => generation,
+      refresh,
+      onAuthFailure,
+    })
+    const adapter = vi.fn<(config: InternalAxiosRequestConfig) => Promise<AxiosResponse>>(
+      async (config) => {
+        if (config.headers.Authorization !== 'Bearer new-B') throw unauthorized(config)
+        return { status: 200, data: 'B의 데이터', config, statusText: '', headers: {} }
+      },
+    )
+    const previous = http.get('/api/v1/test', { adapter }).catch((error: unknown) => error)
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1))
+    generation++
+    token = 'old-B'
+    await expect(http.get('/api/v1/test', { adapter })).resolves.toMatchObject({
+      data: 'B의 데이터',
+    })
+    finishA('new-A')
+    expect(await previous).toMatchObject({ code: 'ERR_CANCELED' })
+    expect(refresh).toHaveBeenCalledTimes(2)
+    expect(onAuthFailure).not.toHaveBeenCalled()
+    expect(adapter).toHaveBeenCalledTimes(3)
+  })
+
+  it.each(['success', 'AUTH_TOKEN_INVALID', 'AUTH_TOKEN_EXPIRED'])(
+    '이전 계정의 늦은 %s 응답은 취소하고 새 계정 인증을 변경하지 않는다',
+    async (result) => {
+      let generation = 1
+      let finish!: () => void
+      const refresh = vi.fn<() => Promise<string>>()
+      const onAuthFailure = vi.fn<() => void>()
+      configureAuth({
+        getAccessToken: () => 'access',
+        getGeneration: () => generation,
+        refresh,
+        onAuthFailure,
+      })
+      const adapter = vi.fn<(config: InternalAxiosRequestConfig) => Promise<AxiosResponse>>(
+        (config) =>
+          new Promise((resolve, reject) => {
+            finish = () =>
+              result === 'success'
+                ? resolve({ status: 200, data: 'A의 데이터', config, statusText: '', headers: {} })
+                : reject(unauthorized(config, result))
+          }),
+      )
+      const request = http.get('/api/v1/test', { adapter })
+      const outcome = request.catch((error: unknown) => error)
+      await vi.waitFor(() => expect(adapter).toHaveBeenCalledOnce())
+      generation++
+      finish()
+      expect(await outcome).toMatchObject({ code: 'ERR_CANCELED' })
+      expect(refresh).not.toHaveBeenCalled()
+      expect(onAuthFailure).not.toHaveBeenCalled()
+      expect(adapter).toHaveBeenCalledOnce()
+    },
+  )
+
+  it.each(['success', 'failure'])(
+    '재발급 대기 중 계정이 바뀌면 이전 재발급 %s로 재전송하거나 로그아웃하지 않는다',
+    async (result) => {
+      let generation = 1
+      let finish!: () => void
+      const refresh = vi.fn<() => Promise<string>>(
+        () =>
+          new Promise((resolve, reject) => {
+            finish = () =>
+              result === 'success'
+                ? resolve('A의 새 토큰')
+                : reject(new ApiError(401, 'AUTH_REFRESH_INVALID', []))
+          }),
+      )
+      const onAuthFailure = vi.fn<() => void>()
+      configureAuth({
+        getAccessToken: () => 'access',
+        getGeneration: () => generation,
+        refresh,
+        onAuthFailure,
+      })
+      const adapter = vi.fn<(config: InternalAxiosRequestConfig) => Promise<AxiosResponse>>(
+        (config) => Promise.reject(unauthorized(config)),
+      )
+      const request = http.get('/api/v1/test', { adapter })
+      const outcome = request.catch((error: unknown) => error)
+      await vi.waitFor(() => expect(refresh).toHaveBeenCalledOnce())
+      generation++
+      finish()
+      expect(await outcome).toMatchObject({ code: 'ERR_CANCELED' })
+      expect(onAuthFailure).not.toHaveBeenCalled()
+      expect(adapter).toHaveBeenCalledOnce()
+    },
+  )
+})
 
 function failWith(error: AxiosError) {
   return http.get('/api/v1/test', { adapter: () => Promise.reject(error) })

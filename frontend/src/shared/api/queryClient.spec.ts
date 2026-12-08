@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { ApiError, NetworkError } from './errors'
 import { createQueryClient } from './queryClient'
+import { createAuthCanceledError } from './client'
 
 function retry(error: Error, failureCount = 0) {
   const option = createQueryClient().getDefaultOptions().queries?.retry
@@ -10,6 +11,9 @@ function retry(error: Error, failureCount = 0) {
 }
 
 describe('createQueryClient 재시도', () => {
+  it('인증 전환으로 취소된 이전 계정의 조회를 다시 요청하지 않는다', () => {
+    expect(retry(createAuthCanceledError())).toBe(false)
+  })
   it('4xx는 다시 요청하지 않는다', () => {
     expect(retry(new ApiError(404, 'RESOURCE_NOT_FOUND', []))).toBe(false)
   })

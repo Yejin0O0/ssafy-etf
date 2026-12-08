@@ -6,7 +6,8 @@ import { VueQueryPlugin } from '@tanstack/vue-query'
 
 import App from './App.vue'
 import router from './router'
-import { createQueryClient } from './shared/api'
+import { configureAuth, createQueryClient } from './shared/api'
+import { useAuthStore } from './features/auth'
 
 const app = createApp(App)
 
@@ -15,7 +16,15 @@ app.config.errorHandler = (error) => {
   console.error(error)
 }
 
-app.use(createPinia())
+const pinia = createPinia()
+app.use(pinia)
+const authStore = useAuthStore(pinia)
+configureAuth({
+  getAccessToken: () => authStore.accessToken,
+  getGeneration: () => authStore.generation,
+  refresh: () => authStore.refresh(),
+  onAuthFailure: () => authStore.logout(),
+})
 app.use(router)
 app.use(VueQueryPlugin, { queryClient: createQueryClient() })
 
