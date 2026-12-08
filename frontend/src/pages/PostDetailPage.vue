@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ApiError } from '@/shared/api'
 import AppLayout from '@/shared/components/AppLayout.vue'
 import BaseBadge from '@/shared/components/BaseBadge.vue'
@@ -9,8 +9,13 @@ import BaseSkeleton from '@/shared/components/BaseSkeleton.vue'
 import { formatPostDate, getCharacterImage, getCharacterTypeName } from '@/shared/format'
 import { usePostDetail } from '@/features/community'
 
+const router = useRouter()
 const route = useRoute()
 const postId = computed(() => Number(route.params.postId))
+
+if (isNaN(postId.value)) {
+  router.replace('/community')
+}
 
 const NAV = [{ to: '/community', label: '커뮤니티' }]
 
@@ -19,19 +24,20 @@ const { data: post, isPending, isError, error, refetch } = usePostDetail(postId)
 const isPostNotFound = computed(
   () => isError.value && error.value instanceof ApiError && error.value.code === 'POST_NOT_FOUND',
 )
+
+watch(
+  isPostNotFound,
+  (val) => {
+    if (val) router.replace('/community')
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
   <AppLayout :nav="NAV" tone="page">
     <div v-if="isPending" class="grid gap-3 py-4">
       <BaseSkeleton shape="text" :lines="3" />
-    </div>
-
-    <div v-else-if="isPostNotFound" class="py-12 text-center">
-      <p class="text-15 font-semibold text-ink">찾을 수 없는 글이에요</p>
-      <RouterLink to="/community" class="mt-4 inline-block text-14 text-brand"
-        >목록으로 이동</RouterLink
-      >
     </div>
 
     <BaseErrorState v-else-if="isError" @retry="refetch()" />
@@ -65,7 +71,7 @@ const isPostNotFound = computed(
 
         <div v-if="post.etfTicker" class="mt-2 flex items-center gap-1">
           <BaseBadge v-if="post.etfIsDelisted" tone="caution">상장폐지</BaseBadge>
-          <RouterLink :to="`/etfs/${post.etfTicker}`" class="font-mono text-12 text-brand">{{
+          <RouterLink :to="`/etf/${post.etfTicker}`" class="font-mono text-12 text-brand">{{
             post.etfTicker
           }}</RouterLink>
         </div>
@@ -76,8 +82,21 @@ const isPostNotFound = computed(
       </section>
 
       <div v-if="post.isOwner" class="flex gap-2 border-t border-line-soft pt-4">
-        <button class="text-14 text-ink-mute hover:text-ink">수정</button>
-        <button class="text-14 text-ink-mute hover:text-caution">삭제</button>
+        <!-- MVP-C04·C05 구현 전 자리 표시 -->
+        <button
+          type="button"
+          data-testid="edit-button"
+          class="text-14 text-ink-mute hover:text-ink"
+        >
+          수정
+        </button>
+        <button
+          type="button"
+          data-testid="delete-button"
+          class="text-14 text-ink-mute hover:text-caution"
+        >
+          삭제
+        </button>
       </div>
 
       <footer class="mt-8 rounded-xl bg-page px-4 py-3 text-13 text-ink-mute">

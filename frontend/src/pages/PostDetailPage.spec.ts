@@ -1,10 +1,14 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { ref } from 'vue'
-import { mount } from '@vue/test-utils'
-import { RouterLinkStub } from '@vue/test-utils'
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { ApiError } from '@/shared/api'
 import PostDetailPage from './PostDetailPage.vue'
 import type { PostDetailItem } from '@/features/community'
+
+const { mockRouter, mockRoute } = vi.hoisted(() => ({
+  mockRouter: { push: vi.fn<() => void>(), replace: vi.fn<() => void>() },
+  mockRoute: { params: { postId: '42' } },
+}))
 
 vi.mock('@/features/community', () => ({
   usePostDetail: vi.fn<typeof import('@/features/community').usePostDetail>(),
@@ -14,8 +18,8 @@ vi.mock('vue-router', async () => {
   const actual = await vi.importActual<typeof import('vue-router')>('vue-router')
   return {
     ...actual,
-    useRoute: () => ({ params: { postId: '42' } }),
-    useRouter: () => ({ push: vi.fn<() => void>() }),
+    useRoute: () => mockRoute,
+    useRouter: () => mockRouter,
   }
 })
 
@@ -57,6 +61,11 @@ function mountWith(overrides: Partial<PostDetailItem> = {}, { error = null as Er
 }
 
 describe('PostDetailPage', () => {
+  beforeEach(() => {
+    mockRoute.params.postId = '42'
+    vi.clearAllMocks()
+  })
+
   it('제목과 본문을 표시한다', () => {
     const w = mountWith()
     expect(w.text()).toContain('테스트 제목')
@@ -71,14 +80,14 @@ describe('PostDetailPage', () => {
 
   it('isOwner가 true면 수정·삭제 버튼을 표시한다', () => {
     const w = mountWith({ isOwner: true })
-    expect(w.text()).toContain('수정')
-    expect(w.text()).toContain('삭제')
+    expect(w.find('button[data-testid="edit-button"]').exists()).toBe(true)
+    expect(w.find('button[data-testid="delete-button"]').exists()).toBe(true)
   })
 
   it('isOwner가 false면 수정·삭제 버튼을 표시하지 않는다', () => {
     const w = mountWith({ isOwner: false })
-    expect(w.text()).not.toContain('수정')
-    expect(w.text()).not.toContain('삭제')
+    expect(w.find('button[data-testid="edit-button"]').exists()).toBe(false)
+    expect(w.find('button[data-testid="delete-button"]').exists()).toBe(false)
   })
 
   it('updatedAt이 있으면 "(수정됨)"을 표시한다', () => {
@@ -91,15 +100,20 @@ describe('PostDetailPage', () => {
     expect(w.text()).not.toContain('(수정됨)')
   })
 
-  it('POST_NOT_FOUND 오류면 "찾을 수 없는 글이에요"를 표시한다', () => {
-    const w = mountWith({}, { error: new ApiError(404, 'POST_NOT_FOUND', []) })
-    expect(w.text()).toContain('찾을 수 없는 글이에요')
-    expect(w.text()).not.toContain('오류')
+  it('POST_NOT_FOUND 오류면 커뮤니티 목록으로 이동한다', async () => {
+    mountWith({}, { error: new ApiError(404, 'POST_NOT_FOUND', []) })
+    await flushPromises()
+    expect(mockRouter.replace).toHaveBeenCalledWith('/community')
   })
 
   it('서버 오류면 BaseErrorState를 표시한다', () => {
     const w = mountWith({}, { error: new ApiError(500, 'INTERNAL_ERROR', []) })
     expect(w.text()).toContain('오류')
-    expect(w.text()).not.toContain('찾을 수 없는 글이에요')
+  })
+
+  it('숫자가 아닌 postId면 커뮤니티 목록으로 이동한다', () => {
+    mockRoute.params.postId = 'abc'
+    mountWith()
+    expect(mockRouter.replace).toHaveBeenCalledWith('/community')
   })
 })

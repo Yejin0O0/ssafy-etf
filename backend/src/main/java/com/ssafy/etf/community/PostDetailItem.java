@@ -8,7 +8,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * 게시글 상세 응답 (MVP-C02).
  *
  * @param authorNickname 작성자 닉네임. 탈퇴하면 null
- * @param characterType  작성자의 현재 투자성향 유형 코드. 결과가 없으면 null
+ * @param characterType  작성자의 현재 투자 성향 유형. 결과가 없으면 null
  * @param updatedAt      수정 시각. 수정한 적 없으면 null
  * @param etfTicker      ETF 태그 종목코드. 없으면 null
  * @param etfIsDelisted  ETF 태그가 상장폐지면 true. etfTicker가 null이면 null
