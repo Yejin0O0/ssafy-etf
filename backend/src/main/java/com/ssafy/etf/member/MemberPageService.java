@@ -1,21 +1,26 @@
 package com.ssafy.etf.member;
 
+import java.util.List;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.etf.community.PostListResponse;
 import com.ssafy.etf.community.PostService;
 import com.ssafy.etf.global.exception.BusinessException;
+import com.ssafy.etf.global.pagination.PageInfo;
 
 @Service
 @Transactional(readOnly = true)
 public class MemberPageService {
 
 	private final MemberPageMapper mapper;
+	private final FollowMapper followMapper;
 	private final PostService postService;
 
-	public MemberPageService(MemberPageMapper mapper, PostService postService) {
+	public MemberPageService(MemberPageMapper mapper, FollowMapper followMapper, PostService postService) {
 		this.mapper = mapper;
+		this.followMapper = followMapper;
 		this.postService = postService;
 	}
 
@@ -29,10 +34,39 @@ public class MemberPageService {
 
 	/** 회원 확인과 글 목록·개수를 한 트랜잭션에서 읽어 같은 시점의 결과를 준다. */
 	public PostListResponse getMemberPosts(long memberId, int page, int size) {
+		requireExists(memberId);
+		return postService.getMemberPosts(memberId, page, size);
+	}
+
+	/** 이 회원을 팔로우하는 회원 (MVP-C19). 회원 확인과 목록·개수를 한 트랜잭션에서 읽는다. */
+	public FollowMemberListResponse getFollowers(long memberId, int page, int size) {
+		requireExists(memberId);
+		long offset = (long)page * size;
+		return toResponse(mapper.findFollowers(memberId, offset, size), page, size,
+			followMapper.countFollowers(memberId));
+	}
+
+	/** 이 회원이 팔로우하는 회원 (MVP-C19). */
+	public FollowMemberListResponse getFollowings(long memberId, int page, int size) {
+		requireExists(memberId);
+		long offset = (long)page * size;
+		return toResponse(mapper.findFollowings(memberId, offset, size), page, size,
+			followMapper.countFollowings(memberId));
+	}
+
+	private static FollowMemberListResponse toResponse(List<FollowMemberRow> rows, int page, int size,
+		long totalCount) {
+		List<FollowMemberItem> items = rows.stream()
+			.map(row -> new FollowMemberItem(row.memberId(), row.nickname(), row.profileType()))
+			.toList();
+		return new FollowMemberListResponse(items,
+			new PageInfo(page, size, ((long)page + 1) * size < totalCount, totalCount));
+	}
+
+	private void requireExists(long memberId) {
 		if (!mapper.existsMember(memberId)) {
 			throw notFound();
 		}
-		return postService.getMemberPosts(memberId, page, size);
 	}
 
 	private MemberPageRow requireMember(long memberId) {
