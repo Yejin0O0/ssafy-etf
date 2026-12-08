@@ -1,3 +1,4 @@
+import { POST_LIST_SIZE } from '@/features/community'
 import { apiPath, http } from '@/shared/api'
 import type { components } from '@/shared/api/schema'
 
@@ -14,7 +15,7 @@ export async function fetchMemberPosts(
 ): Promise<MemberPostsResponse> {
   return (
     await http.get(apiPath('get', '/api/v1/members/{memberId}/posts', { memberId }), {
-      params: { page, size: 10 },
+      params: { page, size: POST_LIST_SIZE },
     })
   ).data
 }
