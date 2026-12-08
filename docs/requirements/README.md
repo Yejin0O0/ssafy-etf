@@ -2,7 +2,7 @@
 
 > 원본: 노션 「🧱 기능 명세 · Feature Docs」 (2026-12-03 내보내기에서 이전)
 
-노션 기능 명세 DB의 `2026 MVP` 행(52개)을 대분류별로 옮겼다. 옛 기획 행(HOME·SEARCH·COMPARE·PLAN, F01~F10, N01~N03)은 옮기지 않았다. 커뮤니티 행(MVP-C01~C16)은 2026-12-07에 옮겼고, 그중 C13 신고·숨김은 범위에서 뺐다.
+노션 기능 명세 DB의 `2026 MVP` 행(52개)을 대분류별로 옮겼다. 옛 기획 행(HOME·SEARCH·COMPARE·PLAN, F01~F10, N01~N03)은 옮기지 않았다. 커뮤니티 행(MVP-C01~C16)은 2026-12-07에 옮겼고, 그중 C13 신고·숨김은 범위에서 뺐다. 회원 페이지·팔로우(MVP-C17~C21)는 2026-12-08 grill로 더했다.
 
 - `기획 범위: MVP` — 이번 개발 범위
 - `기획 범위: Next` — 다음 단계
@@ -19,4 +19,4 @@
 | ETF 상세 | [etf-detail.md](etf-detail.md) | 9 | 5 |
 | 투자성향 테스트 | [risk-profile.md](risk-profile.md) | 12 | 0 |
 | 관심 ETF | [interest-etf.md](interest-etf.md) | 3 | 1 |
-| 커뮤니티 | [community.md](community.md) | 10 | 5 |
+| 커뮤니티 | [community.md](community.md) | 14 | 6 |

@@ -76,13 +76,13 @@
 | 도메인 | BE 패키지 | FE 폴더 | 담는 기능 |
 | --- | --- | --- | --- |
 | 인증 | `auth` | `auth` | 로그인·가입·토큰·카카오 (MVP-A01~A04) |
-| 회원 | `member` | `member` | 내 정보·탈퇴·비밀번호 변경 (MVP-A05·A06·A09) |
+| 회원 | `member` | `member` | 내 정보·탈퇴·비밀번호 변경 (MVP-A05·A06·A09), 회원 페이지·팔로우·팔로워·팔로잉 목록 (MVP-C17~C19) |
 | ETF | `etf` | `etf` | 목록·검색·상세 (MVP-L01·L02·L08, MVP-S, MVP-D01~D07) |
 | 추천 | `recommendation` | `recommendation` | 추천 점수·AI 추천 카드·임베딩 (MVP-L03~L06·L09) |
 | 관심 ETF | `interestetf` | `interest-etf` | MVP-W01~W04 |
 | 투자성향 테스트 | `riskprofile` | `risk-profile` | MVP-T01~T12 (용어집 `riskProfile`) |
 | ETF 평가 | `evaluation` | `evaluation` | MVP-D08·D09 |
-| 커뮤니티 | `community` | `community` | 게시글·댓글·작성자 캐릭터 (MVP-C01~C10) |
+| 커뮤니티 | `community` | `community` | 게시글·댓글·작성자 캐릭터 (MVP-C01~C10), 회원 페이지 글 목록·팔로잉 탭 (MVP-C17·C20의 글 목록) |
 | 데이터 수집 | `datacollect` | (없음) | KRX·ETFro 수집 배치, 분류 계산 |
 | 공통 | `global` | `shared` | 설정·예외·API 클라이언트 |
 
@@ -92,6 +92,7 @@
   - 글을 저장할 때(MVP-C03·C04) ETF 태그가 지금 고를 수 있는 ETF인지는 `etf` 도메인이 제공하는 확인 메서드로 판단한다. 없는 종목코드·상장폐지 판단을 검색·관심 ETF와 한곳에서 쓴다. 고를 수 없으면 `INVALID_INPUT`과 `errors[].code` `ETF_NOT_SELECTABLE`이다([API 규약](api.md)).
   - 목록·상세를 보여줄 때(MVP-C01·C02·C06·C10)는 글·작성자 닉네임·작성자의 현재 유형(`risk_profile_result`)·ETF 태그의 상장 상태를 한 번의 조회(JOIN)로 읽는다. 단순 조회라 다른 도메인 테이블을 직접 읽는다(5절). 한 응답을 한 번에 읽으므로 같은 작성자가 여러 번 나와도 캐릭터와 태그 상태가 같다.
   - FE는 ETF 태그 선택에 `@/features/etf`의 검색 부품을 쓰고, 작성자 캐릭터는 결과 화면과 같은 8유형 그림을 쓴다.
+- 팔로우는 새 도메인을 만들지 않고 `member`에 둔다. 회원 페이지 상단, 팔로우·언팔로우, 팔로워·팔로잉 목록이 여기에 속한다. 회원 페이지의 글 목록과 커뮤니티 팔로잉 탭은 게시글 목록이라 `community`에 두고, 팔로우 관계는 `follow` 테이블을 직접 조인해 읽는다(5절).
 - 아래 구조 예시의 `member`, `order`는 배치 방식을 보여 주는 예시다.
 - 도메인과 관련된 Controller, Service, Repository, DTO는 해당 도메인 패키지에 둔다.
 - 여러 도메인에서 사용하는 설정과 공통 예외 처리는 `global` 패키지에 둔다.

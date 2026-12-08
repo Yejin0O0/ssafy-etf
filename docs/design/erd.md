@@ -25,6 +25,8 @@ erDiagram
     member ||--o{ etf_rating : ""
     member |o--o{ post : "탈퇴 시 NULL"
     member |o--o{ comment : "탈퇴 시 NULL"
+    member ||--o{ follow : "팔로우함"
+    member ||--o{ follow : "팔로우받음"
     post ||--o{ comment : ""
     etf ||--o{ interest_etf : ""
     etf ||--o{ etf_rating : ""
@@ -114,11 +116,12 @@ erDiagram
 
 ## 6. 커뮤니티 (확정)
 
-규칙은 [requirements/community.md](../requirements/community.md)(MVP-C01~C10)가 기준이다.
+규칙은 [requirements/community.md](../requirements/community.md)(MVP-C01~C10, 팔로우는 MVP-C17~C20)가 기준이다.
 
 | 테이블 | 칼럼 | 제약 |
 | --- | --- | --- |
 | `post` | `id`, `member_id`(FK → member, NULL 허용), `title`, `content`, `etf_ticker`(NULL 허용), `created_at`, `updated_at`(NULL 허용), `deleted_at`(NULL 허용) | 제목 1~50자, 본문 1~2,000자. `etf_ticker`는 6자리 문자열(앞자리 0 보존)이고 ETF 기본 정보를 가리킨다. 탈퇴하면 `member_id`를 비운다(`ON DELETE SET NULL`). `updated_at`이 있으면 '(수정됨)'. 소프트 삭제는 `deleted_at`. 목록은 `deleted_at IS NULL`을 최신순으로 읽는다 |
+| `follow` | `follower_id`(FK → member), `followee_id`(FK → member), `created_at` | PK(`follower_id`, `followee_id`)로 같은 팔로우를 한 번만 둔다. 인덱스(`followee_id`, `created_at`)로 팔로워 목록을 읽는다(팔로잉 목록은 PK 앞부분을 쓴다). 자기 자신 행은 서버가 거절한다. 언팔로우는 행을 지우고, 다시 팔로우하면 새 `created_at`이다. 두 FK 모두 탈퇴하면 함께 지운다(`ON DELETE CASCADE`) |
 | `comment` | `id`, `post_id`(FK → post), `member_id`(FK → member, NULL 허용), `content`, `created_at`, `updated_at`(NULL 허용), `deleted_at`(NULL 허용) | 본문 1~500자. 탈퇴하면 `member_id`를 비운다(`ON DELETE SET NULL`). 글이 소프트 삭제되면 딸린 댓글도 보이지 않는다(글의 `deleted_at`으로 판정). 댓글 수는 삭제되지 않은 댓글 수 |
 
 - 제목·본문·댓글의 글자 수는 코드 포인트 단위다([커뮤니티 공통 규칙](../requirements/community.md#mvp-c03c04c07c08-공통-글자-수와-공백-처리)). utf8mb4 `VARCHAR`의 길이 단위와 같으므로 `title VARCHAR(50)`, 글 `content VARCHAR(2000)`, 댓글 `content VARCHAR(500)`으로 둘 수 있다.
@@ -126,6 +129,8 @@ erDiagram
 - 게시글·댓글 등록은 요청 중 FE 등록 버튼을 비활성화한다(MVP-C03·C07). 응답 유실 후 재등록 시 중복 가능성을 허용한다.
 - 댓글 작성·수정·삭제는 같은 트랜잭션에서 글 행을 `SELECT ... FOR SHARE`로 읽어 `deleted_at`을 확인하고, 글 삭제는 글 행을 `SELECT ... FOR UPDATE`로 잠근다. 글이 삭제된 뒤 들어온 댓글 쓰기는 항상 거부되고, 삭제 직전에 저장된 댓글은 글과 함께 숨겨진다([MVP-C05~C09 공통](../requirements/community.md#mvp-c05c09-공통-삭제된-글의-댓글)).
 - 댓글 수는 칼럼으로 두지 않고 조회할 때 센다(삭제되지 않은 글의 삭제되지 않은 댓글). `comment`에 (`post_id`, `deleted_at`) 인덱스를 둔다.
+- 팔로워 수·팔로잉 수도 칼럼으로 두지 않고 `follow`에서 센다(MVP-C17). 수 제한이 없어 팔로우할 때 `member` 행을 잠그지 않는다. 같은 팔로우가 동시에 들어와도 PK로 한 행만 남고, 둘 다 성공으로 응답한다(MVP-C18).
+- 커뮤니티 팔로잉 탭(MVP-C20)은 `follow`와 `post`를 조인해 지금 팔로우 중인 회원의 `deleted_at IS NULL`인 글을 최신순으로 읽는다. 탈퇴한 회원은 `follow` 행이 없어 자연히 빠진다.
 
 ## 7. ETF 데이터 (확정)
 
