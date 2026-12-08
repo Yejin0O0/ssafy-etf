@@ -31,6 +31,12 @@ describe('getErrorMessage', () => {
     )
   })
 
+  it('재발급 재시도를 소진하면 다시 로그인을 안내한다', () => {
+    expect(getErrorMessage(new ApiError(401, 'AUTH_REFRESH_RETRY', []))).toBe(
+      '로그인이 끝났어요. 다시 로그인해 주세요.',
+    )
+  })
+
   it('이메일 인증 코드와 인증 증표는 정해진 문구를 보여준다 (MVP-A01)', () => {
     expect(getErrorMessage(new ApiError(400, 'AUTH_VERIFICATION_CODE_MISMATCH', []))).toBe(
       '코드가 맞지 않아요',

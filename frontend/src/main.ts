@@ -21,6 +21,7 @@ app.use(pinia)
 const authStore = useAuthStore(pinia)
 configureAuth({
   getAccessToken: () => authStore.accessToken,
+  getGeneration: () => authStore.generation,
   refresh: () => authStore.refresh(),
   onAuthFailure: () => authStore.logout(),
 })

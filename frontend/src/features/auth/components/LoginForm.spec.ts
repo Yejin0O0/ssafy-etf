@@ -3,7 +3,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { ApiError } from '@/shared/api'
+import { ApiError, createAuthCanceledError } from '@/shared/api'
 import LoginForm from './LoginForm.vue'
 import { useAuthStore } from '../stores/useAuthStore'
 import { login } from '../api/authApi'
@@ -74,5 +74,12 @@ describe('LoginForm', () => {
     await wrapper.find('form').trigger('submit')
     expect(login).toHaveBeenCalledTimes(1)
     expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined()
+  })
+  it('다른 인증으로 바뀌어 취소된 로그인은 성공이나 오류를 표시하지 않는다', async () => {
+    vi.mocked(login).mockRejectedValue(createAuthCanceledError())
+    mountForm()
+    await submit()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(wrapper.emitted('logged-in')).toBeUndefined()
   })
 })

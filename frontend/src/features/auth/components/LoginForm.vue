@@ -2,7 +2,7 @@
 import { reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 
-import { getErrorMessage } from '@/shared/api'
+import { getErrorMessage, isRequestCanceled } from '@/shared/api'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import BaseInput from '@/shared/components/BaseInput.vue'
 import { useLogin } from '../api/useLogin'
@@ -20,6 +20,7 @@ async function onSubmit() {
     await loginMutation.mutateAsync({ ...form })
     emit('logged-in')
   } catch (error) {
+    if (isRequestCanceled(error)) return
     message.value = getErrorMessage(error)
   }
 }
