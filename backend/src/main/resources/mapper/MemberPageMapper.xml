@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.etf.member.MemberPageMapper">
+    <!-- 투자 스타일 결과 저장은 아직 미구현이다. 저장 기능 완료 후 현재 결과를 JOIN한다. -->
+    <select id="findMember" resultType="com.ssafy.etf.member.MemberPageRow">
+        SELECT m.id AS member_id, m.nickname, NULL AS profile_type,
+               (SELECT COUNT(*) FROM follow WHERE followee_id = m.id) AS follower_count,
+               (SELECT COUNT(*) FROM follow WHERE follower_id = m.id) AS following_count
+        FROM member m WHERE m.id = #{memberId}
+    </select>
+    <select id="existsMember" resultType="boolean">
+        SELECT EXISTS(SELECT 1 FROM member WHERE id = #{memberId})
+    </select>
+    <select id="isFollowing" resultType="boolean">
+        SELECT EXISTS(SELECT 1 FROM follow WHERE follower_id = #{viewerId} AND followee_id = #{memberId})
+    </select>
+</mapper>

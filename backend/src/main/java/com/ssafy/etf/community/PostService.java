@@ -34,6 +34,13 @@ public class PostService {
 		return toDetailItem(row, isOwner);
 	}
 
+	public PostListResponse getMemberPosts(long memberId, int page, int size) {
+		List<PostRow> rows = postMapper.findMemberPosts(memberId, (long)page * size, size);
+		long totalCount = postMapper.countMemberPosts(memberId);
+		return new PostListResponse(rows.stream().map(this::toSummaryItem).toList(),
+			new PageInfo(page, size, ((long)page + 1) * size < totalCount, totalCount));
+	}
+
 	private PostSummaryItem toSummaryItem(PostRow row) {
 		return new PostSummaryItem(
 			row.getId(),

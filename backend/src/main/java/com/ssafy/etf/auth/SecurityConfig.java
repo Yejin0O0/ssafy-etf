@@ -5,10 +5,13 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.authorization.AuthorizationDecision;
+import org.springframework.security.authorization.AuthorizationManager;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 import com.ssafy.etf.global.exception.CommonErrorCode;
@@ -19,6 +22,8 @@ import com.ssafy.etf.global.exception.ErrorCode;
  * <ul>
  *   <li>인증 필수: {@code /api/v1/members/me}와 그 하위 전체</li>
  *   <li>인증 필수: 팔로우·언팔로우 {@code PUT·DELETE /api/v1/members/{memberId}/follow}</li>
+ *   <li>인증 선택: 회원 페이지 조회 {@code GET /api/v1/members/{memberId}}. 토큰이 없으면 비회원으로 처리하고,
+ *       토큰이 있는데 만료·무효면 그 오류 코드로 401을 준다</li>
  *   <li>ADMIN만: {@code /api/v1/admin/**}</li>
  *   <li>그 밖은 공개. 다른 경로의 회원 전용 API는 그 기능을 만들 때 여기에 더한다</li>
  * </ul>
@@ -30,6 +35,7 @@ import com.ssafy.etf.global.exception.ErrorCode;
 public class SecurityConfig {
 
 	private static final String FOLLOW_PATH = "/api/v1/members/*/follow";
+	private static final String MEMBER_PAGE_PATH = "/api/v1/members/*";
 
 	@Bean
 	SecurityFilterChain securityFilterChain(HttpSecurity http, LoginTokenService loginTokenService,
@@ -46,6 +52,8 @@ public class SecurityConfig {
 				// 팔로우·언팔로우는 회원 전용(MVP-C18)
 				.requestMatchers(HttpMethod.PUT, FOLLOW_PATH).authenticated()
 				.requestMatchers(HttpMethod.DELETE, FOLLOW_PATH).authenticated()
+				// 회원 페이지 조회는 인증 선택(API 규약 9절). members/me 규칙이 먼저 걸린다
+				.requestMatchers(HttpMethod.GET, MEMBER_PAGE_PATH).access(optionalAuthentication())
 				.requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
 				.anyRequest().permitAll())
 			.exceptionHandling(handling -> handling
@@ -60,5 +68,11 @@ public class SecurityConfig {
 			.addFilterBefore(new AccessTokenAuthenticationFilter(loginTokenService, problemWriter),
 				UsernamePasswordAuthenticationFilter.class);
 		return http.build();
+	}
+
+	/** 토큰이 없으면 통과시키고, 보낸 토큰이 만료·무효였으면 막아 진입점이 그 오류 코드로 401을 주게 한다. */
+	private static AuthorizationManager<RequestAuthorizationContext> optionalAuthentication() {
+		return (authentication, context) -> new AuthorizationDecision(
+			context.getRequest().getAttribute(AccessTokenAuthenticationFilter.AUTH_ERROR_ATTRIBUTE) == null);
 	}
 }

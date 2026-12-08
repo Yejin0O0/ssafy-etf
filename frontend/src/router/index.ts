@@ -33,6 +33,11 @@ const router = createRouter({
       component: () => import('@/pages/SignupPage.vue'),
       beforeEnter: () => (useAuthStore().isLoggedIn ? '/' : true),
     },
+    {
+      path: '/members/:memberId',
+      name: 'member-page',
+      component: () => import('@/pages/MemberPage.vue'),
+    },
     // 도메인 라우트는 이 위에 추가한다. 이 줄은 항상 맨 끝에 둔다
     {
       path: '/:pathMatch(.*)*',

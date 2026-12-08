@@ -1,0 +1,78 @@
+package com.ssafy.etf.member;
+
+import static org.assertj.core.api.Assertions.*;
+
+import java.time.Instant;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import com.ssafy.etf.community.PostMapper;
+import com.ssafy.etf.support.DbTest;
+
+@DbTest
+class MemberPageMapperTest {
+
+	@Autowired
+	private MemberPageMapper memberPageMapper;
+	@Autowired
+	private MemberMapper memberMapper;
+	@Autowired
+	private FollowMapper followMapper;
+	@Autowired
+	private PostMapper postMapper;
+	@Autowired
+	private JdbcTemplate jdbc;
+
+	@Test
+	@DisplayName("팔로워·팔로잉 수와 관계를 조회하고 탈퇴하면 없는 회원이다")
+	void memberCountsAndWithdrawal() {
+		long memberA = insertMember("테스트A");
+		long memberB = insertMember("테스트B");
+		followMapper.insertFollow(memberA, memberB, Instant.now());
+		followMapper.insertFollow(memberB, memberA, Instant.now());
+		assertThat(memberPageMapper.findMember(memberB)).hasValue(new MemberPageRow(memberB, "테스트B", null, 1, 1));
+		assertThat(memberPageMapper.existsMember(memberB)).isTrue();
+		assertThat(memberPageMapper.isFollowing(memberA, memberB)).isTrue();
+		assertThat(memberPageMapper.isFollowing(memberB, memberB)).isFalse();
+		jdbc.update("DELETE FROM member WHERE id = ?", memberB);
+		// MyBatis 1차 캐시를 비우도록 기존 Mapper 쓰기를 거친다.
+		followMapper.deleteFollow(memberA, memberB);
+		assertThat(memberPageMapper.findMember(memberB)).isEmpty();
+		assertThat(memberPageMapper.existsMember(memberB)).isFalse();
+		assertThat(memberPageMapper.findMember(memberA).orElseThrow().followerCount()).isZero();
+	}
+
+	@Test
+	@DisplayName("회원 글만 최신순·ID 역순 10개씩 조회하고 삭제 글과 다른 회원 글은 제외한다")
+	void memberPostPagination() {
+		long memberA = insertMember("테스트A");
+		long memberB = insertMember("테스트B");
+		for (int i = 0; i < 12; i++) {
+			jdbc.update(
+				"INSERT INTO post(member_id, title, content, created_at) VALUES (?, ?, '내용', '2026-12-08 00:00:00')",
+				memberA,
+				"테스트글" + i);
+		}
+		jdbc.update(
+			"INSERT INTO post(member_id, title, content, created_at) VALUES (?, '다른 회원', '내용', '2026-12-09 00:00:00')",
+			memberB);
+		jdbc.update("UPDATE post SET deleted_at = NOW() WHERE title = '테스트글11' AND member_id = ?", memberA);
+		assertThat(postMapper.countMemberPosts(memberA)).isEqualTo(11);
+		assertThat(postMapper.findMemberPosts(memberA, 0, 10)).extracting(row -> row.getTitle())
+			.containsExactly("테스트글10", "테스트글9", "테스트글8", "테스트글7", "테스트글6", "테스트글5", "테스트글4", "테스트글3", "테스트글2", "테스트글1");
+		assertThat(postMapper.findMemberPosts(memberA, 10, 10)).extracting(row -> row.getTitle())
+			.containsExactly("테스트글0");
+		assertThat(postMapper.findMemberPosts(memberA, 20, 10)).isEmpty();
+		assertThat(postMapper.findMemberPosts(memberA, 0, 10))
+			.allSatisfy(row -> assertThat(row.getCommentCount()).isZero());
+	}
+
+	private long insertMember(String nickname) {
+		NewMemberRow row = new NewMemberRow(nickname, MemberRole.USER, "2026-12-01", Instant.now());
+		memberMapper.insertMember(row);
+		return row.getId();
+	}
+}
