@@ -35,12 +35,14 @@
 ### Task 1: 토큰 값 확정과 검증
 
 **Files:**
+
 - Create: `.scratch/design-system/theme.css`
 - Create: `.scratch/design-system/check/contrast.mjs`
 - Create: `.scratch/design-system/check/sample.html`
 - Create: `.scratch/design-system/check/input.css`
 
 **Interfaces:**
+
 - Produces: `theme.css`의 `@theme` 블록. 이후 Task가 쓰는 토큰 이름은 아래 표가 전부다.
 
 | 묶음 | 토큰 (`--color-` 생략) | 값 |
@@ -55,13 +57,13 @@
 | 고정 | `like` `kakao` | `#ff5a5f` `#fee500` |
 | 장식 | `tape-peach` `tape-lime` `tape-violet` | `#ffc9a3` `#dcee6b` `#c9b2f6` |
 
-  - 글꼴: `--font-sans: "Pretendard Variable", Pretendard, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif`, `--font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace`
-  - 글자 크기(`--text-*: initial` 후): `12` `13` `14` `15` `16` `18` `20` `24` `30` `44` (px). 클래스는 `text-15`처럼 쓴다. 각 값에 `--line-height`를 붙인다(본문 1.6, 20 이상 1.3).
-  - 자간: `--tracking-tight: -0.02em`, `--tracking-tighter: -0.04em`
-  - 모서리(`--radius-*: initial` 후): `sm 6px`(배지) `md 10px`(작은 버튼) `lg 12px`(입력·버튼) `xl 16px`(박스) `2xl 20px`(카드). 칩은 `rounded-full`.
-  - 그림자: `--shadow-hover: 0 18px 30px -20px rgb(14 22 56 / .4)`, `--shadow-pop: 0 22px 40px -22px rgb(14 22 56 / .35)`, `--shadow-hero: 0 30px 50px -30px rgb(14 22 56 / .6)`
-  - 모션: `--ease-soft: cubic-bezier(.2,.7,.2,1)`. 시간은 `duration-200/250/400`만.
-  - 화면 구간(`--breakpoint-*: initial` 후): `--breakpoint-desktop: 56.3125rem` (901px). 900px 이하가 모바일이다.
+- 글꼴: `--font-sans: "Pretendard Variable", Pretendard, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif`, `--font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace`
+- 글자 크기(`--text-*: initial` 후): `12` `13` `14` `15` `16` `18` `20` `24` `30` `44` (px). 클래스는 `text-15`처럼 쓴다. 각 값에 `--line-height`를 붙인다(본문 1.6, 20 이상 1.3).
+- 자간: `--tracking-tight: -0.02em`, `--tracking-tighter: -0.04em`
+- 모서리(`--radius-*: initial` 후): `sm 6px`(배지) `md 10px`(작은 버튼) `lg 12px`(입력·버튼) `xl 16px`(박스) `2xl 20px`(카드). 칩은 `rounded-full`.
+- 그림자: `--shadow-hover: 0 18px 30px -20px rgb(14 22 56 / .4)`, `--shadow-pop: 0 22px 40px -22px rgb(14 22 56 / .35)`, `--shadow-hero: 0 30px 50px -30px rgb(14 22 56 / .6)`
+- 모션: `--ease-soft: cubic-bezier(.2,.7,.2,1)`. 시간은 `duration-200/250/400`만.
+- 화면 구간(`--breakpoint-*: initial` 후): `--breakpoint-desktop: 56.3125rem` (901px). 900px 이하가 모바일이다.
 
 - [ ] **Step 1: 검증 스크립트를 먼저 쓴다** — `check/contrast.mjs`가 `theme.css`를 읽어 색을 파싱하고 아래를 검사해 실패하면 exit 1.
   - `ink`, `ink-body`, `ink-label`, `ink-sub`, `ink-mute` 각각이 `surface`, `page`, `sunken` 위에서 4.5:1 이상
@@ -80,10 +82,12 @@
 ### Task 2: ADR 0025
 
 **Files:**
+
 - Create: `docs/adr/0025-tailwind-css-v4.md`
 - Modify: `docs/adr/README.md` (목록 표 마지막 행 뒤)
 
 **Interfaces:**
+
 - Consumes: Task 1의 토큰 방식(기본 팔레트 초기화, `@theme`)
 - Produces: 링크 대상 `docs/adr/0025-tailwind-css-v4.md`
 
@@ -94,10 +98,12 @@
 ### Task 3: 디자인 시스템 문서
 
 **Files:**
+
 - Create: `docs/design/design-system.md`
 - Create: `.scratch/design-system/check/same-block.mjs`
 
 **Interfaces:**
+
 - Consumes: Task 1 `theme.css`와 토큰 표, Task 2 ADR 경로
 - Produces: 링크 대상 `docs/design/design-system.md`와 절 제목 `## 토큰`, `## 공통 UI`, `## 지킬 규칙`
 
@@ -115,11 +121,13 @@
 ### Task 4: 안내 연결
 
 **Files:**
+
 - Modify: `docs/conventions/frontend.md` (끝에 `## 11. 스타일` 추가, 기존 번호는 그대로)
 - Modify: `docs/README.md` (설계 표, `design/risk-level.md` 행 다음)
 - Modify: `CLAUDE.md` (작업별 표, `FE 코드` 행 다음)
 
 **Interfaces:**
+
 - Consumes: Task 2, Task 3 경로
 
 - [ ] **Step 1: FE 컨벤션 11절** — 다섯 줄 이내: Tailwind v4 사용([ADR 0025]), 색·크기·모서리는 토큰 클래스만, 임의 값 금지, 상승·하락은 부호 함께, 자세한 기준은 [디자인 시스템] 링크. 머리말의 `frontend/CLAUDE.md` 요약 목록에 "토큰 클래스만 쓰기"를 추가한다.
@@ -133,6 +141,7 @@
 **Files:** 레포 밖 (계정의 Design System 타입)
 
 **Interfaces:**
+
 - Consumes: Task 3 문서와 Task 1 토큰
 
 - [ ] **Step 1:** Design System 타입으로 아티팩트를 만들고, 타입 지침대로 README에 "원본은 레포 `docs/design/design-system.md`, 다르면 레포가 기준"을 맨 위에 적는다. 토큰 값은 `theme.css`에서 그대로 옮긴다.

@@ -3,7 +3,7 @@
 - 상태: 초안 (승인 후 GitHub Issue로 옮기고 지운다)
 - 날짜: 2026-12-06
 - 담당: 예진
-- 원천 목업: 「ETF 탐색 홈 · 미니멀」 https://claude.ai/artifact/RA1UzTDJ8uyUHWmuwCRAHp
+- 원천 목업: 「ETF 탐색 홈 · 미니멀」 <https://claude.ai/artifact/RA1UzTDJ8uyUHWmuwCRAHp>
 
 ## 1. 왜 만드나
 
