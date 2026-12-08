@@ -294,7 +294,7 @@ FE가 재발급할지, 로그아웃할지 구분할 수 있도록 401을 나눠 
 | `MEMBER_NICKNAME_DUPLICATED` | 409 | 이미 쓰는 닉네임(영문 대소문자 무시, MVP-A01) |
 | `MEMBER_KAKAO_ACCOUNT_DUPLICATED` | 409 | 같은 카카오 회원번호로 동시에 가입을 두 번 요청함(MVP-A01). 앞 요청이 이미 가입을 마쳤다 |
 | `MEMBER_NOT_FOUND` | 404 | 인증은 통과했지만 회원이 없음(처리 중 탈퇴 등). 내 정보(MVP-A05). 회원 페이지·팔로워·팔로잉 목록·팔로우의 대상 회원이 없거나 탈퇴함(MVP-C17~C19). 팔로우 요청 중 대상이 탈퇴해 저장이 실패해도 같은 코드다 |
-| `FOLLOW_SELF_NOT_ALLOWED` | 400 | 자기 자신을 팔로우함(MVP-C18) |
+| `FOLLOW_SELF_NOT_ALLOWED` | 400 | 자기 자신을 팔로우하거나 언팔로우함(MVP-C18) |
 | `AUTH_VERIFICATION_CODE_MISMATCH` | 400 | 이메일 인증 코드가 틀림(MVP-A01). 본문 `remainingAttempts`에 남은 횟수를 담는다 |
 | `AUTH_VERIFICATION_CODE_EXPIRED` | 410 | 이메일 인증 코드가 만료됐거나, 5번 틀렸거나, 새 코드를 보내 무효거나, 이미 확인함(MVP-A01) |
 | `AUTH_VERIFICATION_PROOF_EXPIRED` | 410 | 가입에 낸 이메일 인증 증표가 없거나, 만료됐거나, 이미 썼거나, 새 코드 발송으로 무효(MVP-A01). 이유를 구분하지 않는다 |

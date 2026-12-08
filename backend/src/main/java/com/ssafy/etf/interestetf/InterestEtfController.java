@@ -1,5 +1,7 @@
 package com.ssafy.etf.interestetf;
 
+import static com.ssafy.etf.global.exception.ProblemResponse.*;
+
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -9,9 +11,12 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.ssafy.etf.auth.AuthenticatedMember;
 import com.ssafy.etf.global.config.OpenApiConfig;
+import com.ssafy.etf.global.exception.ProblemResponse;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -30,10 +35,15 @@ public class InterestEtfController {
 	}
 
 	@Operation(summary = "관심 ETF 추가", description = "이미 담겨 있으면 처음 찜한 시각 그대로 성공한다. 상장폐지 ETF도 추가할 수 있다")
+	// @formatter:off (오류 응답 명세가 한 줄 120자를 넘는다)
 	@ApiResponse(responseCode = "200", description = "추가 성공 (이미 담겨 있어도 성공)")
-	@ApiResponse(responseCode = "401", description = "UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID")
-	@ApiResponse(responseCode = "404", description = "ETF_NOT_FOUND, MEMBER_NOT_FOUND")
-	@ApiResponse(responseCode = "409", description = "INTEREST_ETF_LIMIT_EXCEEDED")
+	@ApiResponse(responseCode = "401", description = "UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID",
+		content = @Content(mediaType = MEDIA_TYPE, schema = @Schema(implementation = ProblemResponse.class)))
+	@ApiResponse(responseCode = "404", description = "ETF_NOT_FOUND, MEMBER_NOT_FOUND",
+		content = @Content(mediaType = MEDIA_TYPE, schema = @Schema(implementation = ProblemResponse.class)))
+	@ApiResponse(responseCode = "409", description = "INTEREST_ETF_LIMIT_EXCEEDED",
+		content = @Content(mediaType = MEDIA_TYPE, schema = @Schema(implementation = ProblemResponse.class)))
+	// @formatter:on
 	@PutMapping(PATH)
 	public InterestEtfResponse add(
 		@Parameter(hidden = true)
@@ -46,9 +56,13 @@ public class InterestEtfController {
 	}
 
 	@Operation(summary = "관심 ETF 해제", description = "담겨 있지 않아도 성공한다")
+	// @formatter:off
 	@ApiResponse(responseCode = "204", description = "해제 성공 (담겨 있지 않아도 성공)")
-	@ApiResponse(responseCode = "401", description = "UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID")
-	@ApiResponse(responseCode = "404", description = "ETF_NOT_FOUND, MEMBER_NOT_FOUND")
+	@ApiResponse(responseCode = "401", description = "UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID",
+		content = @Content(mediaType = MEDIA_TYPE, schema = @Schema(implementation = ProblemResponse.class)))
+	@ApiResponse(responseCode = "404", description = "ETF_NOT_FOUND, MEMBER_NOT_FOUND",
+		content = @Content(mediaType = MEDIA_TYPE, schema = @Schema(implementation = ProblemResponse.class)))
+	// @formatter:on
 	@DeleteMapping(PATH)
 	public ResponseEntity<Void> remove(
 		@Parameter(hidden = true)

@@ -14,7 +14,10 @@ const ERROR_MESSAGES: Record<string, string> = {
   MEMBER_EMAIL_DUPLICATED: '이미 가입한 이메일이에요',
   MEMBER_NICKNAME_DUPLICATED: '이미 쓰는 닉네임이에요.',
   MEMBER_KAKAO_ACCOUNT_DUPLICATED: '이미 가입한 카카오 계정이에요. 다시 로그인해 주세요.',
+  // 내 정보(MVP-A05) 기준. 회원 페이지·팔로우는 아래 memberPage 문맥 문구를 쓴다
   MEMBER_NOT_FOUND: '회원 정보를 찾을 수 없어요. 다시 로그인해 주세요.',
+  // 팔로우 (MVP-C18). 내 회원 페이지는 팔로우 버튼을 숨겨 화면에서는 나오지 않는다
+  FOLLOW_SELF_NOT_ALLOWED: '자기 자신은 팔로우할 수 없어요',
   // 이메일 인증 (MVP-A01). 틀린 코드는 가입 화면이 ApiError.remainingAttempts로 남은 횟수를 덧붙인다.
   // 1분 안에 다시 보낸 TOO_MANY_REQUESTS는 retryAfterSeconds로 남은 시간을 보여준다
   AUTH_VERIFICATION_CODE_MISMATCH: '코드가 맞지 않아요',
@@ -35,8 +38,21 @@ const ERROR_MESSAGES: Record<string, string> = {
   POST_NOT_FOUND: '찾을 수 없는 글이에요',
 }
 
-export function getErrorMessage(error: unknown): string {
+// 같은 코드라도 화면에 따라 기능 명세의 문구가 다른 경우. 여기에 없는 코드는 위 공통 표를 쓴다
+export type ErrorMessageContext = 'memberPage'
+
+const CONTEXT_MESSAGES: Record<ErrorMessageContext, Record<string, string>> = {
+  // 회원 페이지·팔로워·팔로잉 목록·팔로우 (MVP-C17~C19). 대상 회원이 없거나 탈퇴함
+  memberPage: {
+    MEMBER_NOT_FOUND: '찾을 수 없는 회원이에요',
+  },
+}
+
+export function getErrorMessage(error: unknown, context?: ErrorMessageContext): string {
   if (error instanceof NetworkError) return NETWORK_MESSAGES[error.kind]
-  if (error instanceof ApiError) return ERROR_MESSAGES[error.code] ?? DEFAULT_ERROR_MESSAGE
+  if (error instanceof ApiError) {
+    const contextMessage = context ? CONTEXT_MESSAGES[context][error.code] : undefined
+    return contextMessage ?? ERROR_MESSAGES[error.code] ?? DEFAULT_ERROR_MESSAGE
+  }
   return DEFAULT_ERROR_MESSAGE
 }

@@ -4,6 +4,30 @@
  */
 
 export interface paths {
+    "/api/v1/members/{memberId}/follow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 팔로우
+         * @description 이미 팔로우 중이어도 성공한다. 팔로우 수 제한은 없다.
+         */
+        put: operations["follow"];
+        post?: never;
+        /**
+         * 언팔로우
+         * @description 팔로우하지 않았거나 대상이 탈퇴했어도 성공한다. 화면이 버튼과 수를 맞추도록 API 규약 5절의 204 대신 본문 있는 200을 준다.
+         */
+        delete: operations["unfollow"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/members/me/interest-etfs/{ticker}": {
         parameters: {
             query?: never;
@@ -223,6 +247,47 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        FieldErrorResponse: {
+            field?: string;
+            code?: string;
+            reason?: string;
+        };
+        /** @description RFC 9457 Problem Details + code, errors */
+        ProblemResponse: {
+            /** @example about:blank */
+            type: string;
+            /** @example Not Found */
+            title: string;
+            /**
+             * Format: int32
+             * @example 404
+             */
+            status: number;
+            /** @description 개발자용 설명. 화면에 그대로 띄우지 않는다 */
+            detail?: string;
+            /** @example /api/v1/members/2/follow */
+            instance?: string;
+            /**
+             * @description 오류 코드 (API 규약 7절)
+             * @example MEMBER_NOT_FOUND
+             */
+            code: string;
+            /** @description 필드별 검증 오류. 없으면 빈 배열 */
+            errors: components["schemas"]["FieldErrorResponse"][];
+        };
+        FollowResponse: {
+            /**
+             * @description 요청한 회원이 대상 회원을 팔로우 중인지
+             * @example true
+             */
+            following: boolean;
+            /**
+             * Format: int64
+             * @description 대상 회원의 팔로워 수(탈퇴한 회원 제외)
+             * @example 12
+             */
+            followerCount: number;
+        };
         InterestEtfResponse: {
             /** @example 005930 */
             ticker: string;
@@ -364,6 +429,97 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    follow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 팔로우할 회원 ID */
+                memberId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 팔로우 성공 (이미 팔로우 중이어도 성공) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["FollowResponse"];
+                };
+            };
+            /** @description FOLLOW_SELF_NOT_ALLOWED, MALFORMED_REQUEST */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description MEMBER_NOT_FOUND (대상이 없거나 탈퇴함. 처리 중 탈퇴해 저장이 실패해도 같다) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    unfollow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 언팔로우할 회원 ID */
+                memberId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 언팔로우 성공 (팔로우하지 않았거나 대상이 탈퇴했어도 성공) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["FollowResponse"];
+                };
+            };
+            /** @description FOLLOW_SELF_NOT_ALLOWED, MALFORMED_REQUEST */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
     add: {
         parameters: {
             query?: never;
@@ -394,7 +550,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["InterestEtfResponse"];
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
                 };
             };
             /** @description ETF_NOT_FOUND, MEMBER_NOT_FOUND */
@@ -403,7 +559,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["InterestEtfResponse"];
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
                 };
             };
             /** @description INTEREST_ETF_LIMIT_EXCEEDED */
@@ -412,7 +568,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["InterestEtfResponse"];
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
                 };
             };
         };
@@ -444,14 +600,18 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
             };
             /** @description ETF_NOT_FOUND, MEMBER_NOT_FOUND */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
             };
         };
     };
