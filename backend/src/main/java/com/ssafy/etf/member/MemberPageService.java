@@ -15,11 +15,14 @@ import com.ssafy.etf.global.pagination.PageInfo;
 public class MemberPageService {
 
 	private final MemberPageMapper mapper;
+	private final MemberMapper memberMapper;
 	private final FollowMapper followMapper;
 	private final PostService postService;
 
-	public MemberPageService(MemberPageMapper mapper, FollowMapper followMapper, PostService postService) {
+	public MemberPageService(MemberPageMapper mapper, MemberMapper memberMapper, FollowMapper followMapper,
+		PostService postService) {
 		this.mapper = mapper;
+		this.memberMapper = memberMapper;
 		this.followMapper = followMapper;
 		this.postService = postService;
 	}
@@ -64,7 +67,8 @@ public class MemberPageService {
 	}
 
 	private void requireExists(long memberId) {
-		if (!mapper.existsMember(memberId)) {
+		// 회원 존재 판정은 팔로우와 같은 MemberMapper.existsById 하나로 둔다
+		if (!memberMapper.existsById(memberId)) {
 			throw notFound();
 		}
 	}

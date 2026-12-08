@@ -17,9 +17,10 @@ import com.ssafy.etf.global.pagination.PageInfo;
 class MemberPageServiceTest {
 
 	private final MemberPageMapper mapper = mock(MemberPageMapper.class);
+	private final MemberMapper memberMapper = mock(MemberMapper.class);
 	private final FollowMapper followMapper = mock(FollowMapper.class);
 	private final PostService postService = mock(PostService.class);
-	private final MemberPageService service = new MemberPageService(mapper, followMapper, postService);
+	private final MemberPageService service = new MemberPageService(mapper, memberMapper, followMapper, postService);
 
 	@Test
 	@DisplayName("비회원과 본인은 팔로우 여부가 null이고 공개 정보만 받는다")
@@ -51,7 +52,7 @@ class MemberPageServiceTest {
 	@DisplayName("회원 글 목록은 회원을 확인한 뒤 조회한다")
 	void memberPostsAfterMemberCheck() {
 		PostListResponse posts = new PostListResponse(List.of(), new PageInfo(0, 10, false, 0L));
-		given(mapper.existsMember(2L)).willReturn(true);
+		given(memberMapper.existsById(2L)).willReturn(true);
 		given(postService.getMemberPosts(2L, 0, 10)).willReturn(posts);
 		assertThat(service.getMemberPosts(2L, 0, 10)).isSameAs(posts);
 		then(mapper).should(never()).findMember(anyLong());
@@ -60,7 +61,7 @@ class MemberPageServiceTest {
 	@Test
 	@DisplayName("없거나 탈퇴한 회원의 글 목록은 MEMBER_NOT_FOUND이고 글을 조회하지 않는다")
 	void missingMemberPosts() {
-		given(mapper.existsMember(99L)).willReturn(false);
+		given(memberMapper.existsById(99L)).willReturn(false);
 		BusinessException ex = catchThrowableOfType(BusinessException.class, () -> service.getMemberPosts(99L, 0, 10));
 		assertThat(ex.getErrorCode()).isEqualTo(MemberErrorCode.MEMBER_NOT_FOUND);
 		then(postService).shouldHaveNoInteractions();
@@ -69,7 +70,7 @@ class MemberPageServiceTest {
 	@Test
 	@DisplayName("팔로워 21명의 1페이지는 20명과 다음 페이지 있음, 2페이지는 1명과 다음 페이지 없음이다")
 	void followerPages() {
-		given(mapper.existsMember(2L)).willReturn(true);
+		given(memberMapper.existsById(2L)).willReturn(true);
 		given(followMapper.countFollowers(2L)).willReturn(21L);
 		given(mapper.findFollowers(2L, 0L, 20)).willReturn(List.of(new FollowMemberRow(5L, "테스트회원", null)));
 		given(mapper.findFollowers(2L, 20L, 20)).willReturn(List.of(new FollowMemberRow(3L, "테스트회원2", "S-M-I")));
@@ -84,7 +85,7 @@ class MemberPageServiceTest {
 	@Test
 	@DisplayName("팔로잉 목록은 팔로잉 수와 팔로잉 행으로 만든다")
 	void followingPage() {
-		given(mapper.existsMember(2L)).willReturn(true);
+		given(memberMapper.existsById(2L)).willReturn(true);
 		given(followMapper.countFollowings(2L)).willReturn(1L);
 		given(mapper.findFollowings(2L, 0L, 20)).willReturn(List.of(new FollowMemberRow(4L, "테스트회원", null)));
 		FollowMemberListResponse result = service.getFollowings(2L, 0, 20);
@@ -96,7 +97,7 @@ class MemberPageServiceTest {
 	@Test
 	@DisplayName("없거나 탈퇴한 회원의 팔로워·팔로잉 목록은 MEMBER_NOT_FOUND이고 목록을 조회하지 않는다")
 	void missingMemberFollowLists() {
-		given(mapper.existsMember(99L)).willReturn(false);
+		given(memberMapper.existsById(99L)).willReturn(false);
 		assertThat(catchThrowableOfType(BusinessException.class, () -> service.getFollowers(99L, 0, 20))
 			.getErrorCode()).isEqualTo(MemberErrorCode.MEMBER_NOT_FOUND);
 		assertThat(catchThrowableOfType(BusinessException.class, () -> service.getFollowings(99L, 0, 20))
