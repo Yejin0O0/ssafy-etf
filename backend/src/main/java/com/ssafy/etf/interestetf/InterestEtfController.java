@@ -36,7 +36,7 @@ public class InterestEtfController {
 		this.interestEtfService = interestEtfService;
 	}
 
-	@Operation(summary = "관심 ETF 목록 조회", description = "상장 ETF를 최근 등록 순으로, 상장폐지 ETF를 그 뒤에 반환한다")
+	@Operation(operationId = "listInterestEtfs", summary = "관심 ETF 목록 조회", description = "상장폐지는 뒤에 둔다")
 	// @formatter:off (오류 응답 명세가 한 줄 120자를 넘는다)
 	@ApiResponse(responseCode = "200", description = "조회 성공")
 	@ApiResponse(responseCode = "401", description = "UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID",
