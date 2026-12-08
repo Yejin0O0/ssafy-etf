@@ -56,6 +56,7 @@ describe('WithdrawalPanel', () => {
     await submit()
     expect(http.delete).toHaveBeenCalledWith('/api/v1/members/me', {
       data: { password: 'secret123' },
+      skipAuthRefresh: true,
     })
     expect(useAuthStore().isLoggedIn).toBe(false)
     expect(queries.getQueryData(['private'])).toBeUndefined()
@@ -71,7 +72,13 @@ describe('WithdrawalPanel', () => {
     expect(wrapper.emitted('withdrawn')).toBeUndefined()
   })
   it('처리 중 중복 제출과 창 닫기를 막는다', async () => {
-    const request = vi.spyOn(http, 'delete').mockReturnValue(new Promise(() => {}))
+    let finish!: (value: object) => void
+    const request = vi.spyOn(http, 'delete').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    )
     await open()
     await submit()
     document.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }))
@@ -80,6 +87,8 @@ describe('WithdrawalPanel', () => {
     expect(request).toHaveBeenCalledTimes(1)
     expect(document.querySelector('[role="dialog"]')).not.toBeNull()
     expect(document.querySelector('input')?.disabled).toBe(true)
+    finish({ status: 204 })
+    await flushPromises()
   })
   it('요청 중 계정이 바뀌면 새 계정과 캐시를 보존한다', async () => {
     let finish!: (value: object) => void
@@ -99,4 +108,43 @@ describe('WithdrawalPanel', () => {
     expect(queries.getQueryData(['new-private'])).toBe('new data')
     expect(wrapper.emitted('withdrawn')).toBeUndefined()
   })
+})
+
+it('탈퇴 응답 처리가 끝나야 다음 인증 세션 요청을 실행한다', async () => {
+  const { withAuthSessionLock } = await import('../api/authSession')
+  let finish!: (value: object) => void
+  vi.spyOn(http, 'delete').mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+  )
+  await open()
+  await submit()
+  let nextSessionStarted = false
+  const nextSession = withAuthSessionLock(async () => {
+    nextSessionStarted = true
+  })
+  await flushPromises()
+  expect(nextSessionStarted).toBe(false)
+  finish({ status: 204 })
+  await flushPromises()
+  await nextSession
+  expect(nextSessionStarted).toBe(true)
+})
+
+it('만료 시 잠금을 놓고 재발급한 뒤 탈퇴를 한 번 다시 시도한다', async () => {
+  const { withAuthSessionLock } = await import('../api/authSession')
+  const refresh = vi
+    .spyOn(useAuthStore(), 'refresh')
+    .mockImplementation(() => withAuthSessionLock(async () => 'refreshed'))
+  const remove = vi
+    .spyOn(http, 'delete')
+    .mockRejectedValueOnce(new ApiError(401, 'AUTH_TOKEN_EXPIRED', []))
+    .mockResolvedValue({ status: 204 })
+  await open()
+  await submit()
+  expect(refresh).toHaveBeenCalledTimes(1)
+  expect(remove).toHaveBeenCalledTimes(2)
+  expect(wrapper.emitted('withdrawn')).toHaveLength(1)
 })

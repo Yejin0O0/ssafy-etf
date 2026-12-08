@@ -7,6 +7,13 @@ export const http = axios.create({ timeout: 10_000 })
 
 const AUTH_PATH = '/api/v1/auth/'
 
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    /** 세션 잠금 안에서는 자동 재발급 대신 호출자가 잠금 밖에서 재발급한다. */
+    skipAuthRefresh?: boolean
+  }
+}
+
 type AuthHandlers = {
   getAccessToken: () => string | null
   getGeneration: () => number
@@ -68,7 +75,14 @@ http.interceptors.response.use(
     const code = error.response?.status === 401 ? error.response.data?.code : undefined
     const isAuthApi = config?.url?.startsWith(AUTH_PATH) ?? false
 
-    if (code === 'AUTH_TOKEN_EXPIRED' && handlers && config && !config._retried && !isAuthApi) {
+    if (
+      code === 'AUTH_TOKEN_EXPIRED' &&
+      handlers &&
+      config &&
+      !config._retried &&
+      !isAuthApi &&
+      !config.skipAuthRefresh
+    ) {
       config._retried = true
       const generation = handlers.getGeneration()
       if (refreshing?.handlers !== handlers || refreshing.generation !== generation) {
