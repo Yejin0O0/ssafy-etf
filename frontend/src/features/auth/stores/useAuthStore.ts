@@ -47,7 +47,7 @@ export const useAuthStore = defineStore('auth', () => {
     return data.accessToken
   }
 
-  // 서버 로그아웃 API 호출과 개인화 캐시 정리는 후속 작업에서 다룬다
+  // 메모리의 로그인 상태만 버린다. 서버 로그아웃과 캐시 정리·화면 이동은 useLogout이 한다
   function logout() {
     generation.value++
     accessToken.value = null

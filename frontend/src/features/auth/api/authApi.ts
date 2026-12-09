@@ -88,6 +88,13 @@ export async function login(request: LoginRequest): Promise<AccessTokenResponse>
   })
 }
 
+/** 로그인 묶음을 끝내고 Refresh 쿠키를 만료시킨다. 쿠키가 바뀌므로 재발급과 겹치지 않게 잠근다 */
+export async function logout(): Promise<void> {
+  return withAuthSessionLock(async () => {
+    await http.post(apiPath('post', '/api/v1/auth/logout'), undefined, { skipAuthRefresh: true })
+  })
+}
+
 export async function refreshAccessToken(): Promise<AccessTokenResponse> {
   return withAuthSessionLock(async () => {
     const { data } = await http.post<AccessTokenResponse>(apiPath('post', '/api/v1/auth/refresh'))
