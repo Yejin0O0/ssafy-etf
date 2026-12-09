@@ -77,7 +77,7 @@
 | --- | --- | --- | --- |
 | 인증 | `auth` | `auth` | 로그인·가입·토큰·카카오 (MVP-A01~A04) |
 | 회원 | `member` | `member` | 내 정보·탈퇴·비밀번호 변경 (MVP-A05·A06·A09), 회원 페이지·팔로우·팔로워·팔로잉 목록 (MVP-C17~C19) |
-| ETF | `etf` | `etf` | 목록·검색·상세 (MVP-L01·L02·L08, MVP-S, MVP-D01~D07) |
+| ETF | `etf` | `etf` | 목록·검색·상세 (MVP-L01·L02·L08, MVP-S, MVP-D01~D07), 홈 캐러셀 (MVP-H02) |
 | 추천 | `recommendation` | `recommendation` | 추천 점수·AI 추천 카드·임베딩 (MVP-L03~L06·L09) |
 | 관심 ETF | `interestetf` | `interest-etf` | MVP-W01~W04 |
 | 투자성향 테스트 | `riskprofile` | `risk-profile` | MVP-T01~T12 (용어집 `riskProfile`) |

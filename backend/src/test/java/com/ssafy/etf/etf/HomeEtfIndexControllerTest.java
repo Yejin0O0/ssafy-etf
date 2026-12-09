@@ -30,9 +30,9 @@ class HomeEtfIndexControllerTest {
 	@DisplayName("비회원도 조회할 수 있고 baseDate와 6장의 items를 받는다. 대표가 없는 자리는 null이다")
 	void guestGetsTodaysSet() throws Exception {
 		given(homeEtfIndexService.today()).willReturn(new HomeEtfIndexResponse(LocalDate.parse("2026-12-08"), List.of(
-			new HomeEtfIndexItem(HomeIndex.COVERED_CALL, "441680", "TIGER 미국나스닥100커버드콜", "STOCK", "US"),
+			HomeEtfIndexItem.of(HomeIndex.COVERED_CALL, candidate("441680", "TIGER 미국나스닥100커버드콜", "STOCK", "US")),
 			HomeEtfIndexItem.empty(HomeIndex.REITS),
-			new HomeEtfIndexItem(HomeIndex.DOMESTIC_MARKET, "069500", "KODEX 200", "STOCK", "DOMESTIC"),
+			HomeEtfIndexItem.of(HomeIndex.DOMESTIC_MARKET, candidate("069500", "KODEX 200", "STOCK", "DOMESTIC")),
 			HomeEtfIndexItem.empty(HomeIndex.US_MARKET),
 			HomeEtfIndexItem.empty(HomeIndex.SEMICONDUCTOR),
 			HomeEtfIndexItem.empty(HomeIndex.AI_TECH))));
@@ -46,8 +46,19 @@ class HomeEtfIndexControllerTest {
 			.andExpect(jsonPath("$.items[0].name").value("TIGER 미국나스닥100커버드콜"))
 			.andExpect(jsonPath("$.items[0].assetClass").value("STOCK"))
 			.andExpect(jsonPath("$.items[0].region").value("US"))
+			.andExpect(jsonPath("$.items[0].missingReasons").isMap())
+			.andExpect(jsonPath("$.items[0].missingReasons").isEmpty())
 			.andExpect(jsonPath("$.items[1].homeIndex").value("REITS"))
 			.andExpect(jsonPath("$.items[1].ticker").isEmpty())
 			.andExpect(jsonPath("$.items[1].name").isEmpty());
+	}
+
+	private static HomeEtfIndexCandidate candidate(String ticker, String name, String assetClass, String region) {
+		HomeEtfIndexCandidate candidate = new HomeEtfIndexCandidate();
+		candidate.setTicker(ticker);
+		candidate.setName(name);
+		candidate.setAssetClass(assetClass);
+		candidate.setRegion(region);
+		return candidate;
 	}
 }

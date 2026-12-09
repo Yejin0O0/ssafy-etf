@@ -667,11 +667,17 @@ export interface components {
         HomeEtfIndexItem: {
             /** @enum {string} */
             homeIndex: "DOMESTIC_MARKET" | "US_MARKET" | "SEMICONDUCTOR" | "AI_TECH" | "SECONDARY_BATTERY" | "DOMESTIC_BOND" | "COVERED_CALL" | "REITS";
-            /** @description null이면 대표 없음 */
+            /** @description null이면 대표 없음. 대표 없음은 이 필드로만 판단한다 */
             ticker: string | null;
+            /** @description 대표 없음이면 null */
             name: string | null;
+            /** @description 대표 없음이거나 미확인이면 null. 대표 없음은 ticker로 판단한다 */
             assetClass: string | null;
+            /** @description 대표 없음이거나 미확인이면 null. 대표 없음은 ticker로 판단한다 */
             region: string | null;
+            missingReasons: {
+                [key: string]: "UNDISCLOSED" | "NOT_APPLICABLE" | "CHECKING";
+            };
         };
         HomeEtfIndexResponse: {
             /**

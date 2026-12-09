@@ -76,6 +76,7 @@ class HomeEtfIndexServiceTest {
 		assertThat(semiconductor.name()).isEqualTo("이름091160");
 		assertThat(semiconductor.assetClass()).isEqualTo("STOCK");
 		assertThat(semiconductor.region()).isEqualTo("DOMESTIC");
+		assertThat(semiconductor.missingReasons()).isEmpty();
 	}
 
 	@Test
@@ -89,6 +90,7 @@ class HomeEtfIndexServiceTest {
 		assertThat(reits.name()).isNull();
 		assertThat(reits.assetClass()).isNull();
 		assertThat(reits.region()).isNull();
+		assertThat(reits.missingReasons()).isEmpty();
 	}
 
 	@Test

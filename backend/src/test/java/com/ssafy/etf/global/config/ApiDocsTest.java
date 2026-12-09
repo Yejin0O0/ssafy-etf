@@ -117,7 +117,9 @@ class ApiDocsTest {
 		assertThat(texts(apiDocs.at("/components/schemas/HomeEtfIndexResponse/required")))
 			.containsExactlyInAnyOrder("baseDate", "items");
 		assertThat(texts(item.path("required")))
-			.containsExactlyInAnyOrder("homeIndex", "ticker", "name", "assetClass", "region");
+			.containsExactlyInAnyOrder("homeIndex", "ticker", "name", "assetClass", "region", "missingReasons");
+		assertThat(item.at("/properties/ticker/description").asText()).contains("대표 없음");
+		assertThat(item.at("/properties/region/description").asText()).contains("ticker");
 		for (String field : List.of("ticker", "name", "assetClass", "region")) {
 			assertThat(item.at("/properties/" + field + "/nullable").asBoolean(false)
 				|| item.at("/properties/" + field + "/type").toString().contains("null")).as(field).isTrue();
