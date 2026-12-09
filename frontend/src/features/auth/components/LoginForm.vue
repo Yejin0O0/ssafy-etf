@@ -6,7 +6,9 @@ import { getErrorMessage, isRequestCanceled } from '@/shared/api'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import BaseInput from '@/shared/components/BaseInput.vue'
 import { useLogin } from '../api/useLogin'
+import { authPagePath } from '../composables/returnTo'
 
+const props = defineProps<{ returnTo?: string }>()
 const emit = defineEmits<{ 'logged-in': []; 'kakao-start': [] }>()
 const form = reactive({ email: '', password: '' })
 const message = ref('')
@@ -68,7 +70,9 @@ async function onSubmit() {
       >카카오로 로그인</a
     >
     <div class="flex justify-center gap-6 text-14 text-ink-label">
-      <RouterLink to="/signup" class="hover:text-brand">가입하기</RouterLink>
+      <RouterLink :to="authPagePath('/signup', props.returnTo)" class="hover:text-brand"
+        >가입하기</RouterLink
+      >
       <RouterLink to="/password/forgot" class="hover:text-brand">비밀번호 찾기</RouterLink>
     </div>
   </div>

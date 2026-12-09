@@ -36,7 +36,7 @@ function followClick() {
   else toggleFollow()
 }
 function login() {
-  // auth/06이 returnTo를 소비한다. 로그인 후 팔로우는 자동 실행하지 않는다.
+  // 로그인 화면이 returnTo를 받아 돌아온다(MVP-A03). 로그인 후 팔로우는 자동 실행하지 않는다.
   router.push({ path: '/login', query: { returnTo: route.fullPath } })
 }
 function goToPage(page: number) {
