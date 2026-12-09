@@ -153,6 +153,39 @@ describe('앱 시작 로그인 복원 (MVP-A02, 인증 설계 04 공통 3)', () 
     expect(store.isLoggedIn).toBe(true)
   })
 
+  it('복원 중에 다른 탭 알림이 오면 그 재발급까지 기다린다', async () => {
+    const finishes: ((data: { accessToken: string }) => void)[] = []
+    vi.mocked(refreshAccessToken).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishes.push(resolve)
+        }),
+    )
+    const store = useAuthStore()
+    void store.restore()
+    receiveSessionChange()
+    finishes[0]!({ accessToken: 'canceled' })
+    let restored = false
+    void store.whenRestored().then(() => {
+      restored = true
+    })
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(restored).toBe(false)
+    finishes[1]!({ accessToken: 'followed' })
+    await store.whenRestored()
+    expect(store.accessToken).toBe('followed')
+  })
+
+  it('예상하지 못한 오류만 남기고 비로그인으로 시작한다', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(refreshAccessToken).mockRejectedValue(new TypeError('bug'))
+    const store = useAuthStore()
+    await store.restore()
+    expect(store.isLoggedIn).toBe(false)
+    expect(log).toHaveBeenCalledTimes(1)
+    log.mockRestore()
+  })
+
   it('복원을 시작하지 않았으면 whenRestored는 바로 끝난다', async () => {
     await expect(useAuthStore().whenRestored()).resolves.toBeUndefined()
     expect(refreshAccessToken).not.toHaveBeenCalled()

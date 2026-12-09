@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, onScopeDispose, ref } from 'vue'
 
-import { ApiError, createAuthCanceledError, isRequestCanceled } from '@/shared/api'
+import { ApiError, createAuthCanceledError, isRequestCanceled, NetworkError } from '@/shared/api'
 import { refreshAccessToken } from '../api/authApi'
 import {
   announceAuthSessionChange,
@@ -25,13 +25,28 @@ function memberIdOf(token: string | null): string | null {
   return null
 }
 
+/** 예상하지 못한 오류만 남긴다. 401·네트워크 오류·취소는 비로그인으로 두는 예상된 결과다 (FE 컨벤션 8절) */
+function logUnexpected(error: unknown) {
+  if (!(error instanceof ApiError) && !(error instanceof NetworkError) && !isRequestCanceled(error))
+    console.error(error)
+}
+
 // 로그인 상태 (FE 컨벤션 6절 "인증 토큰과 재발급"). Access 토큰은 메모리에만 둔다.
 export const useAuthStore = defineStore('auth', () => {
   const accessToken = ref<string | null>(null)
   const generation = ref(0)
   const sessionRevision = ref(getAuthSessionRevision())
   const isLoggedIn = computed(() => accessToken.value !== null)
+  // 시작 복원과 그 사이 온 알림의 재발급. 화면 가드가 이것을 기다린다
   let restoring: Promise<void> = Promise.resolve()
+  let restored = true
+  function trackRestoring(promise: Promise<void>) {
+    restoring = promise
+    restored = false
+    void promise.then(() => {
+      if (restoring === promise) restored = true
+    })
+  }
   const accountSwitchListeners = new Set<() => void>()
   // 다른 탭의 알림을 받기 전 회원. 알림이 이어져도 처음 회원과 비교한다. undefined는 따라가는 중이 아님
   let memberBeforeChange: string | null | undefined
@@ -47,7 +62,9 @@ export const useAuthStore = defineStore('auth', () => {
       // 알림 전에 시작한 요청 결과는 세대가 바뀌어 버려진다
       generation.value++
       accessToken.value = null
-      void followSharedSession()
+      const following = followSharedSession()
+      // 시작 복원 중에 온 알림이면 화면 가드가 이 재발급까지 기다린다
+      if (!restored) trackRestoring(following)
     }),
   )
 
@@ -57,6 +74,7 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       token = await refresh()
     } catch (error) {
+      logUnexpected(error)
       // 더 새 알림이나 이 탭의 로그인·로그아웃이 이어받았으면 그쪽이 정리한다
       if (isRequestCanceled(error)) return
       // 로그인이 끝났거나(401) 네트워크 오류다. 다른 탭에 로그아웃을 알리지 않고 이 탭만 비로그인으로 둔다
@@ -72,9 +90,11 @@ export const useAuthStore = defineStore('auth', () => {
 
   /** 앱 시작 시 공유 Refresh 쿠키로 로그인을 복원한다. 실패하면 조용히 비로그인으로 시작한다 */
   function restore(): Promise<void> {
-    restoring = refresh().then(
-      () => undefined,
-      () => undefined,
+    trackRestoring(
+      refresh().then(
+        () => undefined,
+        (error: unknown) => logUnexpected(error),
+      ),
     )
     return restoring
   }
