@@ -21,7 +21,7 @@ _blocked_by: [01, 02, 03]
 ### FE
 
 - `EtfIndexCarousel.vue` — BE API 호출. TanStack Query 키는 **고정 키 `['home-index']`** 만 쓰고 `staleTime: 1시간`, `refetchInterval: 1시간`으로 설정한다(ADR 0034). 화면을 켜 둔 채 KST 자정을 넘겨도 1시간 안에 새 세트를 받고, 백그라운드 탭에서 돌아오면 바로 다시 조회한다(`refetchOnWindowFocus` 기본값). FE가 `new Date()` 기반 today를 키에 넣으면 사용자 단말 시계·타임존이 BE Clock(KST)과 어긋날 때 같은 날짜에 다른 캐시 엔트리가 생기므로 금지. "오늘의 세트인지"는 응답의 `baseDate` 필드로 판단·표시만 한다
-- `EtfIndexCard.vue` — 네이비 카드(디자인 토큰 `bg-ink` 또는 `bg-ink-deep`, 임의 색 금지). 상단 좌: `{assetClass}·{region}`, 상단 우: `{ticker}`. 중앙: 지수 시각 요소 — 홈 INDEX별 아이콘은 FE 측 `homeIndex → SVG` 매핑 상수로 분기(공통 플레이스홀더로 시작, 후속 iteration). 하단: `{homeIndex 이름}` (큰 글자), 한 줄 설명, `상세 보기 >` 링크
+- `EtfIndexCard.vue` — 네이비 카드(디자인 토큰 `card`→`card-deep` 그라데이션, 보조 글자 `text-card-sub`, 임의 색 금지). 상단 좌: `{assetClass}·{region}`, 상단 우: `{ticker}`. 중앙: 지수 시각 요소 — 홈 INDEX별 아이콘은 FE 측 `homeIndex → SVG` 매핑 상수로 분기(공통 플레이스홀더로 시작, 후속 iteration). 하단: `{homeIndex 이름}` (큰 글자), 한 줄 설명, `상세 보기 >` 링크
 - 좌우 브래킷 테두리 + 인접 카드(이전·다음) 희미하게 표시 + 아래 진행바 + `NN / 06`
 - 넘김 영역
   - 인접 카드(01·03 자리) 전체 클릭 → 이전/다음
