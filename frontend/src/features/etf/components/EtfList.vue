@@ -22,10 +22,12 @@ const props = defineProps<{
   canLoadMore: boolean
   /** 다음 페이지를 받는 사이 새 종가가 공개됐다 (기준일 바뀜) */
   baseDateChanged: boolean
+  /** 다음 페이지를 받지 못했다 */
+  loadMoreFailed: boolean
   /** 거래대금순이면 행에 거래대금 열을 보여준다 (MVP-L01 보충) */
   sort?: EtfListSort
 }>()
-const emit = defineEmits<{ retry: []; loadMore: []; reload: [] }>()
+const emit = defineEmits<{ retry: []; loadMore: []; retryLoadMore: []; reload: [] }>()
 
 /** 목록 상단 출처. 같은 화면의 목록·검색 결과·AI 추천 카드에 한 번만 표시한다 (MVP-L01) */
 const SOURCE = '출처: 한국거래소 통계정보, 제로인(ETFro)'
@@ -43,7 +45,7 @@ watch([reached, () => props.canLoadMore], ([isReached, canLoad]) => {
   <div v-if="isPending" aria-busy="true" class="grid gap-3 py-4">
     <BaseSkeleton v-for="n in 5" :key="n" shape="text" :lines="2" />
   </div>
-  <BaseErrorState v-else-if="isError && items.length === 0" @retry="$emit('retry')" />
+  <BaseErrorState v-else-if="isError" @retry="$emit('retry')" />
   <BaseEmptyState
     v-else-if="items.length === 0"
     title="아직 보여줄 ETF가 없어요"
@@ -66,6 +68,17 @@ watch([reached, () => props.canLoadMore], ([isReached, canLoad]) => {
     </ul>
     <div v-if="isFetchingNextPage" aria-busy="true" class="grid gap-3 py-4">
       <BaseSkeleton v-for="n in 2" :key="n" shape="text" :lines="2" />
+    </div>
+    <div
+      v-if="loadMoreFailed"
+      role="status"
+      aria-label="더 불러오기 실패"
+      class="mt-3 flex items-center justify-between gap-3 rounded-xl border border-caution-line bg-caution-soft px-4 py-3"
+    >
+      <span class="text-14 text-ink-body">목록을 더 불러오지 못했어요</span>
+      <BaseButton variant="secondary" size="sm" @click="$emit('retryLoadMore')"
+        >다시 시도</BaseButton
+      >
     </div>
     <div
       v-if="baseDateChanged"

@@ -412,6 +412,27 @@ describe('ETF 목록 화면', () => {
       expect(rows()).toHaveLength(20)
     })
 
+    it('목록이 보이는 중에 다음 페이지 조회가 실패해도 목록을 두고 다시 시도를 보여준다', async () => {
+      const { get } = server()
+      await render()
+      get.mockRejectedValueOnce(new ApiError(503, 'UNKNOWN', []))
+      await reachListEnd()
+      expect(rows()).toHaveLength(20)
+      expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+      const notice = wrapper.get('[role="status"][aria-label="더 불러오기 실패"]')
+      expect(notice.text()).toContain('목록을 더 불러오지 못했어요')
+
+      await reachListEnd()
+      expect(get).toHaveBeenCalledTimes(2)
+      await notice.get('button').trigger('click')
+      await flushPromises()
+      expect(get).toHaveBeenLastCalledWith('/api/v1/etfs', {
+        params: { page: 1, size: 20, sort: 'netAssets,desc', baseDate: '2026-12-04' },
+        signal: expect.any(AbortSignal),
+      })
+      expect(rows()).toHaveLength(40)
+    })
+
     // 뒤로·앞으로가기는 목록 갱신이 아니다
     it('상세에서 뒤로가기로 돌아오면 불러온 페이지와 기준일을 그대로 두고 다시 조회하지 않는다', async () => {
       const { get, publish } = server()

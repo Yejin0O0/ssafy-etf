@@ -54,11 +54,15 @@ export function useEtfList(sort: MaybeRefOrGetter<EtfListSort>, { restore = fals
       query.error.value.code === 'ETF_LIST_BASE_DATE_CHANGED',
   )
 
+  /** 다음 페이지를 받지 못했다(기준일 바뀜 말고). 보이는 목록은 두고 다시 시도를 띄운다 */
+  const loadMoreFailed = computed(() => query.isFetchNextPageError.value && !baseDateChanged.value)
+
   return {
     items,
     baseDate,
     isPending: query.isPending,
-    isError: query.isError,
+    /** 보여줄 목록이 없을 때만 오류 화면을 띄운다. 이미 보이는 목록은 실패해도 오류 화면으로 바꾸지 않는다 */
+    isError: computed(() => query.isError.value && items.value.length === 0),
     hasNextPage: query.hasNextPage,
     isFetchingNextPage: query.isFetchingNextPage,
     canLoadMore,
@@ -66,6 +70,8 @@ export function useEtfList(sort: MaybeRefOrGetter<EtfListSort>, { restore = fals
       if (canLoadMore.value) void query.fetchNextPage()
     },
     baseDateChanged,
+    loadMoreFailed,
+    retryLoadMore: () => void query.fetchNextPage(),
     retry: () => void query.refetch(),
     /** '새로 보기'. 불러온 페이지를 버리고 첫 페이지부터 기준일 없이 다시 조회한다 (목록 갱신) */
     reload: () => void queryClient.resetQueries({ queryKey: queryKey.value, exact: true }),

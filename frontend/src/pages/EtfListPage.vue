@@ -43,8 +43,10 @@ const list = useEtfList(sort, { restore: useHistoryRestore() })
       :is-fetching-next-page="list.isFetchingNextPage.value"
       :can-load-more="list.canLoadMore.value"
       :base-date-changed="list.baseDateChanged.value"
+      :load-more-failed="list.loadMoreFailed.value"
       @retry="list.retry()"
       @load-more="list.loadMore()"
+      @retry-load-more="list.retryLoadMore()"
       @reload="list.reload()"
     />
   </AppLayout>
