@@ -9,11 +9,12 @@ import com.ssafy.etf.member.Email;
 import com.ssafy.etf.member.MemberRole;
 import com.ssafy.etf.member.MemberService;
 import com.ssafy.etf.member.NewEmailMember;
+import com.ssafy.etf.member.NewKakaoMember;
 import com.ssafy.etf.member.PasswordRule;
 import com.ssafy.etf.member.Terms;
 
 /**
- * 이메일 회원가입 (MVP-A01, 인증 설계 이메일 인증 증표). 가입하면 바로 로그인 상태가 된다.
+ * 이메일·카카오 회원가입 (MVP-A01). 가입하면 바로 로그인 상태가 된다.
  */
 @Service
 public class SignupService {
@@ -45,6 +46,20 @@ public class SignupService {
 		}
 		long memberId = memberService.createEmailMember(
 			new NewEmailMember(email.value(), signup.password(), signup.nickname(), Terms.CURRENT_VERSION));
+		return loginTokenService.issue(memberId, MemberRole.USER);
+	}
+
+	/**
+	 * 카카오 계정을 만들고 첫 로그인 묶음의 토큰을 준다. 지금 약관 버전과 시각을 저장한다.
+	 *
+	 * @param kakaoUserId 가입용 쿠키에서 읽은 카카오 회원번호
+	 * @throws BusinessException 닉네임 규칙에 맞지 않으면 {@code INVALID_INPUT}. 닉네임이 겹치면
+	 *     {@code MEMBER_NICKNAME_DUPLICATED}. 이미 가입한 회원번호면 {@code MEMBER_KAKAO_ACCOUNT_DUPLICATED}
+	 */
+	@Transactional
+	public LoginTokens signupWithKakao(String kakaoUserId, String nickname) {
+		long memberId = memberService.createKakaoMember(
+			new NewKakaoMember(kakaoUserId, nickname, Terms.CURRENT_VERSION));
 		return loginTokenService.issue(memberId, MemberRole.USER);
 	}
 }

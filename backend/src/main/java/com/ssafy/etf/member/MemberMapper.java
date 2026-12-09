@@ -48,4 +48,6 @@ public interface MemberMapper {
 	Optional<LocalAccount> findLocalAccountByEmail(String email);
 
 	Optional<MyInfo> findMyInfo(long memberId);
+
+	Optional<KakaoMember> findKakaoMember(String kakaoUserId);
 }
