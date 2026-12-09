@@ -3,6 +3,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { useAuthStore } from '@/features/auth'
 import router from '@/router'
+import BaseButton from '@/shared/components/BaseButton.vue'
 import HomePage from './HomePage.vue'
 
 let wrapper: VueWrapper
@@ -62,6 +63,12 @@ describe('HomePage (MVP-H01)', () => {
     )
     expect(wave.classes()).toContain('group-hover:motion-safe:animate-peek-wave')
     expect(wave.classes()).toContain('group-focus-within:motion-safe:animate-peek-wave')
+  })
+
+  it('두 CTA는 공통 버튼(BaseButton)으로 그린다', async () => {
+    const w = await mountPage()
+    const labels = w.findAllComponents(BaseButton).map((b) => b.text())
+    expect(labels).toEqual(['ETF 탐색하기 →', '투자 스타일 알아보기'])
   })
 
   it('주 버튼 ETF 탐색하기 → 를 누르면 /etfs로 간다', async () => {

@@ -2,14 +2,13 @@
 import peekRest from '@/assets/characters/peek-peek.webp'
 import peekWave from '@/assets/characters/peek-wave.webp'
 import AppLayout from '@/shared/components/AppLayout.vue'
+import BaseButton from '@/shared/components/BaseButton.vue'
 
 // 홈 랜딩 (MVP-H01, ADR 0032). 로그인·비회원이 같은 화면을 본다. 전역 헤더는 MVP-H03 이슈에서 바꾼다
 const NAV = [
   { to: '/etfs', label: 'ETF 목록' },
   { to: '/community', label: '커뮤니티' },
 ]
-const LINK =
-  'inline-flex h-12 items-center justify-center rounded-lg px-6 text-16 font-bold transition duration-200 ease-soft focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-focus'
 </script>
 
 <template>
@@ -31,17 +30,10 @@ const LINK =
           오늘의 ETF를 준비 중이에요
         </p>
         <div class="flex flex-wrap items-center gap-3 pt-16">
-          <RouterLink to="/etfs" :class="[LINK, 'bg-ink text-white hover:opacity-90']">
-            ETF 탐색하기 →
-          </RouterLink>
+          <BaseButton to="/etfs" size="lg">ETF 탐색하기 →</BaseButton>
           <!-- 엿보는 캐릭터가 서브 버튼에 걸터앉아 있다가, 버튼에 마우스나 포커스가 가면 손을 흔든다 -->
           <span data-testid="test-cta" class="group relative inline-flex">
-            <RouterLink
-              to="/test"
-              :class="[LINK, 'border border-line bg-surface text-ink hover:border-brand-line']"
-            >
-              투자 스타일 알아보기
-            </RouterLink>
+            <BaseButton to="/test" variant="secondary" size="lg">투자 스타일 알아보기</BaseButton>
             <img
               data-testid="hero-character-rest"
               :src="peekRest"
