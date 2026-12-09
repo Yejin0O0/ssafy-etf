@@ -9,7 +9,7 @@
 접근권한: "로그인 사용자"
 기획범위: "MVP"
 _status: ready-for-agent
-_blocked_by: [01, 06]
+_blocked_by: [01, "#80"]
 ---
 
 # 내 정보 페이지

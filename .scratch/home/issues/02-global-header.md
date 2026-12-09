@@ -9,7 +9,7 @@
 접근권한: "비회원"
 기획범위: "MVP"
 _status: ready-for-agent
-_blocked_by: ["#61", 01, 05, "auth/06"]
+_blocked_by: ["#61", 01, 05, "#80"]
 ---
 
 # 전역 헤더 (로고·검색·네비·로그인)
