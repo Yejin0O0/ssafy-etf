@@ -1,0 +1,58 @@
+package com.ssafy.etf.etf;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+
+import com.ssafy.etf.support.MockAllMappers;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** 목록 행의 분류 코드가 명세에 값 목록으로 나와 FE 타입이 유니언이 된다 (ERD 분류 코드, Issue #65). DB 없이 돈다. */
+@SpringBootTest(properties = {
+	"spring.autoconfigure.exclude=org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration",
+	"spring.flyway.enabled=false"})
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+@Import(MockAllMappers.class)
+class EtfApiDocsTest {
+
+	@Autowired
+	private MockMvc mvc;
+
+	@ParameterizedTest
+	@ValueSource(strings = {"EtfListItem", "InterestEtfListItem"})
+	@DisplayName("목록 행의 자산 유형·투자 지역은 ERD 코드 값만 받는다")
+	void classificationCodes(String schemaName) throws Exception {
+		String body = mvc.perform(get("/v3/api-docs")).andReturn().getResponse().getContentAsString();
+		JsonNode properties = JsonMapper.builder().build().readTree(body)
+			.at("/components/schemas/" + schemaName + "/properties");
+		assertThat(values(properties.path("assetClass").path("enum")))
+			.containsExactly("STOCK", "BOND", "COMMODITY", "REAL_ESTATE", "CURRENCY", "MIXED", "OTHER");
+		assertThat(values(properties.path("region").path("enum")))
+			.containsExactly("DOMESTIC", "US", "OTHER_OVERSEAS");
+	}
+
+	private static List<String> values(JsonNode array) {
+		List<String> result = new ArrayList<>();
+		array.forEach(node -> {
+			if (!node.isNull()) {
+				result.add(node.asText());
+			}
+		});
+		return result;
+	}
+}

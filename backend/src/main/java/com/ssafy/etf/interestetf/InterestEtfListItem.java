@@ -14,8 +14,11 @@ import io.swagger.v3.oas.annotations.media.Schema;
 public record InterestEtfListItem(
 	@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String ticker,
 	@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String name,
-	@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String assetClass,
-	@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String region,
+	// 분류 코드 값은 ERD 표를 따른다. 명세에 값 목록이 나와 FE 타입이 유니언이 된다(EtfApiDocsTest)
+	@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "자산 유형 코드", allowableValues = {
+		"STOCK", "BOND", "COMMODITY", "REAL_ESTATE", "CURRENCY", "MIXED", "OTHER"}) String assetClass,
+	@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "투자 지역 코드", allowableValues = {
+		"DOMESTIC", "US", "OTHER_OVERSEAS"}) String region,
 	@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) BigDecimal yieldMultiple,
 	@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Boolean shortTermCash,
 	@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Integer riskLevel,
