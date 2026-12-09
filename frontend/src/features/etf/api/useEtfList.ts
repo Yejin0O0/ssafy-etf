@@ -1,4 +1,4 @@
-import { computed, toValue, type MaybeRefOrGetter } from 'vue'
+import { computed, toValue, watch, type MaybeRefOrGetter } from 'vue'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/vue-query'
 import { ApiError } from '@/shared/api'
 import type { EtfListSort } from '../types'
@@ -11,10 +11,19 @@ type PageParam = { page: number; baseDate?: string }
 /**
  * 일반 목록 (MVP-L01·L02·L08). 무한 스크롤로 다음 페이지를 이어 붙인다.
  * 다음 페이지는 같은 조회의 연속이라 첫 페이지의 기준일을 함께 보낸다 (API 규약 기준일 확인)
+ *
+ * 목록 갱신(목록에 새로 들어올 때·정렬 변경·'새로 보기')은 불러온 페이지를 버리고 첫 페이지부터 조회한다.
+ * 뒤로·앞으로가기(`restore`)는 캐시에 남은 페이지·기준일을 그대로 쓰고 다시 조회하지 않는다.
+ * 캐시에 없으면 URL의 정렬로 첫 페이지부터 조회한다 (MVP-L01·L02·L06·L08 공통: 화면 유지와 갱신)
  */
-export function useEtfList(sort: MaybeRefOrGetter<EtfListSort>) {
+export function useEtfList(sort: MaybeRefOrGetter<EtfListSort>, { restore = false } = {}) {
   const queryClient = useQueryClient()
   const queryKey = computed(() => etfKeys.list(toValue(sort), ETF_LIST_SIZE))
+  if (!restore) queryClient.removeQueries({ queryKey: etfKeys.lists() })
+  // 정렬을 바꾸면 그 정렬로 전에 불러 둔 페이지를 버린다. 쿼리가 새 키를 보기 전에 지워야 해서 sync로 둔다
+  watch(queryKey, (key) => queryClient.removeQueries({ queryKey: key, exact: true }), {
+    flush: 'sync',
+  })
   const query = useInfiniteQuery({
     queryKey,
     queryFn: ({ pageParam, signal }) =>
@@ -24,8 +33,9 @@ export function useEtfList(sort: MaybeRefOrGetter<EtfListSort>) {
       lastPage.page.hasNext
         ? { page: lastPage.page.number + 1, baseDate: pages[0]?.baseDate ?? undefined }
         : undefined,
-    // 다른 탭을 보고 돌아온 것만으로 보이는 목록을 바꾸지 않는다. 새 종가로 바꿀지는 사용자가 정한다
-    // ('새로 보기', MVP-L01·L02·L06·L08 공통: 화면 유지와 갱신)
+    // 뒤로가기로 다시 마운트되거나 다른 탭을 보고 돌아온 것만으로 보이는 목록을 바꾸지 않는다.
+    // 새 종가로 바꿀지는 사용자가 정한다('새로 보기'). 데이터가 없을 때의 첫 조회는 그대로 한다
+    refetchOnMount: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   })

@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
 import { useAuthStore } from '@/features/auth'
+import { trackHistoryRestore } from '@/shared/composables/useHistoryRestore'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -90,5 +91,8 @@ const router = createRouter({
     },
   ],
 })
+
+// 뒤로·앞으로가기로 온 화면인지 기록한다. 일반 목록이 스냅샷 복원과 목록 갱신을 가른다 (MVP-L01·L02·L06·L08 공통)
+trackHistoryRestore(router)
 
 export default router

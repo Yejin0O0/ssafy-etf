@@ -376,6 +376,39 @@ describe('ETF 목록 화면', () => {
       expect(newPriceNotice().exists()).toBe(false)
       expect(rows()).toHaveLength(20)
     })
+
+    // 목록 갱신 (MVP-L01·L02·L06·L08 공통: 화면 유지와 갱신)
+    it('목록에 다시 들어오면 불러온 페이지를 버리고 첫 페이지부터 다시 조회한다', async () => {
+      const { get } = server()
+      const router = await render()
+      await reachListEnd()
+      expect(rows()).toHaveLength(40)
+      await router.push('/etf/000001')
+      await router.push('/etfs')
+      await flushPromises()
+      expect(get).toHaveBeenCalledTimes(3)
+      expect(get).toHaveBeenLastCalledWith('/api/v1/etfs', {
+        params: { page: 0, size: 20, sort: 'netAssets,desc' },
+        signal: expect.any(AbortSignal),
+      })
+      expect(rows()).toHaveLength(20)
+    })
+
+    it('정렬을 바꿨다가 돌아오면 그 정렬의 첫 페이지부터 다시 조회한다', async () => {
+      const { get } = server()
+      await render()
+      await reachListEnd()
+      await sortChip('수수료 싼 순').trigger('click')
+      await flushPromises()
+      await sortChip('투자금 많은 순').trigger('click')
+      await flushPromises()
+      expect(get).toHaveBeenCalledTimes(4)
+      expect(get).toHaveBeenLastCalledWith('/api/v1/etfs', {
+        params: { page: 0, size: 20, sort: 'netAssets,desc' },
+        signal: expect.any(AbortSignal),
+      })
+      expect(rows()).toHaveLength(20)
+    })
   })
 
   it('조회가 실패하면 다시 시도를 보여준다', async () => {
