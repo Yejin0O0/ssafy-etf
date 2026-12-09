@@ -1204,6 +1204,15 @@ export interface operations {
                     "*/*": components["schemas"]["PostDetailItem"];
                 };
             };
+            /** @description AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
             /** @description POST_NOT_FOUND */
             404: {
                 headers: {
@@ -1233,6 +1242,15 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["CommentListResponse"];
+                };
+            };
+            /** @description AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
                 };
             };
             /** @description POST_NOT_FOUND */

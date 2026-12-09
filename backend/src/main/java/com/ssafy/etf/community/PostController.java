@@ -63,6 +63,7 @@ public class PostController {
 
 	@Operation(summary = "게시글 상세 조회")
 	@ApiResponse(responseCode = "200", description = "조회 성공")
+	@ApiResponse(responseCode = "401", description = "AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID")
 	@ApiResponse(responseCode = "404", description = "POST_NOT_FOUND")
 	@GetMapping("/posts/{postId}")
 	public PostDetailItem getPostDetail(

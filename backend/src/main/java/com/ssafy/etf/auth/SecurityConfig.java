@@ -22,8 +22,9 @@ import com.ssafy.etf.global.exception.ErrorCode;
  * <ul>
  *   <li>인증 필수: {@code /api/v1/members/me}와 그 하위 전체</li>
  *   <li>인증 필수: 팔로우·언팔로우 {@code PUT·DELETE /api/v1/members/{memberId}/follow}</li>
- *   <li>인증 선택: 회원 페이지 조회 {@code GET /api/v1/members/{memberId}}. 토큰이 없으면 비회원으로 처리하고,
- *       토큰이 있는데 만료·무효면 그 오류 코드로 401을 준다</li>
+ *   <li>인증 선택: 회원 페이지 조회 {@code GET /api/v1/members/{memberId}}, 게시글 상세
+ *       {@code GET /api/v1/posts/{postId}}, 댓글 목록 {@code GET /api/v1/posts/{postId}/comments}. 토큰이 없으면
+ *       비회원으로 처리하고, 토큰이 있는데 만료·무효면 그 오류 코드로 401을 준다</li>
  *   <li>ADMIN만: {@code /api/v1/admin/**}</li>
  *   <li>그 밖은 공개. 다른 경로의 회원 전용 API는 그 기능을 만들 때 여기에 더한다</li>
  * </ul>
@@ -36,6 +37,8 @@ public class SecurityConfig {
 
 	private static final String FOLLOW_PATH = "/api/v1/members/*/follow";
 	private static final String MEMBER_PAGE_PATH = "/api/v1/members/*";
+	private static final String POST_DETAIL_PATH = "/api/v1/posts/*";
+	private static final String COMMENT_LIST_PATH = "/api/v1/posts/*/comments";
 
 	@Bean
 	SecurityFilterChain securityFilterChain(HttpSecurity http, LoginTokenService loginTokenService,
@@ -56,6 +59,8 @@ public class SecurityConfig {
 				.requestMatchers("/api/v1/posts/following").authenticated()
 				// 회원 페이지 조회는 인증 선택(API 규약 9절). members/me 규칙이 먼저 걸린다
 				.requestMatchers(HttpMethod.GET, MEMBER_PAGE_PATH).access(optionalAuthentication())
+				// 게시글 상세·댓글 목록은 isOwner가 로그인에 따라 달라져 인증 선택이다. 팔로잉 탭 규칙이 먼저 걸린다
+				.requestMatchers(HttpMethod.GET, POST_DETAIL_PATH, COMMENT_LIST_PATH).access(optionalAuthentication())
 				.requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
 				.anyRequest().permitAll())
 			.exceptionHandling(handling -> handling

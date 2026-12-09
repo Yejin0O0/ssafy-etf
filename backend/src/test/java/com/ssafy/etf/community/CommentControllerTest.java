@@ -1,6 +1,7 @@
 package com.ssafy.etf.community;
 
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -15,8 +16,10 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import com.ssafy.etf.auth.AuthErrorCode;
 import com.ssafy.etf.auth.AuthenticatedMember;
 import com.ssafy.etf.auth.LoginTokenService;
+import com.ssafy.etf.global.exception.BusinessException;
 import com.ssafy.etf.member.MemberRole;
 import com.ssafy.etf.support.ApiSliceTest;
 
@@ -77,5 +80,22 @@ class CommentControllerTest {
 		mockMvc.perform(get("/api/v1/posts/99/comments"))
 			.andExpect(status().isNotFound())
 			.andExpect(jsonPath("$.code").value("POST_NOT_FOUND"));
+	}
+
+	@Test
+	@DisplayName("댓글 목록에 만료·무효 토큰을 보내면 비회원으로 넘기지 않고 401 오류 코드를 준다")
+	void rejectsSentTokenFailure() throws Exception {
+		given(loginTokenService.authenticate("expired"))
+			.willThrow(new BusinessException(AuthErrorCode.AUTH_TOKEN_EXPIRED, "만료"));
+		given(loginTokenService.authenticate("revoked"))
+			.willThrow(new BusinessException(AuthErrorCode.AUTH_TOKEN_INVALID, "끝난 묶음"));
+
+		mockMvc.perform(get("/api/v1/posts/1/comments").header(HttpHeaders.AUTHORIZATION, "Bearer expired"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.code").value("AUTH_TOKEN_EXPIRED"));
+		mockMvc.perform(get("/api/v1/posts/1/comments").header(HttpHeaders.AUTHORIZATION, "Bearer revoked"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.code").value("AUTH_TOKEN_INVALID"));
+		then(commentService).shouldHaveNoInteractions();
 	}
 }

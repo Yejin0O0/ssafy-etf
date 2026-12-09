@@ -26,6 +26,7 @@ public class CommentController {
 
 	@Operation(summary = "댓글 목록 조회", description = "삭제되지 않은 댓글 전체를 작성 시각·ID 오름차순으로. 페이지는 없다(MVP-C06)")
 	@ApiResponse(responseCode = "200", description = "조회 성공")
+	@ApiResponse(responseCode = "401", description = "AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID")
 	@ApiResponse(responseCode = "404", description = "POST_NOT_FOUND")
 	@GetMapping("/posts/{postId}/comments")
 	public CommentListResponse getComments(
