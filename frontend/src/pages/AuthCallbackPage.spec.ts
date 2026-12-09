@@ -52,12 +52,12 @@ describe('카카오 로그인 뒤 /auth/callback', () => {
     expect(sessionStorage.length).toBe(0)
   })
 
-  it('돌아갈 곳이 없으면 메인으로 간다', async () => {
+  it('돌아갈 곳이 없으면 랜딩을 거치지 않고 ETF 목록(/etfs)으로 간다 (MVP-A03)', async () => {
     vi.spyOn(http, 'post').mockResolvedValue({ data: { accessToken: 'access' } })
 
     await mountPage()
 
-    expect(replace).toHaveBeenCalledWith('/')
+    expect(replace).toHaveBeenCalledWith('/etfs')
   })
 
   it('기다리는 동안 화면을 떠났으면 로그인만 마치고 이동하지 않는다', async () => {

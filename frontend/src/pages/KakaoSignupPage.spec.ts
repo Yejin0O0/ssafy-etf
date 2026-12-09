@@ -106,6 +106,26 @@ describe('카카오 가입 동의 화면', () => {
     expect(replace).toHaveBeenCalledWith('/community')
   })
 
+  it('돌아갈 곳이 없으면 가입 뒤 랜딩을 거치지 않고 ETF 목록(/etfs)으로 간다 (MVP-A03)', async () => {
+    sessionStorage.clear()
+    const wrapper = await mountPage()
+    await typeNickname(wrapper, '투자자1')
+    await agree(wrapper, 3)
+    await button(wrapper, '가입하기').trigger('click')
+    await flushPromises()
+
+    expect(replace).toHaveBeenCalledWith('/etfs')
+  })
+
+  it('돌아갈 곳이 없으면 닫기는 랜딩으로 간다', async () => {
+    sessionStorage.clear()
+    const wrapper = await mountPage()
+
+    await button(wrapper, '닫기').trigger('click')
+
+    expect(replace).toHaveBeenCalledWith('/')
+  })
+
   it('닫으면 가입하지 않고 원래 화면으로 간다', async () => {
     const wrapper = await mountPage()
 
