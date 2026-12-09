@@ -11,6 +11,8 @@ export function allowedReturnPath(value: unknown): string | null {
   if (typeof value !== 'string') return null
   if (!value.startsWith('/') || value.startsWith('//')) return null
   if (hasUnsafeChar(value) || AUTH_PAGES.test(value)) return null
+  // 브라우저가 이력에 기록할 때 정규화하는 점 경로도 검사한다
+  if (AUTH_PAGES.test(new URL(value, 'https://return-path.invalid').pathname)) return null
   return value
 }
 

@@ -62,6 +62,9 @@ describe('돌아갈 곳으로 받는 주소 (MVP-A03)', () => {
     '/LoGiN',
     '/SIGNUP/kakao',
     '/AUTH/callback?attemptId=1',
+    '/etfs/../auth/callback',
+    '/etfs/%2e%2e/LOGIN',
+    '/x/../signup/kakao',
   ])('서비스 밖 주소, 인증 화면, 문자열이 아닌 값은 버린다: %s', (value) => {
     expect(allowedReturnPath(value)).toBeNull()
   })
