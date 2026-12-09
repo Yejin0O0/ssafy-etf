@@ -113,19 +113,33 @@ function onKeydown(event: KeyboardEvent) {
   else if (event.key === 'ArrowRight') move(1)
   else return
   event.preventDefault()
+  // 상세 링크에 있던 포커스는 카드가 바뀌며 사라진다. 계속 넘길 수 있게 캐러셀로 옮긴다
+  if (event.target !== frame.value) frame.value?.focus()
 }
 
 // 끌기·밀기. 넘긴 직후 따라오는 클릭은 상세 이동·여백 넘김으로 쓰지 않는다
-let startX: number | null = null
+// 끌기는 처음 누른 포인터 하나로만 판단하고, 무대 밖에서 놓아도 끝낸다
+let drag: { x: number; id: number } | null = null
 let swiped = false
 function onPointerDown(event: PointerEvent) {
-  startX = event.clientX
+  if (drag) return
+  drag = { x: event.clientX, id: event.pointerId }
   swiped = false
+  window.addEventListener('pointerup', onPointerUp)
+  window.addEventListener('pointercancel', onPointerCancel)
+}
+function endDrag() {
+  drag = null
+  window.removeEventListener('pointerup', onPointerUp)
+  window.removeEventListener('pointercancel', onPointerCancel)
+}
+function onPointerCancel(event: PointerEvent) {
+  if (drag && event.pointerId === drag.id) endDrag()
 }
 function onPointerUp(event: PointerEvent) {
-  if (startX === null) return
-  const dx = event.clientX - startX
-  startX = null
+  if (!drag || event.pointerId !== drag.id) return
+  const dx = event.clientX - drag.x
+  endDrag()
   if (Math.abs(dx) < SWIPE_THRESHOLD) return
   swiped = true
   // 터치로 민 뒤에는 클릭이 안 올 수 있다. 오지 않으면 다음 클릭을 막지 않게 곧 푼다
@@ -157,6 +171,7 @@ onMounted(() => {
   window.addEventListener('resize', fit)
 })
 onBeforeUnmount(() => {
+  endDrag()
   observer?.disconnect()
   window.removeEventListener('resize', fit)
 })
@@ -195,7 +210,6 @@ onBeforeUnmount(() => {
           :style="{ width: `${STAGE_W}px`, height: `${STAGE_H}px`, transform: `scale(${k})` }"
           @pointerdown="onPointerDown"
           @pointerup="onPointerUp"
-          @pointercancel="startX = null"
           @click.capture="onClickCapture"
         >
           <!-- 브래킷: 안쪽 좌반·우반 여백도 넘김 영역이다 (MVP-H02 보충) -->

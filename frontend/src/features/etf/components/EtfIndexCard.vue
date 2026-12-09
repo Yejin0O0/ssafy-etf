@@ -33,7 +33,7 @@ function onPointerMove(event: PointerEvent) {
 
 <template>
   <article
-    class="relative size-full rounded-2xl bg-linear-to-b from-line-strong to-ink-faint/70 transition-colors duration-200 group-hover:from-brand-soft group-hover:to-brand-line"
+    class="relative size-full rounded-2xl bg-linear-to-b from-line-strong to-ink-faint/70 transition-colors duration-200 group-hover:from-brand-soft motion-reduce:transition-none group-hover:to-brand-line"
     @pointermove="onPointerMove"
     @pointerleave="pointer = null"
   >
@@ -48,7 +48,7 @@ function onPointerMove(event: PointerEvent) {
     <span
       aria-hidden="true"
       :class="[
-        'absolute top-4 font-mono text-16 font-medium text-white/85 transition-opacity duration-200',
+        'absolute top-4 font-mono text-16 font-medium text-white/85 transition-opacity duration-200 motion-reduce:transition-none',
         position === 'prev' ? 'left-5' : 'right-5',
         position === 'prev' || position === 'next' ? 'opacity-100' : 'opacity-0',
       ]"
@@ -60,7 +60,7 @@ function onPointerMove(event: PointerEvent) {
       v-if="position === 'prev' || position === 'next'"
       aria-hidden="true"
       :class="[
-        'absolute top-1/2 flex size-12 -translate-y-1/2 items-center justify-center rounded-full bg-white/25 text-30 font-bold text-white opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100',
+        'absolute top-1/2 flex size-12 -translate-y-1/2 items-center justify-center rounded-full bg-white/25 text-30 font-bold text-white opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none',
         position === 'prev' ? 'left-6' : 'right-6',
       ]"
     >
@@ -69,7 +69,7 @@ function onPointerMove(event: PointerEvent) {
     <div
       aria-hidden="true"
       :class="[
-        'absolute -top-7 left-9 flex h-9 items-start gap-2 rounded-t-xl bg-card px-4 pt-2 font-mono text-16 font-medium text-white transition-opacity duration-200',
+        'absolute -top-7 left-9 flex h-9 items-start gap-2 rounded-t-xl bg-card px-4 pt-2 font-mono text-16 font-medium text-white transition-opacity duration-200 motion-reduce:transition-none',
         isCurrent ? 'opacity-100 delay-200' : 'opacity-0',
       ]"
     >
@@ -78,7 +78,7 @@ function onPointerMove(event: PointerEvent) {
 
     <div
       :class="[
-        'absolute inset-0 flex flex-col p-8 text-white transition-opacity',
+        'absolute inset-0 flex flex-col p-8 text-white transition-opacity motion-reduce:transition-none',
         isCurrent
           ? 'opacity-100 delay-200 duration-400'
           : 'pointer-events-none opacity-0 duration-200',
@@ -99,7 +99,7 @@ function onPointerMove(event: PointerEvent) {
         <!-- 링크를 카드 전체로 넓혀 메인 카드 어디를 눌러도 상세로 간다 (MVP-H02 보충) -->
         <RouterLink
           v-if="isCurrent && item.ticker !== null"
-          :to="`/etf/${item.ticker}`"
+          :to="`/etf/${encodeURIComponent(item.ticker)}`"
           draggable="false"
           class="shrink-0 rounded-md px-1.5 py-1 text-16 font-bold whitespace-nowrap text-white after:absolute after:inset-0 after:rounded-2xl hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-focus"
         >

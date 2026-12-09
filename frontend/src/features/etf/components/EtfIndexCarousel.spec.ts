@@ -1,3 +1,4 @@
+import { nextTick } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount, RouterLinkStub, type VueWrapper } from '@vue/test-utils'
 
@@ -166,5 +167,33 @@ describe('EtfIndexCarousel (MVP-H02)', () => {
     current.element.dispatchEvent(event)
     expect(event.defaultPrevented).toBe(false)
     expect(counter()).toBe('01 / 06')
+  })
+
+  it('무대 밖에서 놓은 드래그도 넘긴다', async () => {
+    render()
+    await wrapper
+      .get('[data-testid="carousel-stage"]')
+      .trigger('pointerdown', { clientX: 300, pointerId: 1 })
+    window.dispatchEvent(new PointerEvent('pointerup', { clientX: 100, pointerId: 1 }))
+    await nextTick()
+    expect(counter()).toBe('02 / 06')
+  })
+
+  it('두 번째 손가락이 닿아도 첫 손가락의 끌기 거리로만 판단한다', async () => {
+    render()
+    const stage = wrapper.get('[data-testid="carousel-stage"]')
+    await stage.trigger('pointerdown', { clientX: 300, pointerId: 1 })
+    await stage.trigger('pointerdown', { clientX: 180, pointerId: 2 })
+    await stage.trigger('pointerup', { clientX: 300, pointerId: 1 })
+    expect(counter()).toBe('01 / 06')
+  })
+
+  it('상세 링크에서 방향키로 넘기면 포커스가 캐러셀로 옮겨 간다', async () => {
+    render()
+    const link = wrapper.get('[data-testid="etf-index-card"][data-position="current"] a')
+    ;(link.element as HTMLElement).focus()
+    await link.trigger('keydown', { key: 'ArrowRight' })
+    expect(counter()).toBe('02 / 06')
+    expect(document.activeElement).toBe(wrapper.get('[data-testid="home-carousel"]').element)
   })
 })
