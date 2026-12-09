@@ -69,6 +69,11 @@ const positionOf = (i: number): Position => {
 const hovered = ref<number | null>(null)
 // 뒤쪽을 돌아 반대편으로 건너가는 카드는 덱을 가로지르지 않게 움직임 없이 옮긴다
 const jumping = ref(new Set<number>())
+// 같은 날 다시 받은 세트가 짧아지면 범위 안으로 돌린다
+watch(count, (n) => {
+  if (n > 0 && index.value >= n) index.value = 0
+})
+
 watch(index, (cur, old) => {
   const set = new Set<number>()
   for (let i = 0; i < count.value; i++) {
@@ -89,6 +94,13 @@ function cardStyle(i: number) {
     opacity: p.o,
     zIndex: 10 - Math.abs(d) * 2 + (d === 0 ? 5 : 0),
   }
+}
+
+// 옆 카드만 Enter·Space로 앞으로 가져온다. 메인 카드의 키는 안쪽 상세 링크가 받도록 그대로 둔다
+function onCardKey(event: KeyboardEvent, i: number) {
+  if (positionOf(i) === 'current') return
+  event.preventDefault()
+  onCardClick(i)
 }
 
 function onCardClick(i: number) {
@@ -116,6 +128,8 @@ function onPointerUp(event: PointerEvent) {
   startX = null
   if (Math.abs(dx) < SWIPE_THRESHOLD) return
   swiped = true
+  // 터치로 민 뒤에는 클릭이 안 올 수 있다. 오지 않으면 다음 클릭을 막지 않게 곧 푼다
+  setTimeout(() => (swiped = false), 350)
   move(dx < 0 ? 1 : -1)
 }
 function onClickCapture(event: MouseEvent) {
@@ -241,8 +255,8 @@ onBeforeUnmount(() => {
               ]"
               :style="cardStyle(i)"
               @click="onCardClick(i)"
-              @keydown.enter.prevent="onCardClick(i)"
-              @keydown.space.prevent="onCardClick(i)"
+              @keydown.enter="onCardKey($event, i)"
+              @keydown.space="onCardKey($event, i)"
               @pointerenter="hovered = i"
               @pointerleave="hovered = null"
             >

@@ -14,7 +14,7 @@ export type Scene = {
   ): void
 }
 
-export const PW = 338
+export const PW = 336
 export const PH = 256
 export const TAU = Math.PI * 2
 export const CX = PW / 2

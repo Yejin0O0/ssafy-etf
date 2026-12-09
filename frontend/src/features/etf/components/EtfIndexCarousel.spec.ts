@@ -158,4 +158,13 @@ describe('EtfIndexCarousel (MVP-H02)', () => {
     await next.trigger('keydown', { key: 'Enter' })
     expect(counter()).toBe('02 / 06')
   })
+
+  it('메인 카드 안의 상세 링크에서 누른 Enter는 막지 않는다', async () => {
+    render()
+    const current = wrapper.get('[data-testid="etf-index-card"][data-position="current"]')
+    const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    current.element.dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(false)
+    expect(counter()).toBe('01 / 06')
+  })
 })

@@ -58,6 +58,13 @@ function draw(now: number) {
       still ? 0 : dt,
     )
   }
+  // 움직임 줄이기면 정지 그림 한 장만 그리고 멈춘다
+  frame = reduce?.matches ? 0 : requestAnimationFrame(draw)
+}
+
+function restart() {
+  cancelAnimationFrame(frame)
+  last = performance.now()
   frame = requestAnimationFrame(draw)
 }
 
@@ -82,6 +89,7 @@ watch(
   (key) => {
     scene = HOME_INDEX_SCENE[key]()
     since = performance.now() + 180
+    restart()
   },
 )
 
@@ -91,7 +99,12 @@ onMounted(() => {
   last = performance.now()
   frame = requestAnimationFrame(draw)
 })
-onBeforeUnmount(() => cancelAnimationFrame(frame))
+// 보는 중에 움직임 줄이기 설정을 바꾸면 다시 그린다
+reduce?.addEventListener?.('change', restart)
+onBeforeUnmount(() => {
+  cancelAnimationFrame(frame)
+  reduce?.removeEventListener?.('change', restart)
+})
 </script>
 
 <template>
