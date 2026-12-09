@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { ref } from 'vue'
+import { ref, toValue } from 'vue'
 import { mount } from '@vue/test-utils'
 import CommentList from './CommentList.vue'
 import type { CommentItem } from '../api/communityApi'
@@ -61,7 +61,7 @@ describe('CommentList', () => {
 
   it('글 ID로 댓글 목록을 조회한다', () => {
     mountWith([])
-    expect(vi.mocked(useCommentList)).toHaveBeenCalledWith(42)
+    expect(toValue(vi.mocked(useCommentList).mock.calls[0]![0])).toBe(42)
   })
 
   it('받은 순서(오래된 순)대로 댓글을 모두 표시한다', () => {
@@ -79,12 +79,12 @@ describe('CommentList', () => {
 
   it('댓글 수는 표시하는 댓글 수와 같다', () => {
     const { wrapper } = mountWith([comment({ id: 1 }), comment({ id: 2 })])
-    expect(wrapper.get('[data-testid="comment-count"]').text()).toBe('댓글 2')
+    expect(wrapper.get('[data-testid="comment-count"]').text()).toBe('2')
   })
 
   it('댓글이 없으면 댓글 수 0을 표시한다', () => {
     const { wrapper } = mountWith([])
-    expect(wrapper.get('[data-testid="comment-count"]').text()).toBe('댓글 0')
+    expect(wrapper.get('[data-testid="comment-count"]').text()).toBe('0')
     expect(items(wrapper)).toHaveLength(0)
   })
 
@@ -164,9 +164,10 @@ describe('CommentList', () => {
     expect(wrapper.find('nav').exists()).toBe(false)
   })
 
-  it('불러오는 중이면 스켈레톤을 표시한다', () => {
+  it('불러오는 중이면 스켈레톤을 표시하고 댓글 수는 표시하지 않는다', () => {
     const { wrapper } = mountWith(undefined, { isPending: true })
     expect(wrapper.find('[data-testid="skeleton"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="comment-count"]').exists()).toBe(false)
   })
 
   it('조회에 실패하면 오류 상태를 표시하고 다시 시도할 수 있다', async () => {

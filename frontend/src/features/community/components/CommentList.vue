@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { toRef } from 'vue'
 import BaseErrorState from '@/shared/components/BaseErrorState.vue'
 import BaseSkeleton from '@/shared/components/BaseSkeleton.vue'
 import { formatPostDate, getCharacterImage, getCharacterTypeName } from '@/shared/format'
@@ -7,13 +8,13 @@ import { useCommentList } from '../api/useCommentList'
 // 댓글 목록(MVP-C06). 오래된 순으로 한 번에 모두 보여주고 대댓글·페이지 번호는 없다.
 const props = defineProps<{ postId: number }>()
 
-const { data, isPending, isError, refetch } = useCommentList(props.postId)
+const { data, isPending, isError, refetch } = useCommentList(toRef(props, 'postId'))
 </script>
 
 <template>
   <section aria-labelledby="comment-heading" class="border-t border-line-soft pt-6">
     <h2 id="comment-heading" class="text-16 font-extrabold tracking-tight text-ink">
-      <span data-testid="comment-count">댓글 {{ data?.items.length ?? 0 }}</span>
+      댓글<span v-if="data" data-testid="comment-count"> {{ data.items.length }}</span>
     </h2>
 
     <div v-if="isPending" class="grid gap-3 py-4">
