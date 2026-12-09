@@ -1,4 +1,4 @@
-import { isNavigationFailure, NavigationFailureType, useRouter, type Router } from 'vue-router'
+import { useRouter, type RouteLocationNormalized, type Router } from 'vue-router'
 
 /** 라우터마다 지금 이동이 브라우저 뒤로·앞으로가기였는지 */
 const restoring = new WeakMap<Router, () => boolean>()
@@ -12,13 +12,15 @@ export function trackHistoryRestore(router: Router) {
   if (restoring.has(router)) return
   let popped = false
   let restored = false
-  let hasHistoryMovement = false
+  const popNavigations = new WeakMap<RouteLocationNormalized, number>()
+  let historyRevision = 0
   const history = router.options.history
   const keys = new Map([[0, Symbol()]])
   let position = 0
   const push = history.push.bind(history)
   history.push = (...args) => {
     push(...args)
+    historyRevision++
     for (const key of keys.keys()) if (key > position) keys.delete(key)
     keys.set(++position, Symbol())
   }
@@ -31,27 +33,30 @@ export function trackHistoryRestore(router: Router) {
     keys.set(position, Symbol())
     popped = false
     restored = false
-    hasHistoryMovement = false
   }
   history.listen((_to, _from, { delta }) => {
     // 네이티브 해시 이동처럼 delta=0인 기록은 이전 기록과 구분할 수 없다.
     // 이전 기록의 캐시를 공유하지 않도록 기존 식별자를 무효화한다.
     if (delta === 0) invalidateEntries()
+    historyRevision++
     position += delta
     if (!keys.has(position)) keys.set(position, Symbol())
-    hasHistoryMovement = true
     popped = true
   })
-  router.beforeEach(() => {
+  router.beforeEach((to) => {
     restored = popped
+    if (popped) popNavigations.set(to, historyRevision)
     popped = false
   })
-  router.onError(invalidateEntries)
-  router.afterEach((_to, _from, failure) => {
-    const isUnmovedDuplicate =
-      isNavigationFailure(failure, NavigationFailureType.duplicated) && !hasHistoryMovement
-    if (failure && !isUnmovedDuplicate) invalidateEntries()
-    hasHistoryMovement = false
+  // 실패가 늦게 도착해도 그 이동이 실제 pop이었을 때만 기존 식별자를 버린다.
+  // 아직 history를 바꾸지 않은 push·replace의 취소는 현재 방문에 영향을 주지 않는다.
+  router.onError((_error, to) => {
+    if (popNavigations.get(to) === historyRevision) invalidateEntries()
+    popNavigations.delete(to)
+  })
+  router.afterEach((to, _from, failure) => {
+    if (failure && popNavigations.get(to) === historyRevision) invalidateEntries()
+    popNavigations.delete(to)
   })
   restoring.set(router, () => restored)
 }

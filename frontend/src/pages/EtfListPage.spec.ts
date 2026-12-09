@@ -475,6 +475,38 @@ describe('ETF 목록 화면', () => {
     })
 
     // 뒤로·앞으로가기는 목록 갱신이 아니다
+    it.each(['같은 정렬 재선택', '다른 화면 이동'] as const)(
+      '지연 로딩 중 %s 후 이전 이동이 취소돼도 목록 스냅샷을 복원한다',
+      async (nextNavigation) => {
+        const { get } = server()
+        const router = await render()
+        await reachListEnd()
+        let resolve!: (component: { template: string }) => void
+        const promise = new Promise<{ template: string }>((done) => {
+          resolve = done
+        })
+        const loader = vi.fn<() => Promise<{ template: string }>>(() => promise)
+        router.addRoute({ path: '/community', component: loader })
+        const pending = router.push('/community')
+        await flushPromises()
+        expect(loader).toHaveBeenCalledTimes(1)
+        if (nextNavigation === '같은 정렬 재선택') {
+          await sortChip('투자금 많은 순').trigger('click')
+          await flushPromises()
+        } else {
+          await router.push('/etf/000001')
+        }
+        resolve({ template: '<div>커뮤니티</div>' })
+        await pending
+        await flushPromises()
+        if (nextNavigation === '같은 정렬 재선택') await router.push('/community')
+        router.back()
+        await flushPromises()
+        expect(rows()).toHaveLength(40)
+        expect(get).toHaveBeenCalledTimes(2)
+      },
+    )
+
     it('이미 선택된 정렬을 다시 눌러도 뒤로가기에서 불러온 페이지를 복원한다', async () => {
       const { get } = server()
       const router = await render()
