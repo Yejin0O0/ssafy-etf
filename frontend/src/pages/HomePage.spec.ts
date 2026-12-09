@@ -207,4 +207,23 @@ describe('HomePage (MVP-H01)', () => {
     const w = await mountPage()
     expect(w.html()).not.toMatch(/\[#[0-9a-fA-F]{3,8}\]|(text|rounded)-\[[0-9]/)
   })
+
+  it('모바일에서는 히어로 → 캐러셀 → 고지 순으로 한 칼럼에 쌓고, 두 칼럼은 데스크탑에서만 쓴다 (#84)', async () => {
+    const w = await mountPage()
+    const row = w.get('[data-testid="home-hero-row"]')
+    expect(row.classes()).toContain('grid-cols-1')
+    expect(row.classes()).toContain('desktop:grid-cols-2')
+    const hero = w.get('#home-title').element
+    const carousel = w.get('[data-testid="home-carousel"]').element
+    const notice = w.findAll('p').find((p) => p.text().includes('시연용 데이터'))!.element
+    expect(hero.compareDocumentPosition(carousel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(carousel.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('모바일에서 CTA가 두 줄로 접혀도 캐릭터가 윗 버튼을 가리지 않게 줄 간격을 둔다 (#84)', async () => {
+    const w = await mountPage()
+    const row = w.get('[data-testid="test-cta"]').element.parentElement!
+    expect(row.classList).toContain('gap-y-16')
+    expect(row.classList).toContain('desktop:gap-y-3')
+  })
 })

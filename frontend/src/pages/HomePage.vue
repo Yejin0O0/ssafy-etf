@@ -29,7 +29,7 @@ watch(
   <AppLayout :nav="NAV" tone="page" fill>
     <div
       data-testid="home-hero-row"
-      class="my-auto grid gap-10 desktop:grid-cols-2 desktop:items-center desktop:gap-12"
+      class="my-auto grid grid-cols-1 gap-10 desktop:grid-cols-2 desktop:items-center desktop:gap-12"
     >
       <section aria-labelledby="home-title" class="grid gap-6">
         <p class="text-13 font-bold text-ink-label">
@@ -40,7 +40,8 @@ watch(
         </h1>
         <hr class="border-line" />
         <EtfIndexSummary data-testid="hero-card-summary" :item="currentItem" />
-        <div class="flex flex-wrap items-center gap-3 pt-10">
+        <!-- 모바일에서 버튼이 두 줄로 접히면 캐릭터가 윗 버튼을 가리지 않게 줄 간격을 둔다 -->
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-16 pt-10 desktop:gap-y-3">
           <BaseButton to="/etfs" size="lg">ETF 탐색하기 →</BaseButton>
           <!-- 엿보는 캐릭터가 서브 버튼에 걸터앉아 있다가, 버튼에 마우스나 포커스가 가면 손을 흔든다 -->
           <span data-testid="test-cta" class="group relative inline-flex">
