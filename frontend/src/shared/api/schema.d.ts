@@ -790,6 +790,11 @@ export interface components {
             closePrice: number | null;
             /** @description 등락률 */
             changeRate: number | null;
+            /**
+             * Format: int64
+             * @description 거래대금, 원
+             */
+            tradeValue: number | null;
             /** @description 종가 미갱신 */
             stale: boolean;
             missingReasons: {
@@ -1780,8 +1785,8 @@ export interface operations {
                 page?: number;
                 /** @description 기본 20, 최대 100 */
                 size?: number;
-                /** @description 필드,방향. 지금은 netAssets,desc(순자산총액순)만 받는다 */
-                sort?: string;
+                /** @description 필드,방향. 순자산총액순(기본)·총보수 낮은 순·등락률 높은 순·거래대금순 */
+                sort?: "netAssets,desc" | "totalFee,asc" | "changeRate,desc" | "tradeValue,desc";
                 /** @description 첫 페이지 응답의 baseDate. 두 번째 페이지부터 보낸다 */
                 baseDate?: string;
             };

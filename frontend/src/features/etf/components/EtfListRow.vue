@@ -13,13 +13,18 @@ import type { EtfRowValues } from '../types'
 /**
  * ETF 목록 한 행 (MVP-L01 보충: 행 구성). 일반 목록·검색 중 목록·관심 ETF 목록이 같은 행을 쓴다.
  * 찜 버튼과 찜 표시는 두지 않는다. 행 전체가 상세로 가는 링크다.
+ * 거래대금은 거래대금순으로 정렬했을 때만 열로 보여주므로, 넘겼을 때만 칸을 만든다(null은 결측 `-`).
  */
-const props = defineProps<{ etf: EtfRowValues }>()
+const props = defineProps<{ etf: EtfRowValues; tradeValue?: number | null }>()
 
 const classTag = computed(() => etfClassTag(props.etf.assetClass, props.etf.region))
 const leverageBadge = computed(() => etfLeverageBadge(props.etf.yieldMultiple))
 // 종가 미갱신이면 등락률은 비운다(MVP-L01). 서버도 비워 보내지만 행에서 한 번 더 지킨다
 const changeRate = computed(() => (props.etf.stale ? null : props.etf.changeRate))
+// 종가 미갱신이면 거래대금도 비운다(MVP-L01)
+const tradeValue = computed(() =>
+  props.tradeValue === undefined ? undefined : props.etf.stale ? null : props.tradeValue,
+)
 const amounts = computed(() => [
   {
     key: 'totalFee',
@@ -39,6 +44,16 @@ const amounts = computed(() => [
     value: props.etf.closePrice,
     text: formatWon(props.etf.closePrice),
   },
+  ...(tradeValue.value === undefined
+    ? []
+    : [
+        {
+          key: 'tradeValue',
+          label: '거래대금',
+          value: tradeValue.value,
+          text: formatLargeWon(tradeValue.value),
+        },
+      ]),
 ])
 </script>
 

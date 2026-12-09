@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,6 +45,23 @@ class EtfApiDocsTest {
 			.containsExactly("STOCK", "BOND", "COMMODITY", "REAL_ESTATE", "CURRENCY", "MIXED", "OTHER");
 		assertThat(values(properties.path("region").path("enum")))
 			.containsExactly("DOMESTIC", "US", "OTHER_OVERSEAS");
+	}
+
+	@Test
+	@DisplayName("목록 API의 sort 파라미터는 네 정렬 값만 받는다고 명세에 나온다 (MVP-L08)")
+	void listSortValues() throws Exception {
+		String body = mvc.perform(get("/v3/api-docs")).andReturn().getResponse().getContentAsString();
+		JsonNode parameters = JsonMapper.builder().build().readTree(body).at("/paths/~1api~1v1~1etfs/get/parameters");
+		JsonNode sort = null;
+		for (JsonNode parameter : parameters) {
+			if ("sort".equals(parameter.path("name").asText())) {
+				sort = parameter;
+			}
+		}
+		assertThat(sort).isNotNull();
+		assertThat(values(sort.path("schema").path("enum")))
+			.containsExactly("netAssets,desc", "totalFee,asc", "changeRate,desc", "tradeValue,desc");
+		assertThat(sort.path("schema").path("default").asText()).isEqualTo("netAssets,desc");
 	}
 
 	private static List<String> values(JsonNode array) {

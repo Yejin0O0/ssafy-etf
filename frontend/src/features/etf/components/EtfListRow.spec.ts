@@ -17,16 +17,20 @@ const item: EtfListItem = {
   netAssets: 123_400_000_000,
   closePrice: 10_235,
   changeRate: -0.0045,
+  tradeValue: 188_500_000_000,
   stale: false,
   missingReasons: {},
 }
 
-function render(etf: Partial<EtfListItem> = {}) {
+function render(etf: Partial<EtfListItem> = {}, extra: { tradeValue?: number | null } = {}) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: '/:path(.*)*', component: { template: '<div />' } }],
   })
-  return mount(EtfListRow, { props: { etf: { ...item, ...etf } }, global: { plugins: [router] } })
+  return mount(EtfListRow, {
+    props: { etf: { ...item, ...etf }, ...extra },
+    global: { plugins: [router] },
+  })
 }
 
 describe('ETF 목록 행', () => {
@@ -80,6 +84,29 @@ describe('ETF 목록 행', () => {
     expect(row.text()).toContain('9,870원')
     expect(row.get('[data-cell="changeRate"]').text()).toContain('-')
     expect(row.get('[data-cell="changeRate"]').text()).not.toContain('%')
+  })
+
+  // 거래대금은 거래대금순으로 정렬했을 때만 열로 보여준다. 단위는 순자산총액과 같다 (MVP-L01 보충)
+  it('거래대금을 넘기면 거래대금 열을 억 원 단위로 보여준다', () => {
+    const cell = render({}, { tradeValue: 188_500_000_000 }).get('[data-cell="tradeValue"]')
+    expect(cell.text()).toContain('거래대금')
+    expect(cell.text()).toContain('1,885억 원')
+  })
+
+  it('거래대금을 넘기지 않으면 거래대금 열이 없다', () => {
+    expect(render().find('[data-cell="tradeValue"]').exists()).toBe(false)
+  })
+
+  it('거래대금이 비어 있으면 -에 데이터 미확인 툴팁을 붙인다', () => {
+    const cell = render({}, { tradeValue: null }).get('[data-cell="tradeValue"]')
+    expect(cell.text()).toContain('-')
+    expect(cell.find('[role="tooltip"]').text()).toBe('데이터 미확인')
+  })
+
+  it('종가 미갱신 ETF는 거래대금 값이 와도 -다', () => {
+    const cell = render({ stale: true }, { tradeValue: 5_000 }).get('[data-cell="tradeValue"]')
+    expect(cell.text()).toContain('-')
+    expect(cell.text()).not.toContain('원')
   })
 
   it('종가가 최신인 ETF에는 종가 미갱신 배지가 없다', () => {

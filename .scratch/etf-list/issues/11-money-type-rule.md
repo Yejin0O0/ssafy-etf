@@ -37,3 +37,4 @@ API 규약 4절 '금액'은 "BE는 금액과 비율을 `BigDecimal`로 처리하
 ## Comments
 
 - 2026-12-08: PR #63(일반 목록 API) CodeRabbit Nitpick에서 나왔다. 관심 ETF 목록(#46)과 행 타입을 맞추려고 #63은 `Long`을 유지했고, 규칙 결정은 이 초안으로 넘겼다.
+- 2026-12-09: PR #83(목록 정렬)이 일반 목록 행에 `tradeValue`(거래대금, DB `BIGINT` 원 단위)를 `Long`으로 더했다. 같은 CodeRabbit 지적이 다시 나와, 이 초안의 대상에 `EtfListItem`·`EtfListRow`의 `tradeValue`도 포함한다.

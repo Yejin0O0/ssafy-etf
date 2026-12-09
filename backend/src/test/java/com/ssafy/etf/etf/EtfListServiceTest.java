@@ -111,10 +111,36 @@ class EtfListServiceTest {
 	}
 
 	@Test
+	@DisplayName("sort 파라미터는 순자산총액순·총보수 낮은 순·등락률 높은 순·거래대금순 네 가지다")
+	void supportsFourSorts() {
+		assertThat(EtfListSort.fromParam("netAssets,desc")).isEqualTo(EtfListSort.NET_ASSETS_DESC);
+		assertThat(EtfListSort.fromParam("totalFee,asc")).isEqualTo(EtfListSort.TOTAL_FEE_ASC);
+		assertThat(EtfListSort.fromParam("changeRate,desc")).isEqualTo(EtfListSort.CHANGE_RATE_DESC);
+		assertThat(EtfListSort.fromParam("tradeValue,desc")).isEqualTo(EtfListSort.TRADE_VALUE_DESC);
+		assertThat(EtfListSort.values()).hasSize(4);
+	}
+
+	@Test
 	@DisplayName("기본 정렬 값은 검증 패턴을 통과하고 순자산총액순이다")
 	void defaultSortMatchesParamPattern() {
 		assertThat(EtfListSort.DEFAULT_PARAM).matches(EtfListSort.PARAM_PATTERN);
 		assertThat(EtfListSort.fromParam(EtfListSort.DEFAULT_PARAM)).isEqualTo(EtfListSort.NET_ASSETS_DESC);
+	}
+
+	@Test
+	@DisplayName("행에 거래대금(원)을 담고, 종가 미갱신 행은 거래대금을 비운다")
+	void returnsTradeValueAndBlanksItWhenStale() {
+		EtfListRow fresh = row("D00001");
+		fresh.setTradeValue(188_500_000_000L);
+		fresh.setStale(false);
+		EtfListRow stale = row("D00002");
+		stale.setTradeValue(5_000L);
+		stale.setStale(true);
+		given(mapper.countListed()).willReturn(2L);
+		given(mapper.findPage(EtfListSort.TRADE_VALUE_DESC, 0L, 20)).willReturn(List.of(fresh, stale));
+
+		assertThat(service.list(EtfListSort.TRADE_VALUE_DESC, 0, 20, null).items()).extracting(EtfListItem::tradeValue)
+			.containsExactly(188_500_000_000L, null);
 	}
 
 	private static EtfListRow row(String ticker) {
