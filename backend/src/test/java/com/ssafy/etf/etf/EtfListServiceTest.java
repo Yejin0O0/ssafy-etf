@@ -111,6 +111,16 @@ class EtfListServiceTest {
 	}
 
 	@Test
+	@DisplayName("sort 파라미터는 순자산총액순·총보수 낮은 순·등락률 높은 순·거래대금순 네 가지다")
+	void supportsFourSorts() {
+		assertThat(EtfListSort.fromParam("netAssets,desc")).isEqualTo(EtfListSort.NET_ASSETS_DESC);
+		assertThat(EtfListSort.fromParam("totalFee,asc")).isEqualTo(EtfListSort.TOTAL_FEE_ASC);
+		assertThat(EtfListSort.fromParam("changeRate,desc")).isEqualTo(EtfListSort.CHANGE_RATE_DESC);
+		assertThat(EtfListSort.fromParam("tradeValue,desc")).isEqualTo(EtfListSort.TRADE_VALUE_DESC);
+		assertThat(EtfListSort.values()).hasSize(4);
+	}
+
+	@Test
 	@DisplayName("기본 정렬 값은 검증 패턴을 통과하고 순자산총액순이다")
 	void defaultSortMatchesParamPattern() {
 		assertThat(EtfListSort.DEFAULT_PARAM).matches(EtfListSort.PARAM_PATTERN);

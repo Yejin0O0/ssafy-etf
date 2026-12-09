@@ -50,7 +50,9 @@ public class EtfListController {
 		@Max(100)
 		@RequestParam(defaultValue = "20")
 		int size,
-		@Parameter(description = "필드,방향. 지금은 netAssets,desc(순자산총액순)만 받는다")
+		@Parameter(description = "필드,방향. 순자산총액순(기본)·총보수 낮은 순·등락률 높은 순·거래대금순 (MVP-L08)",
+			schema = @Schema(allowableValues = {EtfListSort.NET_ASSETS, EtfListSort.TOTAL_FEE, EtfListSort.CHANGE_RATE,
+				EtfListSort.TRADE_VALUE}, defaultValue = EtfListSort.DEFAULT_PARAM))
 		@Pattern(regexp = EtfListSort.PARAM_PATTERN)
 		@RequestParam(defaultValue = EtfListSort.DEFAULT_PARAM)
 		String sort,

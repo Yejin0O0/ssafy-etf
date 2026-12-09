@@ -2,9 +2,11 @@ package com.ssafy.etf.etf;
 
 import static org.assertj.core.api.Assertions.*;
 
+import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 
 import javax.sql.DataSource;
@@ -12,6 +14,8 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -19,7 +23,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import com.ssafy.etf.support.DbTest;
 
 /**
- * 일반 목록의 실제 DB 조회 (MVP-L01·L02, ADR 0013, Issue #60).
+ * 일반 목록의 실제 DB 조회 (MVP-L01·L02·L08, ADR 0013, Issue #60·#81).
  */
 @DbTest
 @Import(EtfListService.class)
@@ -136,10 +140,85 @@ class EtfListFlowTest {
 			.containsExactly(Map.entry(EtfMissingKeys.RISK_LEVEL, MissingReason.CHECKING));
 	}
 
+	@Test
+	@DisplayName("총보수 낮은 순은 총보수 오름차순이고 같은 값끼리는 종목코드순, 총보수가 비면 맨 아래에 종목코드순이다")
+	void ordersByTotalFeeAscending() {
+		priced("D25004", "0.50", null, null);
+		priced("D25003", "0.10", null, null);
+		priced("D25001", "0.10", null, null);
+		priced("D25006", null, null, null);
+		priced("D25002", "0.30", null, null);
+		etf("D25005", "LISTED");
+
+		assertThat(tickers(EtfListSort.TOTAL_FEE_ASC))
+			.containsExactly("D25001", "D25003", "D25002", "D25004", "D25005", "D25006");
+	}
+
+	@Test
+	@DisplayName("등락률 높은 순은 등락률 내림차순이고 같은 값끼리는 종목코드순, 등락률이 빈 종가 미갱신 ETF는 맨 아래다")
+	void ordersByChangeRateDescending() {
+		priced("D26001", null, "-2.5", null);
+		priced("D26005", null, "3.1", null);
+		priced("D26003", null, "0", null);
+		priced("D26002", null, "3.1", null);
+		priced("D26004", null, null, null);
+		jdbc.update("UPDATE etf_current_price SET is_stale = true WHERE ticker = 'D26004'");
+
+		assertThat(tickers(EtfListSort.CHANGE_RATE_DESC))
+			.containsExactly("D26002", "D26005", "D26003", "D26001", "D26004");
+	}
+
+	@Test
+	@DisplayName("거래대금순은 거래대금 내림차순이고 같은 값끼리는 종목코드순, 거래대금이 적어도 빠지지 않고 비면 맨 아래다")
+	void ordersByTradeValueDescending() {
+		priced("D27003", null, null, 0L);
+		priced("D27001", null, null, 900L);
+		priced("D27004", null, null, 900L);
+		priced("D27002", null, null, null);
+		priced("D27005", null, null, 5L);
+
+		assertThat(tickers(EtfListSort.TRADE_VALUE_DESC))
+			.containsExactly("D27001", "D27004", "D27005", "D27003", "D27002");
+	}
+
+	@ParameterizedTest
+	@EnumSource(EtfListSort.class)
+	@DisplayName("어떤 정렬에서도 레버리지·인버스·단기 자금용·같은 기초지수 ETF를 빼거나 묶지 않는다")
+	void keepsEveryListedEtfInEverySort(EtfListSort sort) {
+		priced("D28001", "0.10", "1.0", 100L);
+		priced("D28002", "0.20", "2.0", 200L);
+		priced("D28003", "0.30", "3.0", 300L);
+		priced("D28004", "0.40", "4.0", 400L);
+		jdbc.update("UPDATE etf SET yield_multiple = 2 WHERE ticker = 'D28001'");
+		jdbc.update("UPDATE etf SET yield_multiple = -1 WHERE ticker = 'D28002'");
+		jdbc.update("UPDATE etf SET is_short_term_cash = true WHERE ticker = 'D28003'");
+		jdbc.update("UPDATE etf SET index_name_krx = '테스트지수' WHERE ticker IN ('D28003', 'D28004')");
+
+		EtfListResponse response = service.list(sort, 0, 20, null);
+
+		assertThat(response.page().totalCount()).isEqualTo(4L);
+		assertThat(response.items()).extracting(EtfListItem::ticker)
+			.containsExactlyInAnyOrder("D28001", "D28002", "D28003", "D28004");
+	}
+
 	private void listed(String ticker, Long netAssets) {
 		etf(ticker, "LISTED");
 		jdbc.update("INSERT INTO etf_current_price (ticker, price_base_date, close_price, change_rate, "
 			+ "trade_value, net_assets, is_stale) VALUES (?, '2026-12-07', 10000, 0, 0, ?, false)", ticker, netAssets);
+	}
+
+	private void priced(String ticker, String totalFee, String changeRate, Long tradeValue) {
+		etf(ticker, "LISTED");
+		jdbc.update("INSERT INTO etf_current_price (ticker, price_base_date, close_price, change_rate, "
+			+ "trade_value, net_assets, is_stale) VALUES (?, '2026-12-07', 10000, ?, ?, 1000, false)", ticker,
+			changeRate == null ? null : new BigDecimal(changeRate), tradeValue);
+		if (totalFee != null) {
+			jdbc.update("INSERT INTO etf_fee (ticker, total_fee) VALUES (?, ?)", ticker, new BigDecimal(totalFee));
+		}
+	}
+
+	private List<String> tickers(EtfListSort sort) {
+		return service.list(sort, 0, 20, null).items().stream().map(EtfListItem::ticker).toList();
 	}
 
 	private void etf(String ticker, String status) {

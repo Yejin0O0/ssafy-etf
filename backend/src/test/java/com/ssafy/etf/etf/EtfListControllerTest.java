@@ -9,6 +9,8 @@ import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -19,7 +21,7 @@ import com.ssafy.etf.global.pagination.PageInfo;
 import com.ssafy.etf.support.ApiSliceTest;
 
 /**
- * 일반 목록 조회 API의 파라미터 검증과 응답 (MVP-L01·L02, ADR 0013, Issue #60).
+ * 일반 목록 조회 API의 파라미터 검증과 응답 (MVP-L01·L02·L08, ADR 0013, Issue #60·#81).
  */
 @ApiSliceTest(EtfListController.class)
 class EtfListControllerTest {
@@ -69,6 +71,19 @@ class EtfListControllerTest {
 			.param("baseDate", "2026-12-07")).andExpect(status().isOk());
 
 		then(etfListService).should().list(EtfListSort.NET_ASSETS_DESC, 2, 100, BASE_DATE);
+	}
+
+	@ParameterizedTest
+	@CsvSource({"'netAssets,desc', NET_ASSETS_DESC", "'totalFee,asc', TOTAL_FEE_ASC",
+		"'changeRate,desc', CHANGE_RATE_DESC", "'tradeValue,desc', TRADE_VALUE_DESC"})
+	@DisplayName("네 정렬을 받아 그대로 넘긴다")
+	void passesEachSort(String param, EtfListSort sort) throws Exception {
+		given(etfListService.list(any(), anyInt(), anyInt(), any()))
+			.willReturn(new EtfListResponse(List.of(), BASE_DATE, new PageInfo(0, 20, false, 0)));
+
+		mockMvc.perform(get(PATH).param("sort", param)).andExpect(status().isOk());
+
+		then(etfListService).should().list(sort, 0, 20, null);
 	}
 
 	@Test
