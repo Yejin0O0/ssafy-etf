@@ -107,6 +107,23 @@ class ApiDocsTest {
 		assertThat(texts(problem.path("required"))).doesNotContain("remainingAttempts", "retryAfterSeconds");
 	}
 
+	@Test
+	@DisplayName("홈 캐러셀 API를 listHomeEtfIndex로 명세하고, 대표가 없는 자리의 ETF 필드는 nullable이다")
+	void describesHomeEtfIndex() {
+		JsonNode operation = apiDocs.at("/paths/~1api~1v1~1home~1etf-index/get");
+		JsonNode item = apiDocs.at("/components/schemas/HomeEtfIndexItem");
+
+		assertThat(operation.path("operationId").asText()).isEqualTo("listHomeEtfIndex");
+		assertThat(texts(apiDocs.at("/components/schemas/HomeEtfIndexResponse/required")))
+			.containsExactlyInAnyOrder("baseDate", "items");
+		assertThat(texts(item.path("required")))
+			.containsExactlyInAnyOrder("homeIndex", "ticker", "name", "assetClass", "region");
+		for (String field : List.of("ticker", "name", "assetClass", "region")) {
+			assertThat(item.at("/properties/" + field + "/nullable").asBoolean(false)
+				|| item.at("/properties/" + field + "/type").toString().contains("null")).as(field).isTrue();
+		}
+	}
+
 	private void forEachResponse(ResponseVisitor visitor) {
 		for (Map.Entry<String, JsonNode> path : apiDocs.path("paths").properties()) {
 			for (Map.Entry<String, JsonNode> method : path.getValue().properties()) {
