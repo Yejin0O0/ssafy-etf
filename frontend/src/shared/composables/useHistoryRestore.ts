@@ -1,4 +1,4 @@
-import { useRouter, type Router } from 'vue-router'
+import { isNavigationFailure, NavigationFailureType, useRouter, type Router } from 'vue-router'
 
 /** 라우터마다 지금 이동이 브라우저 뒤로·앞으로가기였는지 */
 const restoring = new WeakMap<Router, () => boolean>()
@@ -12,6 +12,7 @@ export function trackHistoryRestore(router: Router) {
   if (restoring.has(router)) return
   let popped = false
   let restored = false
+  let hasHistoryMovement = false
   const history = router.options.history
   const keys = new Map([[0, Symbol()]])
   let position = 0
@@ -23,15 +24,6 @@ export function trackHistoryRestore(router: Router) {
   }
   // replace는 같은 기록이므로 식별자를 유지한다. 정렬 변경 뒤에도 같은 기록을 복원한다.
   entries.set(router, () => keys.get(position)!)
-  history.listen((_to, _from, { delta }) => {
-    position += delta
-    if (!keys.has(position)) keys.set(position, Symbol())
-    popped = true
-  })
-  router.beforeEach(() => {
-    restored = popped
-    popped = false
-  })
   // 실패한 pop 이동은 Router가 listen을 부르지 않고 되돌릴 수 있다.
   // 상대 위치를 더는 신뢰할 수 없으므로 모든 옛 식별자를 버려 캐시 복원을 막는다.
   const invalidateEntries = () => {
@@ -39,10 +31,27 @@ export function trackHistoryRestore(router: Router) {
     keys.set(position, Symbol())
     popped = false
     restored = false
+    hasHistoryMovement = false
   }
+  history.listen((_to, _from, { delta }) => {
+    // 네이티브 해시 이동처럼 delta=0인 기록은 이전 기록과 구분할 수 없다.
+    // 이전 기록의 캐시를 공유하지 않도록 기존 식별자를 무효화한다.
+    if (delta === 0) invalidateEntries()
+    position += delta
+    if (!keys.has(position)) keys.set(position, Symbol())
+    hasHistoryMovement = true
+    popped = true
+  })
+  router.beforeEach(() => {
+    restored = popped
+    popped = false
+  })
   router.onError(invalidateEntries)
   router.afterEach((_to, _from, failure) => {
-    if (failure) invalidateEntries()
+    const isUnmovedDuplicate =
+      isNavigationFailure(failure, NavigationFailureType.duplicated) && !hasHistoryMovement
+    if (failure && !isUnmovedDuplicate) invalidateEntries()
+    hasHistoryMovement = false
   })
   restoring.set(router, () => restored)
 }

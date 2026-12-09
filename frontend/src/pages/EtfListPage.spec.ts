@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { QueryClient, VueQueryPlugin, focusManager, onlineManager } from '@tanstack/vue-query'
-import { createMemoryHistory, createRouter } from 'vue-router'
+import { createMemoryHistory, createRouter, createWebHistory } from 'vue-router'
 import { ApiError, http } from '@/shared/api'
 import { trackHistoryRestore } from '@/shared/composables/useHistoryRestore'
 import EtfListPage from './EtfListPage.vue'
@@ -87,9 +87,9 @@ const page = (items: unknown[], baseDate: string | null = '2026-12-04') => ({
   },
 })
 
-async function render(path = '/etfs') {
+async function render(path = '/etfs', history = createMemoryHistory()) {
   const router = createRouter({
-    history: createMemoryHistory(),
+    history,
     routes: [
       { path: '/etfs', component: EtfListPage },
       { path: '/etf/:ticker', component: { template: '<div>상세</div>' } },
@@ -475,6 +475,45 @@ describe('ETF 목록 화면', () => {
     })
 
     // 뒤로·앞으로가기는 목록 갱신이 아니다
+    it('이미 선택된 정렬을 다시 눌러도 뒤로가기에서 불러온 페이지를 복원한다', async () => {
+      const { get } = server()
+      const router = await render()
+      await reachListEnd()
+      for (let attempt = 0; attempt < 2; attempt++) {
+        await sortChip('투자금 많은 순').trigger('click')
+        await flushPromises()
+        await router.push('/etf/000001')
+        router.back()
+        await flushPromises()
+        expect(rows()).toHaveLength(40)
+        expect(get).toHaveBeenCalledTimes(2)
+      }
+    })
+
+    it('네이티브 본문 해시 기록에 돌아오면 이전 기록의 캐시를 쓰지 않는다', async () => {
+      const previousUrl = window.location.href
+      const previousState = window.history.state
+      window.history.replaceState(null, '', '/etfs')
+      const history = createWebHistory()
+      try {
+        const { get } = server()
+        const router = await render('/etfs', history)
+        await reachListEnd()
+        window.location.hash = 'main'
+        await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/etfs#main'))
+        expect(get).toHaveBeenCalledTimes(2)
+        await router.push('/etf/000001')
+        router.back()
+        await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/etfs#main'))
+        await flushPromises()
+        expect(get).toHaveBeenCalledTimes(3)
+        expect(rows()).toHaveLength(20)
+      } finally {
+        history.destroy()
+        window.history.replaceState(previousState, '', previousUrl)
+      }
+    })
+
     it('다른 방문 기록의 캐시가 남으면 이전 기록 복원 시 첫 페이지부터 다시 조회한다', async () => {
       const { get, publish } = server()
       const router = await render('/etfs?sort=totalFee,asc')
