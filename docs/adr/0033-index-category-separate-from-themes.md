@@ -39,7 +39,7 @@ GLOSSARY는 `분류 태그`의 `_Avoid_`에 **카테고리**를 포함하고 있
 ## 결과
 
 - `docs/data/classification.md`는 **건드리지 않는다**. `themes` 사전과 MVP-L03 성향 점수 매칭 로직은 그대로 유지된다.
-- [`docs/data/home-index.md`](../data/home-index.md)를 이 ADR과 같은 PR에서 신설한다. 명남이 리뷰에서 "요구사항에 구현 방식이 섞여 있다"고 지적해 `home.md`의 SQL 수준 조건 표를 이 파일로 옮겼다.
+- [`docs/data/home-index.md`](../data/home-index.md)를 이 ADR과 같은 PR에서 신설한다. 요구사항에는 규칙만 두고 SQL 수준의 선정 조건은 데이터 문서에 둔다. 그래서 `home.md`의 조건 표를 이 파일로 옮겼다.
 - 코드 네이밍: `Theme` / `ThemeDictionary`는 기존 `themes` 사전용, `HomeIndex`는 홈 전용. 섞어 쓰지 않는다. GLOSSARY 등록은 이 PR에서 함께 처리한다.
 - 각 홈 INDEX의 선정 조건은 "국내 대표지수"에 코리아밸류업·AI코리아 액티브가 섞여 들어오는 등 의외의 매칭이 생길 수 있다(`classification.md` 시장대표 규칙 그대로 재사용 시). 조건 좁힘(예: 상품명 `%200%` 추가)은 구현 이슈에서 결정한다.
 

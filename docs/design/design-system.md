@@ -110,9 +110,9 @@ Tailwind 기본 색·글자 크기·모서리·화면 구간은 지웠다. `text
 | `BaseTooltip` | 짧은 보충 설명. 값이 없을 때의 "데이터 미확인" 안내. Esc로 닫는다 | 꼭 읽어야 하는 내용을 툴팁에만 두기 |
 | `BaseSkeleton` | 조회 화면의 로딩 상태(`isPending`). `shape` text(줄 수 `lines`)·block·circle, block 높이는 부모가 `class="h-20"`처럼 정한다. 감싸는 영역에 `aria-busy="true"` | 로딩을 빙글 도는 표시나 빈 화면으로 두기 |
 | `BaseHeartButton` | 찜 하트(`isPressed`, `@toggle`). ETF 상세 화면과 관심 ETF 페이지에서만 쓴다. 즉시 반영·실패 시 되돌리기·안내 문구는 도메인이 맡는다(MVP-W01) | 일반 목록·AI 추천 카드·검색 드롭다운에 하트 두기(용어집 "찜") |
-| `AppHeader` | 모든 페이지의 헤더 껍데기. 로고(메인으로)와 메뉴(`nav`), 검색칸은 `search` 슬롯, 로그인 버튼(`BaseButton` 보조)·닉네임 메뉴는 `account` 슬롯 | 페이지마다 헤더를 따로 만들기 |
+| `AppHeader` | 모든 페이지의 헤더 껍데기. 로고(랜딩 `/`으로)와 메뉴(`nav`), 검색칸은 `search` 슬롯, 로그인 버튼(`BaseButton` 보조)·닉네임 메뉴는 `account` 슬롯 | 페이지마다 헤더를 따로 만들기 |
 | `AppLayout` | 페이지 틀. "본문으로 건너뛰기" + `AppHeader` + 폭이 정해진 `main`. 정보 화면은 `tone="page"` | 페이지마다 바깥 여백·최대 폭을 따로 정하기 |
-| `NotFoundPage` (`pages/`) | 없는 주소(라우터 맨 끝 `not-found`)만 맡는다. 캐릭터 + "페이지를 찾을 수 없어요" + 메인으로. 없는 ETF는 etf 상세 화면이 "찾을 수 없는 ETF예요" 안내 후 목록으로 보낸다(MVP-D01) | 없는 ETF를 빈 상세 화면으로 보여주기 |
+| `NotFoundPage` (`pages/`) | 없는 주소(라우터 맨 끝 `not-found`)만 맡는다. 캐릭터 + "페이지를 찾을 수 없어요" + 랜딩(`/`)으로. 없는 ETF는 etf 상세 화면이 "찾을 수 없는 ETF예요" 안내 후 목록으로 보낸다(MVP-D01) | 없는 ETF를 빈 상세 화면으로 보여주기 |
 | `AppAccountMenu` | 로그인한 헤더의 닉네임 메뉴(`nickname`, `items`, `@logout`). 로그아웃 위 항목은 밖에서 넘긴다(지금은 "내 정보") | 메뉴 안에서 로그아웃 API를 직접 부르기(auth 도메인이 `@logout`에서 한다) |
 | `BaseCheckbox` | 라벨까지 눌리는 체크박스(`v-model`). 가입 약관 동의(`required`면 "(필수)")와 평가 전 "이 ETF를 보유해 봤어요" | 동의 문구를 체크박스 밖 다른 줄에 따로 쓰기 |
 | `BaseDialog` | 확인 창(`v-model:is-open`, `title`, `description`, `actions` 슬롯). 포커스를 창 안에 가두고, Esc·바깥 클릭으로 닫고, 닫히면 연 버튼으로 포커스를 돌려준다 | 단순 알림을 창으로 띄우기(토스트를 쓴다), 창 안에 창 열기 |

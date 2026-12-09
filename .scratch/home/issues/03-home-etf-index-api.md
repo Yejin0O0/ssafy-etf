@@ -3,7 +3,7 @@
 대분류: "홈"
 중분류: "랜딩"
 소분류: "큐레이션 캐러셀 (BE)"
-기능: "홈 캐러셀 API와 INDEX 카테고리 정의"
+기능: "홈 캐러셀 API와 홈 INDEX 정의"
 기능 설명: "`GET /api/v1/home/etf-index`를 신설한다. 홈 INDEX 풀(총 8개, `docs/data/home-index.md`)에서 오늘 날짜 기반으로 6개를 순환 선택하고, 각 홈 INDEX에서 순자산 1위 ETF를 뽑아 6장 세트로 반환한다."
 제한사항: "요청 파라미터 없음. KST 기준으로 날짜 계산(`clock.withZone(ZoneId.of(\"Asia/Seoul\"))`). 서버 Clock bean은 `Clock.systemUTC()`이므로 변환 반드시 명시. 결측·상장폐지는 제외. 홈 INDEX 선정 조건은 `docs/data/home-index.md`. 코드 상수(enum 또는 yaml). 어드민 UI 없음. 응답 DTO는 ADR 0034 참고. 같은 세트 내 ETF 중복 금지(그날 카드 순서상 앞 카드 우선, 뒤 카드에서 겹치면 다음 순위). 대표 ETF는 요청 시점의 공개본으로 고른다."
 접근권한: "비회원"
@@ -28,7 +28,7 @@ _blocked_by: ["#61"]
 - `HomeEtfIndexController` — `GET /api/v1/home/etf-index`
 - `HomeEtfIndexService` — Clock 주입, 날짜는 **`LocalDate.now(clock.withZone(ZoneId.of("Asia/Seoul")))`로 KST 명시**. 홈 INDEX 풀 크기 N=8 중 시작 인덱스 `Day-of-year mod N` 부터 6개를 cyclic 선택, 각 홈 INDEX의 대표 ETF 조회. 대표 ETF는 그날 카드 순서(1번 → 6번)대로 뽑고, 같은 세트 내 중복 ETF는 뒤 카드에서 다음 순위로 승계 (`home-index.md` 규칙). 대표 ETF는 요청 시점의 공개본으로 고른다
 - `HomeEtfIndexMapper` + Mapper XML — 홈 INDEX별 ETF 조회 SQL
-- `HomeEtfIndexResponse` DTO — `{ baseDate: LocalDate, items: List<Item> }`, `Item = { homeIndex, ticker, name, assetClass, region }`. 카테고리별 대표 아이콘 매핑은 FE 소관(04)이므로 응답에는 `iconKey`를 넣지 않는다 (FE가 `homeIndex` 값으로 아이콘을 매핑)
+- `HomeEtfIndexResponse` DTO — `{ baseDate: LocalDate, items: List<Item> }`, `Item = { homeIndex, ticker, name, assetClass, region }`. 홈 INDEX별 대표 아이콘 매핑은 FE 소관(04)이므로 응답에는 `iconKey`를 넣지 않는다 (FE가 `homeIndex` 값으로 아이콘을 매핑)
 - `HomeIndex` enum 또는 yaml 설정 (`docs/data/home-index.md`의 8개와 선정 조건 그대로)
 - OpenAPI `@Operation`, `@ApiResponse`, 설명 문구
 
@@ -66,7 +66,7 @@ _blocked_by: ["#61"]
 
 **Given** 오늘 날짜가 2026-12-08 (Day-of-year 342, 342 mod 8 = 6)
 **When** `GET /api/v1/home/etf-index` 호출
-**Then** 응답에 `baseDate: "2026-12-08"`과 6장의 items (카테고리 인덱스 6, 7, 0, 1, 2, 3)가 담긴다. 각 카테고리의 순자산 1위 ETF가 들어있다
+**Then** 응답에 `baseDate: "2026-12-08"`과 6장의 items (홈 INDEX 번호 6, 7, 0, 1, 2, 3)가 담긴다. 각 홈 INDEX의 순자산 1위 ETF가 들어있다
 
 ### 시나리오 B — 결정적 세트 (Clock 고정)
 
@@ -91,7 +91,7 @@ _blocked_by: ["#61"]
 - FE 캐러셀 UI 연동 — 04에서
 - 수동 큐레이션 오버라이드
 - 캐시 레이어(Redis 등)
-- 카테고리별 아이콘 리소스(`iconKey` → SVG 매핑) — FE 소관
+- 홈 INDEX별 아이콘 리소스(`iconKey` → SVG 매핑) — FE 소관
 
 ## 스코프 쪼개기 가능성
 
