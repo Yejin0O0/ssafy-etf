@@ -5,6 +5,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { ApiError, http } from '@/shared/api'
 import { useAuthStore } from '../stores/useAuthStore'
+import { withAuthSessionLock } from './authSession'
 import { useLogout } from './useLogout'
 
 const push = vi.fn<(to: string) => Promise<void>>()
@@ -61,6 +62,29 @@ describe('useLogout', () => {
     expect(auth.isLoggedIn).toBe(false)
     expect(queries.getQueryData(['my-info', 1])).toBeUndefined()
     expect(push).toHaveBeenCalledWith('/')
+  })
+
+  it('로그아웃이 세션 잠금을 기다리는 사이 다른 로그인으로 바뀌면 그 로그인을 끝내거나 지우지 않는다', async () => {
+    const post = vi.spyOn(http, 'post').mockResolvedValue({ status: 204 })
+    const auth = useAuthStore()
+    let releaseLock!: () => void
+    const otherTabLogin = withAuthSessionLock(
+      () =>
+        new Promise<void>((resolve) => {
+          releaseLock = resolve
+        }),
+    )
+
+    const pending = logout.mutateAsync()
+    await flushPromises()
+    auth.setAccessToken('new-account')
+    await flushPromises()
+    releaseLock()
+    await otherTabLogin
+    await pending
+
+    expect(post).not.toHaveBeenCalled()
+    expect(auth.accessToken).toBe('new-account')
   })
 
   it('두 번 로그아웃해도 오류가 없다', async () => {

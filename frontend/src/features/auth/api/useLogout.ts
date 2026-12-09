@@ -1,7 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/vue-query'
 import { useRouter } from 'vue-router'
+import { ApiError, NetworkError } from '@/shared/api'
 import { useAuthStore } from '../stores/useAuthStore'
 import { logout as logoutSession } from './authApi'
+import { withAuthSessionLock } from './authSession'
 
 /**
  * 로그아웃 (MVP-A02). 서버가 로그인 묶음을 끝내고 Refresh 쿠키를 만료시킨다.
@@ -14,13 +16,19 @@ export function useLogout() {
   const router = useRouter()
   return useMutation({
     mutationFn: async () => {
-      try {
-        await logoutSession()
-      } catch (error) {
-        // 서버 묶음을 끝내지 못해도 화면은 비회원으로 돌린다. 원인은 남긴다
-        console.error(error)
-      }
-      auth.logout()
+      const generation = auth.generation
+      // Refresh 쿠키를 바꾸는 다른 로그인·재발급과 겹치지 않게 잠그고, 그사이 인증이 바뀌었으면 새 로그인을 건드리지 않는다
+      await withAuthSessionLock(async () => {
+        if (generation !== auth.generation) return
+        try {
+          await logoutSession()
+        } catch (error) {
+          // 서버 묶음을 끝내지 못해도 화면은 비회원으로 돌린다. 예상하지 못한 오류만 남긴다 (FE 컨벤션 8절)
+          if (!(error instanceof ApiError) && !(error instanceof NetworkError)) console.error(error)
+        }
+        if (generation === auth.generation) auth.logout()
+      })
+      // main.ts도 세대가 바뀌면 캐시를 비우지만, 앱 설정과 상관없이 이전 회원 데이터가 남지 않게 여기서도 비운다
       await queries.cancelQueries()
       queries.clear()
       await router.push('/')
