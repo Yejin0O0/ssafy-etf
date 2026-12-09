@@ -2,15 +2,30 @@ import { useRouter, type Router } from 'vue-router'
 
 /** 라우터마다 지금 이동이 브라우저 뒤로·앞으로가기였는지 */
 const restoring = new WeakMap<Router, () => boolean>()
+const entries = new WeakMap<Router, () => symbol>()
 
 /**
  * 뒤로·앞으로가기(history 복원)로 온 이동인지 기록한다. 앱 라우터에 한 번 건다.
  * 라우터 history의 listen은 popstate(뒤로·앞으로가기)에만 불린다. 링크·주소 입력·새로고침·redirect는 복원이 아니다
  */
 export function trackHistoryRestore(router: Router) {
+  if (restoring.has(router)) return
   let popped = false
   let restored = false
-  router.options.history.listen(() => {
+  const history = router.options.history
+  const keys = new Map([[0, Symbol()]])
+  let position = 0
+  const push = history.push.bind(history)
+  history.push = (...args) => {
+    push(...args)
+    for (const key of keys.keys()) if (key > position) keys.delete(key)
+    keys.set(++position, Symbol())
+  }
+  // replace는 같은 기록이므로 식별자를 유지한다. 정렬 변경 뒤에도 같은 기록을 복원한다.
+  entries.set(router, () => keys.get(position)!)
+  history.listen((_to, _from, { delta }) => {
+    position += delta
+    if (!keys.has(position)) keys.set(position, Symbol())
     popped = true
   })
   router.beforeEach(() => {
@@ -18,6 +33,11 @@ export function trackHistoryRestore(router: Router) {
     popped = false
   })
   restoring.set(router, () => restored)
+}
+
+/** 같은 URL로 여러 번 들어온 기록도 구분한다. 메모리 history에서도 동작한다. */
+export function useHistoryEntryKey(): symbol | undefined {
+  return entries.get(useRouter())?.()
 }
 
 /**

@@ -10,7 +10,7 @@ import {
   type EtfListSort,
 } from '@/features/etf'
 import AppLayout from '@/shared/components/AppLayout.vue'
-import { useHistoryRestore } from '@/shared/composables/useHistoryRestore'
+import { useHistoryEntryKey, useHistoryRestore } from '@/shared/composables/useHistoryRestore'
 
 const NAV = [{ to: '/community', label: '커뮤니티' }]
 const route = useRoute()
@@ -26,7 +26,10 @@ const sort = computed<EtfListSort>({
   },
 })
 // 뒤로·앞으로가기면 불러온 목록을 그대로 쓰고, 그 밖에 들어오면 첫 페이지부터 다시 조회한다
-const list = useEtfList(sort, { restore: useHistoryRestore() })
+const list = useEtfList(sort, {
+  restore: useHistoryRestore(),
+  historyEntryKey: useHistoryEntryKey(),
+})
 </script>
 
 <template>

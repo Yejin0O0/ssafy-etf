@@ -1,16 +1,13 @@
 import { apiPath, http } from '@/shared/api'
-import type { EtfListResponse, EtfListSort, HomeEtfIndexResponse } from '../types'
+import type { operations } from '@/shared/api/schema'
+import type { EtfListResponse, HomeEtfIndexResponse } from '../types'
 
 /** 일반 목록 한 번에 불러오는 개수 (MVP-L02, ADR 0013) */
 export const ETF_LIST_SIZE = 20
 
-export type EtfListPageParams = {
-  page: number
-  size: number
-  sort: EtfListSort
-  /** 첫 페이지 응답의 기준일. 두 번째 페이지부터 보낸다 (API 규약 기준일 확인) */
-  baseDate?: string
-}
+type EtfListQuery = NonNullable<operations['listEtfs']['parameters']['query']>
+export type EtfListPageParams = EtfListQuery &
+  Required<Pick<EtfListQuery, 'page' | 'size' | 'sort'>>
 
 export async function fetchEtfList(
   { page, size, sort, baseDate }: EtfListPageParams,

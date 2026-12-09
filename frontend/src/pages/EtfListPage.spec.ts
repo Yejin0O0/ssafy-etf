@@ -434,6 +434,33 @@ describe('ETF 목록 화면', () => {
     })
 
     // 뒤로·앞으로가기는 목록 갱신이 아니다
+    it('다른 방문 기록의 캐시가 남으면 이전 기록 복원 시 첫 페이지부터 다시 조회한다', async () => {
+      const { get, publish } = server()
+      const router = await render('/etfs?sort=totalFee,asc')
+      await reachListEnd()
+      await router.push('/etf/000001')
+      publish('2026-12-05')
+      await router.push('/etfs?sort=totalFee,asc')
+      await flushPromises()
+      expect(get).toHaveBeenCalledTimes(3)
+      router.back()
+      await flushPromises()
+      publish('2026-12-06')
+      router.back()
+      await flushPromises()
+      expect(get).toHaveBeenCalledTimes(4)
+      expect(get).toHaveBeenLastCalledWith('/api/v1/etfs', {
+        params: { page: 0, size: 20, sort: 'totalFee,asc' },
+        signal: expect.any(AbortSignal),
+      })
+      expect(rows()).toHaveLength(20)
+      expect(wrapper.text()).toContain('12월 6일 종가 기준')
+      await router.push('/etf/000001')
+      router.back()
+      await flushPromises()
+      expect(get).toHaveBeenCalledTimes(4)
+    })
+
     it('상세에서 뒤로가기로 돌아오면 불러온 페이지와 기준일을 그대로 두고 다시 조회하지 않는다', async () => {
       const { get, publish } = server()
       const router = await render()

@@ -16,16 +16,26 @@ type PageParam = { page: number; baseDate?: string }
  * 뒤로·앞으로가기(`restore`)는 캐시에 남은 페이지·기준일을 그대로 쓰고 다시 조회하지 않는다.
  * 캐시에 없으면 URL의 정렬로 첫 페이지부터 조회한다 (MVP-L01·L02·L06·L08 공통: 화면 유지와 갱신)
  */
-export function useEtfList(sort: MaybeRefOrGetter<EtfListSort>, { restore = false } = {}) {
+export function useEtfList(
+  sort: MaybeRefOrGetter<EtfListSort>,
+  { restore = false, historyEntryKey }: { restore?: boolean; historyEntryKey?: symbol } = {},
+) {
   const queryClient = useQueryClient()
   const queryKey = computed(() => etfKeys.list(toValue(sort), ETF_LIST_SIZE))
   if (!restore) queryClient.removeQueries({ queryKey: etfKeys.lists() })
+  else {
+    const cached = queryClient.getQueryCache().find({ queryKey: queryKey.value, exact: true })
+    if (!historyEntryKey || cached?.meta?.historyEntryKey !== historyEntryKey) {
+      queryClient.removeQueries({ queryKey: queryKey.value, exact: true })
+    }
+  }
   // 정렬을 바꾸면 그 정렬로 전에 불러 둔 페이지를 버린다. 쿼리가 새 키를 보기 전에 지워야 해서 sync로 둔다
   watch(queryKey, (key) => queryClient.removeQueries({ queryKey: key, exact: true }), {
     flush: 'sync',
   })
   const query = useInfiniteQuery({
     queryKey,
+    meta: { historyEntryKey },
     queryFn: ({ pageParam, signal }) =>
       fetchEtfList({ ...pageParam, size: ETF_LIST_SIZE, sort: toValue(sort) }, signal),
     initialPageParam: { page: 0 } as PageParam,
