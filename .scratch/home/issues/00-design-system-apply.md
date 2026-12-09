@@ -4,8 +4,8 @@
 중분류: "디자인 시스템"
 소분류: "토큰 반영"
 기능: "디자인 토큰을 레포에 반영"
-기능 설명: "`.scratch/design-system/`의 A안 토큰(잉크 네이비·블루·흰 바탕·둥근 모서리)을 FE 레포와 docs/design/design-system.md에 정식 반영한다. 홈·헤더·캐러셀 UI 이슈(01·02·04·06)의 선행 전제."
-제한사항: "Tailwind v4 `@theme` 블록. Tailwind 기본 팔레트는 지워서 임의 색 사용을 차단. .scratch/design-system/의 plan.md Task 1~3 가이드 따라 토큰 값 확정·검증·문서화. 컴포넌트 구현은 이 이슈 범위 아님(01·02·04가 담당)."
+기능 설명: "`.scratch/design-system/`의 A안 토큰은 이미 `frontend/src/shared/styles/theme.css`(원본)와 `docs/design/design-system.md`에 반영돼 있다. 남은 정리(ADR 0025 상태, scratch 사본 삭제)를 끝내고, 홈·헤더·캐러셀 UI 이슈(01·02·04·06)가 기존 토큰을 쓰도록 기준을 확정한다."
+제한사항: "토큰 원본은 `frontend/src/shared/styles/theme.css` 하나다. 새 원본 파일을 만들지 않는다. scratch 사본(`.scratch/design-system/theme.css`)에는 `risk-*` 토큰이 없으므로 scratch 사본을 원본이나 문서에 덮어쓰지 않는다. 토큰을 바꿔야 하면 원본을 고치고 문서의 토큰 파일 블록을 같은 내용으로 맞춘다(`theme.spec.ts`가 둘의 동일성을 검사한다). 컴포넌트 구현은 이 이슈 범위 아님(01·02·04가 담당)."
 접근권한: "비회원"
 기획범위: "MVP"
 _status: ready-for-agent
@@ -15,33 +15,32 @@ _blocked_by: []
 # 디자인 토큰을 레포에 반영
 
 > 전제: `.scratch/design-system/`의 A안(잉크 네이비 `#0e1638`, 블루 `#2433d6`, 흰 바탕 `#f5f8ff`, 둥근 모서리) 그대로 사용. ADR 0025(Tailwind v4)·0026(Storybook) 참고.
+>
+> 현재 상태: `frontend/src/assets/main.css`가 `frontend/src/shared/styles/theme.css`를 불러오고, 기본 팔레트·글자 크기·모서리·화면 구간을 `initial`로 지웠다. 글꼴(Pretendard Variable·JetBrains Mono)도 `main.css`에서 불러온다. `docs/design/design-system.md`에 토큰 표와 토큰 파일 블록이 있고 `theme.spec.ts`가 원본과 블록을 비교한다. scratch 사본과 원본의 차이는 원본에만 있는 `risk-*` 토큰뿐이다.
 
 ## 무엇을 만드는가
 
 ### FE
 
-- `.scratch/design-system/theme.css`의 `@theme` 블록을 `frontend/src/assets/theme.css`(또는 `main.css`)로 옮기고 `main.ts`에서 import
-- Tailwind 기본 팔레트 비활성화 (`@theme`에서 `--color-*: initial`)
-- Pretendard Variable·JetBrains Mono 글꼴 설정 (`@fontsource-variable/jetbrains-mono`, `pretendard` 패키지 활용 — 이미 `package.json`에 있음)
-- 디자인 토큰 색·글꼴·radius·간격이 **임의 색**(`bg-[#2433d6]` 같은 것)을 쓰지 않고도 Tailwind 유틸리티로 적용 가능한 상태
+- 기존 원본 `frontend/src/shared/styles/theme.css`를 기준으로 쓴다. 새 원본 파일(`frontend/src/assets/theme.css` 등)을 만들지 않는다
+- scratch 사본과 원본을 다시 비교해 원본에 빠진 토큰이 있으면 원본에 추가한다. 원본에만 있는 토큰(`risk-*` 등)은 지우지 않는다
+- 원본을 고쳤으면 `docs/design/design-system.md`의 토큰 파일 블록을 같은 내용으로 맞춘다
 
 ### 문서
 
-- `docs/design/design-system.md` — 토큰 표(색·글자·선·radius·간격) 추가. `.scratch/design-system/plan.md` Task 3 참고
-- 금지 사항: 팀원이 임의 색(`bg-[#...]`)·기본 팔레트(`text-gray-500`) 사용하지 않도록 PR 체크 안내
 - 변경 근거: ADR 0025(Tailwind v4) 상태 확인 — 아직 `Proposed`면 `Accepted`로 승격 + `docs/adr/README.md` 반영. 이미 `Accepted`면 참조만
 
 ### 정리
 
-- `.scratch/design-system/` 아래 참고 파일(design.md, plan.md, theme.css, check/*) 삭제 (토큰이 정식 반영됐으므로 CLAUDE.md "`.scratch` 초안을 지운다" 관례)
+- `.scratch/design-system/` 아래 참고 파일(design.md, plan.md, theme.css) 삭제 (토큰이 정식 반영됐으므로 CLAUDE.md "`.scratch` 초안을 지운다" 관례)
 
 ## 수용 기준
 
-- [ ] `frontend/src/assets/theme.css`에 `@theme` 블록이 있고 `main.ts`에서 로드
+- [ ] 토큰 원본은 `frontend/src/shared/styles/theme.css` 하나뿐이고, 다른 원본 파일이 생기지 않는다
+- [ ] 원본의 `risk-*` 토큰이 그대로 남아 있다
+- [ ] `docs/design/design-system.md`의 토큰 파일 블록과 원본이 같아 `npm run test:unit`(`theme.spec.ts`)이 통과한다
 - [ ] Tailwind 기본 팔레트가 비활성화되어 `text-gray-500` 등을 쓰면 색이 안 적용
-- [ ] Pretendard·JetBrains Mono 글꼴이 적용됨
 - [ ] 홈·헤더 등 다른 이슈의 UI 코드에서 토큰 기반 유틸리티(`bg-brand`, `text-ink-body` 등)로 색·글꼴을 참조할 수 있음
-- [ ] `docs/design/design-system.md`에 토큰 표가 있고 ADR 0025에서 참조
 - [ ] ADR 0025 상태 확인 완료 (Proposed면 Accepted 승격 + `docs/adr/README.md` 반영, 이미 Accepted면 생략)
 - [ ] `.scratch/design-system/` 참고 파일 삭제
 

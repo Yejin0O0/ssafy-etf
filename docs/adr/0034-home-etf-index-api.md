@@ -24,6 +24,7 @@ MVP-H02의 "오늘의 INDEX 세트"는 다음 두 계산으로 구성된다:
 - 홈 INDEX 정의는 BE 상수(Java enum 또는 yaml). [ADR 0033](0033-index-category-separate-from-themes.md).
 - OpenAPI 명세는 springdoc 자동 생성(ADR 0010 code-first). FE는 `openapi-typescript`가 `schema.d.ts`에 타입 반영.
 - FE는 TanStack Query 키를 고정 `['home-index']`로 두고 `staleTime`으로 하루 단위 갱신을 관리한다(ADR 0015). 날짜를 키에 넣지 않는다: 브라우저 `new Date()`는 사용자 단말 시계·타임존에 따라 서버 KST와 어긋날 수 있다. "오늘의 세트인지" 판단·표시는 응답의 `baseDate`로만 한다.
+- `staleTime`은 데이터를 오래됐다고 표시만 하고 스스로 다시 조회하지 않는다. 그래서 화면을 켜 둔 채 KST 자정을 넘겨도 새 세트를 받도록 `staleTime: 1시간`과 `refetchInterval: 1시간`을 함께 둔다. 탭이 백그라운드에 있으면 주기 조회를 멈추고(`refetchIntervalInBackground: false`, 기본값), 다시 돌아오면 `refetchOnWindowFocus`(기본값)로 오래된 데이터를 바로 다시 조회한다. 날짜가 바뀐 뒤 새 세트가 보이기까지 최대 1시간 늦을 수 있다.
 
 ## 검토한 선택지
 
@@ -50,3 +51,4 @@ MVP-H02의 "오늘의 INDEX 세트"는 다음 두 계산으로 구성된다:
 ## 변경 이력
 
 - 2026-12-08: 작성 후 바로 Accepted로 채택. 서버 Clock bean이 `Clock.systemUTC()`임을 명시하고 KST 변환을 결정에 포함. TanStack Query 키를 `['home-index', today]`에서 고정 `['home-index']`로 바꿔 사용자 단말 시계·타임존 영향을 차단. 용어 "INDEX 카테고리" → "홈 INDEX", 응답 필드 `category`/`iconKey` 삭제·`homeIndex`로 교체. "20개 넘으면 DB 전환" 조건은 중복이므로 [ADR 0033](0033-index-category-separate-from-themes.md)에만 둔다. 정의 파일 경로도 `docs/data/home-index.md`.
+- 2026-12-09: `staleTime`만으로는 자정이 지나도 다시 조회하지 않으므로 `refetchInterval`과 포커스 복귀 재조회 규칙을 추가.
