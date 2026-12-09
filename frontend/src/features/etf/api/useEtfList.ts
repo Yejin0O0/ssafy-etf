@@ -6,7 +6,7 @@ import { mergeEtfListPages } from '../etfListPages'
 import { ETF_LIST_SIZE, fetchEtfList } from './etfApi'
 import { etfKeys } from './etfKeys'
 
-type PageParam = { page: number; baseDate?: string }
+type PageParam = { page: number; baseDate?: string | null }
 
 /**
  * 일반 목록 (MVP-L01·L02·L08). 무한 스크롤로 다음 페이지를 이어 붙인다.
@@ -36,12 +36,27 @@ export function useEtfList(
   const query = useInfiniteQuery({
     queryKey,
     meta: { historyEntryKey },
-    queryFn: ({ pageParam, signal }) =>
-      fetchEtfList({ ...pageParam, size: ETF_LIST_SIZE, sort: toValue(sort) }, signal),
+    queryFn: async ({ pageParam, signal }) => {
+      const page = await fetchEtfList(
+        {
+          ...pageParam,
+          baseDate: pageParam.baseDate ?? undefined,
+          size: ETF_LIST_SIZE,
+          sort: toValue(sort),
+        },
+        signal,
+      )
+      // null(첫 종가 미공개)은 요청 파라미터로 보낼 수 없어 응답 기준일도 비교한다.
+      // 첫 공개 전후의 페이지를 섞지 않고 기존 목록과 '새로 보기' 안내를 유지한다.
+      if (pageParam.page > 0 && page.baseDate !== pageParam.baseDate) {
+        throw new ApiError(409, 'ETF_LIST_BASE_DATE_CHANGED', [])
+      }
+      return page
+    },
     initialPageParam: { page: 0 } as PageParam,
     getNextPageParam: (lastPage, pages): PageParam | undefined =>
       lastPage.page.hasNext
-        ? { page: lastPage.page.number + 1, baseDate: pages[0]?.baseDate ?? undefined }
+        ? { page: lastPage.page.number + 1, baseDate: pages[0]?.baseDate ?? null }
         : undefined,
     // 뒤로가기로 다시 마운트되거나 다른 탭을 보고 돌아온 것만으로 보이는 목록을 바꾸지 않는다.
     // 새 종가로 바꿀지는 사용자가 정한다('새로 보기'). 데이터가 없을 때의 첫 조회는 그대로 한다

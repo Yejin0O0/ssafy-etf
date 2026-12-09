@@ -332,8 +332,8 @@ describe('ETF 목록 화면', () => {
     const newPriceNotice = () => wrapper.find('[role="status"][aria-label="새 종가 안내"]')
 
     /** 두 페이지(40개)를 가진 서버. publish로 새 종가를 공개하면 이전 기준일로 온 다음 페이지 요청은 409다 */
-    function server() {
-      let published = '2026-12-04'
+    function server(initialBaseDate: string | null = '2026-12-04') {
+      let published = initialBaseDate
       const get = vi.spyOn(http, 'get').mockImplementation(async (_url, config) => {
         const params = config?.params as { page: number; baseDate?: string }
         if (params.baseDate && params.baseDate !== published) throw baseDateChanged
@@ -347,6 +347,47 @@ describe('ETF 목록 화면', () => {
       })
       return { get, publish: (date: string) => (published = date) }
     }
+
+    it('아직 종가가 공개되지 않은 동안에는 기준일 없는 페이지를 이어 붙인다', async () => {
+      const { get } = server(null)
+      await render()
+      await reachListEnd()
+      expect(rows()).toHaveLength(40)
+      expect(get).toHaveBeenLastCalledWith('/api/v1/etfs', {
+        params: { page: 1, size: 20, sort: 'netAssets,desc' },
+        signal: expect.any(AbortSignal),
+      })
+      expect(newPriceNotice().exists()).toBe(false)
+    })
+
+    it('종가 미공개 목록에 첫 종가가 공개되면 다음 페이지를 붙이지 않고 새로 보기를 기다린다', async () => {
+      const { get, publish } = server(null)
+      await render()
+      publish('2026-12-05')
+      await reachListEnd()
+      expect(rows()).toHaveLength(20)
+      expect(wrapper.text()).not.toContain('종가 기준')
+      expect(newPriceNotice().text()).toContain('새 종가가 나왔어요')
+      expect(wrapper.find('[aria-label="더 불러오기 실패"]').exists()).toBe(false)
+      await reachListEnd()
+      expect(get).toHaveBeenCalledTimes(2)
+
+      await newPriceNotice().get('button').trigger('click')
+      await flushPromises()
+      expect(get).toHaveBeenLastCalledWith('/api/v1/etfs', {
+        params: { page: 0, size: 20, sort: 'netAssets,desc' },
+        signal: expect.any(AbortSignal),
+      })
+      expect(rows()).toHaveLength(20)
+      expect(wrapper.text()).toContain('12월 5일 종가 기준')
+      expect(newPriceNotice().exists()).toBe(false)
+      await reachListEnd()
+      expect(rows()).toHaveLength(40)
+      expect(get).toHaveBeenLastCalledWith('/api/v1/etfs', {
+        params: { page: 1, size: 20, sort: 'netAssets,desc', baseDate: '2026-12-05' },
+        signal: expect.any(AbortSignal),
+      })
+    })
 
     it("다음 페이지에서 기준일 바뀜 응답을 받으면 더 붙이지 않고 '새 종가가 나왔어요 · 새로 보기'를 보여준다", async () => {
       const { get, publish } = server()
