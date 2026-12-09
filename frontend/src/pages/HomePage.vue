@@ -1,14 +1,28 @@
 <script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+
 import peekRest from '@/assets/characters/peek-peek.webp'
 import peekWave from '@/assets/characters/peek-wave.webp'
 import AppLayout from '@/shared/components/AppLayout.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
+import { EtfIndexCarousel, EtfIndexSummary, useHomeEtfIndex } from '@/features/etf'
 
 // 홈 랜딩 (MVP-H01, ADR 0032). 로그인·비회원이 같은 화면을 본다. 전역 헤더는 MVP-H03 이슈에서 바꾼다
 const NAV = [
   { to: '/etfs', label: 'ETF 목록' },
   { to: '/community', label: '커뮤니티' },
 ]
+
+const homeIndex = useHomeEtfIndex()
+const items = computed(() => homeIndex.data.value?.items)
+/** 지금 가운데 있는 캐러셀 카드. 히어로 요약이 같이 따라간다 (MVP-H02 보충) */
+const current = ref(0)
+const currentItem = computed(() => items.value?.[current.value])
+// 날짜가 바뀌어 새 세트를 받으면 첫 카드부터 본다
+watch(
+  () => homeIndex.data.value?.baseDate,
+  () => (current.value = 0),
+)
 </script>
 
 <template>
@@ -25,11 +39,8 @@ const NAV = [
           나에게 맞는 ETF를 찾다
         </h1>
         <hr class="border-line" />
-        <!-- TODO(MVP-H02 캐러셀 FE): 지금 보이는 캐러셀 카드의 요약으로 바꾼다 -->
-        <p data-testid="hero-card-summary" class="text-15 text-ink-sub">
-          오늘의 ETF를 준비 중이에요
-        </p>
-        <div class="flex flex-wrap items-center gap-3 pt-16">
+        <EtfIndexSummary data-testid="hero-card-summary" :item="currentItem" />
+        <div class="flex flex-wrap items-center gap-3 pt-10">
           <BaseButton to="/etfs" size="lg">ETF 탐색하기 →</BaseButton>
           <!-- 엿보는 캐릭터가 서브 버튼에 걸터앉아 있다가, 버튼에 마우스나 포커스가 가면 손을 흔든다 -->
           <span data-testid="test-cta" class="group relative inline-flex">
@@ -52,14 +63,13 @@ const NAV = [
         </div>
       </section>
 
-      <!-- TODO(MVP-H02 캐러셀 FE): GET /api/v1/home/etf-index의 오늘의 INDEX 세트 캐러셀로 바꾼다 -->
-      <section
-        data-testid="home-carousel"
-        aria-label="오늘의 ETF INDEX"
-        class="grid min-h-96 place-items-center rounded-2xl bg-card p-8 text-center shadow-hero"
-      >
-        <p class="text-18 font-extrabold tracking-tight text-white">오늘의 ETF INDEX 준비 중</p>
-      </section>
+      <EtfIndexCarousel
+        v-model:index="current"
+        :items="items"
+        :is-pending="homeIndex.isPending.value"
+        :is-error="homeIndex.isError.value"
+        @retry="homeIndex.refetch()"
+      />
     </div>
 
     <p class="mt-9 text-center text-12 text-ink-mute">
