@@ -13,8 +13,9 @@ const { data, isPending, isError, refetch } = useCommentList(toRef(props, 'postI
 
 <template>
   <section aria-labelledby="comment-heading" class="border-t border-line-soft pt-6">
-    <h2 id="comment-heading" class="text-16 font-extrabold tracking-tight text-ink">
-      댓글<span v-if="data" data-testid="comment-count"> {{ data.items.length }}</span>
+    <h2 id="comment-heading" class="flex gap-1 text-16 font-extrabold tracking-tight text-ink">
+      <span>댓글</span>
+      <span v-if="data" data-testid="comment-count">{{ data.items.length }}</span>
     </h2>
 
     <div v-if="isPending" class="grid gap-3 py-4">
