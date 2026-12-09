@@ -3,14 +3,14 @@
 const STORAGE_KEY = 'etf-return-to'
 // 돌아가 봐야 다시 인증 화면이라 루프가 되는 주소
 const AUTH_PAGES = /^\/(login|signup|auth)(\/|\?|#|$)/
-// 제어 문자와 백슬래시는 브라우저가 `/`로 바꿔 읽어 외부 주소가 될 수 있다
-
-const UNSAFE_CHARS = /[\u0000-\u001f\u007f\\]/
+// 제어 문자와 백슬래시(0x5c)는 브라우저가 `/`로 바꿔 읽어 외부 주소가 될 수 있다
+const hasUnsafeChar = (value: string) =>
+  [...value].some((char) => [0x5c, 0x7f].includes(char.charCodeAt(0)) || char.charCodeAt(0) <= 0x1f)
 
 export function allowedReturnPath(value: unknown): string | null {
   if (typeof value !== 'string') return null
   if (!value.startsWith('/') || value.startsWith('//')) return null
-  if (UNSAFE_CHARS.test(value) || AUTH_PAGES.test(value)) return null
+  if (hasUnsafeChar(value) || AUTH_PAGES.test(value)) return null
   return value
 }
 
