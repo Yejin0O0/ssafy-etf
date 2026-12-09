@@ -1,0 +1,99 @@
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+
+import { HOME_INDEX_SCENE } from '../scenes/homeIndexScene'
+import { PH, PW, type Lens, type Scene } from '../scenes/sceneKit'
+import type { HomeIndex } from '../types'
+
+// 메인 카드의 움직이는 그림. 카드가 앞으로 올 때마다 등장 연출을 처음부터 다시 하고,
+// 커서를 올리면(lens) 그림이 반응한다. 움직임 줄이기 설정이면 완성된 그림 한 장만 그린다
+const props = defineProps<{
+  homeIndex: HomeIndex
+  /** 커서 위치. 그림 좌표(0~PW, 0~PH)로 넘긴다. null이면 커서가 그림 밖에 있다 */
+  pointer: { x: number; y: number } | null
+}>()
+
+const canvas = ref<HTMLCanvasElement>()
+let scene: Scene = HOME_INDEX_SCENE[props.homeIndex]()
+let ctx: CanvasRenderingContext2D | null = null
+let frame = 0
+let since = 0
+let last = 0
+const lens: Lens & { tx: number; ty: number; ton: number } = {
+  x: -999,
+  y: -999,
+  on: 0,
+  tx: -999,
+  ty: -999,
+  ton: 0,
+}
+const reduce =
+  typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null
+
+function prepare() {
+  const el = canvas.value
+  ctx = el?.getContext('2d') ?? null
+  if (!el || !ctx) return
+  const dpr = Math.min(2, window.devicePixelRatio || 1)
+  el.width = PW * dpr
+  el.height = PH * dpr
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+}
+
+function draw(now: number) {
+  const dt = Math.min(0.05, (now - last) / 1000)
+  last = now
+  if (ctx) {
+    const still = reduce?.matches ?? false
+    lens.on += (lens.ton - lens.on) * 0.12
+    lens.x += (lens.tx - lens.x) * 0.25
+    lens.y += (lens.ty - lens.y) * 0.25
+    ctx.clearRect(0, 0, PW, PH)
+    scene.draw(
+      ctx,
+      still ? 0 : now / 1000,
+      still ? 99 : (now - since) / 1000,
+      still ? { x: -999, y: -999, on: 0 } : lens,
+      still,
+      still ? 0 : dt,
+    )
+  }
+  frame = requestAnimationFrame(draw)
+}
+
+watch(
+  () => props.pointer,
+  (p) => {
+    if (!p) {
+      lens.ton = 0
+      return
+    }
+    lens.tx = p.x
+    lens.ty = p.y
+    if (lens.on < 0.05) {
+      lens.x = p.x
+      lens.y = p.y
+    }
+    lens.ton = 1
+  },
+)
+watch(
+  () => props.homeIndex,
+  (key) => {
+    scene = HOME_INDEX_SCENE[key]()
+    since = performance.now() + 180
+  },
+)
+
+onMounted(() => {
+  prepare()
+  since = performance.now() + 180
+  last = performance.now()
+  frame = requestAnimationFrame(draw)
+})
+onBeforeUnmount(() => cancelAnimationFrame(frame))
+</script>
+
+<template>
+  <canvas ref="canvas" aria-hidden="true" class="block size-full" />
+</template>
