@@ -16,9 +16,11 @@ const returnPath = () => allowedReturnPath(route.query.returnTo) ?? '/'
 
 // 카카오에서 취소·실패로 돌아오면 주소에 돌아갈 곳이 없다. 보관한 값을 주소로 되살린다
 onMounted(() => {
-  if (route.query.returnTo !== undefined) return
+  // 주소에 값이 있어도 꺼내 지운다. 남겨 두면 나중에 로그인 화면에 바로 들어올 때 되살아난다
   const stored = takeReturnTo()
-  if (stored) router.replace({ query: { ...route.query, returnTo: stored } })
+  if (stored && route.query.returnTo === undefined) {
+    router.replace({ query: { ...route.query, returnTo: stored } })
+  }
 })
 
 // 취소한 경우는 BE가 오류 코드 없이 보내므로 안내하지 않는다 (MVP-A03)

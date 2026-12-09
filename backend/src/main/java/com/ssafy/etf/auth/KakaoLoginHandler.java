@@ -53,6 +53,8 @@ class KakaoLoginHandler implements AuthenticationSuccessHandler, AuthenticationF
 			}
 			LoginTokens tokens = loginTokenService.issue(member.get().memberId(), member.get().role());
 			response.addHeader(HttpHeaders.SET_COOKIE, RefreshTokenCookie.of(tokens.refreshToken()).toString());
+			// 앞서 동의 화면을 닫고 남은 가입용 쿠키로 나중에 가입하지 못하게 지운다
+			response.addHeader(HttpHeaders.SET_COOKIE, signupCookie.expired().toString());
 			redirect(response, LOGGED_IN);
 		} catch (RuntimeException ex) {
 			// 브라우저 이동 중이라 오류 본문 대신 로그인 화면에서 안내한다. 메시지에 회원번호가 섞일 수 있어 종류만 남긴다

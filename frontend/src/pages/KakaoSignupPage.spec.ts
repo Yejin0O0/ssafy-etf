@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
+import { watch } from 'vue'
+import { VueQueryPlugin } from '@tanstack/vue-query'
 import { createPinia, setActivePinia } from 'pinia'
 
 import { useAuthStore } from '@/features/auth'
-import { ApiError, http } from '@/shared/api'
+import { ApiError, createQueryClient, http } from '@/shared/api'
 import KakaoSignupPage from './KakaoSignupPage.vue'
 
 const { replace } = vi.hoisted(() => ({ replace: vi.fn<(to: string) => void>() }))
@@ -30,9 +31,16 @@ function fakeServer() {
 async function mountPage() {
   const pinia = createPinia()
   setActivePinia(pinia)
+  // main.ts처럼 인증 주체가 바뀌면 조회 캐시를 비운다
+  const queryClient = createQueryClient()
+  watch(
+    () => useAuthStore().generation,
+    () => queryClient.clear(),
+    { flush: 'sync' },
+  )
   const wrapper = mount(KakaoSignupPage, {
     global: {
-      plugins: [pinia, [VueQueryPlugin, { queryClient: new QueryClient() }]],
+      plugins: [pinia, [VueQueryPlugin, { queryClient }]],
       stubs: { AppLayout: { template: '<slot />' } },
     },
   })

@@ -94,6 +94,8 @@ class KakaoLoginTest {
 		assertThat(response.getRedirectedUrl()).isEqualTo("/auth/callback");
 		assertThat(response.getCookie("refreshToken").getValue()).isEqualTo("refresh-74");
 		assertThat(response.getCookie(STATE_COOKIE).getMaxAge()).isZero();
+		// 앞서 동의 화면을 닫고 남은 가입용 쿠키는 로그인할 때 지운다
+		assertThat(response.getCookie("kakaoSignup").getMaxAge()).isZero();
 		assertThat(KAKAO.tokenRequests()).singleElement().asString().contains("code=auth-code");
 	}
 

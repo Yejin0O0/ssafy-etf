@@ -12,7 +12,6 @@ export function usePendingKakaoSignup() {
       await checkKakaoSignup()
       return true
     },
-    retry: false,
     gcTime: 0,
     refetchOnWindowFocus: false,
   })

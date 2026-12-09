@@ -96,6 +96,16 @@ describe('카카오 로그인에 다녀온 로그인 화면', () => {
     })
   })
 
+  it('브라우저 뒤로 가기로 돌아오면 보관한 값을 남기지 않는다', () => {
+    sessionStorage.setItem('etf-return-to', '/me')
+    query.returnTo = '/community'
+
+    mountPage()
+
+    expect(sessionStorage.getItem('etf-return-to')).toBeNull()
+    expect(replace).not.toHaveBeenCalled()
+  })
+
   it('모르는 오류 값은 화면에 보여주지 않는다', () => {
     query.error = '<b>hello</b>'
 
