@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
+import { QueryClient, VueQueryPlugin, focusManager, onlineManager } from '@tanstack/vue-query'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { ApiError, http } from '@/shared/api'
 import EtfListPage from './EtfListPage.vue'
@@ -105,6 +105,20 @@ describe('ETF 목록 화면', () => {
     vi.spyOn(http, 'get').mockResolvedValue(page([etf('000001', '테스트ETF 채권')]))
     await render()
     expect(wrapper.find('[aria-label="관심 ETF 찜"]').exists()).toBe(false)
+  })
+
+  // 다른 탭을 보고 돌아온 것만으로 보이는 일반 목록을 갱신하지 않는다 (MVP-L01·L02·L06·L08 공통: 화면 유지와 갱신)
+  it('다른 탭을 보고 돌아오거나 네트워크가 다시 연결돼도 목록을 다시 조회하지 않는다', async () => {
+    const get = vi.spyOn(http, 'get').mockResolvedValue(page([etf('000001', '테스트ETF 채권')]))
+    await render()
+    expect(get).toHaveBeenCalledTimes(1)
+    focusManager.setFocused(false)
+    focusManager.setFocused(true)
+    onlineManager.setOnline(false)
+    onlineManager.setOnline(true)
+    await flushPromises()
+    expect(get).toHaveBeenCalledTimes(1)
+    focusManager.setFocused(undefined)
   })
 
   it('공개된 종가가 없으면 기준일 대신 빈 상태를 보여준다', async () => {
