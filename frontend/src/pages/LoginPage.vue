@@ -35,8 +35,8 @@ const kakaoFailedMessage = computed(() =>
     : '',
 )
 
-/** 로그인에 성공했거나 화면을 닫으면 원래 화면으로 간다 */
 // 비회원 투자 성향 결과 이전은 .scratch/auth/issues/07-guest-test-result-transfer.md에서 다룬다
+/** 보관한 돌아갈 곳을 지우고 `to`로 간다. 로그인 성공과 닫기가 갈 곳을 정해 넘긴다 */
 function leave(to: string) {
   takeReturnTo()
   router.replace(to)
@@ -57,7 +57,7 @@ function leave(to: string) {
       </p>
       <LoginForm
         :return-to="returnToQuery"
-        @logged-in="leave(afterLoginPath(route.query.returnTo))"
+        @logged-in="leave(afterLoginPath(returnToQuery))"
         @kakao-start="storeReturnTo(route.query.returnTo)"
       />
     </div>

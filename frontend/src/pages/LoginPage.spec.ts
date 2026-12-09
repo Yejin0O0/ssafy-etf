@@ -79,7 +79,7 @@ describe('카카오 로그인에 다녀온 로그인 화면', () => {
     expect(replace).toHaveBeenLastCalledWith('/community?page=2')
   })
 
-  it('돌아갈 곳이 없으면 닫기는 메인으로 간다', async () => {
+  it('돌아갈 곳이 없으면 닫기는 랜딩으로 간다', async () => {
     const wrapper = mountPage()
 
     await closeButton(wrapper).trigger('click')
