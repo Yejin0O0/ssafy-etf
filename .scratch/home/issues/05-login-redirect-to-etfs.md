@@ -9,7 +9,7 @@
 접근권한: "비회원"
 기획범위: "MVP"
 _status: ready-for-agent
-_blocked_by: ["#61", 01, "#74", "auth/06"]
+_blocked_by: ["#61", 01, "#74", "#80"]
 ---
 
 # 로그인 직후 돌아갈 곳 없으면 `/etfs`로

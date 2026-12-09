@@ -1,20 +1,51 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { useAuthStore } from '@/features/auth'
 import router from '@/router'
+import { ApiError, http } from '@/shared/api'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import HomePage from './HomePage.vue'
+import source from './HomePage.vue?raw'
+
+// 테스트용 오늘의 INDEX 세트 (features/etf 안쪽 파일이라 페이지 테스트에서는 같은 모양을 따로 둔다)
+const item = (
+  homeIndex: string,
+  ticker: string | null,
+  name: string | null,
+  assetClass: string | null,
+  region: string | null,
+) => ({ homeIndex, ticker, name, assetClass, region, missingReasons: {} })
+const SET = {
+  baseDate: '2026-12-09',
+  items: [
+    item('US_MARKET', '360750', 'TIGER 미국S&P500', 'STOCK', 'US'),
+    item('SEMICONDUCTOR', '091160', 'KODEX 반도체', 'STOCK', 'DOMESTIC'),
+    item('COVERED_CALL', null, null, null, null),
+    item('DOMESTIC_BOND', '114260', 'KODEX 국고채3년', 'BOND', 'DOMESTIC'),
+    item('REITS', '329200', 'TIGER 리츠부동산인프라', 'REAL_ESTATE', 'DOMESTIC'),
+    item('DOMESTIC_MARKET', '069500', 'KODEX 200', 'STOCK', 'DOMESTIC'),
+  ],
+}
 
 let wrapper: VueWrapper
 beforeEach(async () => {
   setActivePinia(createPinia())
+  vi.spyOn(http, 'get').mockResolvedValue({ data: SET })
   await router.replace('/')
 })
-afterEach(() => wrapper?.unmount())
+afterEach(() => {
+  wrapper?.unmount()
+  vi.restoreAllMocks()
+})
 
 async function mountPage() {
-  wrapper = mount(HomePage, { global: { plugins: [router] }, attachTo: document.body })
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  wrapper = mount(HomePage, {
+    global: { plugins: [router, [VueQueryPlugin, { queryClient }]] },
+    attachTo: document.body,
+  })
   await flushPromises()
   return wrapper
 }
@@ -95,9 +126,59 @@ describe('HomePage (MVP-H01)', () => {
     expect(primary[0]!.classes()).toContain('text-white')
   })
 
-  it('캐러셀 자리에 준비 중 플레이스홀더를 보여준다', async () => {
+  it('캐러셀에 오늘의 INDEX 세트 6장을 그린다 (MVP-H02)', async () => {
     const w = await mountPage()
-    expect(w.find('[data-testid="home-carousel"]').text()).toContain('오늘의 ETF INDEX 준비 중')
+    expect(http.get).toHaveBeenCalledWith('/api/v1/home/etf-index', expect.anything())
+    expect(w.findAll('[data-testid="etf-index-card"]')).toHaveLength(6)
+  })
+
+  it('히어로 카드 요약은 지금 보이는 카드의 ETF 이름·분류·종목코드다', async () => {
+    const w = await mountPage()
+    const summary = () => w.get('[data-testid="hero-card-summary"]').text()
+    expect(summary()).toContain('TIGER 미국S&P500')
+    expect(summary()).toContain('주식·미국')
+    expect(summary()).toContain('360750')
+    await w.get('[data-testid="etf-index-card"][data-position="next"]').trigger('click')
+    expect(summary()).toContain('KODEX 반도체')
+    expect(summary()).toContain('091160')
+  })
+
+  it('대표 ETF가 없는 카드면 히어로 요약도 대표 없음을 알린다', async () => {
+    const w = await mountPage()
+    const next = () => w.get('[data-testid="carousel-next-area"]').trigger('click')
+    await next()
+    await next()
+    expect(w.get('[data-testid="hero-card-summary"]').text()).toContain(
+      '오늘은 대표 ETF가 없습니다',
+    )
+  })
+
+  it('캐러셀을 넘겨도 주소는 그대로다', async () => {
+    const w = await mountPage()
+    await w.get('[data-testid="carousel-next-area"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/')
+  })
+
+  it('메인 카드를 누르면 그 ETF 상세로 간다', async () => {
+    const w = await mountPage()
+    expect(w.find('a[href="/etf/360750"]').exists()).toBe(true)
+  })
+
+  it('캐러셀을 불러오지 못해도 히어로와 CTA는 그대로다', async () => {
+    vi.mocked(http.get).mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR', []))
+    const w = await mountPage()
+    expect(w.get('[data-testid="home-carousel"]').text()).toContain(
+      '오늘의 ETF를 불러오지 못했어요',
+    )
+    expect(w.find('h1').text()).toBe('나에게 맞는 ETF를 찾다')
+    expect(w.find('a[href="/etfs"]').exists()).toBe(true)
+    expect(w.find('a[href="/test"]').exists()).toBe(true)
+  })
+
+  it('랜딩 뼈대의 플레이스홀더 TODO가 남지 않는다', () => {
+    expect(source).not.toContain('TODO(MVP-H02')
+    expect(source).not.toContain('준비 중')
   })
 
   it('첫 화면 높이를 채우고 히어로·캐러셀을 세로 가운데에 둔다', async () => {

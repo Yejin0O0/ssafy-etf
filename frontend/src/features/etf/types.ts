@@ -6,6 +6,9 @@ export type EtfListResponse = components['schemas']['EtfListResponse']
 export type EtfListSort = NonNullable<
   NonNullable<operations['listEtfs']['parameters']['query']>['sort']
 >
+export type HomeEtfIndexItem = components['schemas']['HomeEtfIndexItem']
+export type HomeEtfIndexResponse = components['schemas']['HomeEtfIndexResponse']
+export type HomeIndex = HomeEtfIndexItem['homeIndex']
 
 /**
  * 목록 행이 쓰는 값 (MVP-L01 보충). 일반 목록·관심 ETF 목록 행이 같은 이름·모양으로 내려준다.

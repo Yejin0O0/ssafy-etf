@@ -21,9 +21,10 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function mountForm() {
+function mountForm(props: { returnTo?: string } = {}) {
   const router = createRouter({ history: createMemoryHistory(), routes: [] })
   wrapper = mount(LoginForm, {
+    props,
     global: { plugins: [router, [VueQueryPlugin, { queryClient: new QueryClient() }]] },
   })
   return wrapper
@@ -89,5 +90,17 @@ describe('LoginForm', () => {
     await submit()
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
     expect(wrapper.emitted('logged-in')).toBeUndefined()
+  })
+
+  it('돌아갈 곳이 있으면 가입하기 링크에 이어 붙이고, 허용하지 않는 값은 버린다 (MVP-A03)', () => {
+    const link = () => wrapper.findAll('a').find((a) => a.text() === '가입하기')!
+    mountForm({ returnTo: '/etfs/069500?tab=info' })
+    expect(link().attributes('href')).toBe('/signup?returnTo=%2Fetfs%2F069500%3Ftab%3Dinfo')
+    wrapper.unmount()
+    mountForm({ returnTo: 'https://evil.example' })
+    expect(link().attributes('href')).toBe('/signup')
+    wrapper.unmount()
+    mountForm()
+    expect(link().attributes('href')).toBe('/signup')
   })
 })
