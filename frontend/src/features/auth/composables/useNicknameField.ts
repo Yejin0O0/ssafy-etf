@@ -1,0 +1,33 @@
+import { computed, ref, type Ref } from 'vue'
+
+import { ApiError, getErrorMessage } from '@/shared/api'
+
+import { useNicknameAvailability } from '../api/useNicknameAvailability'
+
+export const NICKNAME_RULE_MESSAGE = '2~10자 한글·영문·숫자로 써 주세요'
+
+/** 이메일·카카오 가입이 함께 쓰는 닉네임 입력 상태 (MVP-A01) */
+export function useNicknameField(nickname: Ref<string>) {
+  /** 가입 요청에서 서버가 돌려준 오류. 입력을 고치면 지운다 */
+  const serverError = ref('')
+  const check = useNicknameAvailability(nickname)
+
+  const error = computed(() => {
+    if (serverError.value) return serverError.value
+    if (nickname.value && check.isError.value) return getErrorMessage(check.error.value)
+    const result = check.data.value
+    if (!nickname.value || !check.isSettled.value || !result || result.available) return ''
+    return result.reason === 'DUPLICATED'
+      ? getErrorMessage(new ApiError(409, 'MEMBER_NICKNAME_DUPLICATED', []))
+      : NICKNAME_RULE_MESSAGE
+  })
+  const isAvailable = computed(
+    () =>
+      !!nickname.value &&
+      check.isSettled.value &&
+      check.data.value?.available === true &&
+      !serverError.value,
+  )
+
+  return { error, isAvailable, serverError }
+}

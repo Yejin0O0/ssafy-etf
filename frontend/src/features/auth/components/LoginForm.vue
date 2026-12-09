@@ -7,7 +7,7 @@ import BaseButton from '@/shared/components/BaseButton.vue'
 import BaseInput from '@/shared/components/BaseInput.vue'
 import { useLogin } from '../api/useLogin'
 
-const emit = defineEmits<{ 'logged-in': [] }>()
+const emit = defineEmits<{ 'logged-in': []; 'kakao-start': [] }>()
 const form = reactive({ email: '', password: '' })
 const message = ref('')
 const loginMutation = useLogin()
@@ -53,6 +53,7 @@ async function onSubmit() {
     <!-- 카카오 인증은 SPA 라우터 대신 BE 주소로 브라우저를 이동시킨다 (routes.md) -->
     <a
       href="/api/v1/auth/oauth2/authorization/kakao"
+      @click="emit('kakao-start')"
       class="flex h-12 items-center justify-center rounded-lg border border-line bg-surface text-15 font-bold text-ink hover:border-brand-line focus-visible:outline-2 focus-visible:outline-focus"
       >카카오로 로그인</a
     >

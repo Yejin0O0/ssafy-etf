@@ -1,12 +1,40 @@
-import { expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import LoginPage from './LoginPage.vue'
 
 const { replace, query } = vi.hoisted(() => ({
-  replace: vi.fn<(to: string) => void>(),
-  query: {} as { returnTo?: string },
+  replace: vi.fn<(to: unknown) => void>(),
+  query: {} as { returnTo?: string; error?: string },
 }))
 vi.mock('vue-router', () => ({ useRouter: () => ({ replace }), useRoute: () => ({ query }) }))
+
+const FAILED_MESSAGE = '카카오 로그인을 완료하지 못했어요. 다시 시도해 주세요'
+
+function mountPage() {
+  return mount(LoginPage, {
+    global: {
+      stubs: {
+        AppLayout: { template: '<slot />' },
+        LoginForm: {
+          template:
+            '<button data-test="login" @click="$emit(\'logged-in\')">로그인</button>' +
+            '<button data-test="kakao" @click="$emit(\'kakao-start\')">카카오로 로그인</button>',
+          emits: ['logged-in', 'kakao-start'],
+        },
+      },
+    },
+  })
+}
+
+const closeButton = (wrapper: ReturnType<typeof mountPage>) =>
+  wrapper.findAll('button').find((button) => button.text() === '닫기')!
+
+beforeEach(() => {
+  sessionStorage.clear()
+  replace.mockClear()
+  delete query.returnTo
+  delete query.error
+})
 
 it.each([
   [undefined, '/'],
@@ -18,18 +46,59 @@ it.each([
   ['https://example.com', '/'],
 ])('로그인 성공 뒤 허용된 복귀 주소만 사용한다: %s', async (returnTo, destination) => {
   query.returnTo = returnTo
-  const wrapper = mount(LoginPage, {
-    global: {
-      stubs: {
-        AppLayout: { template: '<slot />' },
-        LoginForm: {
-          template: '<button @click="$emit(\'logged-in\')">로그인</button>',
-          emits: ['logged-in'],
-        },
-      },
-    },
-  })
-  await wrapper.get('button').trigger('click')
+  const wrapper = mountPage()
+  await wrapper.get('[data-test="login"]').trigger('click')
   expect(replace).toHaveBeenLastCalledWith(destination)
   wrapper.unmount()
+})
+
+describe('카카오 로그인에 다녀온 로그인 화면', () => {
+  it('취소로 돌아오면 안내 없이 돌아갈 곳을 되살린다', async () => {
+    query.returnTo = '/me'
+    const before = mountPage()
+    await before.get('[data-test="kakao"]').trigger('click')
+    before.unmount()
+
+    // 카카오에서 돌아오면 앱이 새로 뜨고 주소에 returnTo가 없다
+    delete query.returnTo
+    const after = mountPage()
+
+    expect(after.find('[role="alert"]').exists()).toBe(false)
+    expect(replace).toHaveBeenLastCalledWith({ query: { returnTo: '/me' } })
+  })
+
+  it('로그인 화면을 닫으면 로그인하지 않고 원래 화면으로 간다', async () => {
+    query.returnTo = '/community?page=2'
+    const wrapper = mountPage()
+
+    await closeButton(wrapper).trigger('click')
+
+    expect(replace).toHaveBeenLastCalledWith('/community?page=2')
+  })
+
+  it('돌아갈 곳이 없으면 닫기는 메인으로 간다', async () => {
+    const wrapper = mountPage()
+
+    await closeButton(wrapper).trigger('click')
+
+    expect(replace).toHaveBeenLastCalledWith('/')
+  })
+
+  it('실패하면 안내 문구를 보여주고 돌아갈 곳을 되살린다', () => {
+    sessionStorage.setItem('etf-return-to', '/me')
+    query.error = 'AUTH_OAUTH_FAILED'
+
+    const wrapper = mountPage()
+
+    expect(wrapper.get('[role="alert"]').text()).toBe(FAILED_MESSAGE)
+    expect(replace).toHaveBeenLastCalledWith({
+      query: { error: 'AUTH_OAUTH_FAILED', returnTo: '/me' },
+    })
+  })
+
+  it('모르는 오류 값은 화면에 보여주지 않는다', () => {
+    query.error = '<b>hello</b>'
+
+    expect(mountPage().find('[role="alert"]').exists()).toBe(false)
+  })
 })

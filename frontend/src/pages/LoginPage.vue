@@ -1,34 +1,51 @@
 <script setup lang="ts">
+import { computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { LoginForm } from '@/features/auth'
+import { allowedReturnPath, LoginForm, storeReturnTo, takeReturnTo } from '@/features/auth'
+import { ApiError, getErrorMessage } from '@/shared/api'
 import AppLayout from '@/shared/components/AppLayout.vue'
+import BaseButton from '@/shared/components/BaseButton.vue'
 
 const router = useRouter()
 const route = useRoute()
 const NAV = [{ to: '/community', label: '커뮤니티' }]
 
-// 지금은 내 정보(/me)와 커뮤니티 목록(/community, 팔로잉 탭 MVP-C20) 복귀만 허용하는 임시 가드다.
-// 서비스 안 경로 전체의 복귀와 sessionStorage 보관은
-// .scratch/auth/issues/06-login-prompt-and-return.md, 비회원 투자 성향 결과 이전은 07에서 다룬다
-const COMMUNITY_LIST = /^\/community(\?|$)/
+// 비회원 투자 성향 결과 이전은 .scratch/auth/issues/07-guest-test-result-transfer.md에서 다룬다
+const returnPath = () => allowedReturnPath(route.query.returnTo) ?? '/'
 
-function returnPath(returnTo: unknown): string {
-  if (typeof returnTo !== 'string') return '/'
-  if (returnTo === '/me' || COMMUNITY_LIST.test(returnTo)) return returnTo
-  return '/'
-}
+// 카카오에서 취소·실패로 돌아오면 주소에 돌아갈 곳이 없다. 보관한 값을 주소로 되살린다
+onMounted(() => {
+  if (route.query.returnTo !== undefined) return
+  const stored = takeReturnTo()
+  if (stored) router.replace({ query: { ...route.query, returnTo: stored } })
+})
 
-function onLoggedIn() {
-  router.replace(returnPath(route.query.returnTo))
+// 취소한 경우는 BE가 오류 코드 없이 보내므로 안내하지 않는다 (MVP-A03)
+const kakaoFailedMessage = computed(() =>
+  route.query.error === 'AUTH_OAUTH_FAILED'
+    ? getErrorMessage(new ApiError(0, 'AUTH_OAUTH_FAILED', []))
+    : '',
+)
+
+/** 로그인에 성공했거나 화면을 닫으면 원래 화면으로 간다 */
+function leave() {
+  takeReturnTo()
+  router.replace(returnPath())
 }
 </script>
 
 <template>
   <AppLayout :nav="NAV" tone="page">
     <div class="mx-auto grid w-full max-w-md gap-6">
-      <h1 class="text-24 font-black tracking-tighter text-ink desktop:text-30">로그인</h1>
-      <LoginForm @logged-in="onLoggedIn" />
+      <div class="flex items-center justify-between gap-4">
+        <h1 class="text-24 font-black tracking-tighter text-ink desktop:text-30">로그인</h1>
+        <BaseButton variant="secondary" size="sm" @click="leave">닫기</BaseButton>
+      </div>
+      <p v-if="kakaoFailedMessage" role="alert" class="text-13 font-semibold text-caution">
+        {{ kakaoFailedMessage }}
+      </p>
+      <LoginForm @logged-in="leave" @kakao-start="storeReturnTo(route.query.returnTo)" />
     </div>
   </AppLayout>
 </template>
