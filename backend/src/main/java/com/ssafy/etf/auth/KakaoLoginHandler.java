@@ -15,6 +15,7 @@ import org.springframework.security.web.authentication.AuthenticationSuccessHand
 
 import com.ssafy.etf.member.MemberService;
 
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -54,8 +55,18 @@ class KakaoLoginHandler implements AuthenticationSuccessHandler, AuthenticationF
 			// Refresh는 FE가 세션 잠금 안에서 부르는 로그인 마무리 요청에서 준다 (KakaoLoginController)
 			String attemptId = UUID.randomUUID().toString();
 			response.addHeader(HttpHeaders.SET_COOKIE, loginCookie.issue(kakaoUserId, attemptId).toString());
-			// 앞서 동의 화면을 닫고 남은 가입용 쿠키로 나중에 가입하지 못하게 지운다
-			response.addHeader(HttpHeaders.SET_COOKIE, signupCookie.expired().toString());
+			// 이 콜백 요청에 있던 이전 가입용 쿠키만 지운다. 이후 다른 탭에서 발급한 쿠키는 건드리지 않는다
+			if (request.getCookies() != null) {
+				for (Cookie cookie : request.getCookies()) {
+					String name = cookie.getName();
+					if (name.startsWith(KakaoSignupCookie.NAME_PREFIX)) {
+						String pendingAttempt = name.substring(KakaoSignupCookie.NAME_PREFIX.length());
+						if (KakaoLoginCookie.validAttemptId(pendingAttempt)) {
+							response.addHeader(HttpHeaders.SET_COOKIE, signupCookie.expired(pendingAttempt).toString());
+						}
+					}
+				}
+			}
 			redirect(response, LOGGED_IN + "?attemptId=" + attemptId);
 		} catch (RuntimeException ex) {
 			// 브라우저 이동 중이라 오류 본문 대신 로그인 화면에서 안내한다. 메시지에 회원번호가 섞일 수 있어 종류만 남긴다

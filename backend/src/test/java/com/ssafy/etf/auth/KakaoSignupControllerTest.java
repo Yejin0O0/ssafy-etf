@@ -63,7 +63,21 @@ class KakaoSignupControllerTest {
 			.andExpect(jsonPath("$.accessToken").value("access"))
 			.andExpect(header().stringValues(HttpHeaders.SET_COOKIE, hasItems(
 				org.hamcrest.Matchers.startsWith("refreshToken=refresh"),
-				allOf(org.hamcrest.Matchers.startsWith("kakaoSignup=;"), containsString("Max-Age=0")))));
+				allOf(org.hamcrest.Matchers.startsWith(cookie.getName() + "=;"), containsString("Max-Age=0")))));
+	}
+
+	@Test
+	@DisplayName("이전 가입 응답은 다른 가입 시도의 쿠키를 지우지 않는다")
+	void signupResponseOnlyExpiresItsOwnCookie() throws Exception {
+		Cookie first = cookie("7400001");
+		Cookie second = cookie("7400002");
+		given(signupService.signupWithKakao("7400001", "투자자1")).willReturn(new LoginTokens("access", "refresh"));
+		mockMvc.perform(post(SIGNUP).cookie(first, second).contentType(MediaType.APPLICATION_JSON).content(body(first)))
+			.andExpect(status().isCreated())
+			.andExpect(header().stringValues(HttpHeaders.SET_COOKIE, hasItem(org.hamcrest.Matchers.startsWith(first.getName() + "=;"))))
+			.andExpect(header().stringValues(HttpHeaders.SET_COOKIE, not(hasItem(org.hamcrest.Matchers.startsWith(second.getName() + "=")))));
+		mockMvc.perform(get(SIGNUP).cookie(second).param("attemptId", attemptId(second)))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.signupAttemptId").value(attemptId(second)));
 	}
 
 	@Test
@@ -101,12 +115,13 @@ class KakaoSignupControllerTest {
 	@Test
 	@DisplayName("가입용 쿠키가 없거나 위조됐으면 410 AUTH_KAKAO_SIGNUP_EXPIRED이고 가입하지 않는다")
 	void rejectsMissingOrForgedCookie() throws Exception {
-		Cookie forged = new Cookie("kakaoSignup", cookie("7400001").getValue() + "x");
+		Cookie original = cookie("7400001");
+		Cookie forged = new Cookie(original.getName(), original.getValue() + "x");
 		// 같은 키로 서명한 Access 토큰도 가입용 쿠키로 쓸 수 없다
-		Cookie accessToken = new Cookie("kakaoSignup",
+		Cookie accessToken = new Cookie(original.getName(),
 			accessTokenProvider.issue(1L, com.ssafy.etf.member.MemberRole.USER, "family"));
 
-		String body = body(cookie("7400001"));
+		String body = body(original);
 
 		assertExpired(post(SIGNUP).contentType(MediaType.APPLICATION_JSON).content(body));
 		assertExpired(post(SIGNUP).cookie(forged).contentType(MediaType.APPLICATION_JSON).content(body));
@@ -161,7 +176,8 @@ class KakaoSignupControllerTest {
 	}
 
 	private Cookie cookie(String kakaoUserId) {
-		return new Cookie("kakaoSignup", signupCookie.issue(kakaoUserId, UUID.randomUUID().toString()).getValue());
+		String attemptId = UUID.randomUUID().toString();
+		return new Cookie(KakaoSignupCookie.name(attemptId), signupCookie.issue(kakaoUserId, attemptId).getValue());
 	}
 
 	private String attemptId(Cookie cookie) {

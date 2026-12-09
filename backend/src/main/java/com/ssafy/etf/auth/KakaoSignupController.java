@@ -3,7 +3,6 @@ package com.ssafy.etf.auth;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -17,6 +16,8 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * 카카오 회원가입 (MVP-A01). 카카오 인증을 마친 처음 사용자가 가입용 쿠키를 들고 로그인 없이 부른다.
@@ -40,10 +41,8 @@ public class KakaoSignupController {
 	@ApiResponse(responseCode = "410", description = "AUTH_KAKAO_SIGNUP_EXPIRED(쿠키 없음, 만료). 카카오 로그인부터 다시 한다")
 	@GetMapping(SIGNUP)
 	public KakaoPendingSignupResponse checkPendingSignup(
-		@Parameter(hidden = true)
-		@CookieValue(name = KakaoSignupCookie.NAME, required = false)
-		String cookie, @RequestParam(required = false) String attemptId) {
-		KakaoSignupCookie.Pending pending = requirePending(cookie);
+		@Parameter(hidden = true) HttpServletRequest request, @RequestParam(required = false) String attemptId) {
+		KakaoSignupCookie.Pending pending = requirePending(request, attemptId);
 		if (attemptId == null || !attemptId.equals(pending.attemptId())) {
 			throw expired();
 		}
@@ -59,13 +58,11 @@ public class KakaoSignupController {
 	@ApiResponse(responseCode = "410", description = "AUTH_KAKAO_SIGNUP_EXPIRED(쿠키 없음, 만료, 다른 카카오 인증으로 바뀜)")
 	@PostMapping(SIGNUP)
 	public ResponseEntity<AccessTokenResponse> signup(
-		@Parameter(hidden = true)
-		@CookieValue(name = KakaoSignupCookie.NAME, required = false)
-		String cookie,
+		@Parameter(hidden = true) HttpServletRequest servletRequest,
 		@Valid
 		@RequestBody
 		KakaoSignupRequest request) {
-		KakaoSignupCookie.Pending pending = requirePending(cookie);
+		KakaoSignupCookie.Pending pending = requirePending(servletRequest, request.signupAttemptId());
 		// 동의 화면을 연 뒤 다른 카카오 인증이 쿠키를 바꿨으면, 그 계정에 이 동의를 적용하지 않는다
 		if (!pending.attemptId().equals(request.signupAttemptId())) {
 			throw expired();
@@ -73,12 +70,24 @@ public class KakaoSignupController {
 		LoginTokens tokens = signupService.signupWithKakao(pending.kakaoUserId(), request.nickname());
 		return ResponseEntity.status(HttpStatus.CREATED)
 			.header(HttpHeaders.SET_COOKIE, RefreshTokenCookie.of(tokens.refreshToken()).toString())
-			.header(HttpHeaders.SET_COOKIE, signupCookie.expired().toString())
+			.header(HttpHeaders.SET_COOKIE, signupCookie.expired(pending.attemptId()).toString())
 			.body(new AccessTokenResponse(tokens.accessToken()));
 	}
 
-	private KakaoSignupCookie.Pending requirePending(String cookie) {
-		return signupCookie.pending(cookie).orElseThrow(KakaoSignupController::expired);
+	private KakaoSignupCookie.Pending requirePending(HttpServletRequest request, String attemptId) {
+		if (!KakaoLoginCookie.validAttemptId(attemptId)) {
+			throw expired();
+		}
+		if (request.getCookies() != null) {
+			for (Cookie cookie : request.getCookies()) {
+				if (KakaoSignupCookie.name(attemptId).equals(cookie.getName())) {
+					return signupCookie.pending(cookie.getValue())
+						.filter(pending -> attemptId.equals(pending.attemptId()))
+						.orElseThrow(KakaoSignupController::expired);
+				}
+			}
+		}
+		throw expired();
 	}
 
 	private static BusinessException expired() {

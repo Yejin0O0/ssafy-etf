@@ -90,7 +90,9 @@ class KakaoLoginTest {
 			.willReturn(Optional.of(new KakaoMember(74L, MemberRole.USER)));
 		Started started = start();
 
-		MockHttpServletResponse response = perform(callback(started).param("code", "auth-code"));
+		String oldAttempt = java.util.UUID.randomUUID().toString();
+		Cookie oldSignup = new Cookie(KakaoSignupCookie.name(oldAttempt), signupCookie.issue("7400002", oldAttempt).getValue());
+		MockHttpServletResponse response = perform(callback(started).cookie(oldSignup).param("code", "auth-code"));
 
 		assertThat(response.getRedirectedUrl()).startsWith("/auth/callback?attemptId=");
 		// 콜백은 FE의 세션 잠금 밖이라, 진행 중인 재발급과 Refresh 쿠키를 두고 겹치지 않게 한다
@@ -101,7 +103,7 @@ class KakaoLoginTest {
 				.contains("HttpOnly", "Secure", "SameSite=Strict", "Max-Age=60", "Path=/api/v1/auth"));
 		assertThat(response.getCookie(STATE_COOKIE).getMaxAge()).isZero();
 		// 앞서 동의 화면을 닫고 남은 가입용 쿠키는 로그인할 때 지운다
-		assertThat(response.getCookie("kakaoSignup").getMaxAge()).isZero();
+		assertThat(response.getCookie(KakaoSignupCookie.name(oldAttempt)).getMaxAge()).isZero();
 		assertThat(KAKAO.tokenRequests()).singleElement().asString().contains("code=auth-code");
 	}
 
@@ -115,9 +117,9 @@ class KakaoLoginTest {
 
 		assertThat(response.getRedirectedUrl()).startsWith("/signup/kakao?attemptId=");
 		String attempt = UriComponentsBuilder.fromUriString(response.getRedirectedUrl()).build().getQueryParams().getFirst("attemptId");
-		assertThat(signupCookie.pending(response.getCookie("kakaoSignup").getValue()).orElseThrow().attemptId()).isEqualTo(attempt);
+		assertThat(signupCookie.pending(response.getCookie(KakaoSignupCookie.name(attempt)).getValue()).orElseThrow().attemptId()).isEqualTo(attempt);
 		assertThat(response.getHeaders(HttpHeaders.SET_COOKIE))
-			.anySatisfy(cookie -> assertThat(cookie).startsWith("kakaoSignup=")
+			.anySatisfy(cookie -> assertThat(cookie).startsWith("kakaoSignup_")
 				.contains("HttpOnly", "Secure", "SameSite=Strict", "Max-Age=600", "Path=/api/v1/auth"));
 		assertThat(response.getCookie("refreshToken")).isNull();
 		then(loginTokenService).should(never()).issue(anyLong(), any());
