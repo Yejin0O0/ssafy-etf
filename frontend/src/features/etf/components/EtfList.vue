@@ -4,13 +4,15 @@ import BaseErrorState from '@/shared/components/BaseErrorState.vue'
 import BaseSkeleton from '@/shared/components/BaseSkeleton.vue'
 import { formatBaseDate } from '@/shared/format'
 
-import type { EtfListResponse } from '../types'
+import type { EtfListResponse, EtfListSort } from '../types'
 import EtfListRow from './EtfListRow.vue'
 
 defineProps<{
   data: EtfListResponse | undefined
   isPending: boolean
   isError: boolean
+  /** 거래대금순이면 행에 거래대금 열을 보여준다 (MVP-L01 보충) */
+  sort?: EtfListSort
 }>()
 defineEmits<{ retry: [] }>()
 
@@ -41,7 +43,10 @@ const SOURCE = '출처: 한국거래소 통계정보, 제로인(ETFro)'
         :key="etf.ticker"
         class="border-b border-line-soft last:border-b-0"
       >
-        <EtfListRow :etf="etf" />
+        <EtfListRow
+          :etf="etf"
+          :trade-value="sort === 'tradeValue,desc' ? etf.tradeValue : undefined"
+        />
       </li>
     </ul>
   </section>

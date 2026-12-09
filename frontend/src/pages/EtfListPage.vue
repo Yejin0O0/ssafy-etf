@@ -31,6 +31,12 @@ const { data, isPending, isError, refetch } = useEtfList(sort)
   <AppLayout :nav="NAV" tone="page">
     <h1 class="mb-4 text-24 font-black text-ink">ETF 목록</h1>
     <EtfListSortPicker v-model="sort" />
-    <EtfList :data="data" :is-pending="isPending" :is-error="isError" @retry="refetch()" />
+    <EtfList
+      :data="data"
+      :sort="sort"
+      :is-pending="isPending"
+      :is-error="isError"
+      @retry="refetch()"
+    />
   </AppLayout>
 </template>

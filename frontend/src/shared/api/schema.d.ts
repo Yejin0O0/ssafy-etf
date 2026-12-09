@@ -790,6 +790,11 @@ export interface components {
             closePrice: number | null;
             /** @description 등락률 */
             changeRate: number | null;
+            /**
+             * Format: int64
+             * @description 거래대금, 원
+             */
+            tradeValue: number | null;
             /** @description 종가 미갱신 */
             stale: boolean;
             missingReasons: {

@@ -30,6 +30,7 @@ const etf = (ticker: string, name: string) => ({
   netAssets: 50_000_000_000,
   closePrice: 100_000,
   changeRate: 0.001,
+  tradeValue: 188_500_000_000,
   stale: false,
   missingReasons: {},
 })
@@ -173,6 +174,18 @@ describe('ETF 목록 화면', () => {
       params: { page: 0, size: 20, sort: 'tradeValue,desc' },
       signal: expect.any(AbortSignal),
     })
+  })
+
+  it('거래 많은 순일 때만 행에 거래대금 열을 보여준다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue(page([etf('000001', '테스트ETF 채권')]))
+    await render()
+    expect(wrapper.find('[data-cell="tradeValue"]').exists()).toBe(false)
+    await sortChip('거래 많은 순').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-cell="tradeValue"]').text()).toContain('1,885억 원')
+    await sortChip('수수료 싼 순').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-cell="tradeValue"]').exists()).toBe(false)
   })
 
   it('값이 비어 있는 ETF도 목록에 남는다', async () => {
