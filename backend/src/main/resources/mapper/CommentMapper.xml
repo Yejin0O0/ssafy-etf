@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.ssafy.etf.community.CommentMapper">
+
+    <!-- MVP-C06: 삭제된 댓글과 삭제된 글의 댓글은 제외. 작성 시각 오름차순, 같으면 ID 오름차순   -->
+    <!-- 탈퇴한 작성자는 member_id가 NULL(ON DELETE SET NULL)이라 닉네임도 NULL이다            -->
+    <!-- character_type JOIN은 risk_profile_result 테이블 생성 후 복원 예정 (게시글 상세와 같다) -->
+    <select id="findComments" resultType="com.ssafy.etf.community.CommentRow">
+        SELECT c.id,
+               c.member_id,
+               c.content,
+               m.nickname AS author_nickname,
+               NULL       AS character_type,
+               c.created_at,
+               c.updated_at
+        FROM comment c
+                 JOIN post p ON p.id = c.post_id AND p.deleted_at IS NULL
+                 LEFT JOIN member m ON m.id = c.member_id
+        WHERE c.post_id = #{postId}
+          AND c.deleted_at IS NULL
+        ORDER BY c.created_at, c.id
+    </select>
+
+</mapper>

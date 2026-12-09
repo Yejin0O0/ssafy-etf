@@ -68,6 +68,11 @@
         WHERE deleted_at IS NULL
     </select>
 
+    <!-- 삭제된 글은 없는 것과 같다 (POST_NOT_FOUND, MVP-C05~C09 공통) -->
+    <select id="existsPost" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM post WHERE id = #{postId} AND deleted_at IS NULL)
+    </select>
+
     <!-- AC: 삭제된 글은 없는 것과 같이 처리 (POST_NOT_FOUND, MVP-C02)                      -->
     <!-- character_type JOIN은 risk_profile_result 테이블 생성 후 복원 예정                   -->
     <select id="findPostById" resultType="com.ssafy.etf.community.PostDetailRow">
