@@ -17,8 +17,10 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import com.ssafy.etf.auth.AuthErrorCode;
 import com.ssafy.etf.auth.AuthenticatedMember;
 import com.ssafy.etf.auth.LoginTokenService;
+import com.ssafy.etf.global.exception.BusinessException;
 import com.ssafy.etf.global.pagination.PageInfo;
 import com.ssafy.etf.member.MemberRole;
 import com.ssafy.etf.support.ApiSliceTest;
@@ -105,6 +107,35 @@ class PostControllerTest {
 		mockMvc.perform(get("/api/v1/posts/1").header(HttpHeaders.AUTHORIZATION, "Bearer " + ACCESS))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.isOwner").value(true));
+	}
+
+	@Test
+	@DisplayName("게시글 상세에 만료·무효 토큰을 보내면 비회원으로 넘기지 않고 401 오류 코드를 준다")
+	void postDetailRejectsSentTokenFailure() throws Exception {
+		given(loginTokenService.authenticate("expired"))
+			.willThrow(new BusinessException(AuthErrorCode.AUTH_TOKEN_EXPIRED, "만료"));
+		given(loginTokenService.authenticate("revoked"))
+			.willThrow(new BusinessException(AuthErrorCode.AUTH_TOKEN_INVALID, "끝난 묶음"));
+
+		mockMvc.perform(get("/api/v1/posts/1").header(HttpHeaders.AUTHORIZATION, "Bearer expired"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.code").value("AUTH_TOKEN_EXPIRED"));
+		mockMvc.perform(get("/api/v1/posts/1").header(HttpHeaders.AUTHORIZATION, "Bearer revoked"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.code").value("AUTH_TOKEN_INVALID"));
+		then(postService).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("게시글 목록은 만료된 토큰이 와도 공개로 조회한다")
+	void postListStaysPublicWithExpiredToken() throws Exception {
+		given(loginTokenService.authenticate("expired"))
+			.willThrow(new BusinessException(AuthErrorCode.AUTH_TOKEN_EXPIRED, "만료"));
+		given(postService.getPostList(0, 20)).willReturn(
+			new PostListResponse(List.of(), new PageInfo(0, 20, false, 0L)));
+
+		mockMvc.perform(get("/api/v1/posts").header(HttpHeaders.AUTHORIZATION, "Bearer expired"))
+			.andExpect(status().isOk());
 	}
 
 	@Test

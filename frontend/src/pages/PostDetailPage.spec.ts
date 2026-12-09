@@ -13,6 +13,7 @@ const { mockRouter, mockRoute, mockToast } = vi.hoisted(() => ({
 
 vi.mock('@/features/community', () => ({
   usePostDetail: vi.fn<typeof import('@/features/community').usePostDetail>(),
+  CommentList: { name: 'CommentList', props: ['postId'], template: '<section>댓글 목록</section>' },
 }))
 
 vi.mock('vue-router', async () => {
@@ -121,6 +122,11 @@ describe('PostDetailPage', () => {
   it('서버 오류면 BaseErrorState를 표시한다', () => {
     const w = mountWith({}, { error: new ApiError(500, 'INTERNAL_ERROR', []) })
     expect(w.text()).toContain('오류')
+  })
+
+  it('글 아래에 그 글의 댓글 목록을 표시한다', () => {
+    const w = mountWith()
+    expect(w.findComponent({ name: 'CommentList' }).props('postId')).toBe(42)
   })
 
   it('숫자가 아닌 postId면 토스트를 띄우고 커뮤니티 목록으로 이동한다', () => {

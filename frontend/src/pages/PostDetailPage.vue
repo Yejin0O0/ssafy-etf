@@ -8,7 +8,7 @@ import BaseBadge from '@/shared/components/BaseBadge.vue'
 import BaseErrorState from '@/shared/components/BaseErrorState.vue'
 import BaseSkeleton from '@/shared/components/BaseSkeleton.vue'
 import { formatPostDate, getCharacterImage, getCharacterTypeName } from '@/shared/format'
-import { usePostDetail } from '@/features/community'
+import { CommentList, usePostDetail } from '@/features/community'
 
 const router = useRouter()
 const route = useRoute()
@@ -107,6 +107,8 @@ watch(
       <footer class="mt-8 rounded-xl bg-page px-4 py-3 text-13 text-ink-mute">
         작성자 개인 의견이에요. 최종 판단은 직접 해주세요.
       </footer>
+
+      <CommentList :post-id="post.id" class="mt-8" />
     </article>
   </AppLayout>
 </template>
