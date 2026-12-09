@@ -12,9 +12,16 @@ const router = createRouter({
       component: () => import('@/pages/EtfListPage.vue'),
     },
     {
-      // 임시: 랜딩(home/01)이 생기기 전까지 /는 목록으로 보낸다. 로그인 뒤 /로 보내는 곳이 빈 화면으로 가지 않게 한다
+      // 홈 랜딩. 로그인·비회원이 같은 화면을 본다 (MVP-H01, ADR 0032)
       path: '/',
-      redirect: '/etfs',
+      name: 'home',
+      component: () => import('@/pages/HomePage.vue'),
+    },
+    {
+      // 투자 스타일 테스트는 MVP-T01~T04에서 만든다. 그 전까지 준비 중 화면을 둔다
+      path: '/test',
+      name: 'risk-profile-test',
+      component: () => import('@/pages/RiskProfileTestPage.vue'),
     },
     {
       path: '/me',

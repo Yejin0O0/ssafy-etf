@@ -83,6 +83,7 @@
 
 - 간격은 Tailwind 기본(4px 단위)을 그대로 쓴다. 카드 안쪽 여백은 `p-5`(모바일 `p-4`), 섹션 사이는 `mt-9`를 기본으로 한다.
 - 움직임은 `ease-soft`와 `duration-200`·`duration-250`·`duration-400`만 쓴다. 기기에서 움직임 줄이기를 켜면 `motion-reduce:` 로 끈다.
+- 반복 움직임은 엿보는 캐릭터에만 쓴다. `animate-peek-idle`(평소 가끔 들썩이기)·`animate-peek-wave`(손 흔들기)를 `motion-safe:`와 함께 쓴다.
 - 화면 구간은 `desktop:` 하나다. 900px 이하가 모바일이고, 클래스는 모바일 기준으로 쓴 뒤 `desktop:`에서 바꾼다.
 
 ### 지워진 기본값
@@ -287,6 +288,30 @@ rg '\[#[0-9a-fA-F]{3,8}\]|(text|rounded)-\[[0-9]' frontend/src
 
   /* 모션 */
   --ease-soft: cubic-bezier(0.2, 0.7, 0.2, 1);
+  /* 엿보는 캐릭터 전용 반복 움직임. 평소 가끔 들썩이기(peek-idle), 손 흔들기(peek-wave) */
+  --animate-peek-idle: peek-idle 6s ease-in-out 2s infinite;
+  --animate-peek-wave: peek-wave 1.2s ease-in-out 0.35s infinite;
+
+  @keyframes peek-idle {
+    0%,
+    86%,
+    100% {
+      transform: none;
+    }
+    91% {
+      transform: translateY(-4px);
+    }
+  }
+
+  @keyframes peek-wave {
+    0%,
+    100% {
+      transform: none;
+    }
+    50% {
+      transform: rotate(-2.5deg);
+    }
+  }
 
   /* 화면 구간: 900px 이하가 모바일 */
   --breakpoint-desktop: 56.3125rem;
