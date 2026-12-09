@@ -1,4 +1,5 @@
 export { default as PostList } from './components/PostList.vue'
+export { default as CommentList } from './components/CommentList.vue'
 export { normalizePageParam, toApiPage } from './composables/usePageParam'
 export { usePostList } from './api/usePostList'
 export { useFollowingPostList } from './api/useFollowingPostList'

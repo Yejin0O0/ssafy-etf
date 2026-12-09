@@ -5,6 +5,8 @@ export type PostListResponse = components['schemas']['PostListResponse']
 export type PostSummaryItem = components['schemas']['PostSummaryItem']
 export type PostDetailItem = components['schemas']['PostDetailItem']
 export type FollowingPostListResponse = components['schemas']['FollowingPostListResponse']
+export type CommentListResponse = components['schemas']['CommentListResponse']
+export type CommentItem = components['schemas']['CommentItem']
 
 export const POST_LIST_SIZE = 10
 
@@ -23,5 +25,10 @@ export async function fetchFollowingPosts(
 
 export async function fetchPost(postId: number): Promise<PostDetailItem> {
   const res = await http.get(apiPath('get', '/api/v1/posts/{postId}', { postId }))
+  return res.data
+}
+
+export async function fetchComments(postId: number): Promise<CommentListResponse> {
+  const res = await http.get(apiPath('get', '/api/v1/posts/{postId}/comments', { postId }))
   return res.data
 }

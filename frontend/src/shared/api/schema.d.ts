@@ -186,6 +186,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/posts/{postId}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 댓글 목록 조회
+         * @description 삭제되지 않은 댓글 전체를 작성 시각·ID 오름차순으로. 페이지는 없다(MVP-C06)
+         */
+        get: operations["getComments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/posts/following": {
         parameters: {
             query?: never;
@@ -195,7 +215,7 @@ export interface paths {
         };
         /**
          * 커뮤니티 팔로잉 탭 글 목록 조회
-         * @description 로그인한 회원이 지금 팔로우 중인 회원의 삭제되지 않은 글. 정렬·행은 게시글 목록과 같다(MVP-C20).
+         * @description 지금 팔로우 중인 회원의 삭제되지 않은 글. 정렬·행은 게시글 목록과 같다(MVP-C20)
          */
         get: operations["getFollowingPosts"];
         put?: never;
@@ -559,6 +579,21 @@ export interface components {
             commentCount: number;
             etfTicker?: string | null;
             etfIsDelisted?: boolean | null;
+        };
+        CommentItem: {
+            /** Format: int64 */
+            id: number;
+            content: string;
+            authorNickname?: string | null;
+            characterType?: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt?: string | null;
+            isOwner: boolean;
+        };
+        CommentListResponse: {
+            items: components["schemas"]["CommentItem"][];
         };
         FollowingPostListResponse: {
             items: components["schemas"]["PostSummaryItem"][];
@@ -1167,6 +1202,37 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PostDetailItem"];
+                };
+            };
+            /** @description POST_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    getComments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                postId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 조회 성공 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CommentListResponse"];
                 };
             };
             /** @description POST_NOT_FOUND */

@@ -6,4 +6,5 @@ export const communityKeys = {
     [...communityKeys.lists(), 'following', { page, size }] as const,
   details: () => [...communityKeys.all, 'detail'] as const,
   detail: (id: number) => [...communityKeys.details(), id] as const,
+  comments: (postId: number) => [...communityKeys.detail(postId), 'comments'] as const,
 }
