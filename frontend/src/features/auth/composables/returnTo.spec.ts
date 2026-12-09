@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { allowedReturnPath, storeReturnTo, takeReturnTo } from './returnTo'
+import { allowedReturnPath, authPagePath, storeReturnTo, takeReturnTo } from './returnTo'
 
 beforeEach(() => sessionStorage.clear())
 
@@ -11,7 +11,7 @@ describe('카카오에 다녀오는 동안의 돌아갈 곳', () => {
     expect(takeReturnTo()).toBeNull()
   })
 
-  it.each(['https://example.com', '//example.com', '/communityx', undefined])(
+  it.each(['https://example.com', '//example.com', '/\\example.com', undefined])(
     '허용하지 않는 값은 보관하지 않고 앞의 값도 지운다: %s',
     (value) => {
       storeReturnTo('/me')
@@ -28,4 +28,53 @@ describe('카카오에 다녀오는 동안의 돌아갈 곳', () => {
     expect(takeReturnTo()).toBeNull()
     expect(allowedReturnPath('/community?page=2')).toBe('/community?page=2')
   })
+})
+
+describe('돌아갈 곳으로 받는 주소 (MVP-A03)', () => {
+  it.each([
+    '/',
+    '/etfs',
+    '/etfs/069500?tab=info',
+    '/me',
+    '/community?tab=following&page=2',
+    '/members/3#posts',
+  ])('서비스 안의 경로는 받는다: %s', (value) => {
+    expect(allowedReturnPath(value)).toBe(value)
+  })
+
+  it.each([
+    'https://evil.example',
+    'http://evil.example',
+    '//evil.example',
+    '/\\evil.example',
+    '/\tevil.example',
+    'javascript:alert(1)',
+    'etfs',
+    '',
+    ['/me'],
+    null,
+    undefined,
+    '/login',
+    '/login?returnTo=/me',
+    '/signup',
+    '/signup/kakao?attemptId=1',
+    '/auth/callback?attemptId=1',
+  ])('서비스 밖 주소, 인증 화면, 문자열이 아닌 값은 버린다: %s', (value) => {
+    expect(allowedReturnPath(value)).toBeNull()
+  })
+})
+
+describe('돌아갈 곳을 이어 붙인 인증 화면 주소', () => {
+  it('허용하는 돌아갈 곳은 인코딩해 붙인다', () => {
+    expect(authPagePath('/login', '/etfs/069500?tab=info')).toBe(
+      '/login?returnTo=%2Fetfs%2F069500%3Ftab%3Dinfo',
+    )
+  })
+
+  it.each(['https://evil.example', '//evil.example', undefined, null])(
+    '허용하지 않거나 없으면 붙이지 않는다: %s',
+    (value) => {
+      expect(authPagePath('/signup', value)).toBe('/signup')
+    },
+  )
 })

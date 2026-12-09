@@ -1,12 +1,23 @@
 // 로그인 뒤 돌아갈 곳 (MVP-A03). 카카오에 다녀오면 앱이 새로 뜨므로 sessionStorage에 둔다 (인증 설계 04).
-// 지금은 내 정보(/me)와 커뮤니티 목록(/community, 팔로잉 탭 MVP-C20)만 허용하는 임시 가드다.
-// 서비스 안 경로 전체로 넓히는 일은 .scratch/auth/issues/06-login-prompt-and-return.md에서 다룬다
+// 서비스 안의 경로(`/`로 시작)만 받는다. 외부 주소는 버리고 호출한 쪽이 기본 위치로 보낸다.
 const STORAGE_KEY = 'etf-return-to'
-const COMMUNITY_LIST = /^\/community(\?|$)/
+// 돌아가 봐야 다시 인증 화면이라 루프가 되는 주소
+const AUTH_PAGES = /^\/(login|signup|auth)(\/|\?|#|$)/
+// 제어 문자와 백슬래시는 브라우저가 `/`로 바꿔 읽어 외부 주소가 될 수 있다
+
+const UNSAFE_CHARS = /[\u0000-\u001f\u007f\\]/
 
 export function allowedReturnPath(value: unknown): string | null {
   if (typeof value !== 'string') return null
-  return value === '/me' || COMMUNITY_LIST.test(value) ? value : null
+  if (!value.startsWith('/') || value.startsWith('//')) return null
+  if (UNSAFE_CHARS.test(value) || AUTH_PAGES.test(value)) return null
+  return value
+}
+
+/** 로그인·가입 화면 주소. 허용하는 돌아갈 곳이 있으면 `returnTo`로 이어 붙인다 */
+export function authPagePath(path: '/login' | '/signup', returnTo: unknown): string {
+  const allowed = allowedReturnPath(returnTo)
+  return allowed ? `${path}?returnTo=${encodeURIComponent(allowed)}` : path
 }
 
 /** 카카오로 떠나기 전에 부른다. 허용하지 않는 값이면 앞서 보관한 값도 지운다 */
