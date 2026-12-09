@@ -2,21 +2,55 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { QueryClient, VueQueryPlugin, focusManager, onlineManager } from '@tanstack/vue-query'
-import { createMemoryHistory, createRouter } from 'vue-router'
+import { createMemoryHistory, createRouter, createWebHistory } from 'vue-router'
 import { ApiError, http } from '@/shared/api'
+import { trackHistoryRestore } from '@/shared/composables/useHistoryRestore'
 import EtfListPage from './EtfListPage.vue'
+
+/** jsdom에는 IntersectionObserver가 없다. 목록 끝 표지를 지켜보는 것만 흉내 낸다 */
+const watching = new Set<FakeIntersectionObserver>()
+class FakeIntersectionObserver {
+  target?: Element
+  constructor(private readonly callback: IntersectionObserverCallback) {}
+  observe(target: Element) {
+    this.target = target
+    watching.add(this)
+  }
+  unobserve() {}
+  disconnect() {
+    watching.delete(this)
+  }
+  takeRecords() {
+    return []
+  }
+  show(isIntersecting: boolean) {
+    const entry = { isIntersecting, target: this.target } as IntersectionObserverEntry
+    this.callback([entry], this as unknown as IntersectionObserver)
+  }
+}
 
 let wrapper: VueWrapper
 let queries: QueryClient
 beforeEach(() => {
   setActivePinia(createPinia())
   queries = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver)
 })
 afterEach(() => {
   wrapper?.unmount()
   queries.clear()
+  watching.clear()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
+
+/** 목록 끝까지 스크롤해 끝 표지가 화면에 들어온다 */
+async function reachListEnd() {
+  for (const observer of watching) observer.show(true)
+  await flushPromises()
+}
+
+const rows = () => wrapper.findAll('ul[aria-label="ETF 목록"] > li')
 
 const etf = (ticker: string, name: string) => ({
   ticker,
@@ -53,14 +87,15 @@ const page = (items: unknown[], baseDate: string | null = '2026-12-04') => ({
   },
 })
 
-async function render(path = '/etfs') {
+async function render(path = '/etfs', history = createMemoryHistory()) {
   const router = createRouter({
-    history: createMemoryHistory(),
+    history,
     routes: [
       { path: '/etfs', component: EtfListPage },
       { path: '/etf/:ticker', component: { template: '<div>상세</div>' } },
     ],
   })
+  trackHistoryRestore(router)
   await router.push(path)
   wrapper = mount(
     { template: '<RouterView />' },
@@ -228,6 +263,364 @@ describe('ETF 목록 화면', () => {
     await render()
     expect(wrapper.text()).not.toContain('종가 기준')
     expect(wrapper.text()).toContain('아직 보여줄 ETF가 없어요')
+  })
+
+  // 무한 스크롤 (MVP-L02)
+  describe('무한 스크롤', () => {
+    const tickers = (from: number, count: number) =>
+      Array.from({ length: count }, (_, i) => {
+        const ticker = String(from + i).padStart(6, '0')
+        return etf(ticker, `테스트ETF ${ticker}`)
+      })
+    /** page 번호마다 응답을 정해 둔다. 없는 page는 마지막 빈 페이지다 */
+    function respond(
+      pages: Record<number, { items: unknown[]; hasNext: boolean; baseDate?: string }>,
+    ) {
+      return vi.spyOn(http, 'get').mockImplementation(async (_url, config) => {
+        const { page: number } = (config?.params ?? {}) as { page: number }
+        const found = pages[number] ?? { items: [], hasNext: false }
+        return {
+          data: {
+            items: found.items,
+            baseDate: found.baseDate ?? '2026-12-04',
+            page: { number, size: 20, hasNext: found.hasNext, totalCount: 40 },
+          },
+        }
+      })
+    }
+
+    it('목록 끝에 닿으면 다음 페이지를 첫 페이지 기준일과 함께 요청해 뒤에 붙인다', async () => {
+      const get = respond({
+        0: { items: tickers(1, 20), hasNext: true },
+        1: { items: tickers(21, 20), hasNext: false },
+      })
+      await render()
+      expect(rows()).toHaveLength(20)
+      await reachListEnd()
+      expect(get).toHaveBeenLastCalledWith('/api/v1/etfs', {
+        params: { page: 1, size: 20, sort: 'netAssets,desc', baseDate: '2026-12-04' },
+        signal: expect.any(AbortSignal),
+      })
+      expect(rows()).toHaveLength(40)
+      expect(wrapper.text()).toContain('테스트ETF 000040')
+    })
+
+    it('hasNext가 false면 목록 끝에 닿아도 더 요청하지 않는다', async () => {
+      const get = respond({
+        0: { items: tickers(1, 20), hasNext: true },
+        1: { items: tickers(21, 20), hasNext: false },
+      })
+      await render()
+      await reachListEnd()
+      await reachListEnd()
+      expect(get).toHaveBeenCalledTimes(2)
+    })
+
+    it('다음 페이지에 이미 받은 종목코드가 오면 한 번만 보인다', async () => {
+      respond({
+        0: { items: tickers(1, 20), hasNext: true },
+        1: { items: [...tickers(20, 1), ...tickers(21, 5)], hasNext: false },
+      })
+      await render()
+      await reachListEnd()
+      expect(rows()).toHaveLength(25)
+      expect(wrapper.findAll('a[href="/etf/000020"]')).toHaveLength(1)
+    })
+
+    // 기준일 확인 (API 규약, ADR 0013 보완)
+    const baseDateChanged = new ApiError(409, 'ETF_LIST_BASE_DATE_CHANGED', [])
+    const newPriceNotice = () => wrapper.find('[role="status"][aria-label="새 종가 안내"]')
+
+    /** 두 페이지(40개)를 가진 서버. publish로 새 종가를 공개하면 이전 기준일로 온 다음 페이지 요청은 409다 */
+    function server(initialBaseDate: string | null = '2026-12-04') {
+      let published = initialBaseDate
+      const get = vi.spyOn(http, 'get').mockImplementation(async (_url, config) => {
+        const params = config?.params as { page: number; baseDate?: string }
+        if (params.baseDate && params.baseDate !== published) throw baseDateChanged
+        return {
+          data: {
+            items: tickers(params.page * 20 + 1, 20),
+            baseDate: published,
+            page: { number: params.page, size: 20, hasNext: params.page === 0, totalCount: 40 },
+          },
+        }
+      })
+      return { get, publish: (date: string) => (published = date) }
+    }
+
+    it('아직 종가가 공개되지 않은 동안에는 기준일 없는 페이지를 이어 붙인다', async () => {
+      const { get } = server(null)
+      await render()
+      await reachListEnd()
+      expect(rows()).toHaveLength(40)
+      expect(get).toHaveBeenLastCalledWith('/api/v1/etfs', {
+        params: { page: 1, size: 20, sort: 'netAssets,desc' },
+        signal: expect.any(AbortSignal),
+      })
+      expect(newPriceNotice().exists()).toBe(false)
+    })
+
+    it('종가 미공개 목록에 첫 종가가 공개되면 다음 페이지를 붙이지 않고 새로 보기를 기다린다', async () => {
+      const { get, publish } = server(null)
+      await render()
+      publish('2026-12-05')
+      await reachListEnd()
+      expect(rows()).toHaveLength(20)
+      expect(wrapper.text()).not.toContain('종가 기준')
+      expect(newPriceNotice().text()).toContain('새 종가가 나왔어요')
+      expect(wrapper.find('[aria-label="더 불러오기 실패"]').exists()).toBe(false)
+      await reachListEnd()
+      expect(get).toHaveBeenCalledTimes(2)
+
+      await newPriceNotice().get('button').trigger('click')
+      await flushPromises()
+      expect(get).toHaveBeenLastCalledWith('/api/v1/etfs', {
+        params: { page: 0, size: 20, sort: 'netAssets,desc' },
+        signal: expect.any(AbortSignal),
+      })
+      expect(rows()).toHaveLength(20)
+      expect(wrapper.text()).toContain('12월 5일 종가 기준')
+      expect(newPriceNotice().exists()).toBe(false)
+      await reachListEnd()
+      expect(rows()).toHaveLength(40)
+      expect(get).toHaveBeenLastCalledWith('/api/v1/etfs', {
+        params: { page: 1, size: 20, sort: 'netAssets,desc', baseDate: '2026-12-05' },
+        signal: expect.any(AbortSignal),
+      })
+    })
+
+    it("다음 페이지에서 기준일 바뀜 응답을 받으면 더 붙이지 않고 '새 종가가 나왔어요 · 새로 보기'를 보여준다", async () => {
+      const { get, publish } = server()
+      await render()
+      publish('2026-12-05')
+      await reachListEnd()
+      expect(rows()).toHaveLength(20)
+      expect(wrapper.text()).toContain('12월 4일 종가 기준')
+      expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+      expect(newPriceNotice().text()).toContain('새 종가가 나왔어요')
+      expect(newPriceNotice().get('button').text()).toBe('새로 보기')
+
+      await reachListEnd()
+      expect(get).toHaveBeenCalledTimes(2)
+    })
+
+    it("'새로 보기'를 누르면 첫 페이지부터 기준일 없이 다시 조회한다", async () => {
+      const { get, publish } = server()
+      await render()
+      publish('2026-12-05')
+      await reachListEnd()
+      await newPriceNotice().get('button').trigger('click')
+      await flushPromises()
+      expect(get).toHaveBeenLastCalledWith('/api/v1/etfs', {
+        params: { page: 0, size: 20, sort: 'netAssets,desc' },
+        signal: expect.any(AbortSignal),
+      })
+      expect(wrapper.text()).toContain('12월 5일 종가 기준')
+      expect(newPriceNotice().exists()).toBe(false)
+      expect(rows()).toHaveLength(20)
+    })
+
+    // 목록 갱신 (MVP-L01·L02·L06·L08 공통: 화면 유지와 갱신)
+    it('목록에 다시 들어오면 불러온 페이지를 버리고 첫 페이지부터 다시 조회한다', async () => {
+      const { get } = server()
+      const router = await render()
+      await reachListEnd()
+      expect(rows()).toHaveLength(40)
+      await router.push('/etf/000001')
+      await router.push('/etfs')
+      await flushPromises()
+      expect(get).toHaveBeenCalledTimes(3)
+      expect(get).toHaveBeenLastCalledWith('/api/v1/etfs', {
+        params: { page: 0, size: 20, sort: 'netAssets,desc' },
+        signal: expect.any(AbortSignal),
+      })
+      expect(rows()).toHaveLength(20)
+    })
+
+    it('정렬을 바꿨다가 돌아오면 그 정렬의 첫 페이지부터 다시 조회한다', async () => {
+      const { get } = server()
+      await render()
+      await reachListEnd()
+      await sortChip('수수료 싼 순').trigger('click')
+      await flushPromises()
+      await sortChip('투자금 많은 순').trigger('click')
+      await flushPromises()
+      expect(get).toHaveBeenCalledTimes(4)
+      expect(get).toHaveBeenLastCalledWith('/api/v1/etfs', {
+        params: { page: 0, size: 20, sort: 'netAssets,desc' },
+        signal: expect.any(AbortSignal),
+      })
+      expect(rows()).toHaveLength(20)
+    })
+
+    it('목록이 보이는 중에 다음 페이지 조회가 실패해도 목록을 두고 다시 시도를 보여준다', async () => {
+      const { get } = server()
+      await render()
+      get.mockRejectedValueOnce(new ApiError(503, 'UNKNOWN', []))
+      await reachListEnd()
+      expect(rows()).toHaveLength(20)
+      expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+      const notice = wrapper.get('[role="status"][aria-label="더 불러오기 실패"]')
+      expect(notice.text()).toContain('목록을 더 불러오지 못했어요')
+
+      await reachListEnd()
+      expect(get).toHaveBeenCalledTimes(2)
+      await notice.get('button').trigger('click')
+      await flushPromises()
+      expect(get).toHaveBeenLastCalledWith('/api/v1/etfs', {
+        params: { page: 1, size: 20, sort: 'netAssets,desc', baseDate: '2026-12-04' },
+        signal: expect.any(AbortSignal),
+      })
+      expect(rows()).toHaveLength(40)
+    })
+
+    // 뒤로·앞으로가기는 목록 갱신이 아니다
+    it.each(['같은 정렬 재선택', '다른 화면 이동'] as const)(
+      '지연 로딩 중 %s 후 이전 이동이 취소돼도 목록 스냅샷을 복원한다',
+      async (nextNavigation) => {
+        const { get } = server()
+        const router = await render()
+        await reachListEnd()
+        let resolve!: (component: { template: string }) => void
+        const promise = new Promise<{ template: string }>((done) => {
+          resolve = done
+        })
+        const loader = vi.fn<() => Promise<{ template: string }>>(() => promise)
+        router.addRoute({ path: '/community', component: loader })
+        const pending = router.push('/community')
+        await flushPromises()
+        expect(loader).toHaveBeenCalledTimes(1)
+        if (nextNavigation === '같은 정렬 재선택') {
+          await sortChip('투자금 많은 순').trigger('click')
+          await flushPromises()
+        } else {
+          await router.push('/etf/000001')
+        }
+        resolve({ template: '<div>커뮤니티</div>' })
+        await pending
+        await flushPromises()
+        if (nextNavigation === '같은 정렬 재선택') await router.push('/community')
+        router.back()
+        await flushPromises()
+        expect(rows()).toHaveLength(40)
+        expect(get).toHaveBeenCalledTimes(2)
+      },
+    )
+
+    it('이미 선택된 정렬을 다시 눌러도 뒤로가기에서 불러온 페이지를 복원한다', async () => {
+      const { get } = server()
+      const router = await render()
+      await reachListEnd()
+      for (let attempt = 0; attempt < 2; attempt++) {
+        await sortChip('투자금 많은 순').trigger('click')
+        await flushPromises()
+        await router.push('/etf/000001')
+        router.back()
+        await flushPromises()
+        expect(rows()).toHaveLength(40)
+        expect(get).toHaveBeenCalledTimes(2)
+      }
+    })
+
+    it('네이티브 본문 해시 기록에 돌아오면 이전 기록의 캐시를 쓰지 않는다', async () => {
+      const previousUrl = window.location.href
+      const previousState = window.history.state
+      window.history.replaceState(null, '', '/etfs')
+      const history = createWebHistory()
+      try {
+        const { get } = server()
+        const router = await render('/etfs', history)
+        await reachListEnd()
+        window.location.hash = 'main'
+        await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/etfs#main'))
+        expect(get).toHaveBeenCalledTimes(2)
+        await router.push('/etf/000001')
+        router.back()
+        await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/etfs#main'))
+        await flushPromises()
+        expect(get).toHaveBeenCalledTimes(3)
+        expect(rows()).toHaveLength(20)
+      } finally {
+        history.destroy()
+        window.history.replaceState(previousState, '', previousUrl)
+      }
+    })
+
+    it('다른 방문 기록의 캐시가 남으면 이전 기록 복원 시 첫 페이지부터 다시 조회한다', async () => {
+      const { get, publish } = server()
+      const router = await render('/etfs?sort=totalFee,asc')
+      await reachListEnd()
+      await router.push('/etf/000001')
+      publish('2026-12-05')
+      await router.push('/etfs?sort=totalFee,asc')
+      await flushPromises()
+      expect(get).toHaveBeenCalledTimes(3)
+      router.back()
+      await flushPromises()
+      publish('2026-12-06')
+      router.back()
+      await flushPromises()
+      expect(get).toHaveBeenCalledTimes(4)
+      expect(get).toHaveBeenLastCalledWith('/api/v1/etfs', {
+        params: { page: 0, size: 20, sort: 'totalFee,asc' },
+        signal: expect.any(AbortSignal),
+      })
+      expect(rows()).toHaveLength(20)
+      expect(wrapper.text()).toContain('12월 6일 종가 기준')
+      await router.push('/etf/000001')
+      router.back()
+      await flushPromises()
+      expect(get).toHaveBeenCalledTimes(4)
+    })
+
+    it('상세에서 뒤로가기로 돌아오면 불러온 페이지와 기준일을 그대로 두고 다시 조회하지 않는다', async () => {
+      const { get, publish } = server()
+      const router = await render()
+      await reachListEnd()
+      await wrapper.get('a[href="/etf/000025"]').trigger('click')
+      await flushPromises()
+      publish('2026-12-05')
+      router.back()
+      await flushPromises()
+      expect(router.currentRoute.value.fullPath).toBe('/etfs')
+      expect(get).toHaveBeenCalledTimes(2)
+      expect(rows()).toHaveLength(40)
+      expect(wrapper.text()).toContain('12월 4일 종가 기준')
+    })
+
+    it('상세에 오래 머물다 뒤로가기로 돌아와도 불러온 페이지를 그대로 둔다', async () => {
+      const { get, publish } = server()
+      const router = await render()
+      await reachListEnd()
+      // 목록을 떠날 때 걸리는 캐시 정리 타이머를 1시간 앞당긴다
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      await wrapper.get('a[href="/etf/000025"]').trigger('click')
+      await vi.runAllTimersAsync()
+      vi.advanceTimersByTime(60 * 60 * 1000)
+      vi.useRealTimers()
+      publish('2026-12-05')
+      router.back()
+      await flushPromises()
+      expect(get).toHaveBeenCalledTimes(2)
+      expect(rows()).toHaveLength(40)
+      expect(wrapper.text()).toContain('12월 4일 종가 기준')
+    })
+
+    it('뒤로가기로 돌아왔는데 복원할 목록이 없으면 URL의 정렬로 첫 페이지부터 다시 조회한다', async () => {
+      const { get } = server()
+      const router = await render('/etfs?sort=totalFee,asc')
+      await wrapper.get('a[href="/etf/000001"]').trigger('click')
+      await flushPromises()
+      queries.clear()
+      router.back()
+      await flushPromises()
+      expect(get).toHaveBeenCalledTimes(2)
+      expect(get).toHaveBeenLastCalledWith('/api/v1/etfs', {
+        params: { page: 0, size: 20, sort: 'totalFee,asc' },
+        signal: expect.any(AbortSignal),
+      })
+      expect(rows()).toHaveLength(20)
+    })
   })
 
   it('조회가 실패하면 다시 시도를 보여준다', async () => {

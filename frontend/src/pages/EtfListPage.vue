@@ -10,6 +10,7 @@ import {
   type EtfListSort,
 } from '@/features/etf'
 import AppLayout from '@/shared/components/AppLayout.vue'
+import { useHistoryEntryKey, useHistoryRestore } from '@/shared/composables/useHistoryRestore'
 
 const NAV = [{ to: '/community', label: '커뮤니티' }]
 const route = useRoute()
@@ -24,7 +25,11 @@ const sort = computed<EtfListSort>({
     router.replace({ query })
   },
 })
-const { data, isPending, isError, refetch } = useEtfList(sort)
+// 뒤로·앞으로가기면 불러온 목록을 그대로 쓰고, 그 밖에 들어오면 첫 페이지부터 다시 조회한다
+const list = useEtfList(sort, {
+  restore: useHistoryRestore(),
+  historyEntryKey: useHistoryEntryKey(),
+})
 </script>
 
 <template>
@@ -32,11 +37,20 @@ const { data, isPending, isError, refetch } = useEtfList(sort)
     <h1 class="mb-4 text-24 font-black text-ink">ETF 목록</h1>
     <EtfListSortPicker v-model="sort" />
     <EtfList
-      :data="data"
+      :items="list.items.value"
+      :base-date="list.baseDate.value"
       :sort="sort"
-      :is-pending="isPending"
-      :is-error="isError"
-      @retry="refetch()"
+      :is-pending="list.isPending.value"
+      :is-error="list.isError.value"
+      :has-next-page="list.hasNextPage.value"
+      :is-fetching-next-page="list.isFetchingNextPage.value"
+      :can-load-more="list.canLoadMore.value"
+      :base-date-changed="list.baseDateChanged.value"
+      :load-more-failed="list.loadMoreFailed.value"
+      @retry="list.retry()"
+      @load-more="list.loadMore()"
+      @retry-load-more="list.retryLoadMore()"
+      @reload="list.reload()"
     />
   </AppLayout>
 </template>
