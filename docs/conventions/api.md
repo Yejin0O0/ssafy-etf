@@ -268,7 +268,7 @@ FE가 재발급할지, 로그아웃할지 구분할 수 있도록 401을 나눠 
 | `AUTH_REFRESH_REUSED` | 401 | 이미 사용한 Refresh 토큰 재사용(탈취 의심) | 로그아웃 + 다시 로그인 안내 |
 | `AUTH_LOGIN_FAILED` | 401 | 이메일 또는 비밀번호 불일치. 어느 쪽이 틀렸는지는 구분하지 않는다 | 입력 화면에 안내 |
 | `AUTH_LOGIN_LOCKED` | 429 | 같은 이메일로 5번 연속 실패해 10분 동안 잠김(MVP-A02). 가입하지 않은 이메일도 같은 규칙으로 잠긴다 | '로그인 시도가 많아요. 10분 뒤 다시 시도해 주세요' 안내 |
-| `AUTH_OAUTH_FAILED` | - | 카카오 로그인 실패. 응답 본문이 아니라 FE 로그인 화면으로 리다이렉트할 때 쿼리로 전달한다. 사용자가 카카오 인증 화면에서 취소한 경우는 코드 없이 로그인 화면으로 보낸다 | 로그인 화면에 '카카오 로그인을 완료하지 못했어요. 다시 시도해 주세요' 안내 |
+| `AUTH_OAUTH_FAILED` | 401 | 카카오 로그인 실패. 콜백에서 실패하면 FE 로그인 화면으로 리다이렉트할 때 쿼리로 전달하고, 로그인 마무리 요청(`POST /api/v1/auth/kakao/login`)이 실패하면 응답 본문에 담는다. 사용자가 카카오 인증 화면에서 취소한 경우는 코드 없이 로그인 화면으로 보낸다 | 로그인 화면에 '카카오 로그인을 완료하지 못했어요. 다시 시도해 주세요' 안내 |
 
 - 로그인이 필요한 API를 토큰 없이 호출하면 `UNAUTHORIZED`, 권한이 없으면 `FORBIDDEN`, 이미 가입된 이메일은 `MEMBER_EMAIL_DUPLICATED`를 쓴다
 
@@ -300,7 +300,7 @@ FE가 재발급할지, 로그아웃할지 구분할 수 있도록 401을 나눠 
 | `AUTH_VERIFICATION_CODE_MISMATCH` | 400 | 이메일 인증 코드가 틀림(MVP-A01). 본문 `remainingAttempts`에 남은 횟수를 담는다 |
 | `AUTH_VERIFICATION_CODE_EXPIRED` | 410 | 이메일 인증 코드가 만료됐거나, 5번 틀렸거나, 새 코드를 보내 무효거나, 이미 확인함(MVP-A01) |
 | `AUTH_VERIFICATION_PROOF_EXPIRED` | 410 | 가입에 낸 이메일 인증 증표가 없거나, 만료됐거나, 이미 썼거나, 새 코드 발송으로 무효(MVP-A01). 이유를 구분하지 않는다 |
-| `AUTH_KAKAO_SIGNUP_EXPIRED` | 410 | 카카오 가입용 쿠키가 없거나 만료됨(MVP-A01). FE는 로그인 화면으로 보내 카카오 로그인부터 다시 하게 한다 |
+| `AUTH_KAKAO_SIGNUP_EXPIRED` | 410 | 카카오 가입용 쿠키가 없거나 만료됐거나, 다른 카카오 인증으로 바뀜(MVP-A01). FE는 로그인 화면으로 보내 카카오 로그인부터 다시 하게 한다 |
 | `RISK_PROFILE_QUESTION_VERSION_CHANGED` | 409 | 제출의 문항 버전이 지금 문항 버전과 다름. 다시 테스트하도록 안내한다(MVP-T04 보충) |
 | `INTEREST_ETF_LIMIT_EXCEEDED` | 409 | 관심 ETF 30개 초과(MVP-W01). 이미 담은 ETF를 다시 추가하는 것은 오류가 아니다(멱등) |
 | `POST_NOT_FOUND` | 404 | 커뮤니티 글이 없거나 삭제됨. 삭제된 글의 댓글 작성·수정·삭제도 같은 코드다(MVP-C02, MVP-C05~C09 공통) |
@@ -383,7 +383,7 @@ Controller와 DTO에 아래 내용을 반드시 적는다. 빠지면 Swagger에 
 ## 9. 인증·인가
 
 - 인증이 필요한 API는 `Authorization: Bearer {Access 토큰}` 헤더로 호출한다. 서버는 서명·만료뿐 아니라 회원 존재와 로그인 family 활성 상태를 확인한다. 종료된 family의 Access는 유효기간이 남아 있어도 이후 요청에서 거부한다([인증 설계](../design/auth.md)).
-- 인증 API는 `/api/v1/auth` 아래에 둔다. (이메일 회원가입 `POST /api/v1/auth/signup`, 카카오 회원가입 `POST /api/v1/auth/kakao/signup`, 카카오 가입 대기 확인 `GET /api/v1/auth/kakao/signup`, 로그인 `POST /api/v1/auth/login`, 재발급 `POST /api/v1/auth/refresh`, 로그아웃 `POST /api/v1/auth/logout`, 카카오 로그인 시작 `/api/v1/auth/oauth2/authorization/kakao`)
+- 인증 API는 `/api/v1/auth` 아래에 둔다. (이메일 회원가입 `POST /api/v1/auth/signup`, 카카오 회원가입 `POST /api/v1/auth/kakao/signup`, 카카오 가입 대기 확인 `GET /api/v1/auth/kakao/signup`, 카카오 로그인 마무리 `POST /api/v1/auth/kakao/login`, 로그인 `POST /api/v1/auth/login`, 재발급 `POST /api/v1/auth/refresh`, 로그아웃 `POST /api/v1/auth/logout`, 카카오 로그인 시작 `/api/v1/auth/oauth2/authorization/kakao`)
 - Access 토큰은 응답 본문으로 받아 FE 메모리(Pinia)에만 둔다. localStorage·sessionStorage에 저장하지 않는다.
 - Refresh 토큰은 HttpOnly 쿠키로 오가며, FE 코드는 이 쿠키를 읽거나 쓰지 않는다. 같은 출처에서 호출하므로 쿠키는 브라우저가 자동으로 보낸다.
 - FE는 `AUTH_TOKEN_EXPIRED`를 받으면 재발급을 한 번만 요청하고, 성공하면 원래 요청을 다시 보낸다. 동시에 받은 요청은 그 재발급 결과를 기다린다. `AUTH_REFRESH_RETRY`를 받으면 재발급을 최대 1회 더 시도하고, 실패하면 추가 반복 없이 재로그인을 안내한다([인증 설계](../design/auth.md)). 그 밖의 401은 7번 인증 오류 코드표에 따라 처리한다. `AUTH_TOKEN_INVALID`와 `AUTH_REFRESH_INVALID`·`AUTH_REFRESH_REUSED`는 인증 상태를 정리하고, `AUTH_LOGIN_FAILED`는 입력 화면에 안내하며, 인증 정보가 없는 `UNAUTHORIZED`는 로그인 안내를 한다. 로그인 API의 401은 재발급 대상으로 처리하지 않는다. (5번의 "4xx는 다시 요청하지 않는다"의 예외)

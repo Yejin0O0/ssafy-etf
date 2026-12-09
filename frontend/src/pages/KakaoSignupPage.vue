@@ -44,7 +44,12 @@ function leave() {
         </h1>
         <BaseButton variant="secondary" size="sm" @click="leave">닫기</BaseButton>
       </div>
-      <KakaoSignupForm v-if="pending.data.value" @signed-up="leave" @expired="toLogin" />
+      <KakaoSignupForm
+        v-if="pending.data.value"
+        :signup-attempt-id="pending.data.value"
+        @signed-up="leave"
+        @expired="toLogin"
+      />
       <BaseErrorState
         v-else-if="pending.error.value && !isExpired(pending.error.value)"
         :message="getErrorMessage(pending.error.value)"

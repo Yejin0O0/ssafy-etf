@@ -41,6 +41,7 @@ const {
   error: nicknameError,
   isAvailable: isNicknameAvailable,
   serverError: nicknameServerError,
+  reject: rejectNickname,
 } = useNicknameField(computed(() => form.nickname))
 
 /** 화면 규칙을 통과했는데 서버 규칙에 걸린 경우. 다시 시도해도 같으므로 입력을 고치라고 안내한다 */
@@ -117,11 +118,12 @@ function restartVerification(message: string) {
 async function onSubmit() {
   if (!errors.value.canSubmit || signupMutation.isPending.value) return
   submitMessage.value = ''
+  const nickname = form.nickname
   try {
     await signupMutation.mutateAsync({
       verificationProof: verificationProof.value!,
       password: form.password,
-      nickname: form.nickname,
+      nickname,
       agreedToTerms: form.agreedToTerms,
       agreedToPrivacy: form.agreedToPrivacy,
       agreedToAge14: form.agreedToAge14,
@@ -130,8 +132,7 @@ async function onSubmit() {
   } catch (error) {
     const code = error instanceof ApiError ? error.code : null
     if (code === 'AUTH_VERIFICATION_PROOF_EXPIRED') restartVerification(getErrorMessage(error))
-    else if (code === 'MEMBER_NICKNAME_DUPLICATED')
-      nicknameServerError.value = getErrorMessage(error)
+    else if (code === 'MEMBER_NICKNAME_DUPLICATED') rejectNickname(nickname, getErrorMessage(error))
     else if (code === 'INVALID_INPUT') submitMessage.value = INVALID_INPUT_MESSAGE
     else submitMessage.value = getErrorMessage(error)
   }

@@ -136,6 +136,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/kakao/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 카카오 로그인 마무리
+         * @description 로그인용 쿠키의 카카오 회원에게 Access(본문)와 Refresh(쿠키)를 주고 로그인용 쿠키를 지운다. FE의 /auth/callback에서 부른다.
+         */
+        post: operations["login_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/email-verifications": {
         parameters: {
             query?: never;
@@ -528,6 +548,8 @@ export interface components {
             password: string;
         };
         KakaoSignupRequest: {
+            /** @description 가입 대기 확인에서 받은 번호 */
+            signupAttemptId: string;
             /**
              * @description 2~10자 한글·영문·숫자
              * @example 투자자1
@@ -790,6 +812,10 @@ export interface components {
              * @enum {string|null}
              */
             reason?: "TOO_SHORT" | "TOO_LONG" | "INVALID_FORMAT" | "DUPLICATED" | null;
+        };
+        KakaoPendingSignupResponse: {
+            /** @description 가입 요청에 그대로 보낼 번호 */
+            signupAttemptId: string;
         };
         WithdrawalRequest: {
             /** @description 탈퇴할 이메일 계정의 현재 비밀번호 */
@@ -1131,11 +1157,13 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description 가입할 수 있다 */
-            204: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "*/*": components["schemas"]["KakaoPendingSignupResponse"];
+                };
             };
             /** @description AUTH_KAKAO_SIGNUP_EXPIRED(쿠키 없음, 만료). 카카오 로그인부터 다시 한다 */
             410: {
@@ -1188,8 +1216,37 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemResponse"];
                 };
             };
-            /** @description AUTH_KAKAO_SIGNUP_EXPIRED(쿠키 없음, 만료) */
+            /** @description AUTH_KAKAO_SIGNUP_EXPIRED(쿠키 없음, 만료, 다른 카카오 인증으로 바뀜) */
             410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    login_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 로그인 성공. Set-Cookie로 Refresh를 준다 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AccessTokenResponse"];
+                };
+            };
+            /** @description AUTH_OAUTH_FAILED(쿠키 없음, 만료, 회원 없음) */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

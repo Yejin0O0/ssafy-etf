@@ -20,7 +20,7 @@ function fakeServer() {
   vi.spyOn(http, 'get').mockImplementation(async (url) => {
     if (url !== SIGNUP) return { data: { available: true } }
     if (pendingError) throw pendingError
-    return { data: '' }
+    return { data: { signupAttemptId: 'attempt-1' } }
   })
   vi.spyOn(http, 'post').mockImplementation(async () => {
     if (signupError) throw signupError
@@ -89,6 +89,7 @@ describe('카카오 가입 동의 화면', () => {
     await flushPromises()
 
     expect(http.post).toHaveBeenCalledWith(SIGNUP, {
+      signupAttemptId: 'attempt-1',
       nickname: '투자자1',
       agreedToTerms: true,
       agreedToPrivacy: true,
@@ -127,6 +128,23 @@ describe('카카오 가입 동의 화면', () => {
     await flushPromises()
 
     expect(replace).toHaveBeenCalledWith('/login')
+  })
+
+  it('응답을 기다리는 동안 닉네임을 바꾸면 앞 닉네임의 중복 오류를 붙이지 않는다', async () => {
+    let reject!: (error: ApiError) => void
+    vi.spyOn(http, 'post').mockImplementation(() => new Promise((_, fail) => (reject = fail)))
+    const wrapper = await mountPage()
+    await typeNickname(wrapper, '투자자1')
+    await agree(wrapper, 3)
+    await button(wrapper, '가입하기').trigger('click')
+    await flushPromises()
+
+    await typeNickname(wrapper, '투자자2')
+    reject(new ApiError(409, 'MEMBER_NICKNAME_DUPLICATED', []))
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('이미 쓰는 닉네임이에요.')
+    expect(button(wrapper, '가입하기').attributes('disabled')).toBeUndefined()
   })
 
   it('닉네임이 그사이 겹치면 입력 아래에 안내하고 화면에 남는다', async () => {

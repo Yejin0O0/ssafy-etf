@@ -10,6 +10,7 @@ import { useKakaoSignup } from '../api/useKakaoSignup'
 import { NICKNAME_RULE_MESSAGE, useNicknameField } from '../composables/useNicknameField'
 
 // 카카오 첫 로그인의 닉네임 입력·필수 동의 (MVP-A01). 카카오 회원번호는 서버의 가입용 쿠키에만 있다
+const props = defineProps<{ signupAttemptId: string }>()
 const emit = defineEmits<{ 'signed-up': []; expired: [] }>()
 
 const form = reactive({
@@ -24,6 +25,7 @@ const {
   error: nicknameError,
   isAvailable: isNicknameAvailable,
   serverError: nicknameServerError,
+  reject: rejectNickname,
 } = useNicknameField(computed(() => form.nickname))
 
 const canSubmit = computed(
@@ -38,15 +40,16 @@ const canSubmit = computed(
 async function onSubmit() {
   if (!canSubmit.value) return
   submitMessage.value = ''
+  const submitted = { signupAttemptId: props.signupAttemptId, ...form }
   try {
-    await signupMutation.mutateAsync({ ...form })
+    await signupMutation.mutateAsync(submitted)
     emit('signed-up')
   } catch (error) {
     if (isRequestCanceled(error)) return
     const code = error instanceof ApiError ? error.code : null
     if (code === 'AUTH_KAKAO_SIGNUP_EXPIRED') emit('expired')
     else if (code === 'MEMBER_NICKNAME_DUPLICATED')
-      nicknameServerError.value = getErrorMessage(error)
+      rejectNickname(submitted.nickname, getErrorMessage(error))
     else submitMessage.value = getErrorMessage(error)
   }
 }

@@ -29,5 +29,10 @@ export function useNicknameField(nickname: Ref<string>) {
       !serverError.value,
   )
 
-  return { error, isAvailable, serverError }
+  /** 서버가 거절한 닉네임이 아직 입력에 있을 때만 오류를 붙인다. 그사이 고쳤으면 버린다 */
+  function reject(submitted: string, message: string) {
+    if (nickname.value === submitted) serverError.value = message
+  }
+
+  return { error, isAvailable, serverError, reject }
 }

@@ -35,15 +35,14 @@ public class KakaoSignupController {
 	}
 
 	@Operation(summary = "카카오 가입 대기 확인", description = "가입용 쿠키가 아직 유효한지 본다. 동의 화면에 들어올 때 부른다.")
-	@ApiResponse(responseCode = "204", description = "가입할 수 있다")
+	@ApiResponse(responseCode = "200", description = "가입할 수 있다")
 	@ApiResponse(responseCode = "410", description = "AUTH_KAKAO_SIGNUP_EXPIRED(쿠키 없음, 만료). 카카오 로그인부터 다시 한다")
 	@GetMapping(SIGNUP)
-	public ResponseEntity<Void> checkPendingSignup(
+	public KakaoPendingSignupResponse checkPendingSignup(
 		@Parameter(hidden = true)
 		@CookieValue(name = KakaoSignupCookie.NAME, required = false)
 		String cookie) {
-		requireKakaoUserId(cookie);
-		return ResponseEntity.noContent().build();
+		return new KakaoPendingSignupResponse(requirePending(cookie).attemptId());
 	}
 
 	@Operation(summary = "카카오 회원가입", description = "가입용 쿠키의 카카오 회원번호로 계정을 만들고 바로 로그인 상태로 만든다. "
@@ -52,7 +51,7 @@ public class KakaoSignupController {
 	@ApiResponse(responseCode = "400", description = "INVALID_INPUT(필수 동의 누락, 닉네임 규칙 위반)")
 	@ApiResponse(responseCode = "409", description = "MEMBER_NICKNAME_DUPLICATED(이미 쓰는 닉네임), "
 		+ "MEMBER_KAKAO_ACCOUNT_DUPLICATED(이미 가입한 카카오 계정)")
-	@ApiResponse(responseCode = "410", description = "AUTH_KAKAO_SIGNUP_EXPIRED(쿠키 없음, 만료)")
+	@ApiResponse(responseCode = "410", description = "AUTH_KAKAO_SIGNUP_EXPIRED(쿠키 없음, 만료, 다른 카카오 인증으로 바뀜)")
 	@PostMapping(SIGNUP)
 	public ResponseEntity<AccessTokenResponse> signup(
 		@Parameter(hidden = true)
@@ -61,15 +60,23 @@ public class KakaoSignupController {
 		@Valid
 		@RequestBody
 		KakaoSignupRequest request) {
-		LoginTokens tokens = signupService.signupWithKakao(requireKakaoUserId(cookie), request.nickname());
+		KakaoSignupCookie.Pending pending = requirePending(cookie);
+		// 동의 화면을 연 뒤 다른 카카오 인증이 쿠키를 바꿨으면, 그 계정에 이 동의를 적용하지 않는다
+		if (!pending.attemptId().equals(request.signupAttemptId())) {
+			throw expired();
+		}
+		LoginTokens tokens = signupService.signupWithKakao(pending.kakaoUserId(), request.nickname());
 		return ResponseEntity.status(HttpStatus.CREATED)
 			.header(HttpHeaders.SET_COOKIE, RefreshTokenCookie.of(tokens.refreshToken()).toString())
 			.header(HttpHeaders.SET_COOKIE, signupCookie.expired().toString())
 			.body(new AccessTokenResponse(tokens.accessToken()));
 	}
 
-	private String requireKakaoUserId(String cookie) {
-		return signupCookie.kakaoUserId(cookie).orElseThrow(() -> new BusinessException(
-			AuthErrorCode.AUTH_KAKAO_SIGNUP_EXPIRED, "카카오 로그인부터 다시 해 주세요."));
+	private KakaoSignupCookie.Pending requirePending(String cookie) {
+		return signupCookie.pending(cookie).orElseThrow(KakaoSignupController::expired);
+	}
+
+	private static BusinessException expired() {
+		return new BusinessException(AuthErrorCode.AUTH_KAKAO_SIGNUP_EXPIRED, "카카오 로그인부터 다시 해 주세요.");
 	}
 }

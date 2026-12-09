@@ -31,7 +31,7 @@ import jakarta.servlet.http.HttpServletResponse;
  */
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(KakaoProperties.class)
-@Import(KakaoSignupCookie.class)
+@Import({KakaoSignupCookie.class, KakaoLoginCookie.class})
 public class KakaoLoginConfig {
 
 	private static final String REGISTRATION_ID = "kakao";
@@ -61,9 +61,9 @@ public class KakaoLoginConfig {
 	@Bean
 	@Order(1)
 	SecurityFilterChain kakaoLoginFilterChain(HttpSecurity http, ClientRegistrationRepository registrations,
-		JwtProperties jwtProperties, Clock clock, MemberService memberService, LoginTokenService loginTokenService,
+		JwtProperties jwtProperties, Clock clock, MemberService memberService, KakaoLoginCookie loginCookie,
 		KakaoSignupCookie signupCookie) throws Exception {
-		KakaoLoginHandler handler = new KakaoLoginHandler(memberService, loginTokenService, signupCookie);
+		KakaoLoginHandler handler = new KakaoLoginHandler(memberService, loginCookie, signupCookie);
 		var stateRepository = new KakaoStateCookieRepository(jwtProperties, clock, registrations);
 		http
 			.securityMatcher(AUTHORIZATION_BASE + "/*", CALLBACK)

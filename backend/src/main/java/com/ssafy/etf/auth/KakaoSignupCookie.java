@@ -5,6 +5,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
 import org.springframework.http.ResponseCookie;
 import org.springframework.stereotype.Component;
@@ -20,6 +21,7 @@ class KakaoSignupCookie {
 	static final Duration TTL = Duration.ofMinutes(10);
 	private static final String USE = "signup";
 	private static final String KAKAO_USER_ID_CLAIM = "kakaoUserId";
+	private static final String ATTEMPT_ID_CLAIM = "attemptId";
 
 	private final SignedCookieToken token;
 
@@ -28,7 +30,9 @@ class KakaoSignupCookie {
 	}
 
 	ResponseCookie issue(String kakaoUserId) {
-		return cookie(token.issue(USE, Map.of(KAKAO_USER_ID_CLAIM, kakaoUserId), TTL), TTL);
+		Map<String, String> claims = Map.of(KAKAO_USER_ID_CLAIM, kakaoUserId,
+			ATTEMPT_ID_CLAIM, UUID.randomUUID().toString());
+		return cookie(token.issue(USE, claims, TTL), TTL);
 	}
 
 	ResponseCookie expired() {
@@ -36,14 +40,19 @@ class KakaoSignupCookie {
 	}
 
 	/** 쿠키가 없거나 위조·만료됐으면 비어 있다. */
-	Optional<String> kakaoUserId(String value) {
+	Optional<Pending> pending(String value) {
 		return token.verify(value, USE).map(claims -> {
 			try {
-				return claims.getStringClaim(KAKAO_USER_ID_CLAIM);
+				return new Pending(claims.getStringClaim(KAKAO_USER_ID_CLAIM),
+					claims.getStringClaim(ATTEMPT_ID_CLAIM));
 			} catch (ParseException ex) {
 				return null;
 			}
 		});
+	}
+
+	/** 가입을 기다리는 카카오 인증. 시도 번호는 동의 화면이 어느 인증을 보고 있는지 가린다. */
+	record Pending(String kakaoUserId, String attemptId) {
 	}
 
 	private static ResponseCookie cookie(String value, Duration maxAge) {

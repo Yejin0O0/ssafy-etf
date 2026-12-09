@@ -6,6 +6,7 @@ export type SignupRequest = components['schemas']['SignupRequest']
 export type LoginRequest = components['schemas']['LoginRequest']
 export type KakaoSignupRequest = components['schemas']['KakaoSignupRequest']
 export type AccessTokenResponse = components['schemas']['AccessTokenResponse']
+export type KakaoPendingSignupResponse = components['schemas']['KakaoPendingSignupResponse']
 export type EmailVerificationSentResponse = components['schemas']['EmailVerificationSentResponse']
 export type VerificationProofResponse = components['schemas']['VerificationProofResponse']
 export type NicknameAvailabilityResponse = components['schemas']['NicknameAvailabilityResponse']
@@ -44,8 +45,21 @@ export async function signup(request: SignupRequest): Promise<AccessTokenRespons
   })
 }
 
-export async function checkKakaoSignup(): Promise<void> {
-  await http.get(apiPath('get', '/api/v1/auth/kakao/signup'))
+/** 콜백의 로그인용 쿠키를 토큰으로 바꾼다. Refresh 쿠키가 바뀌므로 재발급과 겹치지 않게 잠근다 */
+export async function loginWithKakao(): Promise<AccessTokenResponse> {
+  return withAuthSessionLock(async () => {
+    const { data } = await http.post<AccessTokenResponse>(
+      apiPath('post', '/api/v1/auth/kakao/login'),
+    )
+    return data
+  })
+}
+
+export async function checkKakaoSignup(): Promise<KakaoPendingSignupResponse> {
+  const { data } = await http.get<KakaoPendingSignupResponse>(
+    apiPath('get', '/api/v1/auth/kakao/signup'),
+  )
+  return data
 }
 
 export async function signupWithKakao(request: KakaoSignupRequest): Promise<AccessTokenResponse> {

@@ -30,13 +30,12 @@ class KakaoLoginHandler implements AuthenticationSuccessHandler, AuthenticationF
 	private static final String LOGIN_FAILED = "/login?error=AUTH_OAUTH_FAILED";
 
 	private final MemberService memberService;
-	private final LoginTokenService loginTokenService;
+	private final KakaoLoginCookie loginCookie;
 	private final KakaoSignupCookie signupCookie;
 
-	KakaoLoginHandler(MemberService memberService, LoginTokenService loginTokenService,
-		KakaoSignupCookie signupCookie) {
+	KakaoLoginHandler(MemberService memberService, KakaoLoginCookie loginCookie, KakaoSignupCookie signupCookie) {
 		this.memberService = memberService;
-		this.loginTokenService = loginTokenService;
+		this.loginCookie = loginCookie;
 		this.signupCookie = signupCookie;
 	}
 
@@ -45,14 +44,13 @@ class KakaoLoginHandler implements AuthenticationSuccessHandler, AuthenticationF
 		Authentication authentication) {
 		String kakaoUserId = authentication.getName();
 		try {
-			var member = memberService.findKakaoMember(kakaoUserId);
-			if (member.isEmpty()) {
+			if (memberService.findKakaoMember(kakaoUserId).isEmpty()) {
 				response.addHeader(HttpHeaders.SET_COOKIE, signupCookie.issue(kakaoUserId).toString());
 				redirect(response, CONSENT);
 				return;
 			}
-			LoginTokens tokens = loginTokenService.issue(member.get().memberId(), member.get().role());
-			response.addHeader(HttpHeaders.SET_COOKIE, RefreshTokenCookie.of(tokens.refreshToken()).toString());
+			// Refresh는 FE가 세션 잠금 안에서 부르는 로그인 마무리 요청에서 준다 (KakaoLoginController)
+			response.addHeader(HttpHeaders.SET_COOKIE, loginCookie.issue(kakaoUserId).toString());
 			// 앞서 동의 화면을 닫고 남은 가입용 쿠키로 나중에 가입하지 못하게 지운다
 			response.addHeader(HttpHeaders.SET_COOKIE, signupCookie.expired().toString());
 			redirect(response, LOGGED_IN);

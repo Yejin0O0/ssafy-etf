@@ -34,8 +34,8 @@ import jakarta.servlet.http.Cookie;
 class KakaoSignupControllerTest {
 
 	private static final String SIGNUP = "/api/v1/auth/kakao/signup";
-	private static final String BODY = "{\"nickname\":\"투자자1\",\"agreedToTerms\":true,"
-		+ "\"agreedToPrivacy\":true,\"agreedToAge14\":true}";
+	private static final String BODY = "{\"signupAttemptId\":\"%s\",\"nickname\":\"투자자1\","
+		+ "\"agreedToTerms\":true,\"agreedToPrivacy\":true,\"agreedToAge14\":true}";
 
 	@Autowired
 	private MockMvc mockMvc;
@@ -53,9 +53,11 @@ class KakaoSignupControllerTest {
 	void signsUpWithCookieKakaoUserId() throws Exception {
 		given(signupService.signupWithKakao("7400001", "투자자1")).willReturn(new LoginTokens("access", "refresh"));
 
-		mockMvc.perform(post(SIGNUP).cookie(cookie("7400001")).contentType(MediaType.APPLICATION_JSON)
+		Cookie cookie = cookie("7400001");
+
+		mockMvc.perform(post(SIGNUP).cookie(cookie).contentType(MediaType.APPLICATION_JSON)
 			// 본문에 회원번호를 넣어도 쓰지 않는다
-			.content(BODY.replace("{", "{\"kakaoUserId\":\"9999999\",")))
+			.content(body(cookie).replace("{", "{\"kakaoUserId\":\"9999999\",")))
 			.andExpect(status().isCreated())
 			.andExpect(jsonPath("$.accessToken").value("access"))
 			.andExpect(header().stringValues(HttpHeaders.SET_COOKIE, hasItems(
@@ -64,9 +66,24 @@ class KakaoSignupControllerTest {
 	}
 
 	@Test
-	@DisplayName("가입용 쿠키가 있으면 확인 요청에 204를 준다")
+	@DisplayName("가입용 쿠키가 있으면 확인 요청에 이번 가입 시도 번호를 준다. 회원번호는 주지 않는다")
 	void confirmsPendingSignup() throws Exception {
-		mockMvc.perform(get(SIGNUP).cookie(cookie("7400001"))).andExpect(status().isNoContent());
+		Cookie cookie = cookie("7400001");
+
+		mockMvc.perform(get(SIGNUP).cookie(cookie))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.signupAttemptId").value(attemptId(cookie)))
+			.andExpect(content().string(not(containsString("7400001"))));
+	}
+
+	@Test
+	@DisplayName("동의 화면을 연 뒤 다른 카카오 로그인이 가입용 쿠키를 바꿨으면 410이고 가입하지 않는다")
+	void rejectsConsentFromAnotherAttempt() throws Exception {
+		Cookie first = cookie("7400001");
+		Cookie second = cookie("7400002");
+
+		assertExpired(post(SIGNUP).cookie(second).contentType(MediaType.APPLICATION_JSON).content(body(first)));
+		then(signupService).should(never()).signupWithKakao(any(), any());
 	}
 
 	@Test
@@ -77,9 +94,11 @@ class KakaoSignupControllerTest {
 		Cookie accessToken = new Cookie("kakaoSignup",
 			accessTokenProvider.issue(1L, com.ssafy.etf.member.MemberRole.USER, "family"));
 
-		assertExpired(post(SIGNUP).contentType(MediaType.APPLICATION_JSON).content(BODY));
-		assertExpired(post(SIGNUP).cookie(forged).contentType(MediaType.APPLICATION_JSON).content(BODY));
-		assertExpired(post(SIGNUP).cookie(accessToken).contentType(MediaType.APPLICATION_JSON).content(BODY));
+		String body = body(cookie("7400001"));
+
+		assertExpired(post(SIGNUP).contentType(MediaType.APPLICATION_JSON).content(body));
+		assertExpired(post(SIGNUP).cookie(forged).contentType(MediaType.APPLICATION_JSON).content(body));
+		assertExpired(post(SIGNUP).cookie(accessToken).contentType(MediaType.APPLICATION_JSON).content(body));
 		assertExpired(get(SIGNUP));
 		then(signupService).should(never()).signupWithKakao(any(), any());
 	}
@@ -88,9 +107,10 @@ class KakaoSignupControllerTest {
 	@DisplayName("가입용 쿠키는 10분이 지나면 쓸 수 없다")
 	void expiresAfterTenMinutes() throws Exception {
 		Cookie cookie = cookie("7400001");
+		String body = body(cookie);
 		clock.advance(Duration.ofMinutes(10));
 
-		assertExpired(post(SIGNUP).cookie(cookie).contentType(MediaType.APPLICATION_JSON).content(BODY));
+		assertExpired(post(SIGNUP).cookie(cookie).contentType(MediaType.APPLICATION_JSON).content(body));
 		then(signupService).should(never()).signupWithKakao(any(), any());
 	}
 
@@ -98,8 +118,10 @@ class KakaoSignupControllerTest {
 	@ValueSource(strings = {"agreedToTerms", "agreedToPrivacy", "agreedToAge14"})
 	@DisplayName("필수 동의 중 하나라도 false면 400 INVALID_INPUT이고 가입하지 않는다")
 	void rejectsMissingConsent(String consent) throws Exception {
-		mockMvc.perform(post(SIGNUP).cookie(cookie("7400001")).contentType(MediaType.APPLICATION_JSON)
-			.content(BODY.replace("\"" + consent + "\":true", "\"" + consent + "\":false")))
+		Cookie cookie = cookie("7400001");
+
+		mockMvc.perform(post(SIGNUP).cookie(cookie).contentType(MediaType.APPLICATION_JSON)
+			.content(body(cookie).replace("\"" + consent + "\":true", "\"" + consent + "\":false")))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("INVALID_INPUT"));
 		then(signupService).should(never()).signupWithKakao(any(), any());
@@ -111,7 +133,9 @@ class KakaoSignupControllerTest {
 		given(signupService.signupWithKakao(any(), any()))
 			.willThrow(new BusinessException(MemberErrorCode.MEMBER_NICKNAME_DUPLICATED, "중복"));
 
-		mockMvc.perform(post(SIGNUP).cookie(cookie("7400001")).contentType(MediaType.APPLICATION_JSON).content(BODY))
+		Cookie cookie = cookie("7400001");
+
+		mockMvc.perform(post(SIGNUP).cookie(cookie).contentType(MediaType.APPLICATION_JSON).content(body(cookie)))
 			.andExpect(status().isConflict())
 			.andExpect(jsonPath("$.code").value("MEMBER_NICKNAME_DUPLICATED"))
 			.andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
@@ -126,6 +150,14 @@ class KakaoSignupControllerTest {
 
 	private Cookie cookie(String kakaoUserId) {
 		return new Cookie("kakaoSignup", signupCookie.issue(kakaoUserId).getValue());
+	}
+
+	private String attemptId(Cookie cookie) {
+		return signupCookie.pending(cookie.getValue()).orElseThrow().attemptId();
+	}
+
+	private String body(Cookie cookie) {
+		return BODY.formatted(attemptId(cookie));
 	}
 
 	@TestConfiguration(proxyBeanMethods = false)

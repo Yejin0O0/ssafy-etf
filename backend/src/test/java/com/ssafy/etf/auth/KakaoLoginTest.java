@@ -82,17 +82,21 @@ class KakaoLoginTest {
 	}
 
 	@Test
-	@DisplayName("기존 카카오 회원은 Refresh 쿠키를 받고 /auth/callback으로 간다. 동의 화면을 거치지 않는다")
+	@DisplayName("기존 카카오 회원은 1분짜리 로그인용 쿠키를 받고 /auth/callback으로 간다. Refresh는 여기서 주지 않는다")
 	void logsInExistingMember() throws Exception {
 		given(memberService.findKakaoMember("7400001"))
 			.willReturn(Optional.of(new KakaoMember(74L, MemberRole.USER)));
-		given(loginTokenService.issue(74L, MemberRole.USER)).willReturn(new LoginTokens("access", "refresh-74"));
 		Started started = start();
 
 		MockHttpServletResponse response = perform(callback(started).param("code", "auth-code"));
 
 		assertThat(response.getRedirectedUrl()).isEqualTo("/auth/callback");
-		assertThat(response.getCookie("refreshToken").getValue()).isEqualTo("refresh-74");
+		// 콜백은 FE의 세션 잠금 밖이라, 진행 중인 재발급과 Refresh 쿠키를 두고 겹치지 않게 한다
+		assertThat(response.getCookie("refreshToken")).isNull();
+		then(loginTokenService).should(never()).issue(anyLong(), any());
+		assertThat(response.getHeaders(HttpHeaders.SET_COOKIE))
+			.anySatisfy(cookie -> assertThat(cookie).startsWith("kakaoLogin=")
+				.contains("HttpOnly", "Secure", "SameSite=Strict", "Max-Age=60", "Path=/api/v1/auth"));
 		assertThat(response.getCookie(STATE_COOKIE).getMaxAge()).isZero();
 		// 앞서 동의 화면을 닫고 남은 가입용 쿠키는 로그인할 때 지운다
 		assertThat(response.getCookie("kakaoSignup").getMaxAge()).isZero();
@@ -180,6 +184,7 @@ class KakaoLoginTest {
 		assertThat(response.getRedirectedUrl()).isEqualTo(redirectedTo);
 		assertThat(response.getCookie("refreshToken")).isNull();
 		assertThat(response.getCookie("kakaoSignup")).isNull();
+		assertThat(response.getCookie("kakaoLogin")).isNull();
 		then(loginTokenService).should(never()).issue(anyLong(), any());
 	}
 

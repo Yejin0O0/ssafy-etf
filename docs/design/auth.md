@@ -74,9 +74,9 @@ FE·BE 공통 규칙은 [API 규약](../conventions/api.md) 의 '9. 인증·인�
 
 1. FE가 돌아갈 곳(`returnTo`, MVP-A03)을 sessionStorage에 보관하고 `/api/v1/auth/oauth2/authorization/kakao`로 이동한다. BE는 돌아갈 곳을 받지도 들고 다니지도 않는다
 2. 카카오 로그인 (회원번호만 받음)
-3. 카카오가 `/api/v1/auth/login/oauth2/code/kakao`로 돌아옴 → 백엔드가 카카오 회원번호로 `social_account`를 조회한다. 없으면 닉네임 입력·필수 동의 화면을 거친 뒤 `member`와 `social_account`를 만든다(MVP-A01). 그 화면까지 카카오 회원번호는 서명한 가입용 쿠키에 담아 둔다(HttpOnly, 10분, `Secure; SameSite=Strict; Path=/api/v1/auth`, 내용은 회원번호와 용도 `signup`, JWT 서명 키로 서명). 가입 요청 `POST /api/v1/auth/kakao/signup`은 이 쿠키의 회원번호만 쓰고, FE가 보낸 회원번호는 받지 않는다. 가입이 끝나면 쿠키를 지운다. FE는 HttpOnly 쿠키를 읽을 수 없으므로 동의 화면에 들어올 때 `GET /api/v1/auth/kakao/signup`으로 확인한다(204면 가입 가능). 쿠키가 없거나 위조·만료면 두 요청 모두 410 `AUTH_KAKAO_SIGNUP_EXPIRED`이고 FE는 로그인 화면으로 보낸다
-4. Refresh 쿠키를 발급하고 FE의 `/auth/callback`으로 리다이렉트
-5. FE가 `/api/v1/auth/refresh`를 호출해 Access를 받는다. sessionStorage에 비회원 테스트 결과의 resultId가 있으면 저장 여부를 묻고 [저장] 선택 시 계정으로 옮긴다(claim, MVP-T12. [시스템 아키텍처](architecture.md) 의 '② 사용자 흐름' 참고)
+3. 카카오가 `/api/v1/auth/login/oauth2/code/kakao`로 돌아옴 → 백엔드가 카카오 회원번호로 `social_account`를 조회한다. 없으면 닉네임 입력·필수 동의 화면을 거친 뒤 `member`와 `social_account`를 만든다(MVP-A01). 그 화면까지 카카오 회원번호는 서명한 가입용 쿠키에 담아 둔다(HttpOnly, 10분, `Secure; SameSite=Strict; Path=/api/v1/auth`, 내용은 회원번호·가입 시도 번호와 용도 `signup`, JWT 서명 키로 서명). 가입 요청 `POST /api/v1/auth/kakao/signup`은 이 쿠키의 회원번호만 쓰고, FE가 보낸 회원번호는 받지 않는다. 가입이 끝나면 쿠키를 지운다. FE는 HttpOnly 쿠키를 읽을 수 없으므로 동의 화면에 들어올 때 `GET /api/v1/auth/kakao/signup`으로 확인한다(200이면 가입 가능, `signupAttemptId`를 준다). 가입 요청은 이 번호를 함께 보낸다. 화면을 연 뒤 다른 카카오 인증이 쿠키를 바꿨으면 번호가 달라 가입하지 않는다. 쿠키가 없거나 위조·만료·번호 불일치면 410 `AUTH_KAKAO_SIGNUP_EXPIRED`이고 FE는 로그인 화면으로 보낸다
+4. 기존 회원이면 서명한 로그인용 쿠키(HttpOnly, 1분, `Secure; SameSite=Strict; Path=/api/v1/auth`)를 주고 FE의 `/auth/callback`으로 리다이렉트한다. 콜백에서는 Refresh를 주지 않는다. 콜백은 화면 이동이라 FE의 세션 잠금 밖이고, 진행 중인 재발급 응답이 새 Refresh 쿠키를 덮을 수 있기 때문이다(MVP-A02)
+5. FE가 세션 잠금 안에서 `POST /api/v1/auth/kakao/login`을 호출해 Access와 Refresh 쿠키를 받는다. 로그인용 쿠키는 이때 지우고, 쿠키가 없거나 만료됐으면 401 `AUTH_OAUTH_FAILED`다. sessionStorage에 비회원 테스트 결과의 resultId가 있으면 저장 여부를 묻고 [저장] 선택 시 계정으로 옮긴다(claim, MVP-T12. [시스템 아키텍처](architecture.md) 의 '② 사용자 흐름' 참고)
 6. 사용자가 카카오 인증 화면에서 취소하면(카카오가 `error=access_denied`로 돌려보냄) 오류 코드 없이 FE 로그인 화면으로 리다이렉트한다. 그 밖의 실패는 FE 로그인 화면으로 리다이렉트하면서 오류 코드(`AUTH_OAUTH_FAILED`)를 쿼리로 전달한다. 어느 쪽이든 로그인 화면은 sessionStorage의 돌아갈 곳을 유지하고, 로그인 화면을 닫으면 그곳으로 돌아간다(MVP-A03)
 
 - Spring Security 기본 경로(`/oauth2/authorization/*`, `/login/oauth2/code/*`)를 `/api/v1/auth` 아래로 바꿔, Vite 프록시와 Nginx의 `/api` 규칙을 그대로 쓴다
@@ -124,7 +124,7 @@ FE·BE 공통 규칙은 [API 규약](../conventions/api.md) 의 '9. 인증·인�
 | `TOO_MANY_REQUESTS` | 429 | 인증 코드·재설정 메일을 1분 안에 다시 요청. 본문 `retryAfterSeconds`에 남은 초 | 남은 시간 안내 |
 | `FORBIDDEN` | 403 | 권한 부족 | 안내 |
 | `AUTH_KAKAO_SIGNUP_EXPIRED` | 410 | 카카오 가입용 쿠키가 없거나 만료됨 | 로그인 화면으로 보내 카카오 로그인부터 다시 |
-| `AUTH_OAUTH_FAILED` | - | 카카오 로그인 실패(사용자가 취소한 경우는 코드 없이 리다이렉트) | 리다이렉트 쿼리로 받아 로그인 화면에 안내 |
+| `AUTH_OAUTH_FAILED` | 401 | 카카오 로그인 실패(사용자가 취소한 경우는 코드 없이 리다이렉트). 콜백 실패는 리다이렉트 쿼리로, 로그인 마무리 요청의 실패는 응답 본문으로 알린다 | 로그인 화면에 안내 |
 
 - Spring Security 필터 단계에서 나는 오류도 같은 형식으로 응답하도록 `AuthenticationEntryPoint`와 `AccessDeniedHandler`를 구현한다
 
@@ -155,6 +155,7 @@ FE·BE 공통 규칙은 [API 규약](../conventions/api.md) 의 '9. 인증·인�
 | CORS | 로컬은 Vite 프록시, 배포는 Nginx로 같은 출처에서 동작하므로 설정하지 않음 |
 | OAuth `state` 쿠키 | `SameSite=Lax` (카카오에서 돌아오는 요청에 전달되어야 함) |
 | 카카오 가입용 쿠키 | HttpOnly, 10분, 서명. 카카오 회원번호를 닉네임·동의 화면까지 들고 있음 |
+| 카카오 로그인용 쿠키 | HttpOnly, 1분, 서명. 콜백에서 로그인 마무리 요청까지 카카오 회원번호를 들고 있음 |
 | 토큰 보관 | Access는 메모리, Refresh는 HttpOnly 쿠키. localStorage에 토큰을 두지 않음 |
 
 ## 07. Redis 전환 대비
