@@ -1,4 +1,6 @@
 export { default as EtfList } from './components/EtfList.vue'
 export { default as EtfListRow } from './components/EtfListRow.vue'
+export { default as EtfListSortPicker } from './components/EtfListSortPicker.vue'
+export { ETF_LIST_DEFAULT_SORT, ETF_LIST_SORTS, parseEtfListSort } from './etfListSorts'
 export { useEtfList } from './api/useEtfList'
-export type { EtfListItem, EtfListResponse, EtfRowValues } from './types'
+export type { EtfListItem, EtfListResponse, EtfListSort, EtfRowValues } from './types'

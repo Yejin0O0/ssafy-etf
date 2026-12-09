@@ -1,7 +1,11 @@
-import type { components } from '@/shared/api/schema'
+import type { components, operations } from '@/shared/api/schema'
 
 export type EtfListItem = components['schemas']['EtfListItem']
 export type EtfListResponse = components['schemas']['EtfListResponse']
+/** 일반 목록 정렬 값(`필드,방향`). 명세의 허용 값이라 BE에 정렬이 늘면 type-check가 빠진 라벨을 잡는다 (MVP-L08) */
+export type EtfListSort = NonNullable<
+  NonNullable<operations['listEtfs']['parameters']['query']>['sort']
+>
 
 /**
  * 목록 행이 쓰는 값 (MVP-L01 보충). 일반 목록·관심 ETF 목록 행이 같은 이름·모양으로 내려준다.
