@@ -95,4 +95,22 @@ describe('BaseRiskGauge (위험 수준)', () => {
     const w = mount(BaseRiskGauge, { props: { riskLevel: 2, isFallback: true } })
     expect(w.text()).not.toContain('대체 기준')
   })
+
+  it('결측 사유가 확인 중이면 -가 아니라 "변동 확인 중"으로 표시한다 (MVP-D05)', () => {
+    const w = mount(BaseRiskGauge, { props: { riskLevel: null, missingReason: 'CHECKING' } })
+    expect(w.text()).toContain('변동 확인 중')
+    expect(w.text()).not.toContain('데이터 미확인')
+  })
+
+  it('전체 형에서 확인 중이면 "가격 변동 확인 중"으로 표시한다', () => {
+    const w = mount(BaseRiskGauge, {
+      props: { riskLevel: null, missingReason: 'CHECKING', variant: 'full' },
+    })
+    expect(w.text()).toContain('가격 변동 확인 중')
+  })
+
+  it('tipAlign을 ⓘ 설명 위치로 넘긴다', () => {
+    const w = mount(BaseRiskGauge, { props: { riskLevel: 4, tipAlign: 'end' } })
+    expect(w.get('[role="tooltip"]').classes()).toContain('right-0')
+  })
 })

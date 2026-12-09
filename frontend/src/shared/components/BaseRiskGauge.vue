@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { MISSING, MISSING_HINT } from '@/shared/format'
+import { MISSING, MISSING_HINT, type MissingReasonCode, missingReasonText } from '@/shared/format'
 
 import BaseBadge from './BaseBadge.vue'
 import BaseInfoTip from './BaseInfoTip.vue'
@@ -17,8 +17,12 @@ const props = withDefaults(
     variant?: 'short' | 'full'
     /** 시세 이력이 156주보다 짧아 대체 기준으로 계산했을 때 (전체 형에서만 표시) */
     isFallback?: boolean
+    /** 위험 수준이 없을 때의 결측 사유(응답 missingReasons.riskLevel). 없으면 미확인 */
+    missingReason?: MissingReasonCode
+    /** 짧은 형 ⓘ 설명 위치. 게이지가 행 오른쪽 끝에 놓이면 end (BaseInfoTip align) */
+    tipAlign?: 'center' | 'end'
   }>(),
-  { variant: 'short', isFallback: false },
+  { variant: 'short', isFallback: false, tipAlign: 'center' },
 )
 
 const EXPLAIN =
@@ -35,12 +39,23 @@ const level = computed(() =>
     ? props.riskLevel
     : null,
 )
+// 사유가 있으면 '변동 확인 중'처럼 사유 문구를, 없으면 '-'와 '데이터 미확인' 툴팁을 쓴다
+const missingText = computed(() =>
+  props.missingReason
+    ? missingReasonText(props.missingReason, {
+        subject: props.variant === 'full' ? '가격 변동' : '변동',
+      })
+    : null,
+)
 const filled = computed(() => (level.value ? 7 - level.value : 0))
 const label = computed(() => (level.value ? LABEL[level.value - 1] : ''))
 </script>
 
 <template>
-  <BaseTooltip v-if="level === null" :text="MISSING_HINT">{{ MISSING }}</BaseTooltip>
+  <span v-if="level === null && missingText" class="text-13 font-medium text-ink-mute">{{
+    missingText
+  }}</span>
+  <BaseTooltip v-else-if="level === null" :text="MISSING_HINT">{{ MISSING }}</BaseTooltip>
 
   <span v-else-if="variant === 'short'" class="inline-flex items-center gap-2">
     <!-- 칸은 그림일 뿐이고, 읽는 내용은 화면 글자 '변동 보통'이 맡는다 (MVP-D05: 단계 숫자를 보여주지 않는다) -->
@@ -56,7 +71,7 @@ const label = computed(() => (level.value ? LABEL[level.value - 1] : ''))
       </span>
       <span data-label class="text-14 font-bold text-ink">{{ label }}</span>
     </span>
-    <BaseInfoTip label="위험 수준" :text="EXPLAIN" />
+    <BaseInfoTip label="위험 수준" :text="EXPLAIN" :align="tipAlign" />
   </span>
 
   <div v-else class="grid gap-2">

@@ -608,8 +608,16 @@ export interface components {
         InterestEtfListItem: {
             ticker: string;
             name: string;
-            assetClass: string | null;
-            region: string | null;
+            /**
+             * @description 자산 유형 코드
+             * @enum {string|null}
+             */
+            assetClass: "STOCK" | "BOND" | "COMMODITY" | "REAL_ESTATE" | "CURRENCY" | "MIXED" | "OTHER" | null;
+            /**
+             * @description 투자 지역 코드
+             * @enum {string|null}
+             */
+            region: "DOMESTIC" | "US" | "OTHER_OVERSEAS" | null;
             yieldMultiple: number | null;
             shortTermCash: boolean | null;
             /** Format: int32 */
@@ -651,8 +659,16 @@ export interface components {
         EtfListItem: {
             ticker: string;
             name: string;
-            assetClass: string | null;
-            region: string | null;
+            /**
+             * @description 자산 유형 코드
+             * @enum {string|null}
+             */
+            assetClass: "STOCK" | "BOND" | "COMMODITY" | "REAL_ESTATE" | "CURRENCY" | "MIXED" | "OTHER" | null;
+            /**
+             * @description 투자 지역 코드
+             * @enum {string|null}
+             */
+            region: "DOMESTIC" | "US" | "OTHER_OVERSEAS" | null;
             yieldMultiple: number | null;
             shortTermCash: boolean | null;
             /** Format: int32 */
