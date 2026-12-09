@@ -4,6 +4,7 @@ export { useAuthStore } from './stores/useAuthStore'
 export { default as KakaoSignupForm } from './components/KakaoSignupForm.vue'
 export { useKakaoLogin, usePendingKakaoSignup } from './api/useKakaoSignup'
 export {
+  afterLoginPath,
   allowedReturnPath,
   authPagePath,
   storeReturnTo,

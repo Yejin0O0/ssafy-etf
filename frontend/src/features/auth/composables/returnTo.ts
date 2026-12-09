@@ -14,6 +14,11 @@ export function allowedReturnPath(value: unknown): string | null {
   return value
 }
 
+/** 로그인·가입을 마친 뒤 갈 곳. 돌아갈 곳이 없으면 ETF 목록으로 간다(랜딩 `/`은 거치지 않는다, ADR 0032) */
+export function afterLoginPath(returnTo: unknown): string {
+  return allowedReturnPath(returnTo) ?? '/etfs'
+}
+
 /** 로그인·가입 화면 주소. 허용하는 돌아갈 곳이 있으면 `returnTo`로 이어 붙인다 */
 export function authPagePath(path: '/login' | '/signup', returnTo: unknown): string {
   const allowed = allowedReturnPath(returnTo)

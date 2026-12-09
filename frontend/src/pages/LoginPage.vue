@@ -2,7 +2,13 @@
 import { computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { allowedReturnPath, LoginForm, storeReturnTo, takeReturnTo } from '@/features/auth'
+import {
+  afterLoginPath,
+  allowedReturnPath,
+  LoginForm,
+  storeReturnTo,
+  takeReturnTo,
+} from '@/features/auth'
 import { ApiError, getErrorMessage } from '@/shared/api'
 import AppLayout from '@/shared/components/AppLayout.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
@@ -12,9 +18,6 @@ const route = useRoute()
 const NAV = [{ to: '/community', label: '커뮤니티' }]
 
 const returnToQuery = computed(() => allowedReturnPath(route.query.returnTo) ?? undefined)
-
-// 비회원 투자 성향 결과 이전은 .scratch/auth/issues/07-guest-test-result-transfer.md에서 다룬다
-const returnPath = (fallback: string) => allowedReturnPath(route.query.returnTo) ?? fallback
 
 // 카카오에서 취소·실패로 돌아오면 보관한 복귀 주소를 되살린다
 onMounted(() => {
@@ -33,9 +36,10 @@ const kakaoFailedMessage = computed(() =>
 )
 
 /** 로그인에 성공했거나 화면을 닫으면 원래 화면으로 간다 */
-function leave(fallback: string) {
+// 비회원 투자 성향 결과 이전은 .scratch/auth/issues/07-guest-test-result-transfer.md에서 다룬다
+function leave(to: string) {
   takeReturnTo()
-  router.replace(returnPath(fallback))
+  router.replace(to)
 }
 </script>
 
@@ -44,14 +48,16 @@ function leave(fallback: string) {
     <div class="mx-auto grid w-full max-w-md gap-6">
       <div class="flex items-center justify-between gap-4">
         <h1 class="text-24 font-black tracking-tighter text-ink desktop:text-30">로그인</h1>
-        <BaseButton variant="secondary" size="sm" @click="leave('/')">닫기</BaseButton>
+        <BaseButton variant="secondary" size="sm" @click="leave(returnToQuery ?? '/')"
+          >닫기</BaseButton
+        >
       </div>
       <p v-if="kakaoFailedMessage" role="alert" class="text-13 font-semibold text-caution">
         {{ kakaoFailedMessage }}
       </p>
       <LoginForm
         :return-to="returnToQuery"
-        @logged-in="leave('/etfs')"
+        @logged-in="leave(afterLoginPath(route.query.returnTo))"
         @kakao-start="storeReturnTo(route.query.returnTo)"
       />
     </div>
