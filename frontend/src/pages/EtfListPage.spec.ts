@@ -324,6 +324,58 @@ describe('ETF 목록 화면', () => {
       expect(rows()).toHaveLength(25)
       expect(wrapper.findAll('a[href="/etf/000020"]')).toHaveLength(1)
     })
+
+    // 기준일 확인 (API 규약, ADR 0013 보완)
+    const baseDateChanged = new ApiError(409, 'ETF_LIST_BASE_DATE_CHANGED', [])
+    const newPriceNotice = () => wrapper.find('[role="status"][aria-label="새 종가 안내"]')
+
+    /** 두 페이지(40개)를 가진 서버. publish로 새 종가를 공개하면 이전 기준일로 온 다음 페이지 요청은 409다 */
+    function server() {
+      let published = '2026-12-04'
+      const get = vi.spyOn(http, 'get').mockImplementation(async (_url, config) => {
+        const params = config?.params as { page: number; baseDate?: string }
+        if (params.baseDate && params.baseDate !== published) throw baseDateChanged
+        return {
+          data: {
+            items: tickers(params.page * 20 + 1, 20),
+            baseDate: published,
+            page: { number: params.page, size: 20, hasNext: params.page === 0, totalCount: 40 },
+          },
+        }
+      })
+      return { get, publish: (date: string) => (published = date) }
+    }
+
+    it("다음 페이지에서 기준일 바뀜 응답을 받으면 더 붙이지 않고 '새 종가가 나왔어요 · 새로 보기'를 보여준다", async () => {
+      const { get, publish } = server()
+      await render()
+      publish('2026-12-05')
+      await reachListEnd()
+      expect(rows()).toHaveLength(20)
+      expect(wrapper.text()).toContain('12월 4일 종가 기준')
+      expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+      expect(newPriceNotice().text()).toContain('새 종가가 나왔어요')
+      expect(newPriceNotice().get('button').text()).toBe('새로 보기')
+
+      await reachListEnd()
+      expect(get).toHaveBeenCalledTimes(2)
+    })
+
+    it("'새로 보기'를 누르면 첫 페이지부터 기준일 없이 다시 조회한다", async () => {
+      const { get, publish } = server()
+      await render()
+      publish('2026-12-05')
+      await reachListEnd()
+      await newPriceNotice().get('button').trigger('click')
+      await flushPromises()
+      expect(get).toHaveBeenLastCalledWith('/api/v1/etfs', {
+        params: { page: 0, size: 20, sort: 'netAssets,desc' },
+        signal: expect.any(AbortSignal),
+      })
+      expect(wrapper.text()).toContain('12월 5일 종가 기준')
+      expect(newPriceNotice().exists()).toBe(false)
+      expect(rows()).toHaveLength(20)
+    })
   })
 
   it('조회가 실패하면 다시 시도를 보여준다', async () => {

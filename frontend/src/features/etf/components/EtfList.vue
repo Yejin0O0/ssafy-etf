@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useTemplateRef, watch } from 'vue'
+import BaseButton from '@/shared/components/BaseButton.vue'
 import BaseEmptyState from '@/shared/components/BaseEmptyState.vue'
 import BaseErrorState from '@/shared/components/BaseErrorState.vue'
 import BaseSkeleton from '@/shared/components/BaseSkeleton.vue'
@@ -19,10 +20,12 @@ const props = defineProps<{
   isFetchingNextPage: boolean
   /** 지금 다음 페이지를 불러와도 된다 */
   canLoadMore: boolean
+  /** 다음 페이지를 받는 사이 새 종가가 공개됐다 (기준일 바뀜) */
+  baseDateChanged: boolean
   /** 거래대금순이면 행에 거래대금 열을 보여준다 (MVP-L01 보충) */
   sort?: EtfListSort
 }>()
-const emit = defineEmits<{ retry: []; loadMore: [] }>()
+const emit = defineEmits<{ retry: []; loadMore: []; reload: [] }>()
 
 /** 목록 상단 출처. 같은 화면의 목록·검색 결과·AI 추천 카드에 한 번만 표시한다 (MVP-L01) */
 const SOURCE = '출처: 한국거래소 통계정보, 제로인(ETFro)'
@@ -63,6 +66,15 @@ watch([reached, () => props.canLoadMore], ([isReached, canLoad]) => {
     </ul>
     <div v-if="isFetchingNextPage" aria-busy="true" class="grid gap-3 py-4">
       <BaseSkeleton v-for="n in 2" :key="n" shape="text" :lines="2" />
+    </div>
+    <div
+      v-if="baseDateChanged"
+      role="status"
+      aria-label="새 종가 안내"
+      class="mt-3 flex items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3"
+    >
+      <span class="text-14 font-semibold text-ink">새 종가가 나왔어요</span>
+      <BaseButton variant="secondary" size="sm" @click="$emit('reload')">새로 보기</BaseButton>
     </div>
     <div v-if="hasNextPage" ref="listEnd" aria-hidden="true" class="h-px" />
   </section>

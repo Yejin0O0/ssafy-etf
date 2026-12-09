@@ -40,8 +40,10 @@ const list = useEtfList(sort)
       :has-next-page="list.hasNextPage.value"
       :is-fetching-next-page="list.isFetchingNextPage.value"
       :can-load-more="list.canLoadMore.value"
+      :base-date-changed="list.baseDateChanged.value"
       @retry="list.retry()"
       @load-more="list.loadMore()"
+      @reload="list.reload()"
     />
   </AppLayout>
 </template>

@@ -1,5 +1,6 @@
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
-import { useInfiniteQuery } from '@tanstack/vue-query'
+import { useInfiniteQuery, useQueryClient } from '@tanstack/vue-query'
+import { ApiError } from '@/shared/api'
 import type { EtfListSort } from '../types'
 import { mergeEtfListPages } from '../etfListPages'
 import { ETF_LIST_SIZE, fetchEtfList } from './etfApi'
@@ -12,8 +13,10 @@ type PageParam = { page: number; baseDate?: string }
  * 다음 페이지는 같은 조회의 연속이라 첫 페이지의 기준일을 함께 보낸다 (API 규약 기준일 확인)
  */
 export function useEtfList(sort: MaybeRefOrGetter<EtfListSort>) {
+  const queryClient = useQueryClient()
+  const queryKey = computed(() => etfKeys.list(toValue(sort), ETF_LIST_SIZE))
   const query = useInfiniteQuery({
-    queryKey: computed(() => etfKeys.list(toValue(sort), ETF_LIST_SIZE)),
+    queryKey,
     queryFn: ({ pageParam, signal }) =>
       fetchEtfList({ ...pageParam, size: ETF_LIST_SIZE, sort: toValue(sort) }, signal),
     initialPageParam: { page: 0 } as PageParam,
@@ -34,6 +37,13 @@ export function useEtfList(sort: MaybeRefOrGetter<EtfListSort>) {
     () => query.hasNextPage.value && !query.isFetching.value && !query.isError.value,
   )
 
+  /** 다음 페이지를 받는 사이 새 종가가 공개됐다. 보이는 목록은 두고 '새로 보기'를 띄운다 */
+  const baseDateChanged = computed(
+    () =>
+      query.error.value instanceof ApiError &&
+      query.error.value.code === 'ETF_LIST_BASE_DATE_CHANGED',
+  )
+
   return {
     items,
     baseDate,
@@ -45,6 +55,9 @@ export function useEtfList(sort: MaybeRefOrGetter<EtfListSort>) {
     loadMore: () => {
       if (canLoadMore.value) void query.fetchNextPage()
     },
+    baseDateChanged,
     retry: () => void query.refetch(),
+    /** '새로 보기'. 불러온 페이지를 버리고 첫 페이지부터 기준일 없이 다시 조회한다 (목록 갱신) */
+    reload: () => void queryClient.resetQueries({ queryKey: queryKey.value, exact: true }),
   }
 }
