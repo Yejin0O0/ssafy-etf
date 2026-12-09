@@ -12,7 +12,7 @@
 | 접속 주소 | Nginx를 거쳐 `http://localhost`. 외부에 노출되지 않는다 | ADR 0007, [architecture.md](architecture.md) |
 | 경로 | Nginx가 `/api`와 `/share/{code}`를 Spring Boot로 넘기고, 그 밖의 경로는 Vue `index.html`로 돌려준다 | [architecture.md](architecture.md) |
 | Refresh 쿠키 `Secure` | 그대로 둔다. Chrome·Edge·Firefox는 `http://localhost`를 보안 출처로 보아 `Secure` 쿠키를 저장한다. 시연 브라우저는 Chrome으로 고정한다 | [auth.md](auth.md) |
-| 카카오 로그인 리다이렉트 | `http://localhost/…` 하나만 등록한다 | [auth.md](auth.md) |
+| 카카오 로그인 리다이렉트 | `http://localhost/…`(시연)와 `http://localhost:5173/…`(로컬 개발)를 등록한다 | [auth.md](auth.md) |
 | 카카오 연결 끊기 알림 (MVP-A06) | 카카오 서버가 우리 서버로 보내는 요청이라 노트북에는 오지 않는다. 처리 로직은 카카오 형식의 요청을 직접 보내는 통합 테스트로 확인한다. 시연에서 탈퇴는 서비스 안의 회원 탈퇴로 보여준다 | [auth.md](auth.md), MVP-A06 |
 | 접근 제한 | 외부에 노출되지 않으므로 따로 두지 않는다. 발표자 화면으로만 시연해 데이터 제공처의 비공개 시연 조건을 지킨다 | [auth.md](auth.md) 06, [sources.md](../data/sources.md) |
 | HTTPS·도메인·CD | 하지 않는다 | ADR 0007 |

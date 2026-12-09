@@ -74,15 +74,16 @@ FE·BE 공통 규칙은 [API 규약](../conventions/api.md) 의 '9. 인증·인�
 
 1. FE가 돌아갈 곳(`returnTo`, MVP-A03)을 sessionStorage에 보관하고 `/api/v1/auth/oauth2/authorization/kakao`로 이동한다. BE는 돌아갈 곳을 받지도 들고 다니지도 않는다
 2. 카카오 로그인 (회원번호만 받음)
-3. 카카오가 `/api/v1/auth/login/oauth2/code/kakao`로 돌아옴 → 백엔드가 카카오 회원번호로 `social_account`를 조회한다. 없으면 닉네임 입력·필수 동의 화면을 거친 뒤 `member`와 `social_account`를 만든다(MVP-A01). 그 화면까지 카카오 회원번호는 서명한 가입용 쿠키에 담아 둔다(HttpOnly, 10분, 내용은 회원번호와 용도 `signup`, JWT 서명 키로 서명). 가입 요청은 이 쿠키의 회원번호만 쓰고, FE가 보낸 회원번호는 받지 않는다. 가입이 끝나면 쿠키를 지운다
+3. 카카오가 `/api/v1/auth/login/oauth2/code/kakao`로 돌아옴 → 백엔드가 카카오 회원번호로 `social_account`를 조회한다. 없으면 닉네임 입력·필수 동의 화면을 거친 뒤 `member`와 `social_account`를 만든다(MVP-A01). 그 화면까지 카카오 회원번호는 서명한 가입용 쿠키에 담아 둔다(HttpOnly, 10분, `Secure; SameSite=Strict; Path=/api/v1/auth`, 내용은 회원번호와 용도 `signup`, JWT 서명 키로 서명). 가입 요청 `POST /api/v1/auth/kakao/signup`은 이 쿠키의 회원번호만 쓰고, FE가 보낸 회원번호는 받지 않는다. 가입이 끝나면 쿠키를 지운다. FE는 HttpOnly 쿠키를 읽을 수 없으므로 동의 화면에 들어올 때 `GET /api/v1/auth/kakao/signup`으로 확인한다(204면 가입 가능). 쿠키가 없거나 위조·만료면 두 요청 모두 410 `AUTH_KAKAO_SIGNUP_EXPIRED`이고 FE는 로그인 화면으로 보낸다
 4. Refresh 쿠키를 발급하고 FE의 `/auth/callback`으로 리다이렉트
 5. FE가 `/api/v1/auth/refresh`를 호출해 Access를 받는다. sessionStorage에 비회원 테스트 결과의 resultId가 있으면 저장 여부를 묻고 [저장] 선택 시 계정으로 옮긴다(claim, MVP-T12. [시스템 아키텍처](architecture.md) 의 '② 사용자 흐름' 참고)
 6. 사용자가 카카오 인증 화면에서 취소하면(카카오가 `error=access_denied`로 돌려보냄) 오류 코드 없이 FE 로그인 화면으로 리다이렉트한다. 그 밖의 실패는 FE 로그인 화면으로 리다이렉트하면서 오류 코드(`AUTH_OAUTH_FAILED`)를 쿼리로 전달한다. 어느 쪽이든 로그인 화면은 sessionStorage의 돌아갈 곳을 유지하고, 로그인 화면을 닫으면 그곳으로 돌아간다(MVP-A03)
 
 - Spring Security 기본 경로(`/oauth2/authorization/*`, `/login/oauth2/code/*`)를 `/api/v1/auth` 아래로 바꿔, Vite 프록시와 Nginx의 `/api` 규칙을 그대로 쓴다
 - 카카오가 주는 액세스 토큰은 회원 확인에만 쓰고 저장하지 않는다. 탈퇴 시 연결 끊기는 어드민 키와 카카오 회원번호로 호출
-- OAuth 진행 중 `state` 값은 쿠키 기반 저장소(`AuthorizationRequestRepository` 구현)에 잠깐 보관한다. Spring Security를 세션 없이(STATELESS) 설정하므로 기본 세션 저장소는 쓰지 않는다. 카카오에서 돌아오는 요청은 다른 사이트에서 오는 이동이라, 이 쿠키는 `SameSite=Lax`여야 전달된다(Refresh 쿠키의 Strict와 별개)
-- 카카오 리다이렉트 주소는 노트북 시연 기준 `http://localhost/…` 하나만 등록한다. 서버로 옮기면 서버 주소를 추가한다([서버 이전 체크리스트](server-migration.md)).
+- OAuth 진행 중 `state` 값은 쿠키 기반 저장소(`AuthorizationRequestRepository` 구현)에 잠깐 보관한다(서명한 값, 10분). Spring Security를 세션 없이(STATELESS) 설정하므로 기본 세션 저장소는 쓰지 않는다. 카카오에서 돌아오는 요청은 다른 사이트에서 오는 이동이라, 이 쿠키는 `SameSite=Lax`여야 전달된다(Refresh 쿠키의 Strict와 별개)
+- 카카오 리다이렉트 주소는 브라우저가 보는 FE 주소로 두 개를 등록한다. 로컬 개발(Vite)은 `http://localhost:5173/api/v1/auth/login/oauth2/code/kakao`(기본값), 노트북 시연은 `http://localhost/api/v1/auth/login/oauth2/code/kakao`다. BE는 `KAKAO_REDIRECT_URI`로 받은 값을 그대로 쓴다. 서버로 옮기면 서버 주소를 추가한다([서버 이전 체크리스트](server-migration.md)).
+- 키는 `KAKAO_CLIENT_ID`(REST API 키)로 넣는다. 카카오 앱에서 클라이언트 시크릿 사용을 켰으면 `KAKAO_CLIENT_SECRET`도 넣는다. 키를 비워도 서버는 뜨지만 카카오 로그인은 되지 않는다.
 - 카카오 연결 끊기 알림(MVP-A06)은 카카오 서버가 우리 서버로 보내는 요청이라 노트북 시연에서는 오지 않는다. 처리 로직은 카카오 형식의 요청을 직접 보내는 통합 테스트로 확인하고, 실제 수신은 서버로 옮길 때 확인한다. 시연에서 탈퇴는 서비스 안의 회원 탈퇴로 보여준다.
 
 ### 카카오 연결 끊기 알림
@@ -122,6 +123,7 @@ FE·BE 공통 규칙은 [API 규약](../conventions/api.md) 의 '9. 인증·인�
 | `AUTH_VERIFICATION_PROOF_EXPIRED` | 410 | 가입에 낸 인증 증표가 없거나 만료·사용됨·무효 | '이메일 인증을 다시 해 주세요' 안내 |
 | `TOO_MANY_REQUESTS` | 429 | 인증 코드·재설정 메일을 1분 안에 다시 요청. 본문 `retryAfterSeconds`에 남은 초 | 남은 시간 안내 |
 | `FORBIDDEN` | 403 | 권한 부족 | 안내 |
+| `AUTH_KAKAO_SIGNUP_EXPIRED` | 410 | 카카오 가입용 쿠키가 없거나 만료됨 | 로그인 화면으로 보내 카카오 로그인부터 다시 |
 | `AUTH_OAUTH_FAILED` | - | 카카오 로그인 실패(사용자가 취소한 경우는 코드 없이 리다이렉트) | 리다이렉트 쿼리로 받아 로그인 화면에 안내 |
 
 - Spring Security 필터 단계에서 나는 오류도 같은 형식으로 응답하도록 `AuthenticationEntryPoint`와 `AccessDeniedHandler`를 구현한다
@@ -169,4 +171,4 @@ FE·BE 공통 규칙은 [API 규약](../conventions/api.md) 의 '9. 인증·인�
 - [x]  비밀 값 관리: 로컬 `.env`, 배포 환경변수 또는 시크릿 관리 기능 (06)
 - [ ]  확정한 Refresh 10초 유예·재시도 흐름을 동시 요청, 여러 탭, 첫 응답 유실 사례로 구현 검증
 - [ ]  구현 시 Chrome에서 `http://localhost` 로그인 → 재발급 → 로그아웃으로 `Secure` 쿠키 동작 확인
-- [ ]  카카오 디벨로퍼스 앱 등록, 동의 항목·리다이렉트 주소 설정
+- [x]  카카오 디벨로퍼스 앱 등록, 동의 항목(없음)·리다이렉트 주소 설정
