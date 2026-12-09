@@ -195,7 +195,7 @@ export interface paths {
         };
         /**
          * 커뮤니티 팔로잉 탭 글 목록 조회
-         * @description 로그인한 회원이 지금 팔로우 중인 회원의 삭제되지 않은 글. 정렬·행은 게시글 목록과 같다(MVP-C20).
+         * @description 지금 팔로우 중인 회원의 삭제되지 않은 글. 정렬·행은 게시글 목록과 같다(MVP-C20)
          */
         get: operations["getFollowingPosts"];
         put?: never;
@@ -322,6 +322,26 @@ export interface paths {
          * @description 상장폐지는 뒤에 둔다
          */
         get: operations["listInterestEtfs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/home/etf-index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 홈 캐러셀 오늘의 INDEX 세트 조회
+         * @description KST 날짜로 홈 INDEX 6개를 고르고 각각의 순자산총액 1위 ETF를 담는다(ADR 0034). 한 세트 안에서 같은 ETF는 앞 카드가 쓰고 뒤 카드는 다음 순위로 넘긴다. 대표가 없으면 ticker 등이 null이다
+         */
+        get: operations["listHomeEtfIndex"];
         put?: never;
         post?: never;
         delete?: never;
@@ -651,6 +671,30 @@ export interface components {
              * @description 종가 기준일
              */
             baseDate: string | null;
+        };
+        HomeEtfIndexItem: {
+            /** @enum {string} */
+            homeIndex: "DOMESTIC_MARKET" | "US_MARKET" | "SEMICONDUCTOR" | "AI_TECH" | "SECONDARY_BATTERY" | "DOMESTIC_BOND" | "COVERED_CALL" | "REITS";
+            /** @description null이면 대표 없음. 대표 없음은 이 필드로만 판단한다 */
+            ticker: string | null;
+            /** @description 대표 없음이면 null */
+            name: string | null;
+            /** @description 대표 없음이거나 미확인이면 null. 대표 없음은 ticker로 판단한다 */
+            assetClass: string | null;
+            /** @description 대표 없음이거나 미확인이면 null. 대표 없음은 ticker로 판단한다 */
+            region: string | null;
+            missingReasons: {
+                [key: string]: "UNDISCLOSED" | "NOT_APPLICABLE" | "CHECKING";
+            };
+        };
+        HomeEtfIndexResponse: {
+            /**
+             * Format: date
+             * @description 세트를 정한 KST 날짜
+             */
+            baseDate: string;
+            /** @description 카드 순서대로 6장 */
+            items: components["schemas"]["HomeEtfIndexItem"][];
         };
         HealthResponse: {
             /** @example UP */
@@ -1509,6 +1553,26 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    listHomeEtfIndex: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 조회 성공. items는 항상 6장 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["HomeEtfIndexResponse"];
                 };
             };
         };
