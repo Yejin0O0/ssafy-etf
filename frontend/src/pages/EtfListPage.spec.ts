@@ -313,6 +313,17 @@ describe('ETF 목록 화면', () => {
       await reachListEnd()
       expect(get).toHaveBeenCalledTimes(2)
     })
+
+    it('다음 페이지에 이미 받은 종목코드가 오면 한 번만 보인다', async () => {
+      respond({
+        0: { items: tickers(1, 20), hasNext: true },
+        1: { items: [...tickers(20, 1), ...tickers(21, 5)], hasNext: false },
+      })
+      await render()
+      await reachListEnd()
+      expect(rows()).toHaveLength(25)
+      expect(wrapper.findAll('a[href="/etf/000020"]')).toHaveLength(1)
+    })
   })
 
   it('조회가 실패하면 다시 시도를 보여준다', async () => {
