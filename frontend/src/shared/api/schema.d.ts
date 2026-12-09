@@ -186,6 +186,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/posts/following": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 커뮤니티 팔로잉 탭 글 목록 조회
+         * @description 로그인한 회원이 지금 팔로우 중인 회원의 삭제되지 않은 글. 정렬·행은 게시글 목록과 같다(MVP-C20).
+         */
+        get: operations["getFollowingPosts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/members/{memberId}": {
         parameters: {
             query?: never;
@@ -336,7 +356,7 @@ export interface paths {
         };
         /**
          * 일반 ETF 목록 조회
-         * @description 상장 ETF 전체를 정렬해 page/size로 나눈다. 정렬 마지막 키는 종목코드다(ADR 0013)
+         * @description 상장 ETF를 page/size로 나눈다(ADR 0013)
          */
         get: operations["listEtfs"];
         put?: never;
@@ -540,6 +560,16 @@ export interface components {
             etfTicker?: string | null;
             etfIsDelisted?: boolean | null;
         };
+        FollowingPostListResponse: {
+            items: components["schemas"]["PostSummaryItem"][];
+            page: components["schemas"]["PageInfo"];
+            /**
+             * Format: int64
+             * @description 로그인한 회원이 지금 팔로우 중인 회원 수(탈퇴한 회원 제외). 0이면 '팔로우한 회원이 없어요', 0보다 크고 page.totalCount가 0이면 '아직 글이 없어요'
+             * @example 3
+             */
+            followingCount: number;
+        };
         MemberPageResponse: {
             /** Format: int64 */
             memberId: number;
@@ -651,7 +681,7 @@ export interface components {
             items: components["schemas"]["EtfListItem"][];
             /**
              * Format: date
-             * @description 종가 기준일. 다음 페이지 요청에 그대로 보낸다
+             * @description 종가 기준일
              */
             baseDate: string | null;
             page: components["schemas"]["PageInfo"];
@@ -1141,6 +1171,38 @@ export interface operations {
             };
             /** @description POST_NOT_FOUND */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    getFollowingPosts: {
+        parameters: {
+            query?: {
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 조회 성공 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["FollowingPostListResponse"];
+                };
+            };
+            /** @description UNAUTHORIZED */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

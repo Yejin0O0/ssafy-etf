@@ -1,18 +1,78 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useAuthStore } from '@/features/auth'
+import {
+  PostList,
+  normalizePageParam,
+  toApiPage,
+  useFollowingPostList,
+  usePostList,
+} from '@/features/community'
 import AppLayout from '@/shared/components/AppLayout.vue'
-import { PostList, normalizePageParam, toApiPage, usePostList } from '@/features/community'
+import BaseTabs from '@/shared/components/BaseTabs.vue'
+
+type Tab = 'all' | 'following'
 
 const route = useRoute()
 const router = useRouter()
+const auth = useAuthStore()
 
 const NAV = [{ to: '/community', label: '커뮤니티' }]
 
 const screenPage = computed(() => normalizePageParam(route.query.page as string | undefined))
 const apiPage = computed(() => toApiPage(screenPage.value))
 
-const { data, isPending, isError, refetch } = usePostList(apiPage)
+const tab = computed<Tab>(() => (route.query.tab === 'following' ? 'following' : 'all'))
+const showFollowing = computed(() => tab.value === 'following' && auth.isLoggedIn)
+
+// '팔로잉' 탭은 회원에게만 보인다 (MVP-C20)
+const tabItems = computed(() =>
+  auth.isLoggedIn
+    ? [
+        { value: 'all' as const, label: '전체' },
+        { value: 'following' as const, label: '팔로잉' },
+      ]
+    : [{ value: 'all' as const, label: '전체' }],
+)
+
+// 탭을 바꾸면 1페이지로 간다
+const selectedTab = computed<Tab>({
+  get: () => tab.value,
+  set: (next) => {
+    router.push({ query: next === 'following' ? { tab: 'following' } : {} })
+  },
+})
+
+const all = usePostList(
+  apiPage,
+  computed(() => tab.value === 'all'),
+)
+const following = useFollowingPostList(apiPage, showFollowing)
+const current = computed(() => (showFollowing.value ? following : all))
+
+const data = computed(() => current.value.data.value)
+const isPending = computed(() => current.value.isPending.value)
+const isError = computed(() => current.value.isError.value)
+
+const emptyTitle = computed(() =>
+  showFollowing.value && following.data.value?.followingCount === 0
+    ? '팔로우한 회원이 없어요'
+    : '아직 글이 없어요',
+)
+
+// 팔로잉 탭은 회원 화면이다. 비회원은 이 주소를 돌아갈 곳으로 두고 로그인 화면으로 보낸다.
+// 히스토리의 이 자리는 '전체' 탭으로 바꿔 로그인 화면에서 뒤로 가면 '전체' 탭을 보여준다 (화면 주소 표)
+watch(
+  () => tab.value === 'following' && !auth.isLoggedIn,
+  async (needsLogin) => {
+    if (!needsLogin) return
+    const returnTo = route.fullPath
+    await router.replace({ path: '/community' })
+    await router.push({ path: '/login', query: { returnTo } })
+  },
+  { immediate: true },
+)
 
 const totalPages = computed(() => {
   if (!data.value) return 1
@@ -23,7 +83,8 @@ const totalPages = computed(() => {
 const hasPosts = computed(() => !!data.value && Number(data.value.page.totalCount) > 0)
 
 function goToPage(page: number) {
-  router.push({ query: { page: String(page) } })
+  const tabQuery = tab.value === 'following' ? { tab: 'following' } : {}
+  router.push({ query: { ...tabQuery, page: String(page) } })
 }
 </script>
 
@@ -34,8 +95,27 @@ function goToPage(page: number) {
       <!-- 글쓰기 버튼: /community/new 라우트·비회원 로그인 유도 구현 후 활성화 (#18) -->
     </div>
 
-    <div class="mt-6">
-      <PostList :data="data" :is-pending="isPending" :is-error="isError" @retry="refetch()" />
+    <BaseTabs
+      v-model="selectedTab"
+      :items="tabItems"
+      label="게시글 탭"
+      id-prefix="community"
+      class="mt-6"
+    />
+
+    <div
+      :id="`community-panel-${tab}`"
+      role="tabpanel"
+      :aria-labelledby="`community-tab-${tab}`"
+      class="mt-4"
+    >
+      <PostList
+        :data="data"
+        :is-pending="isPending"
+        :is-error="isError"
+        :empty-title="emptyTitle"
+        @retry="current.refetch()"
+      />
     </div>
 
     <!-- totalCount > 0이면 범위를 넘은 페이지에서도 번호 줄을 표시한다 (MVP-C01) -->

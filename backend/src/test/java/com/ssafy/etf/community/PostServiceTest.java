@@ -16,6 +16,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.ssafy.etf.global.pagination.PageInfo;
+
 @ExtendWith(MockitoExtension.class)
 class PostServiceTest {
 
@@ -94,5 +96,45 @@ class PostServiceTest {
 		postService.getPostList(0, 10);
 
 		verify(postMapper).findPosts(0, 10);
+	}
+
+	@Test
+	@DisplayName("팔로우한 회원이 없으면 팔로잉 탭 응답의 followingCount가 0이다")
+	void followingPostsWithoutFollowings() {
+		given(postMapper.findFollowingPosts(7L, 0, 10)).willReturn(List.of());
+		given(postMapper.countFollowingPosts(7L)).willReturn(0L);
+		given(postMapper.countFollowings(7L)).willReturn(0L);
+
+		FollowingPostListResponse response = postService.getFollowingPosts(7L, 0, 10);
+
+		assertThat(response.followingCount()).isZero();
+		assertThat(response.items()).isEmpty();
+		assertThat(response.page().totalCount()).isZero();
+	}
+
+	@Test
+	@DisplayName("팔로우한 회원은 있지만 글이 없으면 followingCount는 0보다 크고 totalCount는 0이다")
+	void followingPostsWithoutPosts() {
+		given(postMapper.findFollowingPosts(7L, 0, 10)).willReturn(List.of());
+		given(postMapper.countFollowingPosts(7L)).willReturn(0L);
+		given(postMapper.countFollowings(7L)).willReturn(2L);
+
+		FollowingPostListResponse response = postService.getFollowingPosts(7L, 0, 10);
+
+		assertThat(response.followingCount()).isEqualTo(2);
+		assertThat(response.page().totalCount()).isZero();
+	}
+
+	@Test
+	@DisplayName("팔로잉 탭 글이 11개면 2페이지(page=1)는 hasNext가 false이고 1페이지는 true다")
+	void followingPostsPageInfo() {
+		given(postMapper.findFollowingPosts(7L, 0, 10)).willReturn(List.of());
+		given(postMapper.findFollowingPosts(7L, 10, 10)).willReturn(List.of());
+		given(postMapper.countFollowingPosts(7L)).willReturn(11L);
+		given(postMapper.countFollowings(7L)).willReturn(1L);
+
+		assertThat(postService.getFollowingPosts(7L, 0, 10).page().hasNext()).isTrue();
+		assertThat(postService.getFollowingPosts(7L, 1, 10).page())
+			.isEqualTo(new PageInfo(1, 10, false, 11L));
 	}
 }
