@@ -24,7 +24,7 @@ const sort = computed<EtfListSort>({
     router.replace({ query })
   },
 })
-const { data, isPending, isError, refetch } = useEtfList(sort)
+const list = useEtfList(sort)
 </script>
 
 <template>
@@ -32,11 +32,16 @@ const { data, isPending, isError, refetch } = useEtfList(sort)
     <h1 class="mb-4 text-24 font-black text-ink">ETF 목록</h1>
     <EtfListSortPicker v-model="sort" />
     <EtfList
-      :data="data"
+      :items="list.items.value"
+      :base-date="list.baseDate.value"
       :sort="sort"
-      :is-pending="isPending"
-      :is-error="isError"
-      @retry="refetch()"
+      :is-pending="list.isPending.value"
+      :is-error="list.isError.value"
+      :has-next-page="list.hasNextPage.value"
+      :is-fetching-next-page="list.isFetchingNextPage.value"
+      :can-load-more="list.canLoadMore.value"
+      @retry="list.retry()"
+      @load-more="list.loadMore()"
     />
   </AppLayout>
 </template>

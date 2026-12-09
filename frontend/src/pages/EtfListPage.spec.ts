@@ -6,17 +6,50 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { ApiError, http } from '@/shared/api'
 import EtfListPage from './EtfListPage.vue'
 
+/** jsdom에는 IntersectionObserver가 없다. 목록 끝 표지를 지켜보는 것만 흉내 낸다 */
+const watching = new Set<FakeIntersectionObserver>()
+class FakeIntersectionObserver {
+  target?: Element
+  constructor(private readonly callback: IntersectionObserverCallback) {}
+  observe(target: Element) {
+    this.target = target
+    watching.add(this)
+  }
+  unobserve() {}
+  disconnect() {
+    watching.delete(this)
+  }
+  takeRecords() {
+    return []
+  }
+  show(isIntersecting: boolean) {
+    const entry = { isIntersecting, target: this.target } as IntersectionObserverEntry
+    this.callback([entry], this as unknown as IntersectionObserver)
+  }
+}
+
 let wrapper: VueWrapper
 let queries: QueryClient
 beforeEach(() => {
   setActivePinia(createPinia())
   queries = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver)
 })
 afterEach(() => {
   wrapper?.unmount()
   queries.clear()
+  watching.clear()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
+
+/** 목록 끝까지 스크롤해 끝 표지가 화면에 들어온다 */
+async function reachListEnd() {
+  for (const observer of [...watching]) observer.show(true)
+  await flushPromises()
+}
+
+const rows = () => wrapper.findAll('ul[aria-label="ETF 목록"] > li')
 
 const etf = (ticker: string, name: string) => ({
   ticker,
@@ -228,6 +261,58 @@ describe('ETF 목록 화면', () => {
     await render()
     expect(wrapper.text()).not.toContain('종가 기준')
     expect(wrapper.text()).toContain('아직 보여줄 ETF가 없어요')
+  })
+
+  // 무한 스크롤 (MVP-L02)
+  describe('무한 스크롤', () => {
+    const tickers = (from: number, count: number) =>
+      Array.from({ length: count }, (_, i) => {
+        const ticker = String(from + i).padStart(6, '0')
+        return etf(ticker, `테스트ETF ${ticker}`)
+      })
+    /** page 번호마다 응답을 정해 둔다. 없는 page는 마지막 빈 페이지다 */
+    function respond(
+      pages: Record<number, { items: unknown[]; hasNext: boolean; baseDate?: string }>,
+    ) {
+      return vi.spyOn(http, 'get').mockImplementation(async (_url, config) => {
+        const number = (config?.params as { page: number }).page
+        const found = pages[number] ?? { items: [], hasNext: false }
+        return {
+          data: {
+            items: found.items,
+            baseDate: found.baseDate ?? '2026-12-04',
+            page: { number, size: 20, hasNext: found.hasNext, totalCount: 40 },
+          },
+        }
+      })
+    }
+
+    it('목록 끝에 닿으면 다음 페이지를 첫 페이지 기준일과 함께 요청해 뒤에 붙인다', async () => {
+      const get = respond({
+        0: { items: tickers(1, 20), hasNext: true },
+        1: { items: tickers(21, 20), hasNext: false },
+      })
+      await render()
+      expect(rows()).toHaveLength(20)
+      await reachListEnd()
+      expect(get).toHaveBeenLastCalledWith('/api/v1/etfs', {
+        params: { page: 1, size: 20, sort: 'netAssets,desc', baseDate: '2026-12-04' },
+        signal: expect.any(AbortSignal),
+      })
+      expect(rows()).toHaveLength(40)
+      expect(wrapper.text()).toContain('테스트ETF 000040')
+    })
+
+    it('hasNext가 false면 목록 끝에 닿아도 더 요청하지 않는다', async () => {
+      const get = respond({
+        0: { items: tickers(1, 20), hasNext: true },
+        1: { items: tickers(21, 20), hasNext: false },
+      })
+      await render()
+      await reachListEnd()
+      await reachListEnd()
+      expect(get).toHaveBeenCalledTimes(2)
+    })
   })
 
   it('조회가 실패하면 다시 시도를 보여준다', async () => {

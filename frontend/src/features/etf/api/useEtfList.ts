@@ -1,20 +1,50 @@
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
-import { useQuery } from '@tanstack/vue-query'
+import { useInfiniteQuery } from '@tanstack/vue-query'
 import type { EtfListSort } from '../types'
+import { mergeEtfListPages } from '../etfListPages'
 import { ETF_LIST_SIZE, fetchEtfList } from './etfApi'
 import { etfKeys } from './etfKeys'
 
+type PageParam = { page: number; baseDate?: string }
+
 /**
- * 일반 목록 첫 페이지 (MVP-L01·L08). 정렬이 바뀌면 쿼리 키가 바뀌어 그 정렬의 첫 페이지부터 다시 받는다.
- * 다음 페이지 불러오기는 무한 스크롤(MVP-L02)에서 붙인다
+ * 일반 목록 (MVP-L01·L02·L08). 무한 스크롤로 다음 페이지를 이어 붙인다.
+ * 다음 페이지는 같은 조회의 연속이라 첫 페이지의 기준일을 함께 보낸다 (API 규약 기준일 확인)
  */
 export function useEtfList(sort: MaybeRefOrGetter<EtfListSort>) {
-  return useQuery({
+  const query = useInfiniteQuery({
     queryKey: computed(() => etfKeys.list(toValue(sort), ETF_LIST_SIZE)),
-    queryFn: ({ signal }) => fetchEtfList(0, ETF_LIST_SIZE, toValue(sort), signal),
+    queryFn: ({ pageParam, signal }) =>
+      fetchEtfList({ ...pageParam, size: ETF_LIST_SIZE, sort: toValue(sort) }, signal),
+    initialPageParam: { page: 0 } as PageParam,
+    getNextPageParam: (lastPage, pages): PageParam | undefined =>
+      lastPage.page.hasNext
+        ? { page: lastPage.page.number + 1, baseDate: pages[0]?.baseDate ?? undefined }
+        : undefined,
     // 다른 탭을 보고 돌아온 것만으로 보이는 목록을 바꾸지 않는다. 새 종가로 바꿀지는 사용자가 정한다
-    // ('새로 보기', MVP-L01·L02·L06·L08 공통: 화면 유지와 갱신). 목록 재진입 때는 그대로 다시 조회한다
+    // ('새로 보기', MVP-L01·L02·L06·L08 공통: 화면 유지와 갱신)
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   })
+
+  const items = computed(() => mergeEtfListPages(query.data.value?.pages ?? []))
+  const baseDate = computed(() => query.data.value?.pages[0]?.baseDate ?? null)
+  /** 지금 다음 페이지를 불러와도 되는지. 조회 중이거나 실패한 뒤에는 저절로 더 부르지 않는다 */
+  const canLoadMore = computed(
+    () => query.hasNextPage.value && !query.isFetching.value && !query.isError.value,
+  )
+
+  return {
+    items,
+    baseDate,
+    isPending: query.isPending,
+    isError: query.isError,
+    hasNextPage: query.hasNextPage,
+    isFetchingNextPage: query.isFetchingNextPage,
+    canLoadMore,
+    loadMore: () => {
+      if (canLoadMore.value) void query.fetchNextPage()
+    },
+    retry: () => void query.refetch(),
+  }
 }

@@ -4,14 +4,20 @@ import type { EtfListResponse, EtfListSort, HomeEtfIndexResponse } from '../type
 /** 일반 목록 한 번에 불러오는 개수 (MVP-L02, ADR 0013) */
 export const ETF_LIST_SIZE = 20
 
+export type EtfListPageParams = {
+  page: number
+  size: number
+  sort: EtfListSort
+  /** 첫 페이지 응답의 기준일. 두 번째 페이지부터 보낸다 (API 규약 기준일 확인) */
+  baseDate?: string
+}
+
 export async function fetchEtfList(
-  page: number,
-  size: number,
-  sort: EtfListSort,
+  { page, size, sort, baseDate }: EtfListPageParams,
   signal?: AbortSignal,
 ): Promise<EtfListResponse> {
-  return (await http.get(apiPath('get', '/api/v1/etfs'), { params: { page, size, sort }, signal }))
-    .data
+  const params = baseDate ? { page, size, sort, baseDate } : { page, size, sort }
+  return (await http.get(apiPath('get', '/api/v1/etfs'), { params, signal })).data
 }
 
 /** 오늘의 INDEX 세트 6장 (MVP-H02, ADR 0034) */
