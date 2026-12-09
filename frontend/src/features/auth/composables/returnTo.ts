@@ -2,7 +2,7 @@
 // 서비스 안의 경로(`/`로 시작)만 받는다. 외부 주소는 버리고 호출한 쪽이 기본 위치로 보낸다.
 const STORAGE_KEY = 'etf-return-to'
 // 돌아가 봐야 다시 인증 화면이라 루프가 되는 주소
-const AUTH_PAGES = /^\/(login|signup|auth)(\/|\?|#|$)/
+const AUTH_PAGES = /^\/(login|signup|auth)(\/|\?|#|$)/i
 // 제어 문자와 백슬래시(0x5c)는 브라우저가 `/`로 바꿔 읽어 외부 주소가 될 수 있다
 const hasUnsafeChar = (value: string) =>
   [...value].some((char) => [0x5c, 0x7f].includes(char.charCodeAt(0)) || char.charCodeAt(0) <= 0x1f)
