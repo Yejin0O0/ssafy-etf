@@ -12,6 +12,7 @@ const route = useRoute()
 const NAV = [{ to: '/community', label: '커뮤니티' }]
 
 // 비회원 투자 성향 결과 이전은 .scratch/auth/issues/07-guest-test-result-transfer.md에서 다룬다
+const returnToQuery = computed(() => allowedReturnPath(route.query.returnTo) ?? undefined)
 const returnPath = (fallback: string) => allowedReturnPath(route.query.returnTo) ?? fallback
 
 // 카카오에서 취소·실패로 돌아오면 보관한 복귀 주소를 되살린다
@@ -47,7 +48,11 @@ function leave(fallback: string) {
       <p v-if="kakaoFailedMessage" role="alert" class="text-13 font-semibold text-caution">
         {{ kakaoFailedMessage }}
       </p>
-      <LoginForm @logged-in="leave('/etfs')" @kakao-start="storeReturnTo(route.query.returnTo)" />
+      <LoginForm
+        :return-to="returnToQuery"
+        @logged-in="leave('/etfs')"
+        @kakao-start="storeReturnTo(route.query.returnTo)"
+      />
     </div>
   </AppLayout>
 </template>
