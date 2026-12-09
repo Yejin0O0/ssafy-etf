@@ -196,4 +196,69 @@ describe('EtfIndexCarousel (MVP-H02)', () => {
     expect(counter()).toBe('02 / 06')
     expect(document.activeElement).toBe(wrapper.get('[data-testid="home-carousel"]').element)
   })
+
+  describe('화면 폭에 맞춘 크기 (MVP-H02, #84)', () => {
+    // 무대 자리 폭과 화면 높이, desktop 구간 여부를 흉내 낸다
+    function viewport(width: number, height: number, desktop: boolean) {
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width)
+      vi.stubGlobal('innerHeight', height)
+      vi.stubGlobal(
+        'matchMedia',
+        vi.fn((query: string) => ({
+          matches: desktop && query.includes('min-width'),
+          media: query,
+        })),
+      )
+    }
+    afterEach(() => {
+      vi.restoreAllMocks()
+      vi.unstubAllGlobals()
+    })
+    const px = (el: Element) => parseFloat((el as HTMLElement).style.width)
+    const stageBox = () => wrapper.get('[data-testid="carousel-stage"]').element.parentElement!
+    const progress = () => wrapper.get('[data-testid="carousel-progress"]').element
+
+    it('모바일에서는 화면 높이가 낮아도 자리 폭에 맞춘다', async () => {
+      viewport(343, 500, false)
+      render()
+      await nextTick()
+      expect(px(stageBox())).toBeCloseTo(343, 0)
+      expect(px(progress())).toBeLessThanOrEqual(343)
+    })
+
+    it('320px 폭에서도 무대가 자리 밖으로 나가지 않는다', async () => {
+      viewport(288, 640, false)
+      render()
+      await nextTick()
+      expect(px(stageBox())).toBeLessThanOrEqual(288)
+    })
+
+    it('데스크탑에서는 지금처럼 화면 높이에도 맞춰 줄인다', async () => {
+      viewport(800, 600, true)
+      render()
+      await nextTick()
+      expect(px(stageBox())).toBeCloseTo((585 * 400) / 609, 0)
+    })
+
+    it('터치로 70px 밀면 넘어간다', async () => {
+      viewport(343, 700, false)
+      render()
+      const stage = wrapper.get('[data-testid="carousel-stage"]')
+      await stage.trigger('pointerdown', { clientX: 250, pointerId: 7, pointerType: 'touch' })
+      await stage.trigger('pointerup', { clientX: 180, pointerId: 7, pointerType: 'touch' })
+      expect(counter()).toBe('02 / 06')
+    })
+
+    it('캐러셀 위에서 세로로 밀면 페이지가 스크롤되게 둔다', () => {
+      render()
+      expect(wrapper.get('[data-testid="carousel-stage"]').classes()).toContain('touch-pan-y')
+    })
+
+    it('자리 폭이 아직 0이면 무대를 접지 않는다', async () => {
+      viewport(0, 700, false)
+      render()
+      await nextTick()
+      expect(px(stageBox())).toBeGreaterThan(0)
+    })
+  })
 })

@@ -207,4 +207,35 @@ describe('HomePage (MVP-H01)', () => {
     const w = await mountPage()
     expect(w.html()).not.toMatch(/\[#[0-9a-fA-F]{3,8}\]|(text|rounded)-\[[0-9]/)
   })
+
+  it('모바일에서는 히어로 → 캐러셀 → 고지 순으로 한 칼럼에 쌓고, 두 칼럼은 데스크탑에서만 쓴다 (#84)', async () => {
+    const w = await mountPage()
+    const row = w.get('[data-testid="home-hero-row"]')
+    expect(row.classes()).toContain('grid-cols-1')
+    expect(row.classes()).toContain('desktop:grid-cols-2')
+    const hero = w.get('#home-title').element
+    const carousel = w.get('[data-testid="home-carousel"]').element
+    const notice = w.findAll('p').find((p) => p.text().includes('시연용 데이터'))!.element
+    expect(hero.compareDocumentPosition(carousel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(carousel.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('모바일에서 CTA 두 개는 폭 가득 붙여 쌓고, 캐릭터는 주 버튼 위에 앉는다 (#84)', async () => {
+    const w = await mountPage()
+    const row = w.get('[data-testid="hero-cta-row"]')
+    expect(row.classes()).toEqual(expect.arrayContaining(['grid', 'gap-3', 'desktop:flex']))
+    for (const link of row.findAll('a')) {
+      expect(link.classes()).toEqual(expect.arrayContaining(['w-full', 'desktop:w-auto']))
+    }
+    // 모바일 캐릭터는 주 버튼 쪽에만 있고 데스크탑에서는 숨는다
+    const mobile = w.get('[data-testid="hero-character-mobile"]')
+    expect(mobile.element.parentElement!.querySelector('a')!.getAttribute('href')).toBe('/etfs')
+    expect(mobile.classes()).toContain('desktop:hidden')
+    // 서브 버튼 캐릭터는 데스크탑에서만 보인다
+    for (const id of ['hero-character-rest', 'hero-character-wave']) {
+      expect(w.get(`[data-testid="${id}"]`).classes()).toEqual(
+        expect.arrayContaining(['hidden', 'desktop:block']),
+      )
+    }
+  })
 })

@@ -153,14 +153,20 @@ function onClickCapture(event: MouseEvent) {
   event.stopPropagation()
 }
 
-// 자리 폭과 화면 높이에 맞춰 무대 크기를 줄인다
+// 무대 크기를 자리 폭에 맞춰 줄인다. 데스크탑은 히어로 옆에 서서 첫 화면에 다 보이도록 화면 높이에도 맞춘다.
+// 모바일은 히어로 아래에 쌓이니 높이는 보지 않는다 (#84)
+const DESKTOP_QUERY = '(min-width: 56.3125rem)' // theme.css --breakpoint-desktop
 const frame = ref<HTMLElement>()
 const k = ref(1)
 let observer: ResizeObserver | undefined
 function fit() {
   const width = frame.value?.clientWidth ?? STAGE_W
-  const height = typeof window === 'undefined' ? STAGE_H : window.innerHeight - 200
-  k.value = Math.max(0.5, Math.min(1, width / STAGE_W, height / STAGE_H))
+  // 아직 자리가 잡히지 않아 폭이 0이면 무대가 접히지 않게 이번 계산은 건너뛴다
+  if (width === 0) return
+  const byWidth = width / STAGE_W
+  const desktop = typeof matchMedia !== 'function' || matchMedia(DESKTOP_QUERY).matches
+  const byHeight = desktop ? Math.max(0.5, (window.innerHeight - 200) / STAGE_H) : 1
+  k.value = Math.min(1, byWidth, byHeight)
 }
 onMounted(() => {
   fit()
@@ -198,12 +204,15 @@ onBeforeUnmount(() => {
       <p
         data-testid="carousel-badge"
         aria-hidden="true"
-        class="inline-flex h-12 items-center gap-3 rounded-full border border-line-strong bg-surface/45 px-6 text-18 font-medium tracking-tight whitespace-nowrap text-ink"
+        class="inline-flex h-9 items-center gap-2 rounded-full border border-line-strong bg-surface/45 px-4 text-14 font-medium tracking-tight whitespace-nowrap text-ink desktop:h-12 desktop:gap-3 desktop:px-6 desktop:text-18"
       >
-        <span class="size-2.5 rounded-full bg-focus" />선택됨 · {{ currentName }}
+        <span class="size-2 rounded-full bg-focus desktop:size-2.5" />선택됨 · {{ currentName }}
       </p>
 
-      <div class="mt-8" :style="{ width: `${STAGE_W * k}px`, height: `${STAGE_H * k}px` }">
+      <div
+        class="mt-5 desktop:mt-8"
+        :style="{ width: `${STAGE_W * k}px`, height: `${STAGE_H * k}px` }"
+      >
         <div
           data-testid="carousel-stage"
           class="relative origin-top-left touch-pan-y select-none"
@@ -281,6 +290,7 @@ onBeforeUnmount(() => {
       </div>
 
       <div
+        data-testid="carousel-progress"
         aria-hidden="true"
         class="relative mt-6 h-0.5 rounded-full bg-line-strong"
         :style="{ width: `${436 * k}px` }"
