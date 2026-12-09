@@ -32,6 +32,18 @@ export function trackHistoryRestore(router: Router) {
     restored = popped
     popped = false
   })
+  // 실패한 pop 이동은 Router가 listen을 부르지 않고 되돌릴 수 있다.
+  // 상대 위치를 더는 신뢰할 수 없으므로 모든 옛 식별자를 버려 캐시 복원을 막는다.
+  const invalidateEntries = () => {
+    keys.clear()
+    keys.set(position, Symbol())
+    popped = false
+    restored = false
+  }
+  router.onError(invalidateEntries)
+  router.afterEach((_to, _from, failure) => {
+    if (failure) invalidateEntries()
+  })
   restoring.set(router, () => restored)
 }
 
