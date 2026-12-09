@@ -4,28 +4,39 @@ const SESSION_CHANNEL = 'etf-auth-session-change'
 const SESSION_REVISION = 'etf-auth-session-revision'
 let localRevision = ''
 
-/** 토큰·회원 정보 없이 쿠키를 교체한 로그인만 식별한다. 채널 메시지 도착을 기다리지 않고 읽는다 */
-export function getAuthSessionRevision(): string {
+// 쓰기 실패 때 남아 있던 공유 값은 새 로컬 로그인의 키로 쓰지 않는다.
+let unpublishedSharedRevision: string | undefined
+
+function readSharedRevision(): string {
   try {
-    return JSON.stringify([window.localStorage.getItem(SESSION_REVISION) ?? '', localRevision])
+    return window.localStorage.getItem(SESSION_REVISION) ?? ''
   } catch {
-    return JSON.stringify(['', localRevision])
+    return ''
   }
+}
+
+/** 공유·로컬 변경과 알림 대상 로그인 키를 함께 보관한다. 토큰·회원 정보는 넣지 않는다 */
+export function getAuthSessionRevision(): string {
+  const shared = readSharedRevision()
+  const sessionKey = shared === unpublishedSharedRevision ? localRevision : shared || localRevision
+  return JSON.stringify([shared, localRevision, sessionKey])
 }
 
 export function markAuthSessionChanged() {
   localRevision = crypto.randomUUID()
   try {
     window.localStorage.setItem(SESSION_REVISION, localRevision)
+    unpublishedSharedRevision = undefined
   } catch {
-    // 저장소가 막힌 환경에서도 같은 탭의 로그인 응답 순서는 식별한다.
+    // 이전 공유 값을 새 로그인으로 오인하지 않되 이후 다른 탭의 공유 변경은 관찰한다.
+    unpublishedSharedRevision = readSharedRevision()
   }
 }
 
 /** 탭마다 다른 로컬 표식은 제외하고 알림이 대상으로 삼은 로그인만 식별한다 */
 export function getAuthSessionKey(revision: string): string {
-  const [shared, local] = JSON.parse(revision) as [string, string]
-  return shared || local
+  const [, , sessionKey] = JSON.parse(revision) as [string, string, string]
+  return sessionKey
 }
 
 const listeners = new Set<(loggedOutSession?: string) => void>()

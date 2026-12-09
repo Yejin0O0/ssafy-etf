@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.cors.CorsUtils;
 
 import com.ssafy.etf.member.MemberService;
 
@@ -16,6 +17,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 
 /**
@@ -65,16 +67,25 @@ public class AuthController {
 
 	@Operation(summary = "로그아웃", description = "Refresh 쿠키의 로그인 묶음과, 유효한 Access를 보냈으면 그 묶음을 끝내고 "
 		+ "Refresh 쿠키를 만료시킨다. 끝난 묶음의 Access·Refresh는 다음 요청부터 거부된다. "
-		+ "로그인하지 않았거나 이미 로그아웃했어도 성공한다. 카카오 계정의 카카오 쪽 로그아웃은 하지 않는다.")
-	@ApiResponse(responseCode = "204", description = "로그아웃 완료. Set-Cookie로 Refresh 쿠키를 만료시킨다")
+		+ "로그인하지 않았거나 이미 로그아웃했어도 성공한다. 교차 사이트 요청이나 다른 Origin의 요청은 "
+		+ "쿠키와 로그인 묶음을 바꾸지 않고 204만 반환한다. 카카오 계정의 카카오 쪽 로그아웃은 하지 않는다.")
+	@ApiResponse(responseCode = "204", description = "동일 출처 로그아웃 완료 시 Refresh 쿠키를 만료시킨다. 외부 출처 요청은 변경 없이 무시한다")
 	@PostMapping("/api/v1/auth/logout")
 	public ResponseEntity<Void> logout(
+		@Parameter(hidden = true)
+		HttpServletRequest request,
 		@Parameter(hidden = true)
 		@CookieValue(name = RefreshTokenCookie.NAME, required = false)
 		String refreshToken,
 		@Parameter(hidden = true)
 		@AuthenticationPrincipal
 		AuthenticatedMember member) {
+		// Strict 쿠키가 요청에 없더라도 외부 사이트의 최상위 POST 응답은 기존 쿠키를 만료시킬 수 있다.
+		String fetchSite = request.getHeader("Sec-Fetch-Site");
+		if ("cross-site".equals(fetchSite)
+			|| (!"same-origin".equals(fetchSite) && CorsUtils.isCorsRequest(request))) {
+			return ResponseEntity.noContent().build();
+		}
 		loginTokenService.logout(refreshToken, member == null ? null : member.familyId());
 		return ResponseEntity.noContent()
 			.header(HttpHeaders.SET_COOKIE, RefreshTokenCookie.expired().toString())

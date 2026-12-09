@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
   getAuthSessionRevision,
+  getAuthSessionKey,
   markAuthSessionChanged,
   announceAuthSessionChange,
   onAuthSessionChange,
@@ -28,8 +29,10 @@ describe('인증 세션 조정', () => {
     markAuthSessionChanged()
     const afterLocal = getAuthSessionRevision()
     expect(afterLocal).not.toBe(before)
+    expect(getAuthSessionKey(afterLocal)).not.toBe('old-login')
     shared = 'other-tab-login'
     expect(getAuthSessionRevision()).not.toBe(afterLocal)
+    expect(getAuthSessionKey(getAuthSessionRevision())).toBe('other-tab-login')
   })
 
   it('브라우저의 같은 배타 잠금으로 인증 쿠키 응답을 직렬화한다', async () => {

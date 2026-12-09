@@ -176,6 +176,58 @@ class AuthControllerTest {
 	}
 
 	@Test
+	@DisplayName("교차 사이트 로그아웃은 204만 주고 쿠키와 로그인 묶음을 바꾸지 않는다")
+	void crossSiteLogoutHasNoSideEffects() throws Exception {
+		mockMvc.perform(post("/api/v1/auth/logout")
+			.header("Sec-Fetch-Site", "cross-site")
+			.header("Sec-Fetch-Mode", "navigate"))
+			.andExpect(status().isNoContent())
+			.andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+		mockMvc.perform(post("/api/v1/auth/logout")
+			.header("Sec-Fetch-Site", "cross-site")
+			.cookie(new jakarta.servlet.http.Cookie("refreshToken", "refresh")))
+			.andExpect(status().isNoContent())
+			.andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+		then(loginTokenService).should(never()).logout(any(), any());
+	}
+
+	@Test
+	@DisplayName("Fetch Metadata가 없어도 다른 Origin의 로그아웃은 쿠키와 로그인 묶음을 바꾸지 않는다")
+	void crossOriginLogoutHasNoSideEffects() throws Exception {
+		for (String origin : new String[] {"https://other.example", "http://localhost:5173", "null"}) {
+			mockMvc.perform(post("/api/v1/auth/logout")
+				.header(HttpHeaders.ORIGIN, origin))
+				.andExpect(status().isNoContent())
+				.andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+		}
+		then(loginTokenService).should(never()).logout(any(), any());
+	}
+
+	@Test
+	@DisplayName("같은 출처의 로그아웃은 쿠키를 만료시키고 로그인 묶음을 끝낸다")
+	void sameOriginLogoutStillWorks() throws Exception {
+		mockMvc.perform(post("/api/v1/auth/logout")
+			.header("Sec-Fetch-Site", "same-origin")
+			.header(HttpHeaders.ORIGIN, "http://localhost")
+			.cookie(new jakarta.servlet.http.Cookie("refreshToken", "refresh")))
+			.andExpect(status().isNoContent())
+			.andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("Max-Age=0")));
+		then(loginTokenService).should().logout("refresh", null);
+	}
+
+	@Test
+	@DisplayName("동일 출처 Fetch Metadata는 HTTPS 프록시가 내부 HTTP로 전달해도 정상 로그아웃한다")
+	void sameOriginLogoutBehindProxyStillWorks() throws Exception {
+		mockMvc.perform(post("/api/v1/auth/logout")
+			.header("Sec-Fetch-Site", "same-origin")
+			.header(HttpHeaders.ORIGIN, "https://guide.example")
+			.cookie(new jakarta.servlet.http.Cookie("refreshToken", "refresh")))
+			.andExpect(status().isNoContent())
+			.andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("Max-Age=0")));
+		then(loginTokenService).should().logout("refresh", null);
+	}
+
+	@Test
 	@DisplayName("로그인하지 않았거나 이미 끝난 Access로 로그아웃해도 204다")
 	void logoutWithoutLoginSucceeds() throws Exception {
 		given(loginTokenService.authenticate("revoked"))
