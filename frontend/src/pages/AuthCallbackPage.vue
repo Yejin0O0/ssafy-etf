@@ -19,16 +19,19 @@ onUnmounted(() => {
 })
 
 onMounted(async () => {
+  const returnTo = takeReturnTo()
   try {
     await login.mutateAsync()
   } catch (error) {
     if (!isRequestCanceled(error)) {
-      if (!hasLeft) await router.replace('/login?error=AUTH_OAUTH_FAILED')
-      else takeReturnTo()
+      if (!hasLeft) {
+        const query = new URLSearchParams({ error: 'AUTH_OAUTH_FAILED' })
+        if (returnTo) query.set('returnTo', returnTo)
+        await router.replace(`/login?${query}`)
+      }
       return
     }
   }
-  const returnTo = takeReturnTo()
   if (!hasLeft) await router.replace(returnTo ?? '/')
 })
 </script>

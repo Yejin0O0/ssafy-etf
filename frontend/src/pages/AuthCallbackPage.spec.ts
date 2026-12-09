@@ -60,22 +60,39 @@ describe('카카오 로그인 뒤 /auth/callback', () => {
     await flushPromises()
 
     wrapper.unmount()
+    sessionStorage.setItem('etf-return-to', '/community')
     resolve({ data: { accessToken: 'access' } })
     await flushPromises()
 
     expect(useAuthStore().accessToken).toBe('access')
     expect(replace).not.toHaveBeenCalled()
-    expect(sessionStorage.length).toBe(0)
+    expect(sessionStorage.getItem('etf-return-to')).toBe('/community')
   })
 
-  it('Access를 받지 못하면 로그인 화면에서 실패를 안내하고 돌아갈 곳은 남긴다', async () => {
+  it('화면을 떠난 뒤 실패해도 새 로그인 시도의 복귀 주소를 보존한다', async () => {
+    sessionStorage.setItem('etf-return-to', '/me')
+    let reject!: (error: unknown) => void
+    vi.spyOn(http, 'post').mockImplementation(() => new Promise((_, fail) => (reject = fail)))
+    const wrapper = renderPage()
+    await flushPromises()
+
+    wrapper.unmount()
+    sessionStorage.setItem('etf-return-to', '/community')
+    reject(new ApiError(401, 'AUTH_OAUTH_FAILED', []))
+    await flushPromises()
+
+    expect(replace).not.toHaveBeenCalled()
+    expect(sessionStorage.getItem('etf-return-to')).toBe('/community')
+  })
+
+  it('Access를 받지 못하면 로그인 화면에 실패와 돌아갈 곳을 전달한다', async () => {
     sessionStorage.setItem('etf-return-to', '/me')
     vi.spyOn(http, 'post').mockRejectedValue(new ApiError(401, 'AUTH_OAUTH_FAILED', []))
 
     await mountPage()
 
     expect(useAuthStore().isLoggedIn).toBe(false)
-    expect(replace).toHaveBeenCalledWith('/login?error=AUTH_OAUTH_FAILED')
-    expect(sessionStorage.getItem('etf-return-to')).toBe('/me')
+    expect(replace).toHaveBeenCalledWith('/login?error=AUTH_OAUTH_FAILED&returnTo=%2Fme')
+    expect(sessionStorage.getItem('etf-return-to')).toBeNull()
   })
 })
