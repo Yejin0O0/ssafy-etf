@@ -82,6 +82,64 @@ class LoginTokenFlowTest {
 	}
 
 	@Test
+	@DisplayName("로그아웃하면 그 로그인 묶음의 Refresh는 AUTH_REFRESH_INVALID, Access는 AUTH_TOKEN_INVALID이고 다른 묶음은 유지된다")
+	void logoutRevokesOnlyThatFamily() {
+		long memberId = insertMember("투자자1");
+		LoginTokens loggedOut = loginTokenService.issue(memberId, MemberRole.USER);
+		LoginTokens otherBrowser = loginTokenService.issue(memberId, MemberRole.USER);
+
+		loginTokenService.logout(loggedOut.refreshToken(), null);
+
+		assertThatThrownBy(() -> loginTokenService.refresh(loggedOut.refreshToken()))
+			.satisfies(hasCode(AuthErrorCode.AUTH_REFRESH_INVALID));
+		assertThatThrownBy(() -> loginTokenService.authenticate(loggedOut.accessToken()))
+			.satisfies(hasCode(AuthErrorCode.AUTH_TOKEN_INVALID));
+		assertThat(loginTokenService.authenticate(otherBrowser.accessToken())).isNotNull();
+	}
+
+	@Test
+	@DisplayName("만료된 이전 Refresh로 로그아웃해도 회전한 유효 Refresh의 묶음은 유지된다")
+	void expiredRefreshCannotLogoutRotatedFamily() {
+		LoginTokens first = loginTokenService.issue(insertMember("투자자1"), MemberRole.USER);
+		clock.advance(Duration.ofDays(6));
+		LoginTokens rotated = loginTokenService.refresh(first.refreshToken());
+		clock.advance(Duration.ofDays(1));
+
+		loginTokenService.logout(first.refreshToken(), null);
+
+		assertThat(loginTokenService.refresh(rotated.refreshToken())).isNotNull();
+	}
+
+	@Test
+	@DisplayName("Refresh 없이 Access의 로그인 묶음만 알아도 그 묶음을 끝낸다")
+	void logoutRevokesFamilyOfAccessToken() {
+		long memberId = insertMember("투자자1");
+		LoginTokens tokens = loginTokenService.issue(memberId, MemberRole.USER);
+		String familyId = loginTokenService.authenticate(tokens.accessToken()).familyId();
+
+		loginTokenService.logout(null, familyId);
+
+		assertThatThrownBy(() -> loginTokenService.refresh(tokens.refreshToken()))
+			.satisfies(hasCode(AuthErrorCode.AUTH_REFRESH_INVALID));
+	}
+
+	@Test
+	@DisplayName("두 번 로그아웃하거나 없는·모르는 Refresh로 로그아웃해도 예외가 없다")
+	void logoutIsIdempotent() {
+		long memberId = insertMember("투자자1");
+		LoginTokens tokens = loginTokenService.issue(memberId, MemberRole.USER);
+
+		loginTokenService.logout(tokens.refreshToken(), null);
+
+		assertThatCode(() -> {
+			loginTokenService.logout(tokens.refreshToken(), null);
+			loginTokenService.logout("unknown-refresh", null);
+			loginTokenService.logout(null, null);
+			loginTokenService.logout("", "unknown-family");
+		}).doesNotThrowAnyException();
+	}
+
+	@Test
 	@DisplayName("회원 탈퇴용 삭제를 하면 묶음과 Refresh가 지워지고 기존 토큰은 거부된다")
 	void deletesFamiliesOfMember() {
 		long memberId = insertMember("투자자1");

@@ -92,6 +92,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 로그아웃
+         * @description Refresh 쿠키의 로그인 묶음과, 유효한 Access를 보냈으면 그 묶음을 끝내고 Refresh 쿠키를 만료시킨다. 끝난 묶음의 Access·Refresh는 다음 요청부터 거부된다. 로그인하지 않았거나 이미 로그아웃했어도 성공한다. 교차 사이트 요청이나 다른 Origin의 요청은 쿠키와 로그인 묶음을 바꾸지 않고 204만 반환한다. 카카오 계정의 카카오 쪽 로그아웃은 하지 않는다.
+         */
+        post: operations["logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -1133,6 +1153,24 @@ export interface operations {
                 content: {
                     "application/problem+json": components["schemas"]["ProblemResponse"];
                 };
+            };
+        };
+    };
+    logout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 동일 출처 로그아웃 완료 시 Refresh 쿠키를 만료시킨다. 외부 출처 요청은 변경 없이 무시한다 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -3,16 +3,28 @@ import { computed, onScopeDispose, ref } from 'vue'
 
 import { ApiError, createAuthCanceledError } from '@/shared/api'
 import { refreshAccessToken } from '../api/authApi'
-import { announceAuthSessionChange, onAuthSessionChange } from '../api/authSession'
+import {
+  announceAuthSessionChange,
+  announceAuthSessionLogout,
+  getAuthSessionKey,
+  getAuthSessionRevision,
+  onAuthSessionChange,
+} from '../api/authSession'
 
 // 로그인 상태 (FE 컨벤션 6절 "인증 토큰과 재발급"). Access 토큰은 메모리에만 둔다.
 export const useAuthStore = defineStore('auth', () => {
   const accessToken = ref<string | null>(null)
   const generation = ref(0)
+  const sessionRevision = ref(getAuthSessionRevision())
   const isLoggedIn = computed(() => accessToken.value !== null)
 
   onScopeDispose(
-    onAuthSessionChange(() => {
+    onAuthSessionChange((loggedOutSession) => {
+      if (
+        loggedOutSession !== undefined &&
+        loggedOutSession !== getAuthSessionKey(sessionRevision.value)
+      )
+        return
       generation.value++
       accessToken.value = null
     }),
@@ -22,6 +34,7 @@ export const useAuthStore = defineStore('auth', () => {
   function setAccessToken(token: string) {
     generation.value++
     accessToken.value = token
+    sessionRevision.value = getAuthSessionRevision()
     announceAuthSessionChange()
   }
 
@@ -30,29 +43,38 @@ export const useAuthStore = defineStore('auth', () => {
     function assertCurrentGeneration() {
       if (generation.value !== startedGeneration) throw createAuthCanceledError()
     }
+    let responseRevision = sessionRevision.value
+    const requestRefresh = () =>
+      refreshAccessToken((revision) => {
+        responseRevision = revision
+      })
     let data
     try {
-      data = await refreshAccessToken()
+      data = await requestRefresh()
     } catch (error) {
       assertCurrentGeneration()
       if (!(error instanceof ApiError) || error.code !== 'AUTH_REFRESH_RETRY') throw error
-      data = await refreshAccessToken().catch((cause: unknown) => {
+      data = await requestRefresh().catch((cause: unknown) => {
         assertCurrentGeneration()
         throw cause
       })
     }
     assertCurrentGeneration()
     if (!data.accessToken) throw new ApiError(502, 'UNKNOWN', [])
+    if (responseRevision !== getAuthSessionRevision()) throw createAuthCanceledError()
+    // 다른 로그인에서 얻은 Access로 바뀌면 이전 회원의 조회도 무효화한다. 같은 로그인 재발급은 세대를 유지한다.
+    if (sessionRevision.value !== responseRevision) generation.value++
+    sessionRevision.value = responseRevision
     accessToken.value = data.accessToken
     return data.accessToken
   }
 
-  // 서버 로그아웃 API 호출과 개인화 캐시 정리는 후속 작업에서 다룬다
+  // 메모리의 로그인 상태만 버린다. 서버 로그아웃과 캐시 정리·화면 이동은 useLogout이 한다
   function logout() {
     generation.value++
     accessToken.value = null
-    announceAuthSessionChange()
+    announceAuthSessionLogout(sessionRevision.value)
   }
 
-  return { accessToken, generation, isLoggedIn, setAccessToken, refresh, logout }
+  return { accessToken, generation, sessionRevision, isLoggedIn, setAccessToken, refresh, logout }
 })

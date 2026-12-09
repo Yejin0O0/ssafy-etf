@@ -1,7 +1,45 @@
 // Refresh 쿠키를 공유하는 탭끼리 로그인·가입·재발급 응답을 직렬화한다.
 const SESSION_LOCK = 'etf-auth-session'
 const SESSION_CHANNEL = 'etf-auth-session-change'
-const listeners = new Set<() => void>()
+const SESSION_REVISION = 'etf-auth-session-revision'
+let localRevision = ''
+
+// 쓰기 실패 때 남아 있던 공유 값은 새 로컬 로그인의 키로 쓰지 않는다.
+let unpublishedSharedRevision: string | undefined
+
+function readSharedRevision(): string {
+  try {
+    return window.localStorage.getItem(SESSION_REVISION) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+/** 공유·로컬 변경과 알림 대상 로그인 키를 함께 보관한다. 토큰·회원 정보는 넣지 않는다 */
+export function getAuthSessionRevision(): string {
+  const shared = readSharedRevision()
+  const sessionKey = shared === unpublishedSharedRevision ? localRevision : shared || localRevision
+  return JSON.stringify([shared, localRevision, sessionKey])
+}
+
+export function markAuthSessionChanged() {
+  localRevision = crypto.randomUUID()
+  try {
+    window.localStorage.setItem(SESSION_REVISION, localRevision)
+    unpublishedSharedRevision = undefined
+  } catch {
+    // 이전 공유 값을 새 로그인으로 오인하지 않되 이후 다른 탭의 공유 변경은 관찰한다.
+    unpublishedSharedRevision = readSharedRevision()
+  }
+}
+
+/** 탭마다 다른 로컬 표식은 제외하고 알림이 대상으로 삼은 로그인만 식별한다 */
+export function getAuthSessionKey(revision: string): string {
+  const [, , sessionKey] = JSON.parse(revision) as [string, string, string]
+  return sessionKey
+}
+
+const listeners = new Set<(loggedOutSession?: string) => void>()
 let channel: BroadcastChannel | undefined
 let pending: Promise<unknown> = Promise.resolve()
 
@@ -18,12 +56,23 @@ export function withAuthSessionLock<T>(operation: () => Promise<T>): Promise<T> 
   return result
 }
 
-export function onAuthSessionChange(listener: () => void): () => void {
+export function onAuthSessionChange(listener: (loggedOutSession?: string) => void): () => void {
   listeners.add(listener)
   if (!channel && typeof window.BroadcastChannel !== 'undefined') {
     channel = new window.BroadcastChannel(SESSION_CHANNEL)
     channel.onmessage = (event: MessageEvent<unknown>) => {
       if (event.data === 'changed') for (const notify of listeners) notify()
+      const data = event.data
+      if (
+        data &&
+        typeof data === 'object' &&
+        'type' in data &&
+        data.type === 'logout' &&
+        'sessionKey' in data &&
+        typeof data.sessionKey === 'string'
+      ) {
+        for (const notify of listeners) notify(data.sessionKey)
+      }
     }
   }
   return () => {
@@ -38,4 +87,8 @@ export function onAuthSessionChange(listener: () => void): () => void {
 export function announceAuthSessionChange() {
   // Access 토큰이나 사용자 정보는 다른 탭에도 전달하지 않는다.
   channel?.postMessage('changed')
+}
+
+export function announceAuthSessionLogout(revision: string) {
+  channel?.postMessage({ type: 'logout', sessionKey: getAuthSessionKey(revision) })
 }
