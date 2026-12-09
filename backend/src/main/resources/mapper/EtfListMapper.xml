@@ -13,17 +13,20 @@
 		LEFT JOIN etf_fee f ON f.ticker = e.ticker
 		LEFT JOIN etf_risk_level r ON r.ticker = e.ticker
 		WHERE e.listing_status = 'LISTED'
-		<!-- 정렬 (MVP-L08, EtfListSort). 기준 값이 비면 방향과 상관없이 맨 아래, 마지막 키는 종목코드다 (ADR 0013) -->
+		<!-- 정렬 (MVP-L08, EtfListSort). 기준 값이 비면 방향과 상관없이 맨 아래, 마지막 키는 종목코드다 (ADR 0013).
+		     종가 미갱신 행은 응답에서 등락률·거래대금을 비우므로(EtfListItem) 정렬에서도 빈 값으로 본다 -->
 		ORDER BY
 		<choose>
 			<when test="sort == @com.ssafy.etf.etf.EtfListSort@TOTAL_FEE_ASC">
 				(f.total_fee IS NULL) ASC, f.total_fee ASC,
 			</when>
 			<when test="sort == @com.ssafy.etf.etf.EtfListSort@CHANGE_RATE_DESC">
-				(p.change_rate IS NULL) ASC, p.change_rate DESC,
+				(CASE WHEN p.is_stale THEN NULL ELSE p.change_rate END IS NULL) ASC,
+				CASE WHEN p.is_stale THEN NULL ELSE p.change_rate END DESC,
 			</when>
 			<when test="sort == @com.ssafy.etf.etf.EtfListSort@TRADE_VALUE_DESC">
-				(p.trade_value IS NULL) ASC, p.trade_value DESC,
+				(CASE WHEN p.is_stale THEN NULL ELSE p.trade_value END IS NULL) ASC,
+				CASE WHEN p.is_stale THEN NULL ELSE p.trade_value END DESC,
 			</when>
 			<otherwise>
 				(p.net_assets IS NULL) ASC, p.net_assets DESC,

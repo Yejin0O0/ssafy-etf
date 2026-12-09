@@ -183,6 +183,19 @@ class EtfListFlowTest {
 			.containsExactly("D27001", "D27004", "D27005", "D27003", "D27002");
 	}
 
+	@Test
+	@DisplayName("종가 미갱신 ETF는 등락률·거래대금이 저장돼 있어도 비운 값으로 보고 두 정렬에서 맨 아래에 종목코드순이다")
+	void ordersStaleEtfsLastByChangeRateAndTradeValue() {
+		priced("D29001", null, "0.5", 900L);
+		priced("D29002", null, "8.8", 4000L);
+		priced("D29003", null, "-1.0", 100L);
+		priced("D29004", null, "9.9", 5000L);
+		jdbc.update("UPDATE etf_current_price SET is_stale = true WHERE ticker IN ('D29002', 'D29004')");
+
+		assertThat(tickers(EtfListSort.CHANGE_RATE_DESC)).containsExactly("D29001", "D29003", "D29002", "D29004");
+		assertThat(tickers(EtfListSort.TRADE_VALUE_DESC)).containsExactly("D29001", "D29003", "D29002", "D29004");
+	}
+
 	@ParameterizedTest
 	@EnumSource(EtfListSort.class)
 	@DisplayName("어떤 정렬에서도 레버리지·인버스·단기 자금용·같은 기초지수 ETF를 빼거나 묶지 않는다")
