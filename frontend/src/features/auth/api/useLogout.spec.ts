@@ -5,7 +5,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { ApiError, http } from '@/shared/api'
 import { useAuthStore } from '../stores/useAuthStore'
-import { withAuthSessionLock } from './authSession'
+import { getAuthSessionRevision, markAuthSessionChanged, withAuthSessionLock } from './authSession'
 import { useLogout } from './useLogout'
 import { useLogin } from './useLogin'
 
@@ -119,6 +119,83 @@ describe('useLogout', () => {
     expect(useAuthStore().accessToken).toBe('new-account')
     expect(queries.getQueryData(['my-info', 1])).toEqual({ nickname: '테스트회원' })
     expect(push).not.toHaveBeenCalled()
+  })
+
+  it('기존 공유 표식은 읽히고 쓰기만 실패해도 대기하던 로그아웃이 새 로그인을 지킨다', async () => {
+    window.localStorage.setItem('etf-auth-session-revision', 'old-login')
+    useAuthStore().setAccessToken('old-account')
+    vi.spyOn(window.localStorage, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError')
+    })
+    let finishLogin!: (value: { data: { accessToken: string } }) => void
+    const post = vi
+      .spyOn(http, 'post')
+      .mockResolvedValue({ status: 204 })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishLogin = resolve
+          }),
+      )
+    const loggingIn = login.mutateAsync({ email: 'test@example.com', password: 'password1!' })
+    await flushPromises()
+    const pending = logout.mutateAsync()
+    await flushPromises()
+    finishLogin({ data: { accessToken: 'new-account' } })
+    await loggingIn
+    await pending
+    expect(post).toHaveBeenCalledTimes(1)
+    expect(useAuthStore().accessToken).toBe('new-account')
+    expect(push).not.toHaveBeenCalled()
+  })
+
+  it('다른 탭의 새 쿠키로 재발급한 뒤에는 새 표식으로 로그아웃한다', async () => {
+    const auth = useAuthStore()
+    window.localStorage.setItem('etf-auth-session-revision', 'new-login')
+    vi.spyOn(http, 'post').mockResolvedValue({
+      data: { accessToken: 'refreshed-access' },
+      status: 204,
+    })
+    const generation = auth.generation
+    await auth.refresh()
+    expect(auth.sessionRevision).toBe(getAuthSessionRevision())
+    expect(auth.generation).toBe(generation + 1)
+    await logout.mutateAsync()
+    expect(auth.accessToken).toBeNull()
+    expect(push).toHaveBeenCalledWith('/')
+  })
+
+  it('같은 로그인의 재발급은 실제 API를 거쳐도 인증 세대를 유지한다', async () => {
+    vi.spyOn(http, 'post').mockResolvedValue({ data: { accessToken: 'refreshed-access' } })
+    const auth = useAuthStore()
+    const generation = auth.generation
+    const revision = auth.sessionRevision
+    await auth.refresh()
+    expect(auth.accessToken).toBe('refreshed-access')
+    expect(auth.sessionRevision).toBe(revision)
+    expect(auth.generation).toBe(generation)
+  })
+
+  it('재발급 잠금을 넘긴 직후 새 로그인 표식이 생기면 이전 응답에 새 표식을 붙이지 않는다', async () => {
+    let finish!: (value: { data: { accessToken: string } }) => void
+    vi.spyOn(http, 'post').mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    )
+    const auth = useAuthStore()
+    const originalRevision = auth.sessionRevision
+    const refreshed = auth.refresh().catch((error: unknown) => error)
+    await flushPromises()
+    const successor = withAuthSessionLock(async () => {
+      markAuthSessionChanged()
+    })
+    finish({ data: { accessToken: 'old-family-access' } })
+    await successor
+    expect(await refreshed).toMatchObject({ code: 'ERR_CANCELED' })
+    expect(auth.accessToken).toBe('access')
+    expect(auth.sessionRevision).toBe(originalRevision)
   })
 
   it('다른 탭의 변경 알림보다 잠금을 먼저 얻어도 공유 표식으로 새 로그인을 보호한다', async () => {

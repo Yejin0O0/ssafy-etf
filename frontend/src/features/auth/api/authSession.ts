@@ -7,9 +7,9 @@ let localRevision = ''
 /** 토큰·회원 정보 없이 쿠키를 교체한 로그인만 식별한다. 채널 메시지 도착을 기다리지 않고 읽는다 */
 export function getAuthSessionRevision(): string {
   try {
-    return window.localStorage.getItem(SESSION_REVISION) ?? localRevision
+    return JSON.stringify([window.localStorage.getItem(SESSION_REVISION) ?? '', localRevision])
   } catch {
-    return localRevision
+    return JSON.stringify(['', localRevision])
   }
 }
 
@@ -22,7 +22,13 @@ export function markAuthSessionChanged() {
   }
 }
 
-const listeners = new Set<() => void>()
+/** 탭마다 다른 로컬 표식은 제외하고 알림이 대상으로 삼은 로그인만 식별한다 */
+export function getAuthSessionKey(revision: string): string {
+  const [shared, local] = JSON.parse(revision) as [string, string]
+  return shared || local
+}
+
+const listeners = new Set<(loggedOutSession?: string) => void>()
 let channel: BroadcastChannel | undefined
 let pending: Promise<unknown> = Promise.resolve()
 
@@ -39,12 +45,23 @@ export function withAuthSessionLock<T>(operation: () => Promise<T>): Promise<T> 
   return result
 }
 
-export function onAuthSessionChange(listener: () => void): () => void {
+export function onAuthSessionChange(listener: (loggedOutSession?: string) => void): () => void {
   listeners.add(listener)
   if (!channel && typeof window.BroadcastChannel !== 'undefined') {
     channel = new window.BroadcastChannel(SESSION_CHANNEL)
     channel.onmessage = (event: MessageEvent<unknown>) => {
       if (event.data === 'changed') for (const notify of listeners) notify()
+      const data = event.data
+      if (
+        data &&
+        typeof data === 'object' &&
+        'type' in data &&
+        data.type === 'logout' &&
+        'sessionKey' in data &&
+        typeof data.sessionKey === 'string'
+      ) {
+        for (const notify of listeners) notify(data.sessionKey)
+      }
     }
   }
   return () => {
@@ -59,4 +76,8 @@ export function onAuthSessionChange(listener: () => void): () => void {
 export function announceAuthSessionChange() {
   // Access 토큰이나 사용자 정보는 다른 탭에도 전달하지 않는다.
   channel?.postMessage('changed')
+}
+
+export function announceAuthSessionLogout(revision: string) {
+  channel?.postMessage({ type: 'logout', sessionKey: getAuthSessionKey(revision) })
 }

@@ -1,6 +1,6 @@
 import type { components } from '@/shared/api/schema'
 import { ApiError, apiPath, http } from '@/shared/api'
-import { markAuthSessionChanged, withAuthSessionLock } from './authSession'
+import { getAuthSessionRevision, markAuthSessionChanged, withAuthSessionLock } from './authSession'
 
 export type SignupRequest = components['schemas']['SignupRequest']
 export type LoginRequest = components['schemas']['LoginRequest']
@@ -97,9 +97,13 @@ export async function logout(): Promise<void> {
   await http.post(apiPath('post', '/api/v1/auth/logout'), undefined, { skipAuthRefresh: true })
 }
 
-export async function refreshAccessToken(): Promise<AccessTokenResponse> {
+export async function refreshAccessToken(
+  onSessionRevision?: (revision: string) => void,
+): Promise<AccessTokenResponse> {
   return withAuthSessionLock(async () => {
     const { data } = await http.post<AccessTokenResponse>(apiPath('post', '/api/v1/auth/refresh'))
+    // 다음 로그인에 잠금을 넘기기 전에 이 응답의 쿠키와 연결된 표식을 확보한다.
+    onSessionRevision?.(getAuthSessionRevision())
     return data
   })
 }

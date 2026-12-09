@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { announceAuthSessionChange, onAuthSessionChange, withAuthSessionLock } from './authSession'
+import {
+  getAuthSessionRevision,
+  markAuthSessionChanged,
+  announceAuthSessionChange,
+  onAuthSessionChange,
+  withAuthSessionLock,
+} from './authSession'
 
 let unsubscribe: (() => void) | undefined
 afterEach(() => {
@@ -10,6 +16,22 @@ afterEach(() => {
 })
 
 describe('인증 세션 조정', () => {
+  it('쓰기 실패 뒤에도 로컬 변경과 이후 다른 탭의 공유 변경을 모두 감지한다', () => {
+    let shared = 'old-login'
+    vi.stubGlobal('localStorage', {
+      getItem: () => shared,
+      setItem: () => {
+        throw new DOMException('full', 'QuotaExceededError')
+      },
+    })
+    const before = getAuthSessionRevision()
+    markAuthSessionChanged()
+    const afterLocal = getAuthSessionRevision()
+    expect(afterLocal).not.toBe(before)
+    shared = 'other-tab-login'
+    expect(getAuthSessionRevision()).not.toBe(afterLocal)
+  })
+
   it('브라우저의 같은 배타 잠금으로 인증 쿠키 응답을 직렬화한다', async () => {
     const request = vi.fn<(name: string, operation: () => Promise<string>) => Promise<string>>(
       async (_name, operation) => operation(),
