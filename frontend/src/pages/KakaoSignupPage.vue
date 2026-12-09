@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 import { KakaoSignupForm, takeReturnTo, usePendingKakaoSignup } from '@/features/auth'
 import { ApiError, getErrorMessage } from '@/shared/api'
@@ -9,7 +9,9 @@ import BaseButton from '@/shared/components/BaseButton.vue'
 import BaseErrorState from '@/shared/components/BaseErrorState.vue'
 
 const router = useRouter()
-const pending = usePendingKakaoSignup()
+const route = useRoute()
+const attemptId = typeof route.query.attemptId === 'string' ? route.query.attemptId : ''
+const pending = usePendingKakaoSignup(attemptId)
 
 const NAV = [{ to: '/community', label: '커뮤니티' }]
 

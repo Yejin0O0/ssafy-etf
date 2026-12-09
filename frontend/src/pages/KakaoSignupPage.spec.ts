@@ -9,7 +9,10 @@ import { ApiError, createQueryClient, http } from '@/shared/api'
 import KakaoSignupPage from './KakaoSignupPage.vue'
 
 const { replace } = vi.hoisted(() => ({ replace: vi.fn<(to: string) => void>() }))
-vi.mock('vue-router', () => ({ useRouter: () => ({ replace }) }))
+vi.mock('vue-router', () => ({
+  useRouter: () => ({ replace }),
+  useRoute: () => ({ query: { attemptId: 'attempt-1' } }),
+}))
 
 const SIGNUP = '/api/v1/auth/kakao/signup'
 // 가입용 쿠키 확인과 닉네임 확인은 GET, 가입은 POST다
@@ -83,6 +86,7 @@ afterEach(() => vi.useRealTimers())
 describe('카카오 가입 동의 화면', () => {
   it('닉네임을 쓸 수 있고 세 가지에 모두 동의해야 가입한다', async () => {
     const wrapper = await mountPage()
+    expect(http.get).toHaveBeenCalledWith(SIGNUP, { params: { attemptId: 'attempt-1' } })
     await typeNickname(wrapper, '투자자1')
     await agree(wrapper, 2)
     expect(button(wrapper, '가입하기').attributes('disabled')).toBeDefined()

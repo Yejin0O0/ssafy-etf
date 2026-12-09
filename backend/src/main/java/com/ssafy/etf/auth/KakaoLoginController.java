@@ -2,7 +2,6 @@ package com.ssafy.etf.auth;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -14,6 +13,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * 카카오 로그인 마무리 (MVP-A02). 콜백에서 받은 로그인용 쿠키를 토큰으로 바꾼다.
@@ -39,16 +40,26 @@ public class KakaoLoginController {
 	@ApiResponse(responseCode = "401", description = "AUTH_OAUTH_FAILED(쿠키 없음, 만료, 시도 불일치, 회원 없음)")
 	@PostMapping("/api/v1/auth/kakao/login")
 	public ResponseEntity<AccessTokenResponse> login(
-		@Parameter(hidden = true)
-		@CookieValue(name = KakaoLoginCookie.NAME, required = false)
-		String cookie, @RequestParam(required = false) String attemptId) {
+		@Parameter(hidden = true) HttpServletRequest request, @RequestParam(required = false) String attemptId) {
+		if (!KakaoLoginCookie.validAttemptId(attemptId)) {
+			throw new BusinessException(AuthErrorCode.AUTH_OAUTH_FAILED, "카카오 로그인부터 다시 해 주세요.");
+		}
+		String cookie = null;
+		if (request.getCookies() != null) {
+			for (Cookie candidate : request.getCookies()) {
+				if (KakaoLoginCookie.name(attemptId).equals(candidate.getName())) {
+					cookie = candidate.getValue();
+					break;
+				}
+			}
+		}
 		var member = loginCookie.kakaoUserId(cookie, attemptId)
 			.flatMap(memberService::findKakaoMember)
 			.orElseThrow(() -> new BusinessException(AuthErrorCode.AUTH_OAUTH_FAILED, "카카오 로그인부터 다시 해 주세요."));
 		LoginTokens tokens = loginTokenService.issue(member.memberId(), member.role());
 		return ResponseEntity.ok()
 			.header(HttpHeaders.SET_COOKIE, RefreshTokenCookie.of(tokens.refreshToken()).toString())
-			.header(HttpHeaders.SET_COOKIE, loginCookie.expired().toString())
+			.header(HttpHeaders.SET_COOKIE, loginCookie.expired(attemptId).toString())
 			.body(new AccessTokenResponse(tokens.accessToken()));
 	}
 }

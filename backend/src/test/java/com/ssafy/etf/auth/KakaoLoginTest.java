@@ -48,6 +48,8 @@ class KakaoLoginTest {
 	private MockMvc mockMvc;
 	@Autowired
 	private LoginTokenService loginTokenService;
+	@Autowired
+	private KakaoSignupCookie signupCookie;
 	@MockitoBean
 	private MemberService memberService;
 
@@ -95,7 +97,7 @@ class KakaoLoginTest {
 		assertThat(response.getCookie("refreshToken")).isNull();
 		then(loginTokenService).should(never()).issue(anyLong(), any());
 		assertThat(response.getHeaders(HttpHeaders.SET_COOKIE))
-			.anySatisfy(cookie -> assertThat(cookie).startsWith("kakaoLogin=")
+			.anySatisfy(cookie -> assertThat(cookie).startsWith("kakaoLogin_")
 				.contains("HttpOnly", "Secure", "SameSite=Strict", "Max-Age=60", "Path=/api/v1/auth"));
 		assertThat(response.getCookie(STATE_COOKIE).getMaxAge()).isZero();
 		// 앞서 동의 화면을 닫고 남은 가입용 쿠키는 로그인할 때 지운다
@@ -111,7 +113,9 @@ class KakaoLoginTest {
 
 		MockHttpServletResponse response = perform(callback(started).param("code", "auth-code"));
 
-		assertThat(response.getRedirectedUrl()).isEqualTo("/signup/kakao");
+		assertThat(response.getRedirectedUrl()).startsWith("/signup/kakao?attemptId=");
+		String attempt = UriComponentsBuilder.fromUriString(response.getRedirectedUrl()).build().getQueryParams().getFirst("attemptId");
+		assertThat(signupCookie.pending(response.getCookie("kakaoSignup").getValue()).orElseThrow().attemptId()).isEqualTo(attempt);
 		assertThat(response.getHeaders(HttpHeaders.SET_COOKIE))
 			.anySatisfy(cookie -> assertThat(cookie).startsWith("kakaoSignup=")
 				.contains("HttpOnly", "Secure", "SameSite=Strict", "Max-Age=600", "Path=/api/v1/auth"));

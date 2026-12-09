@@ -121,7 +121,7 @@ export interface paths {
         };
         /**
          * 카카오 가입 대기 확인
-         * @description 가입용 쿠키가 아직 유효한지 본다. 동의 화면에 들어올 때 부른다.
+         * @description 가입용 쿠키와 콜백의 시도 번호가 일치하고 아직 유효한지 본다. 동의 화면에 들어올 때 부른다.
          */
         get: operations["checkPendingSignup"];
         put?: never;
@@ -1149,7 +1149,9 @@ export interface operations {
     };
     checkPendingSignup: {
         parameters: {
-            query?: never;
+            query?: {
+                attemptId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;

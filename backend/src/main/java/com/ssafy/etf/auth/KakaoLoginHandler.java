@@ -46,8 +46,9 @@ class KakaoLoginHandler implements AuthenticationSuccessHandler, AuthenticationF
 		String kakaoUserId = authentication.getName();
 		try {
 			if (memberService.findKakaoMember(kakaoUserId).isEmpty()) {
-				response.addHeader(HttpHeaders.SET_COOKIE, signupCookie.issue(kakaoUserId).toString());
-				redirect(response, CONSENT);
+				String attemptId = UUID.randomUUID().toString();
+				response.addHeader(HttpHeaders.SET_COOKIE, signupCookie.issue(kakaoUserId, attemptId).toString());
+				redirect(response, CONSENT + "?attemptId=" + attemptId);
 				return;
 			}
 			// Refresh는 FE가 세션 잠금 안에서 부르는 로그인 마무리 요청에서 준다 (KakaoLoginController)

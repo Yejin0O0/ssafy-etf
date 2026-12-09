@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
 @Component
 class KakaoLoginCookie {
 
-	static final String NAME = "kakaoLogin";
+	static final String NAME_PREFIX = "kakaoLogin_";
 	static final Duration TTL = Duration.ofMinutes(1);
 	private static final String USE = "login";
 	private static final String KAKAO_USER_ID_CLAIM = "kakaoUserId";
@@ -30,11 +30,11 @@ class KakaoLoginCookie {
 	}
 
 	ResponseCookie issue(String kakaoUserId, String attemptId) {
-		return cookie(token.issue(USE, Map.of(KAKAO_USER_ID_CLAIM, kakaoUserId, ATTEMPT_ID_CLAIM, attemptId), TTL), TTL);
+		return cookie(attemptId, token.issue(USE, Map.of(KAKAO_USER_ID_CLAIM, kakaoUserId, ATTEMPT_ID_CLAIM, attemptId), TTL), TTL);
 	}
 
-	ResponseCookie expired() {
-		return cookie("", Duration.ZERO);
+	ResponseCookie expired(String attemptId) {
+		return cookie(attemptId, "", Duration.ZERO);
 	}
 
 	/** 쿠키가 없거나 위조·만료됐으면 비어 있다. */
@@ -49,8 +49,16 @@ class KakaoLoginCookie {
 		});
 	}
 
-	private static ResponseCookie cookie(String value, Duration maxAge) {
-		return ResponseCookie.from(NAME, value)
+	static boolean validAttemptId(String attemptId) {
+		return attemptId != null && attemptId.matches("[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}");
+	}
+
+	static String name(String attemptId) {
+		return NAME_PREFIX + attemptId;
+	}
+
+	private static ResponseCookie cookie(String attemptId, String value, Duration maxAge) {
+		return ResponseCookie.from(name(attemptId), value)
 			.httpOnly(true).secure(true).sameSite("Strict").path(RefreshTokenCookie.PATH).maxAge(maxAge).build();
 	}
 }

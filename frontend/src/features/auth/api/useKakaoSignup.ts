@@ -10,10 +10,10 @@ import {
 import { authKeys } from './authKeys'
 
 /** 동의 화면에 들어올 때 가입용 쿠키가 유효한지 본다. 쿠키는 HttpOnly라 서버에 묻는다 */
-export function usePendingKakaoSignup() {
+export function usePendingKakaoSignup(attemptId: string) {
   return useQuery({
-    queryKey: authKeys.pendingKakaoSignup(),
-    queryFn: async () => (await checkKakaoSignup()).signupAttemptId,
+    queryKey: authKeys.pendingKakaoSignup(attemptId),
+    queryFn: async () => (await checkKakaoSignup(attemptId)).signupAttemptId,
     // 화면을 연 때의 시도 번호를 지킨다. 다시 읽으면 다른 카카오 인증에 동의를 적용할 수 있다
     staleTime: Infinity,
     gcTime: 0,

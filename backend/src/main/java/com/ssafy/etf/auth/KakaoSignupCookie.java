@@ -5,7 +5,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
 
 import org.springframework.http.ResponseCookie;
 import org.springframework.stereotype.Component;
@@ -29,9 +28,9 @@ class KakaoSignupCookie {
 		this.token = new SignedCookieToken(properties, clock);
 	}
 
-	ResponseCookie issue(String kakaoUserId) {
+	ResponseCookie issue(String kakaoUserId, String attemptId) {
 		Map<String, String> claims = Map.of(KAKAO_USER_ID_CLAIM, kakaoUserId,
-			ATTEMPT_ID_CLAIM, UUID.randomUUID().toString());
+			ATTEMPT_ID_CLAIM, attemptId);
 		return cookie(token.issue(USE, claims, TTL), TTL);
 	}
 

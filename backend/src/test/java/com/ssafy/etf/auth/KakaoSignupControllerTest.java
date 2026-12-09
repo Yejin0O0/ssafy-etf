@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -70,10 +71,21 @@ class KakaoSignupControllerTest {
 	void confirmsPendingSignup() throws Exception {
 		Cookie cookie = cookie("7400001");
 
-		mockMvc.perform(get(SIGNUP).cookie(cookie))
+		mockMvc.perform(get(SIGNUP).param("attemptId", attemptId(cookie)).cookie(cookie))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.signupAttemptId").value(attemptId(cookie)))
 			.andExpect(content().string(not(containsString("7400001"))));
+	}
+
+	@Test
+	@DisplayName("첫 확인 전에 다른 콜백이 쿠키를 교체하면 동의 화면을 열지 않는다")
+	void rejectsOtherAttemptBeforeFirstGet() throws Exception {
+		Cookie first = cookie("7400001");
+		Cookie second = cookie("7400002");
+		assertExpired(get(SIGNUP).param("attemptId", attemptId(first)).cookie(second));
+		mockMvc.perform(get(SIGNUP).param("attemptId", attemptId(second)).cookie(second))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.signupAttemptId").value(attemptId(second)));
+		then(signupService).should(never()).signupWithKakao(any(), any());
 	}
 
 	@Test
@@ -149,7 +161,7 @@ class KakaoSignupControllerTest {
 	}
 
 	private Cookie cookie(String kakaoUserId) {
-		return new Cookie("kakaoSignup", signupCookie.issue(kakaoUserId).getValue());
+		return new Cookie("kakaoSignup", signupCookie.issue(kakaoUserId, UUID.randomUUID().toString()).getValue());
 	}
 
 	private String attemptId(Cookie cookie) {

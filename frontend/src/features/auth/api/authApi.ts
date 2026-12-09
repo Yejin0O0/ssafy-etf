@@ -62,9 +62,10 @@ export async function loginWithKakao(attemptId: string): Promise<AccessTokenResp
   })
 }
 
-export async function checkKakaoSignup(): Promise<KakaoPendingSignupResponse> {
+export async function checkKakaoSignup(attemptId: string): Promise<KakaoPendingSignupResponse> {
   const { data } = await http.get<KakaoPendingSignupResponse>(
     apiPath('get', '/api/v1/auth/kakao/signup'),
+    { params: { attemptId } },
   )
   return data
 }

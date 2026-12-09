@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ssafy.etf.global.exception.BusinessException;
@@ -34,15 +35,19 @@ public class KakaoSignupController {
 		this.signupCookie = signupCookie;
 	}
 
-	@Operation(summary = "카카오 가입 대기 확인", description = "가입용 쿠키가 아직 유효한지 본다. 동의 화면에 들어올 때 부른다.")
+	@Operation(summary = "카카오 가입 대기 확인", description = "가입용 쿠키와 콜백의 시도 번호가 일치하고 아직 유효한지 본다. 동의 화면에 들어올 때 부른다.")
 	@ApiResponse(responseCode = "200", description = "가입할 수 있다")
 	@ApiResponse(responseCode = "410", description = "AUTH_KAKAO_SIGNUP_EXPIRED(쿠키 없음, 만료). 카카오 로그인부터 다시 한다")
 	@GetMapping(SIGNUP)
 	public KakaoPendingSignupResponse checkPendingSignup(
 		@Parameter(hidden = true)
 		@CookieValue(name = KakaoSignupCookie.NAME, required = false)
-		String cookie) {
-		return new KakaoPendingSignupResponse(requirePending(cookie).attemptId());
+		String cookie, @RequestParam(required = false) String attemptId) {
+		KakaoSignupCookie.Pending pending = requirePending(cookie);
+		if (attemptId == null || !attemptId.equals(pending.attemptId())) {
+			throw expired();
+		}
+		return new KakaoPendingSignupResponse(pending.attemptId());
 	}
 
 	@Operation(summary = "카카오 회원가입", description = "가입용 쿠키의 카카오 회원번호로 계정을 만들고 바로 로그인 상태로 만든다. "
