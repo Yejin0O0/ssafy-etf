@@ -5,7 +5,10 @@ import java.util.Map;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
-/** 일반 목록의 한 행. 필드 이름·모양은 관심 ETF 목록 행과 같다. 비율은 소수, 금액은 원 단위다. */
+/**
+ * 일반 목록의 한 행. 필드 이름·모양은 관심 ETF 목록 행과 같고, 거래대금순 정렬에서만 보이는 거래대금이 더 있다(MVP-L01 보충).
+ * 비율은 소수, 금액은 원 단위다.
+ */
 public record EtfListItem(
 	@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String ticker,
 	@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String name,
@@ -21,6 +24,7 @@ public record EtfListItem(
 	@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "순자산총액, 원") Long netAssets,
 	@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "최근 거래일 종가, 원") Long closePrice,
 	@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "등락률") BigDecimal changeRate,
+	@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "거래대금, 원") Long tradeValue,
 	@Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "종가 미갱신") boolean stale,
 	@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Map<String, MissingReason> missingReasons) {
 
@@ -28,7 +32,8 @@ public record EtfListItem(
 		boolean stale = Boolean.TRUE.equals(row.getStale());
 		return new EtfListItem(row.getTicker(), row.getName(), row.getAssetClass(), row.getRegion(),
 			row.getYieldMultiple(), row.getShortTermCash(), row.getRiskLevel(), EtfRowValues.ratio(row.getTotalFee()),
-			row.getNetAssets(), row.getClosePrice(), stale ? null : EtfRowValues.ratio(row.getChangeRate()), stale,
+			row.getNetAssets(), row.getClosePrice(), stale ? null : EtfRowValues.ratio(row.getChangeRate()),
+			stale ? null : row.getTradeValue(), stale,
 			EtfRowValues.missingReasons(row.getRiskLevel(), row.getRiskMissingReason()));
 	}
 }

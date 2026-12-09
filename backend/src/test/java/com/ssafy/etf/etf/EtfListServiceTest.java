@@ -127,6 +127,22 @@ class EtfListServiceTest {
 		assertThat(EtfListSort.fromParam(EtfListSort.DEFAULT_PARAM)).isEqualTo(EtfListSort.NET_ASSETS_DESC);
 	}
 
+	@Test
+	@DisplayName("행에 거래대금(원)을 담고, 종가 미갱신 행은 거래대금을 비운다")
+	void returnsTradeValueAndBlanksItWhenStale() {
+		EtfListRow fresh = row("D00001");
+		fresh.setTradeValue(188_500_000_000L);
+		fresh.setStale(false);
+		EtfListRow stale = row("D00002");
+		stale.setTradeValue(5_000L);
+		stale.setStale(true);
+		given(mapper.countListed()).willReturn(2L);
+		given(mapper.findPage(EtfListSort.TRADE_VALUE_DESC, 0L, 20)).willReturn(List.of(fresh, stale));
+
+		assertThat(service.list(EtfListSort.TRADE_VALUE_DESC, 0, 20, null).items()).extracting(EtfListItem::tradeValue)
+			.containsExactly(188_500_000_000L, null);
+	}
+
 	private static EtfListRow row(String ticker) {
 		EtfListRow row = new EtfListRow();
 		row.setTicker(ticker);

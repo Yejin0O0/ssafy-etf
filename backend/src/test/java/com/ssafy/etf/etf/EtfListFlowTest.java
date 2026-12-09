@@ -96,7 +96,7 @@ class EtfListFlowTest {
 	}
 
 	@Test
-	@DisplayName("행 값과 공개 기준일을 반환한다. 비율은 소수이고, 종가 미갱신 행은 등락률이 null이다")
+	@DisplayName("행 값과 공개 기준일을 반환한다. 비율은 소수이고, 종가 미갱신 행은 등락률·거래대금이 null이다")
 	void returnsRowValuesAndBaseDate() {
 		etf("D24001", "LISTED");
 		etf("D24002", "LISTED");
@@ -130,11 +130,13 @@ class EtfListFlowTest {
 		assertThat(fresh.netAssets()).isEqualTo(500000000L);
 		assertThat(fresh.closePrice()).isEqualTo(12345L);
 		assertThat(fresh.changeRate()).isEqualByComparingTo("0.0125");
+		assertThat(fresh.tradeValue()).isEqualTo(100000L);
 		assertThat(fresh.stale()).isFalse();
 		assertThat(fresh.missingReasons()).isEmpty();
 		assertThat(stale.stale()).isTrue();
 		assertThat(stale.closePrice()).isEqualTo(10234L);
 		assertThat(stale.changeRate()).isNull();
+		assertThat(stale.tradeValue()).isNull();
 		assertThat(stale.riskLevel()).isNull();
 		assertThat(stale.missingReasons())
 			.containsExactly(Map.entry(EtfMissingKeys.RISK_LEVEL, MissingReason.CHECKING));

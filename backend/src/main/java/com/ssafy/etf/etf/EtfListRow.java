@@ -17,6 +17,7 @@ public class EtfListRow {
 	private Long netAssets;
 	private Long closePrice;
 	private BigDecimal changeRate;
+	private Long tradeValue;
 	private Boolean stale;
 
 	public String getTicker() {
@@ -113,6 +114,14 @@ public class EtfListRow {
 
 	public void setChangeRate(BigDecimal changeRate) {
 		this.changeRate = changeRate;
+	}
+
+	public Long getTradeValue() {
+		return tradeValue;
+	}
+
+	public void setTradeValue(Long tradeValue) {
+		this.tradeValue = tradeValue;
 	}
 
 	public Boolean getStale() {
