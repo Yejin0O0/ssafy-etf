@@ -1,7 +1,10 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { useAuthStore } from '@/features/auth'
+import { http } from '@/shared/api'
 import router from './index'
+
+afterEach(() => vi.restoreAllMocks())
 
 beforeEach(async () => {
   setActivePinia(createPinia())
@@ -58,5 +61,41 @@ describe('카카오 로그인 라우트', () => {
     useAuthStore().setAccessToken('access')
     await router.push('/signup/kakao')
     expect(router.currentRoute.value.path).toBe('/etfs')
+  })
+})
+
+describe('새로고침 뒤 화면 가드 (MVP-A02)', () => {
+  function pendingRefresh() {
+    let finish!: (response: { data: { accessToken: string } }) => void
+    vi.spyOn(http, 'post').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    )
+    return async (accessToken: string) => {
+      // 재발급은 세션 잠금을 거쳐 비동기로 시작한다
+      await vi.waitFor(() => expect(finish).toBeTypeOf('function'))
+      finish({ data: { accessToken } })
+    }
+  }
+
+  it.each(['/login', '/signup'])(
+    '로그인한 사용자가 새로고침한 뒤 %s에 오면 복원을 기다렸다가 /etfs로 보낸다',
+    async (path) => {
+      const finish = pendingRefresh()
+      void useAuthStore().restore()
+      const navigation = router.push(path)
+      await finish('restored')
+      await navigation
+      expect(router.currentRoute.value.path).toBe('/etfs')
+    },
+  )
+
+  it('복원이 실패하면 비회원으로 /login에 들어온다', async () => {
+    vi.spyOn(http, 'post').mockRejectedValue(new Error('쿠키 없음'))
+    void useAuthStore().restore()
+    await router.push('/login')
+    expect(router.currentRoute.value.name).toBe('login')
   })
 })

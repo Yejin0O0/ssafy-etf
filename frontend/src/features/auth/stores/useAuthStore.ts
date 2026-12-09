@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, onScopeDispose, ref } from 'vue'
 
-import { ApiError, createAuthCanceledError } from '@/shared/api'
+import { ApiError, createAuthCanceledError, isRequestCanceled } from '@/shared/api'
 import { refreshAccessToken } from '../api/authApi'
 import {
   announceAuthSessionChange,
@@ -11,12 +11,30 @@ import {
   onAuthSessionChange,
 } from '../api/authSession'
 
+/** Access 토큰의 회원 ID(sub). 서명 확인 없이 같은 계정인지 비교하는 데만 쓴다 */
+function memberIdOf(token: string | null): string | null {
+  const payload = token?.split('.')[1]
+  if (!payload) return null
+  try {
+    const claims: unknown = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')))
+    if (claims && typeof claims === 'object' && 'sub' in claims && typeof claims.sub === 'string')
+      return claims.sub
+  } catch {
+    // 회원 ID를 읽지 못하면 계정 전환으로 보지 않는다
+  }
+  return null
+}
+
 // 로그인 상태 (FE 컨벤션 6절 "인증 토큰과 재발급"). Access 토큰은 메모리에만 둔다.
 export const useAuthStore = defineStore('auth', () => {
   const accessToken = ref<string | null>(null)
   const generation = ref(0)
   const sessionRevision = ref(getAuthSessionRevision())
   const isLoggedIn = computed(() => accessToken.value !== null)
+  let restoring: Promise<void> = Promise.resolve()
+  const accountSwitchListeners = new Set<() => void>()
+  // 다른 탭의 알림을 받기 전 회원. 알림이 이어져도 처음 회원과 비교한다. undefined는 따라가는 중이 아님
+  let memberBeforeChange: string | null | undefined
 
   onScopeDispose(
     onAuthSessionChange((loggedOutSession) => {
@@ -25,13 +43,56 @@ export const useAuthStore = defineStore('auth', () => {
         loggedOutSession !== getAuthSessionKey(sessionRevision.value)
       )
         return
+      if (memberBeforeChange === undefined) memberBeforeChange = memberIdOf(accessToken.value)
+      // 알림 전에 시작한 요청 결과는 세대가 바뀌어 버려진다
       generation.value++
       accessToken.value = null
+      void followSharedSession()
     }),
   )
 
+  /** 공유 Refresh 쿠키로 다른 탭이 바꾼 로그인을 따른다. 끝난 로그인이면 비로그인으로 둔다 */
+  async function followSharedSession() {
+    let token: string
+    try {
+      token = await refresh()
+    } catch (error) {
+      // 더 새 알림이나 이 탭의 로그인·로그아웃이 이어받았으면 그쪽이 정리한다
+      if (isRequestCanceled(error)) return
+      // 로그인이 끝났거나(401) 네트워크 오류다. 다른 탭에 로그아웃을 알리지 않고 이 탭만 비로그인으로 둔다
+      memberBeforeChange = undefined
+      return
+    }
+    const previous = memberBeforeChange
+    memberBeforeChange = undefined
+    const current = memberIdOf(token)
+    if (previous && current && previous !== current)
+      for (const notify of accountSwitchListeners) notify()
+  }
+
+  /** 앱 시작 시 공유 Refresh 쿠키로 로그인을 복원한다. 실패하면 조용히 비로그인으로 시작한다 */
+  function restore(): Promise<void> {
+    restoring = refresh().then(
+      () => undefined,
+      () => undefined,
+    )
+    return restoring
+  }
+
+  /** 화면 가드가 로그인 여부를 판단하기 전에 시작 복원을 기다린다 */
+  function whenRestored(): Promise<void> {
+    return restoring
+  }
+
+  /** 다른 탭의 로그인으로 다른 계정이 되면 알린다. 화면 이동은 받는 쪽이 한다 */
+  function onAccountSwitch(listener: () => void): () => void {
+    accountSwitchListeners.add(listener)
+    return () => accountSwitchListeners.delete(listener)
+  }
+
   /** 로그인·가입에 성공해 받은 Access 토큰을 둔다. Refresh는 서버가 쿠키로 준다 */
   function setAccessToken(token: string) {
+    memberBeforeChange = undefined
     generation.value++
     accessToken.value = token
     sessionRevision.value = getAuthSessionRevision()
@@ -71,10 +132,22 @@ export const useAuthStore = defineStore('auth', () => {
 
   // 메모리의 로그인 상태만 버린다. 서버 로그아웃과 캐시 정리·화면 이동은 useLogout이 한다
   function logout() {
+    memberBeforeChange = undefined
     generation.value++
     accessToken.value = null
     announceAuthSessionLogout(sessionRevision.value)
   }
 
-  return { accessToken, generation, sessionRevision, isLoggedIn, setAccessToken, refresh, logout }
+  return {
+    accessToken,
+    generation,
+    sessionRevision,
+    isLoggedIn,
+    setAccessToken,
+    refresh,
+    restore,
+    whenRestored,
+    onAccountSwitch,
+    logout,
+  }
 })

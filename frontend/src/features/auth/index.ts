@@ -12,3 +12,4 @@ export {
 export { default as WithdrawalPanel } from './components/WithdrawalPanel.vue'
 export { useMyInfo } from './api/useWithdrawal'
 export { useLogout } from './api/useLogout'
+export { useAccountSwitchNavigation } from './composables/useAccountSwitchNavigation'

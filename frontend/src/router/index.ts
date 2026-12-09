@@ -95,6 +95,9 @@ const router = createRouter({
   ],
 })
 
+// 새로고침 뒤 로그인 복원이 끝나야 비회원 화면 가드(/login 등)와 회원 화면이 로그인 여부를 판단한다 (MVP-A02)
+router.beforeEach(() => useAuthStore().whenRestored())
+
 // 뒤로·앞으로가기로 온 화면인지 기록한다. 일반 목록이 스냅샷 복원과 목록 갱신을 가른다 (MVP-L01·L02·L06·L08 공통)
 trackHistoryRestore(router)
 

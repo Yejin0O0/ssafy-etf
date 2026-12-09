@@ -3,7 +3,13 @@ import { createPinia, setActivePinia } from 'pinia'
 import { ApiError } from '@/shared/api'
 import { useAuthStore } from './useAuthStore'
 import { refreshAccessToken } from '../api/authApi'
-import { announceAuthSessionChange, onAuthSessionChange } from '../api/authSession'
+import {
+  announceAuthSessionChange,
+  announceAuthSessionLogout,
+  getAuthSessionKey,
+  onAuthSessionChange,
+} from '../api/authSession'
+import { NetworkError } from '@/shared/api'
 
 vi.mock('../api/authApi')
 vi.mock('../api/authSession')
@@ -71,11 +77,11 @@ describe('인증 저장소', () => {
   )
 
   it('다른 탭에서 인증을 바꾸면 메모리 토큰과 이전 재발급 결과를 폐기한다', async () => {
-    let finish!: (data: { accessToken: string }) => void
+    const finishes: ((data: { accessToken: string }) => void)[] = []
     vi.mocked(refreshAccessToken).mockImplementation(
       () =>
         new Promise((resolve) => {
-          finish = resolve
+          finishes.push(resolve)
         }),
     )
     const store = useAuthStore()
@@ -85,10 +91,145 @@ describe('인증 저장소', () => {
     const request = store.refresh()
     const result = request.catch((error: unknown) => error)
     vi.mocked(onAuthSessionChange).mock.calls.at(-1)![0]()
-    finish({ accessToken: 'A의 새 토큰' })
+    // 알림 뒤 새 로그인을 따르는 재발급(finishes[1])은 아직 끝나지 않았다
+    finishes[0]!({ accessToken: 'A의 새 토큰' })
     expect(await result).toMatchObject({ code: 'ERR_CANCELED' })
     expect(store.accessToken).toBeNull()
     expect(store.generation).toBe(generation + 1)
     expect(announceAuthSessionChange).not.toHaveBeenCalled()
+  })
+})
+
+// 회원 ID(sub)만 담은 Access 토큰 모양. 서명은 FE가 확인하지 않는다
+function accessFor(memberId: number) {
+  const payload = btoa(JSON.stringify({ sub: String(memberId) })).replace(/=+$/, '')
+  return `header.${payload}.signature`
+}
+function receiveSessionChange(loggedOutSession?: string) {
+  vi.mocked(onAuthSessionChange).mock.calls.at(-1)![0](loggedOutSession)
+}
+
+describe('앱 시작 로그인 복원 (MVP-A02, 인증 설계 04 공통 3)', () => {
+  it('Refresh 쿠키가 유효하면 재발급을 한 번 불러 로그인 상태가 된다', async () => {
+    vi.mocked(refreshAccessToken).mockResolvedValue({ accessToken: 'restored' })
+    const store = useAuthStore()
+    await store.restore()
+    expect(refreshAccessToken).toHaveBeenCalledTimes(1)
+    expect(store.accessToken).toBe('restored')
+    expect(store.isLoggedIn).toBe(true)
+  })
+
+  it.each([
+    ['쿠키 없음', new ApiError(401, 'AUTH_REFRESH_INVALID', [])],
+    ['네트워크 오류', new NetworkError('offline')],
+  ])('재발급이 실패(%s)하면 오류 없이 비로그인으로 시작한다', async (_, error) => {
+    vi.mocked(refreshAccessToken).mockRejectedValue(error)
+    const store = useAuthStore()
+    await expect(store.restore()).resolves.toBeUndefined()
+    expect(store.isLoggedIn).toBe(false)
+    // 다른 탭의 로그인은 건드리지 않는다
+    expect(announceAuthSessionLogout).not.toHaveBeenCalled()
+  })
+
+  it('복원이 끝나야 whenRestored가 끝난다', async () => {
+    let finish!: (data: { accessToken: string }) => void
+    vi.mocked(refreshAccessToken).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    )
+    const store = useAuthStore()
+    void store.restore()
+    let restored = false
+    void store.whenRestored().then(() => {
+      restored = true
+    })
+    await Promise.resolve()
+    expect(restored).toBe(false)
+    finish({ accessToken: 'restored' })
+    await store.whenRestored()
+    expect(restored).toBe(true)
+    expect(store.isLoggedIn).toBe(true)
+  })
+
+  it('복원을 시작하지 않았으면 whenRestored는 바로 끝난다', async () => {
+    await expect(useAuthStore().whenRestored()).resolves.toBeUndefined()
+    expect(refreshAccessToken).not.toHaveBeenCalled()
+  })
+})
+
+describe('다른 탭의 인증 변경 따라가기 (MVP-A02)', () => {
+  it('같은 계정으로 다시 로그인하면 재발급으로 새 Access를 받아 로그인 상태를 유지한다', async () => {
+    const store = useAuthStore()
+    store.setAccessToken(accessFor(1))
+    const switched = vi.fn<() => void>()
+    store.onAccountSwitch(switched)
+    vi.mocked(refreshAccessToken).mockResolvedValue({ accessToken: accessFor(1) + 'new' })
+    const generation = store.generation
+    receiveSessionChange()
+    // 알림 전에 시작한 요청 결과를 버리도록 세대부터 올린다
+    expect(store.generation).toBe(generation + 1)
+    await vi.waitFor(() => expect(store.isLoggedIn).toBe(true))
+    expect(refreshAccessToken).toHaveBeenCalledTimes(1)
+    expect(store.accessToken).toBe(accessFor(1) + 'new')
+    expect(switched).not.toHaveBeenCalled()
+  })
+
+  it('다른 계정으로 로그인하면 계정 전환을 알린다', async () => {
+    const store = useAuthStore()
+    store.setAccessToken(accessFor(1))
+    const switched = vi.fn<() => void>()
+    store.onAccountSwitch(switched)
+    vi.mocked(refreshAccessToken).mockResolvedValue({ accessToken: accessFor(2) })
+    receiveSessionChange()
+    await vi.waitFor(() => expect(switched).toHaveBeenCalledTimes(1))
+    expect(store.accessToken).toBe(accessFor(2))
+  })
+
+  it('비로그인 탭은 다른 탭의 로그인을 따라 로그인하고 계정 전환으로 보지 않는다', async () => {
+    const store = useAuthStore()
+    const switched = vi.fn<() => void>()
+    store.onAccountSwitch(switched)
+    vi.mocked(refreshAccessToken).mockResolvedValue({ accessToken: accessFor(2) })
+    receiveSessionChange()
+    await vi.waitFor(() => expect(store.isLoggedIn).toBe(true))
+    expect(switched).not.toHaveBeenCalled()
+  })
+
+  it('다른 탭에서 로그아웃하면 재발급이 AUTH_REFRESH_INVALID로 실패해 비로그인이 된다', async () => {
+    vi.mocked(getAuthSessionKey).mockReturnValue('login-1')
+    const store = useAuthStore()
+    store.setAccessToken(accessFor(1))
+    vi.mocked(refreshAccessToken).mockRejectedValue(new ApiError(401, 'AUTH_REFRESH_INVALID', []))
+    receiveSessionChange('login-1')
+    expect(store.isLoggedIn).toBe(false)
+    await vi.waitFor(() => expect(refreshAccessToken).toHaveBeenCalledTimes(1))
+    await Promise.resolve()
+    expect(store.isLoggedIn).toBe(false)
+    // 받은 탭이 다시 로그아웃 알림을 보내 다른 탭의 새 로그인을 지우지 않는다
+    expect(announceAuthSessionLogout).not.toHaveBeenCalled()
+  })
+
+  it('알림이 이어서 오면 이전 재발급 결과는 버리고 처음 계정과 비교한다', async () => {
+    const finishes: ((data: { accessToken: string }) => void)[] = []
+    vi.mocked(refreshAccessToken).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishes.push(resolve)
+        }),
+    )
+    const store = useAuthStore()
+    store.setAccessToken(accessFor(1))
+    const switched = vi.fn<() => void>()
+    store.onAccountSwitch(switched)
+    receiveSessionChange()
+    await vi.waitFor(() => expect(finishes).toHaveLength(1))
+    receiveSessionChange()
+    await vi.waitFor(() => expect(finishes).toHaveLength(2))
+    finishes[0]!({ accessToken: accessFor(3) })
+    finishes[1]!({ accessToken: accessFor(2) })
+    await vi.waitFor(() => expect(switched).toHaveBeenCalledTimes(1))
+    expect(store.accessToken).toBe(accessFor(2))
   })
 })
