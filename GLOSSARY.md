@@ -156,6 +156,11 @@ _Avoid_: 관심 테마, 관심 종목
 
 ## 홈 INDEX
 
+**홈 랜딩**:
+`/` 경로의 첫 화면. ETF를 처음 보는 사람에게 서비스를 소개하는 히어로(메시지와 CTA 2개)와 오늘의 INDEX 세트 캐러셀로 이뤄진다. 로그인 여부와 관계없이 같은 화면이다. ETF 목록(`/etfs`)과 다른 화면이다([ADR 0032](docs/adr/0032-home-is-landing.md)).
+코드: `HomePage`
+_Avoid_: 메인 화면(목록과 헷갈림), 홈(ETF 목록을 가리킬 때)
+
 **홈 INDEX**:
 홈 랜딩 캐러셀 한 장이 소개하는 분류 축 하나. 각 홈 INDEX는 표시 이름과 ETF 선정 조건(자산 유형·투자 지역·테마·상품명 등의 조합)을 갖는다. MVP 시작은 8개(국내 대표지수·미국 대표지수·반도체·AI·기술·2차전지·국내 채권·커버드콜·리츠)다. ETF 분류 태그의 테마와 성격이 다르며([ADR 0033](docs/adr/0033-index-category-separate-from-themes.md)), `themes` 사전·MVP-L03 성향 점수 매칭과는 독립 체계다. 정의는 `docs/data/home-index.md`에 둔다.
 코드: `HomeIndex`
