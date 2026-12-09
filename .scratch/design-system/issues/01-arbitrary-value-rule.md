@@ -5,7 +5,7 @@
 소분류: "문서 정합"
 기능: "디자인 시스템 문서의 임의 값 규칙을 ADR 0025에 맞추기"
 기능 설명: "ADR 0025는 `bg-[#2433d6]`·`text-[13px]` 같은 임의 값을 예외 없이 금지한다. `docs/design/design-system.md` \"지킬 규칙\"은 PR 본문에 이유를 적으면 허용해 서로 다르다. 문서 우선순위(adr > design)에 따라 디자인 시스템 문서를 ADR에 맞춘다."
-제한사항: "토큰 값과 `theme.css`는 바꾸지 않는다. 팀이 예외를 두기로 하면 이 초안 대신 ADR 0025를 고치는 PR을 낸다."
+제한사항: "토큰 값과 `theme.css`는 바꾸지 않는다. 팀이 예외를 두기로 하면 이 초안 대신 예외를 담은 새 ADR을 쓰고 ADR 0025를 `Superseded by NNNN`으로 바꾼다(`docs/adr/README.md`)."
 접근권한: "비회원"
 기획범위: "MVP"
 _status: ready-for-agent
