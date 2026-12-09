@@ -9,7 +9,7 @@
 접근권한: "로그인 사용자"
 기획범위: "Next"
 _status: needs-triage
-_blocked_by: [03, 05]
+_blocked_by: [03, "#74"]
 ---
 
 # 이메일 계정과 카카오 계정 연결

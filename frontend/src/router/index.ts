@@ -52,6 +52,19 @@ const router = createRouter({
       beforeEnter: () => (useAuthStore().isLoggedIn ? '/etfs' : true),
     },
     {
+      // 카카오 로그인 뒤 Access를 받는 화면 (인증 설계 04)
+      path: '/auth/callback',
+      name: 'auth-callback',
+      component: () => import('@/pages/AuthCallbackPage.vue'),
+    },
+    {
+      // 가입용 쿠키가 없으면 화면이 /login으로 보낸다 (화면 주소 표)
+      path: '/signup/kakao',
+      name: 'kakao-signup',
+      component: () => import('@/pages/KakaoSignupPage.vue'),
+      beforeEnter: () => (useAuthStore().isLoggedIn ? '/etfs' : true),
+    },
+    {
       path: '/members/:memberId',
       name: 'member-page',
       component: () => import('@/pages/MemberPage.vue'),

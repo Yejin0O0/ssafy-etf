@@ -68,6 +68,12 @@ public class MemberService {
 		return memberId;
 	}
 
+	/** 카카오 회원번호로 가입한 회원을 찾는다. 없으면 처음 들어온 것이다 (MVP-A01) */
+	@Transactional(readOnly = true)
+	public Optional<KakaoMember> findKakaoMember(String kakaoUserId) {
+		return memberMapper.findKakaoMember(kakaoUserId);
+	}
+
 	/**
 	 * 닉네임 사용 가능 여부. 가입(MVP-A01)이 같은 규칙과 중복 확인을 쓴다.
 	 */

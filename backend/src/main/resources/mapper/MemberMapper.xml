@@ -45,6 +45,21 @@
 		WHERE la.email = #{email}
 	</select>
 
+	<resultMap id="kakaoMember" type="com.ssafy.etf.member.KakaoMember">
+		<constructor>
+			<arg column="member_id" javaType="_long"/>
+			<arg column="role" javaType="com.ssafy.etf.member.MemberRole"/>
+		</constructor>
+	</resultMap>
+
+	<select id="findKakaoMember" resultMap="kakaoMember">
+		SELECT sa.member_id, m.role
+		FROM social_account sa
+		JOIN member m ON m.id = sa.member_id
+		WHERE sa.provider = 'KAKAO'
+		  AND sa.provider_user_id = #{kakaoUserId}
+	</select>
+
 	<resultMap id="myInfo" type="com.ssafy.etf.member.MyInfo">
 		<constructor>
 			<arg column="nickname" javaType="String"/>

@@ -9,7 +9,7 @@
 접근권한: "비회원"
 기획범위: "Next"
 _status: needs-triage
-_blocked_by: [05]
+_blocked_by: ["#74"]
 ---
 
 # 네이버·구글 로그인

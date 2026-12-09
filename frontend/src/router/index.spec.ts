@@ -44,3 +44,19 @@ describe('홈 랜딩 라우트', () => {
     expect(router.currentRoute.value.name).toBe('risk-profile-test')
   })
 })
+
+describe('카카오 로그인 라우트', () => {
+  it('/auth/callback과 /signup/kakao 화면이 있다 (화면 주소 표)', async () => {
+    await router.push('/auth/callback')
+    expect(router.currentRoute.value.name).toBe('auth-callback')
+
+    await router.push('/signup/kakao')
+    expect(router.currentRoute.value.name).toBe('kakao-signup')
+  })
+
+  it('로그인한 사용자가 /signup/kakao에 오면 목록으로 보낸다', async () => {
+    useAuthStore().setAccessToken('access')
+    await router.push('/signup/kakao')
+    expect(router.currentRoute.value.path).toBe('/etfs')
+  })
+})

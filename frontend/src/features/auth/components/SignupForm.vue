@@ -6,13 +6,13 @@ import BaseButton from '@/shared/components/BaseButton.vue'
 import BaseCheckbox from '@/shared/components/BaseCheckbox.vue'
 import BaseInput from '@/shared/components/BaseInput.vue'
 
-import { useNicknameAvailability } from '../api/useNicknameAvailability'
 import {
   useConfirmEmailVerification,
   useSendEmailVerification,
   useSignup,
 } from '../api/useSignupMutations'
 import { getSignupFormErrors } from '../composables/signupRules'
+import { NICKNAME_RULE_MESSAGE, useNicknameField } from '../composables/useNicknameField'
 
 // 이메일 회원가입 (MVP-A01). 이메일 인증 → 비밀번호·닉네임·필수 동의 → 가입하면 바로 로그인 상태
 const emit = defineEmits<{ 'signed-up': [] }>()
@@ -32,35 +32,20 @@ const verificationProof = ref<string | null>(null)
 const emailMessage = ref('')
 const codeMessage = ref('')
 const submitMessage = ref('')
-const nicknameServerError = ref('')
 
 const sendCode = useSendEmailVerification()
 const confirmCode = useConfirmEmailVerification()
 const signupMutation = useSignup()
 
-const nickname = computed(() => form.nickname)
-const nicknameCheck = useNicknameAvailability(nickname)
+const {
+  error: nicknameError,
+  isAvailable: isNicknameAvailable,
+  serverError: nicknameServerError,
+  reject: rejectNickname,
+} = useNicknameField(computed(() => form.nickname))
 
 /** 화면 규칙을 통과했는데 서버 규칙에 걸린 경우. 다시 시도해도 같으므로 입력을 고치라고 안내한다 */
 const INVALID_INPUT_MESSAGE = '입력한 내용을 다시 확인해 주세요'
-const NICKNAME_RULE_MESSAGE = '2~10자 한글·영문·숫자로 써 주세요'
-const nicknameError = computed(() => {
-  if (nicknameServerError.value) return nicknameServerError.value
-  if (form.nickname && nicknameCheck.isError.value)
-    return getErrorMessage(nicknameCheck.error.value)
-  const result = nicknameCheck.data.value
-  if (!form.nickname || !nicknameCheck.isSettled.value || !result || result.available) return ''
-  return result.reason === 'DUPLICATED'
-    ? getErrorMessage(new ApiError(409, 'MEMBER_NICKNAME_DUPLICATED', []))
-    : NICKNAME_RULE_MESSAGE
-})
-const isNicknameAvailable = computed(
-  () =>
-    !!form.nickname &&
-    nicknameCheck.isSettled.value &&
-    nicknameCheck.data.value?.available === true &&
-    !nicknameServerError.value,
-)
 
 const errors = computed(() =>
   getSignupFormErrors({
@@ -133,11 +118,12 @@ function restartVerification(message: string) {
 async function onSubmit() {
   if (!errors.value.canSubmit || signupMutation.isPending.value) return
   submitMessage.value = ''
+  const nickname = form.nickname
   try {
     await signupMutation.mutateAsync({
       verificationProof: verificationProof.value!,
       password: form.password,
-      nickname: form.nickname,
+      nickname,
       agreedToTerms: form.agreedToTerms,
       agreedToPrivacy: form.agreedToPrivacy,
       agreedToAge14: form.agreedToAge14,
@@ -146,8 +132,7 @@ async function onSubmit() {
   } catch (error) {
     const code = error instanceof ApiError ? error.code : null
     if (code === 'AUTH_VERIFICATION_PROOF_EXPIRED') restartVerification(getErrorMessage(error))
-    else if (code === 'MEMBER_NICKNAME_DUPLICATED')
-      nicknameServerError.value = getErrorMessage(error)
+    else if (code === 'MEMBER_NICKNAME_DUPLICATED') rejectNickname(nickname, getErrorMessage(error))
     else if (code === 'INVALID_INPUT') submitMessage.value = INVALID_INPUT_MESSAGE
     else submitMessage.value = getErrorMessage(error)
   }
