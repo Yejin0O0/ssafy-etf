@@ -30,7 +30,8 @@ class KakaoLoginCookie {
 	}
 
 	ResponseCookie issue(String kakaoUserId, String attemptId) {
-		return cookie(attemptId, token.issue(USE, Map.of(KAKAO_USER_ID_CLAIM, kakaoUserId, ATTEMPT_ID_CLAIM, attemptId), TTL), TTL);
+		return cookie(attemptId,
+			token.issue(USE, Map.of(KAKAO_USER_ID_CLAIM, kakaoUserId, ATTEMPT_ID_CLAIM, attemptId), TTL), TTL);
 	}
 
 	ResponseCookie expired(String attemptId) {
@@ -50,7 +51,8 @@ class KakaoLoginCookie {
 	}
 
 	static boolean validAttemptId(String attemptId) {
-		return attemptId != null && attemptId.matches("[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}");
+		return attemptId != null
+			&& attemptId.matches("[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}");
 	}
 
 	static String name(String attemptId) {

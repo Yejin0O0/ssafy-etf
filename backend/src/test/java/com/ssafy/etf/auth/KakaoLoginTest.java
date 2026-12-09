@@ -91,7 +91,8 @@ class KakaoLoginTest {
 		Started started = start();
 
 		String oldAttempt = java.util.UUID.randomUUID().toString();
-		Cookie oldSignup = new Cookie(KakaoSignupCookie.name(oldAttempt), signupCookie.issue("7400002", oldAttempt).getValue());
+		Cookie oldSignup = new Cookie(KakaoSignupCookie.name(oldAttempt),
+			signupCookie.issue("7400002", oldAttempt).getValue());
 		MockHttpServletResponse response = perform(callback(started).cookie(oldSignup).param("code", "auth-code"));
 
 		assertThat(response.getRedirectedUrl()).startsWith("/auth/callback?attemptId=");
@@ -116,8 +117,10 @@ class KakaoLoginTest {
 		MockHttpServletResponse response = perform(callback(started).param("code", "auth-code"));
 
 		assertThat(response.getRedirectedUrl()).startsWith("/signup/kakao?attemptId=");
-		String attempt = UriComponentsBuilder.fromUriString(response.getRedirectedUrl()).build().getQueryParams().getFirst("attemptId");
-		assertThat(signupCookie.pending(response.getCookie(KakaoSignupCookie.name(attempt)).getValue()).orElseThrow().attemptId()).isEqualTo(attempt);
+		String attempt = UriComponentsBuilder.fromUriString(response.getRedirectedUrl()).build().getQueryParams()
+			.getFirst("attemptId");
+		assertThat(signupCookie.pending(response.getCookie(KakaoSignupCookie.name(attempt)).getValue()).orElseThrow()
+			.attemptId()).isEqualTo(attempt);
 		assertThat(response.getHeaders(HttpHeaders.SET_COOKIE))
 			.anySatisfy(cookie -> assertThat(cookie).startsWith("kakaoSignup_")
 				.contains("HttpOnly", "Secure", "SameSite=Strict", "Max-Age=600", "Path=/api/v1/auth"));

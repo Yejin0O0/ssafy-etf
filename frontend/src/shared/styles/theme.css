@@ -112,6 +112,30 @@
 
   /* 모션 */
   --ease-soft: cubic-bezier(0.2, 0.7, 0.2, 1);
+  /* 엿보는 캐릭터 전용 반복 움직임. 평소 가끔 들썩이기(peek-idle), 손 흔들기(peek-wave) */
+  --animate-peek-idle: peek-idle 6s ease-in-out 2s infinite;
+  --animate-peek-wave: peek-wave 1.2s ease-in-out 0.35s infinite;
+
+  @keyframes peek-idle {
+    0%,
+    86%,
+    100% {
+      transform: none;
+    }
+    91% {
+      transform: translateY(-4px);
+    }
+  }
+
+  @keyframes peek-wave {
+    0%,
+    100% {
+      transform: none;
+    }
+    50% {
+      transform: rotate(-2.5deg);
+    }
+  }
 
   /* 화면 구간: 900px 이하가 모바일 */
   --breakpoint-desktop: 56.3125rem;

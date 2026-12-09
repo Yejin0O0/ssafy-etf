@@ -40,7 +40,10 @@ public class KakaoLoginController {
 	@ApiResponse(responseCode = "401", description = "AUTH_OAUTH_FAILED(쿠키 없음, 만료, 시도 불일치, 회원 없음)")
 	@PostMapping("/api/v1/auth/kakao/login")
 	public ResponseEntity<AccessTokenResponse> login(
-		@Parameter(hidden = true) HttpServletRequest request, @RequestParam(required = false) String attemptId) {
+		@Parameter(hidden = true)
+		HttpServletRequest request,
+		@RequestParam(required = false)
+		String attemptId) {
 		if (!KakaoLoginCookie.validAttemptId(attemptId)) {
 			throw new BusinessException(AuthErrorCode.AUTH_OAUTH_FAILED, "카카오 로그인부터 다시 해 주세요.");
 		}

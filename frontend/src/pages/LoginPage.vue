@@ -12,11 +12,10 @@ const route = useRoute()
 const NAV = [{ to: '/community', label: '커뮤니티' }]
 
 // 비회원 투자 성향 결과 이전은 .scratch/auth/issues/07-guest-test-result-transfer.md에서 다룬다
-const returnPath = () => allowedReturnPath(route.query.returnTo) ?? '/'
+const returnPath = (fallback: string) => allowedReturnPath(route.query.returnTo) ?? fallback
 
-// 카카오에서 취소·실패로 돌아오면 주소에 돌아갈 곳이 없다. 보관한 값을 주소로 되살린다
+// 카카오에서 취소·실패로 돌아오면 보관한 복귀 주소를 되살린다
 onMounted(() => {
-  // 주소에 값이 있어도 꺼내 지운다. 남겨 두면 나중에 로그인 화면에 바로 들어올 때 되살아난다
   const stored = takeReturnTo()
   if (stored && route.query.returnTo === undefined) {
     router.replace({ query: { ...route.query, returnTo: stored } })
@@ -32,9 +31,9 @@ const kakaoFailedMessage = computed(() =>
 )
 
 /** 로그인에 성공했거나 화면을 닫으면 원래 화면으로 간다 */
-function leave() {
+function leave(fallback: string) {
   takeReturnTo()
-  router.replace(returnPath())
+  router.replace(returnPath(fallback))
 }
 </script>
 
@@ -43,12 +42,12 @@ function leave() {
     <div class="mx-auto grid w-full max-w-md gap-6">
       <div class="flex items-center justify-between gap-4">
         <h1 class="text-24 font-black tracking-tighter text-ink desktop:text-30">로그인</h1>
-        <BaseButton variant="secondary" size="sm" @click="leave">닫기</BaseButton>
+        <BaseButton variant="secondary" size="sm" @click="leave('/')">닫기</BaseButton>
       </div>
       <p v-if="kakaoFailedMessage" role="alert" class="text-13 font-semibold text-caution">
         {{ kakaoFailedMessage }}
       </p>
-      <LoginForm @logged-in="leave" @kakao-start="storeReturnTo(route.query.returnTo)" />
+      <LoginForm @logged-in="leave('/etfs')" @kakao-start="storeReturnTo(route.query.returnTo)" />
     </div>
   </AppLayout>
 </template>

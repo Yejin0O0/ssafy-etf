@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { mount, RouterLinkStub } from '@vue/test-utils'
 import BaseButton from './BaseButton.vue'
 
 describe('BaseButton', () => {
@@ -59,5 +59,18 @@ describe('BaseButton', () => {
   it('type="submit"을 넘기면 그대로 쓴다', () => {
     const w = mount(BaseButton, { props: { type: 'submit' } })
     expect(w.get('button').attributes('type')).toBe('submit')
+  })
+
+  it('to가 있으면 같은 모양의 내부 이동 링크로 그린다', () => {
+    const w = mount(BaseButton, {
+      props: { to: '/etfs', size: 'lg' },
+      slots: { default: 'ETF 탐색하기' },
+      global: { stubs: { RouterLink: RouterLinkStub } },
+    })
+    expect(w.find('button').exists()).toBe(false)
+    const link = w.getComponent(RouterLinkStub)
+    expect(link.props('to')).toBe('/etfs')
+    expect(link.classes()).toEqual(expect.arrayContaining(['bg-ink', 'text-white', 'h-12']))
+    expect(link.attributes('type')).toBeUndefined()
   })
 })

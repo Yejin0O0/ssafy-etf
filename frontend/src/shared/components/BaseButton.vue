@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import type { RouteLocationRaw } from 'vue-router'
 
 type Variant = 'primary' | 'secondary' | 'text' | 'danger'
 type Size = 'lg' | 'md' | 'sm'
@@ -11,6 +12,8 @@ const props = withDefaults(
     size?: Size
     type?: 'button' | 'submit' | 'reset'
     disabled?: boolean
+    /** 있으면 같은 모양의 내부 이동 링크(RouterLink)로 그린다. type·disabled는 쓰지 않는다 */
+    to?: RouteLocationRaw
   }>(),
   { variant: 'primary', size: 'md', type: 'button', disabled: false },
 )
@@ -38,7 +41,10 @@ const classes = computed(() => [
 </script>
 
 <template>
-  <button :type="type" :disabled="disabled" :class="classes">
+  <RouterLink v-if="to !== undefined" :to="to" :class="classes">
+    <slot />
+  </RouterLink>
+  <button v-else :type="type" :disabled="disabled" :class="classes">
     <slot />
   </button>
 </template>

@@ -74,8 +74,10 @@ class KakaoSignupControllerTest {
 		given(signupService.signupWithKakao("7400001", "투자자1")).willReturn(new LoginTokens("access", "refresh"));
 		mockMvc.perform(post(SIGNUP).cookie(first, second).contentType(MediaType.APPLICATION_JSON).content(body(first)))
 			.andExpect(status().isCreated())
-			.andExpect(header().stringValues(HttpHeaders.SET_COOKIE, hasItem(org.hamcrest.Matchers.startsWith(first.getName() + "=;"))))
-			.andExpect(header().stringValues(HttpHeaders.SET_COOKIE, not(hasItem(org.hamcrest.Matchers.startsWith(second.getName() + "=")))));
+			.andExpect(header().stringValues(HttpHeaders.SET_COOKIE,
+				hasItem(org.hamcrest.Matchers.startsWith(first.getName() + "=;"))))
+			.andExpect(header().stringValues(HttpHeaders.SET_COOKIE,
+				not(hasItem(org.hamcrest.Matchers.startsWith(second.getName() + "=")))));
 		mockMvc.perform(get(SIGNUP).cookie(second).param("attemptId", attemptId(second)))
 			.andExpect(status().isOk()).andExpect(jsonPath("$.signupAttemptId").value(attemptId(second)));
 	}

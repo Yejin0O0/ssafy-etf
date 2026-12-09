@@ -83,6 +83,7 @@
 
 - 간격은 Tailwind 기본(4px 단위)을 그대로 쓴다. 카드 안쪽 여백은 `p-5`(모바일 `p-4`), 섹션 사이는 `mt-9`를 기본으로 한다.
 - 움직임은 `ease-soft`와 `duration-200`·`duration-250`·`duration-400`만 쓴다. 기기에서 움직임 줄이기를 켜면 `motion-reduce:` 로 끈다.
+- 반복 움직임은 엿보는 캐릭터에만 쓴다. `animate-peek-idle`(평소 가끔 들썩이기)·`animate-peek-wave`(손 흔들기)를 `motion-safe:`와 함께 쓴다.
 - 화면 구간은 `desktop:` 하나다. 900px 이하가 모바일이고, 클래스는 모바일 기준으로 쓴 뒤 `desktop:`에서 바꾼다.
 
 ### 지워진 기본값
@@ -95,7 +96,7 @@ Tailwind 기본 색·글자 크기·모서리·화면 구간은 지웠다. `text
 
 | 컴포넌트 | 언제 쓰나 | 하지 말 것 |
 | --- | --- | --- |
-| `BaseButton` | 모든 버튼. `variant` primary·secondary·text·danger, `size` lg·md·sm | 주 버튼(primary)을 한 화면에 두 개 이상 두기, 버튼 바탕에 `brand` 쓰기 |
+| `BaseButton` | 모든 버튼. `variant` primary·secondary·text·danger, `size` lg·md·sm. 버튼 모양의 내부 이동 링크는 `to`를 준다 | 주 버튼(primary)을 한 화면에 두 개 이상 두기, 버튼 바탕에 `brand` 쓰기 |
 | `BaseChip` | `isSelected`가 없으면 정보 태그(자산 유형·테마), 있으면 선택 칩. 정렬처럼 하나만 고르면 `mode="single"`(잉크), 필터처럼 여러 개 켜면 `mode="multi"`(브랜드 옅은 바탕) | 누를 수 없는 태그에 hover 효과 넣기 |
 | `BaseBadge` | 짧은 상태 표시. 기본(caution)은 레버리지·인버스 배지 | 위험 수준 대신 쓰기, "고위험" 같은 말 쓰기 |
 | `BaseSectionTitle` | 정보 화면의 구역 제목. `aside` 슬롯에 출처·기준일 | 제목마다 다른 크기·색 쓰기 |
@@ -287,6 +288,30 @@ rg '\[#[0-9a-fA-F]{3,8}\]|(text|rounded)-\[[0-9]' frontend/src
 
   /* 모션 */
   --ease-soft: cubic-bezier(0.2, 0.7, 0.2, 1);
+  /* 엿보는 캐릭터 전용 반복 움직임. 평소 가끔 들썩이기(peek-idle), 손 흔들기(peek-wave) */
+  --animate-peek-idle: peek-idle 6s ease-in-out 2s infinite;
+  --animate-peek-wave: peek-wave 1.2s ease-in-out 0.35s infinite;
+
+  @keyframes peek-idle {
+    0%,
+    86%,
+    100% {
+      transform: none;
+    }
+    91% {
+      transform: translateY(-4px);
+    }
+  }
+
+  @keyframes peek-wave {
+    0%,
+    100% {
+      transform: none;
+    }
+    50% {
+      transform: rotate(-2.5deg);
+    }
+  }
 
   /* 화면 구간: 900px 이하가 모바일 */
   --breakpoint-desktop: 56.3125rem;

@@ -84,8 +84,10 @@ class KakaoLoginControllerTest {
 		Cookie newer = new Cookie(KakaoLoginCookie.name(B), loginCookie.issue("7400002", B).getValue());
 		mockMvc.perform(post(LOGIN).param("attemptId", A).cookie(cookie("7400001"), newer))
 			.andExpect(status().isOk())
-			.andExpect(header().stringValues(HttpHeaders.SET_COOKIE, hasItem(org.hamcrest.Matchers.startsWith(KakaoLoginCookie.name(A) + "=;"))))
-			.andExpect(header().stringValues(HttpHeaders.SET_COOKIE, not(hasItem(org.hamcrest.Matchers.startsWith(KakaoLoginCookie.name(B) + "=")))));
+			.andExpect(header().stringValues(HttpHeaders.SET_COOKIE,
+				hasItem(org.hamcrest.Matchers.startsWith(KakaoLoginCookie.name(A) + "=;"))))
+			.andExpect(header().stringValues(HttpHeaders.SET_COOKIE,
+				not(hasItem(org.hamcrest.Matchers.startsWith(KakaoLoginCookie.name(B) + "=")))));
 	}
 
 	@Test

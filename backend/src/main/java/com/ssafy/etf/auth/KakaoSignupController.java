@@ -15,9 +15,9 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.validation.Valid;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 
 /**
  * 카카오 회원가입 (MVP-A01). 카카오 인증을 마친 처음 사용자가 가입용 쿠키를 들고 로그인 없이 부른다.
@@ -41,7 +41,10 @@ public class KakaoSignupController {
 	@ApiResponse(responseCode = "410", description = "AUTH_KAKAO_SIGNUP_EXPIRED(쿠키 없음, 만료). 카카오 로그인부터 다시 한다")
 	@GetMapping(SIGNUP)
 	public KakaoPendingSignupResponse checkPendingSignup(
-		@Parameter(hidden = true) HttpServletRequest request, @RequestParam(required = false) String attemptId) {
+		@Parameter(hidden = true)
+		HttpServletRequest request,
+		@RequestParam(required = false)
+		String attemptId) {
 		KakaoSignupCookie.Pending pending = requirePending(request, attemptId);
 		if (attemptId == null || !attemptId.equals(pending.attemptId())) {
 			throw expired();
@@ -58,7 +61,8 @@ public class KakaoSignupController {
 	@ApiResponse(responseCode = "410", description = "AUTH_KAKAO_SIGNUP_EXPIRED(쿠키 없음, 만료, 다른 카카오 인증으로 바뀜)")
 	@PostMapping(SIGNUP)
 	public ResponseEntity<AccessTokenResponse> signup(
-		@Parameter(hidden = true) HttpServletRequest servletRequest,
+		@Parameter(hidden = true)
+		HttpServletRequest servletRequest,
 		@Valid
 		@RequestBody
 		KakaoSignupRequest request) {
