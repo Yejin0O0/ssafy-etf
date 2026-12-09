@@ -3,8 +3,11 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/features/auth'
 import { trackHistoryRestore } from '@/shared/composables/useHistoryRestore'
 
+import { scrollBehavior } from './scrollBehavior'
+
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
+  scrollBehavior,
   routes: [
     {
       // ETF 목록. 검색·정렬은 같은 화면의 쿼리로 붙는다. /는 랜딩, 목록은 /etfs다 (PR #61, ADR 0032)

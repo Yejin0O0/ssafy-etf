@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { QueryClient, VueQueryPlugin, focusManager, onlineManager } from '@tanstack/vue-query'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { ApiError, http } from '@/shared/api'
+import { trackHistoryRestore } from '@/shared/composables/useHistoryRestore'
 import EtfListPage from './EtfListPage.vue'
 
 /** jsdom에는 IntersectionObserver가 없다. 목록 끝 표지를 지켜보는 것만 흉내 낸다 */
@@ -94,6 +95,7 @@ async function render(path = '/etfs') {
       { path: '/etf/:ticker', component: { template: '<div>상세</div>' } },
     ],
   })
+  trackHistoryRestore(router)
   await router.push(path)
   wrapper = mount(
     { template: '<RouterView />' },
@@ -405,6 +407,38 @@ describe('ETF 목록 화면', () => {
       expect(get).toHaveBeenCalledTimes(4)
       expect(get).toHaveBeenLastCalledWith('/api/v1/etfs', {
         params: { page: 0, size: 20, sort: 'netAssets,desc' },
+        signal: expect.any(AbortSignal),
+      })
+      expect(rows()).toHaveLength(20)
+    })
+
+    // 뒤로·앞으로가기는 목록 갱신이 아니다
+    it('상세에서 뒤로가기로 돌아오면 불러온 페이지와 기준일을 그대로 두고 다시 조회하지 않는다', async () => {
+      const { get, publish } = server()
+      const router = await render()
+      await reachListEnd()
+      await wrapper.get('a[href="/etf/000025"]').trigger('click')
+      await flushPromises()
+      publish('2026-12-05')
+      router.back()
+      await flushPromises()
+      expect(router.currentRoute.value.fullPath).toBe('/etfs')
+      expect(get).toHaveBeenCalledTimes(2)
+      expect(rows()).toHaveLength(40)
+      expect(wrapper.text()).toContain('12월 4일 종가 기준')
+    })
+
+    it('뒤로가기로 돌아왔는데 복원할 목록이 없으면 URL의 정렬로 첫 페이지부터 다시 조회한다', async () => {
+      const { get } = server()
+      const router = await render('/etfs?sort=totalFee,asc')
+      await wrapper.get('a[href="/etf/000001"]').trigger('click')
+      await flushPromises()
+      queries.clear()
+      router.back()
+      await flushPromises()
+      expect(get).toHaveBeenCalledTimes(2)
+      expect(get).toHaveBeenLastCalledWith('/api/v1/etfs', {
+        params: { page: 0, size: 20, sort: 'totalFee,asc' },
         signal: expect.any(AbortSignal),
       })
       expect(rows()).toHaveLength(20)
