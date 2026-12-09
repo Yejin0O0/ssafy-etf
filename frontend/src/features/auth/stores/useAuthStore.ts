@@ -3,12 +3,17 @@ import { computed, onScopeDispose, ref } from 'vue'
 
 import { ApiError, createAuthCanceledError } from '@/shared/api'
 import { refreshAccessToken } from '../api/authApi'
-import { announceAuthSessionChange, onAuthSessionChange } from '../api/authSession'
+import {
+  announceAuthSessionChange,
+  getAuthSessionRevision,
+  onAuthSessionChange,
+} from '../api/authSession'
 
 // 로그인 상태 (FE 컨벤션 6절 "인증 토큰과 재발급"). Access 토큰은 메모리에만 둔다.
 export const useAuthStore = defineStore('auth', () => {
   const accessToken = ref<string | null>(null)
   const generation = ref(0)
+  const sessionRevision = ref(getAuthSessionRevision())
   const isLoggedIn = computed(() => accessToken.value !== null)
 
   onScopeDispose(
@@ -22,6 +27,7 @@ export const useAuthStore = defineStore('auth', () => {
   function setAccessToken(token: string) {
     generation.value++
     accessToken.value = token
+    sessionRevision.value = getAuthSessionRevision()
     announceAuthSessionChange()
   }
 
@@ -54,5 +60,5 @@ export const useAuthStore = defineStore('auth', () => {
     announceAuthSessionChange()
   }
 
-  return { accessToken, generation, isLoggedIn, setAccessToken, refresh, logout }
+  return { accessToken, generation, sessionRevision, isLoggedIn, setAccessToken, refresh, logout }
 })

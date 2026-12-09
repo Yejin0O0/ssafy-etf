@@ -98,6 +98,19 @@ class LoginTokenFlowTest {
 	}
 
 	@Test
+	@DisplayName("만료된 이전 Refresh로 로그아웃해도 회전한 유효 Refresh의 묶음은 유지된다")
+	void expiredRefreshCannotLogoutRotatedFamily() {
+		LoginTokens first = loginTokenService.issue(insertMember("투자자1"), MemberRole.USER);
+		clock.advance(Duration.ofDays(6));
+		LoginTokens rotated = loginTokenService.refresh(first.refreshToken());
+		clock.advance(Duration.ofDays(1));
+
+		loginTokenService.logout(first.refreshToken(), null);
+
+		assertThat(loginTokenService.refresh(rotated.refreshToken())).isNotNull();
+	}
+
+	@Test
 	@DisplayName("Refresh 없이 Access의 로그인 묶음만 알아도 그 묶음을 끝낸다")
 	void logoutRevokesFamilyOfAccessToken() {
 		long memberId = insertMember("투자자1");

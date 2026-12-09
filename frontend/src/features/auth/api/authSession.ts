@@ -1,6 +1,27 @@
 // Refresh 쿠키를 공유하는 탭끼리 로그인·가입·재발급 응답을 직렬화한다.
 const SESSION_LOCK = 'etf-auth-session'
 const SESSION_CHANNEL = 'etf-auth-session-change'
+const SESSION_REVISION = 'etf-auth-session-revision'
+let localRevision = ''
+
+/** 토큰·회원 정보 없이 쿠키를 교체한 로그인만 식별한다. 채널 메시지 도착을 기다리지 않고 읽는다 */
+export function getAuthSessionRevision(): string {
+  try {
+    return window.localStorage.getItem(SESSION_REVISION) ?? localRevision
+  } catch {
+    return localRevision
+  }
+}
+
+export function markAuthSessionChanged() {
+  localRevision = crypto.randomUUID()
+  try {
+    window.localStorage.setItem(SESSION_REVISION, localRevision)
+  } catch {
+    // 저장소가 막힌 환경에서도 같은 탭의 로그인 응답 순서는 식별한다.
+  }
+}
+
 const listeners = new Set<() => void>()
 let channel: BroadcastChannel | undefined
 let pending: Promise<unknown> = Promise.resolve()

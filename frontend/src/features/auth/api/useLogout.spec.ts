@@ -7,6 +7,7 @@ import { ApiError, http } from '@/shared/api'
 import { useAuthStore } from '../stores/useAuthStore'
 import { withAuthSessionLock } from './authSession'
 import { useLogout } from './useLogout'
+import { useLogin } from './useLogin'
 
 const push = vi.fn<(to: string) => Promise<void>>()
 vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }))
@@ -14,7 +15,14 @@ vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }))
 let wrapper: VueWrapper
 let queries: QueryClient
 let logout: ReturnType<typeof useLogout>
+let login: ReturnType<typeof useLogin>
 beforeEach(() => {
+  const storage = new Map<string, string>()
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => storage.set(key, value),
+    clear: () => storage.clear(),
+  })
   setActivePinia(createPinia())
   useAuthStore().setAccessToken('access')
   queries = new QueryClient()
@@ -24,6 +32,7 @@ beforeEach(() => {
     defineComponent({
       setup() {
         logout = useLogout()
+        login = useLogin()
         return () => null
       },
     }),
@@ -33,7 +42,9 @@ beforeEach(() => {
 afterEach(() => {
   wrapper.unmount()
   queries.clear()
+  window.localStorage.clear()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 describe('useLogout', () => {
@@ -85,6 +96,76 @@ describe('useLogout', () => {
 
     expect(post).not.toHaveBeenCalled()
     expect(auth.accessToken).toBe('new-account')
+    expect(queries.getQueryData(['my-info', 1])).toEqual({ nickname: '테스트회원' })
+    expect(push).not.toHaveBeenCalled()
+  })
+
+  it('로그인 잠금 해제 뒤 onSuccess가 실행돼도 대기하던 로그아웃은 새 쿠키를 보내지 않는다', async () => {
+    let finishLogin!: (value: { data: { accessToken: string } }) => void
+    const post = vi.spyOn(http, 'post').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishLogin = resolve
+        }),
+    )
+    const loggingIn = login.mutateAsync({ email: 'test@example.com', password: 'password1!' })
+    await flushPromises()
+    const pending = logout.mutateAsync()
+    await flushPromises()
+    finishLogin({ data: { accessToken: 'new-account' } })
+    await loggingIn
+    await pending
+    expect(post).toHaveBeenCalledTimes(1)
+    expect(useAuthStore().accessToken).toBe('new-account')
+    expect(queries.getQueryData(['my-info', 1])).toEqual({ nickname: '테스트회원' })
+    expect(push).not.toHaveBeenCalled()
+  })
+
+  it('다른 탭의 변경 알림보다 잠금을 먼저 얻어도 공유 표식으로 새 로그인을 보호한다', async () => {
+    const post = vi.spyOn(http, 'post').mockResolvedValue({ status: 204 })
+    let release!: () => void
+    const otherLogin = withAuthSessionLock(
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve
+        }),
+    )
+    const pending = logout.mutateAsync()
+    await flushPromises()
+    window.localStorage.setItem('etf-auth-session-revision', 'another-tab-login')
+    release()
+    await otherLogin
+    await pending
+    expect(post).not.toHaveBeenCalled()
+    expect(queries.getQueryData(['my-info', 1])).toBeDefined()
+    expect(push).not.toHaveBeenCalled()
+  })
+
+  it('다른 탭의 알림이 늦어 로그아웃 시작 전에 쿠키가 교체돼도 새 로그인은 종료하지 않는다', async () => {
+    const post = vi.spyOn(http, 'post').mockResolvedValue({ status: 204 })
+    window.localStorage.setItem('etf-auth-session-revision', 'new-login-before-logout')
+    await logout.mutateAsync()
+    expect(post).not.toHaveBeenCalled()
+    expect(push).not.toHaveBeenCalled()
+  })
+
+  it('조회 취소를 기다리는 동안 새 로그인으로 바뀌면 새 캐시와 화면을 지킨다', async () => {
+    vi.spyOn(http, 'post').mockResolvedValue({ status: 204 })
+    let finishCancel!: () => void
+    vi.spyOn(queries, 'cancelQueries').mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          finishCancel = resolve
+        }),
+    )
+    const pending = logout.mutateAsync()
+    await flushPromises()
+    useAuthStore().setAccessToken('new-account')
+    queries.setQueryData(['my-info', 2], { nickname: '새회원' })
+    finishCancel()
+    await pending
+    expect(queries.getQueryData(['my-info', 2])).toEqual({ nickname: '새회원' })
+    expect(push).not.toHaveBeenCalled()
   })
 
   it('두 번 로그아웃해도 오류가 없다', async () => {

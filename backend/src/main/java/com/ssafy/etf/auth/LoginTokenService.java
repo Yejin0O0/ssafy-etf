@@ -99,6 +99,7 @@ public class LoginTokenService {
 		Instant now = clock.instant();
 		if (refreshToken != null && !refreshToken.isBlank()) {
 			store.findForUpdate(SecretHash.of(refreshToken))
+				.filter(stored -> now.isBefore(stored.expiresAt()))
 				.ifPresent(stored -> store.revokeFamily(stored.familyId(), now));
 		}
 		if (accessFamilyId != null) {
