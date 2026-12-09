@@ -93,7 +93,10 @@ class FollowingPostMapperTest {
 		insertPost(memberB, "탈퇴 전 글", "2099-01-01 00:00:00");
 
 		jdbc.update("DELETE FROM member WHERE id = ?", memberB);
-		// MyBatis 1차 캐시를 비우도록 기존 Mapper 쓰기를 거친다.
+		// 탈퇴하면 B를 향한 follow 행이 FK의 ON DELETE CASCADE로 지워진다(MVP-A06).
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM follow WHERE followee_id = ?", Long.class, memberB))
+			.isZero();
+		// MyBatis 1차 캐시를 비우도록 기존 Mapper 쓰기를 거친다. 지울 행은 이미 없다.
 		followMapper.deleteFollow(memberA, memberB);
 
 		assertThat(postMapper.findFollowingPosts(memberA, 0, 10)).isEmpty();
