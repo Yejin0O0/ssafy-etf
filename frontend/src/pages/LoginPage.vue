@@ -25,8 +25,9 @@ onMounted(() => {
 
 // 취소한 경우는 BE가 오류 코드 없이 보내므로 안내하지 않는다 (MVP-A03)
 const kakaoFailedMessage = computed(() =>
-  route.query.error === 'AUTH_OAUTH_FAILED'
-    ? getErrorMessage(new ApiError(0, 'AUTH_OAUTH_FAILED', []))
+  route.query.error === 'AUTH_OAUTH_FAILED' ||
+  route.query.error === 'AUTH_KAKAO_UNSUPPORTED_BROWSER'
+    ? getErrorMessage(new ApiError(0, route.query.error, []))
     : '',
 )
 

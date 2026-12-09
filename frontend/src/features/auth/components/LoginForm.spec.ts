@@ -18,6 +18,7 @@ beforeEach(() => {
 afterEach(() => {
   wrapper?.unmount()
   vi.resetAllMocks()
+  vi.unstubAllGlobals()
 })
 
 function mountForm() {
@@ -66,6 +67,13 @@ describe('LoginForm', () => {
       ['카카오로 로그인', '/api/v1/auth/oauth2/authorization/kakao'],
     ])
       expect(links.find((link) => link.text() === label)?.attributes('href')).toBe(href)
+  })
+  it('Web Locks 미지원이면 카카오 인증을 막고 브라우저 안내를 보여준다', async () => {
+    vi.stubGlobal('navigator', {})
+    mountForm()
+    await wrapper.get('a[href="/api/v1/auth/oauth2/authorization/kakao"]').trigger('click')
+    expect(wrapper.get('[role="alert"]').text()).toContain('최신 Chrome이나 Edge')
+    expect(wrapper.emitted('kakao-start')).toBeUndefined()
   })
   it('로그인 요청 중에는 중복 제출하지 않는다', async () => {
     vi.mocked(login).mockReturnValue(new Promise(() => {}))

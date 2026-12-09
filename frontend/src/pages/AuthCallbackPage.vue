@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 import { takeReturnTo, useKakaoLogin } from '@/features/auth'
-import { isRequestCanceled } from '@/shared/api'
+import { ApiError, isRequestCanceled } from '@/shared/api'
 import AppLayout from '@/shared/components/AppLayout.vue'
 
 // 카카오 로그인 뒤 BE가 로그인용 쿠키를 주고 보내는 화면. 여기서 토큰을 받는다 (인증 설계 04).
 // 비회원 투자 성향 결과 이전(MVP-T12)은 .scratch/auth/issues/07-guest-test-result-transfer.md에서 더한다
 const router = useRouter()
+const route = useRoute()
 const login = useKakaoLogin()
 const NAV = [{ to: '/community', label: '커뮤니티' }]
 
@@ -21,11 +22,17 @@ onUnmounted(() => {
 onMounted(async () => {
   const returnTo = takeReturnTo()
   try {
-    await login.mutateAsync()
+    const attemptId = route.query.attemptId
+    if (typeof attemptId !== 'string' || !attemptId) throw new Error('Missing login attempt')
+    await login.mutateAsync(attemptId)
   } catch (error) {
     if (!isRequestCanceled(error)) {
       if (!hasLeft) {
-        const query = new URLSearchParams({ error: 'AUTH_OAUTH_FAILED' })
+        const code =
+          error instanceof ApiError && error.code === 'AUTH_KAKAO_UNSUPPORTED_BROWSER'
+            ? error.code
+            : 'AUTH_OAUTH_FAILED'
+        const query = new URLSearchParams({ error: code })
         if (returnTo) query.set('returnTo', returnTo)
         await router.replace(`/login?${query}`)
       }

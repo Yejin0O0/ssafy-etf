@@ -8,7 +8,10 @@ import { ApiError, createQueryClient, http } from '@/shared/api'
 import AuthCallbackPage from './AuthCallbackPage.vue'
 
 const { replace } = vi.hoisted(() => ({ replace: vi.fn<(to: string) => void>() }))
-vi.mock('vue-router', () => ({ useRouter: () => ({ replace }) }))
+vi.mock('vue-router', () => ({
+  useRouter: () => ({ replace }),
+  useRoute: () => ({ query: { attemptId: 'attempt-1' } }),
+}))
 
 function renderPage() {
   return mount(AuthCallbackPage, {
@@ -25,6 +28,9 @@ async function mountPage() {
 }
 
 beforeEach(() => {
+  vi.stubGlobal('navigator', {
+    locks: { request: (_name: string, fn: () => Promise<unknown>) => fn() },
+  })
   setActivePinia(createPinia())
   sessionStorage.clear()
   replace.mockClear()
@@ -38,7 +44,9 @@ describe('카카오 로그인 뒤 /auth/callback', () => {
 
     await mountPage()
 
-    expect(http.post).toHaveBeenCalledWith('/api/v1/auth/kakao/login')
+    expect(http.post).toHaveBeenCalledWith('/api/v1/auth/kakao/login', undefined, {
+      params: { attemptId: 'attempt-1' },
+    })
     expect(useAuthStore().accessToken).toBe('access')
     expect(replace).toHaveBeenCalledWith('/me')
     expect(sessionStorage.length).toBe(0)

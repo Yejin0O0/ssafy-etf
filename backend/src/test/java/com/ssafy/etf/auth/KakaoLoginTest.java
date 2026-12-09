@@ -90,7 +90,7 @@ class KakaoLoginTest {
 
 		MockHttpServletResponse response = perform(callback(started).param("code", "auth-code"));
 
-		assertThat(response.getRedirectedUrl()).isEqualTo("/auth/callback");
+		assertThat(response.getRedirectedUrl()).startsWith("/auth/callback?attemptId=");
 		// 콜백은 FE의 세션 잠금 밖이라, 진행 중인 재발급과 Refresh 쿠키를 두고 겹치지 않게 한다
 		assertThat(response.getCookie("refreshToken")).isNull();
 		then(loginTokenService).should(never()).issue(anyLong(), any());

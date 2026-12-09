@@ -4,6 +4,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ssafy.etf.global.exception.BusinessException;
@@ -33,15 +34,15 @@ public class KakaoLoginController {
 	}
 
 	@Operation(summary = "카카오 로그인 마무리", description = "로그인용 쿠키의 카카오 회원에게 Access(본문)와 Refresh(쿠키)를 주고 "
-		+ "로그인용 쿠키를 지운다. FE의 /auth/callback에서 부른다.")
+		+ "시도 번호가 쿠키와 같을 때 로그인용 쿠키를 지운다. FE의 /auth/callback에서 부른다.")
 	@ApiResponse(responseCode = "200", description = "로그인 성공. Set-Cookie로 Refresh를 준다")
-	@ApiResponse(responseCode = "401", description = "AUTH_OAUTH_FAILED(쿠키 없음, 만료, 회원 없음)")
+	@ApiResponse(responseCode = "401", description = "AUTH_OAUTH_FAILED(쿠키 없음, 만료, 시도 불일치, 회원 없음)")
 	@PostMapping("/api/v1/auth/kakao/login")
 	public ResponseEntity<AccessTokenResponse> login(
 		@Parameter(hidden = true)
 		@CookieValue(name = KakaoLoginCookie.NAME, required = false)
-		String cookie) {
-		var member = loginCookie.kakaoUserId(cookie)
+		String cookie, @RequestParam(required = false) String attemptId) {
+		var member = loginCookie.kakaoUserId(cookie, attemptId)
 			.flatMap(memberService::findKakaoMember)
 			.orElseThrow(() -> new BusinessException(AuthErrorCode.AUTH_OAUTH_FAILED, "카카오 로그인부터 다시 해 주세요."));
 		LoginTokens tokens = loginTokenService.issue(member.memberId(), member.role());

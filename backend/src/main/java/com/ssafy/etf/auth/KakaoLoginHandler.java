@@ -1,6 +1,7 @@
 package com.ssafy.etf.auth;
 
 import java.io.IOException;
+import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -50,10 +51,11 @@ class KakaoLoginHandler implements AuthenticationSuccessHandler, AuthenticationF
 				return;
 			}
 			// Refresh는 FE가 세션 잠금 안에서 부르는 로그인 마무리 요청에서 준다 (KakaoLoginController)
-			response.addHeader(HttpHeaders.SET_COOKIE, loginCookie.issue(kakaoUserId).toString());
+			String attemptId = UUID.randomUUID().toString();
+			response.addHeader(HttpHeaders.SET_COOKIE, loginCookie.issue(kakaoUserId, attemptId).toString());
 			// 앞서 동의 화면을 닫고 남은 가입용 쿠키로 나중에 가입하지 못하게 지운다
 			response.addHeader(HttpHeaders.SET_COOKIE, signupCookie.expired().toString());
-			redirect(response, LOGGED_IN);
+			redirect(response, LOGGED_IN + "?attemptId=" + attemptId);
 		} catch (RuntimeException ex) {
 			// 브라우저 이동 중이라 오류 본문 대신 로그인 화면에서 안내한다. 메시지에 회원번호가 섞일 수 있어 종류만 남긴다
 			LOG.error("카카오 로그인 처리 실패: {}", ex.getClass().getName());

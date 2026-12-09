@@ -55,7 +55,7 @@ class KakaoLoginControllerTest {
 			.willReturn(Optional.of(new KakaoMember(74L, MemberRole.USER)));
 		given(loginTokenService.issue(74L, MemberRole.USER)).willReturn(new LoginTokens("access", "refresh-74"));
 
-		mockMvc.perform(post(LOGIN).cookie(cookie("7400001")))
+		mockMvc.perform(post(LOGIN).param("attemptId", "attempt-1").cookie(cookie("7400001")))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.accessToken").value("access"))
 			.andExpect(header().stringValues(HttpHeaders.SET_COOKIE, hasItems(
@@ -70,8 +70,14 @@ class KakaoLoginControllerTest {
 		Cookie signup = new Cookie("kakaoLogin", signupCookie.issue("7400001").getValue());
 
 		assertRefused(post(LOGIN));
-		assertRefused(post(LOGIN).cookie(forged));
-		assertRefused(post(LOGIN).cookie(signup));
+		assertRefused(post(LOGIN).param("attemptId", "attempt-1").cookie(forged));
+		assertRefused(post(LOGIN).param("attemptId", "attempt-1").cookie(signup));
+	}
+
+	@Test
+	@DisplayName("다른 콜백의 쿠키로 로그인하지 않는다")
+	void rejectsOtherAttempt() throws Exception {
+		assertRefused(post(LOGIN).param("attemptId", "attempt-2").cookie(cookie("7400001")));
 	}
 
 	@Test
@@ -80,7 +86,7 @@ class KakaoLoginControllerTest {
 		Cookie cookie = cookie("7400001");
 		clock.advance(Duration.ofMinutes(1));
 
-		assertRefused(post(LOGIN).cookie(cookie));
+		assertRefused(post(LOGIN).param("attemptId", "attempt-1").cookie(cookie));
 	}
 
 	@Test
@@ -88,7 +94,7 @@ class KakaoLoginControllerTest {
 	void rejectsWithdrawnMember() throws Exception {
 		given(memberService.findKakaoMember("7400001")).willReturn(Optional.empty());
 
-		assertRefused(post(LOGIN).cookie(cookie("7400001")));
+		assertRefused(post(LOGIN).param("attemptId", "attempt-1").cookie(cookie("7400001")));
 	}
 
 	private void assertRefused(MockHttpServletRequestBuilder request) throws Exception {
@@ -100,7 +106,7 @@ class KakaoLoginControllerTest {
 	}
 
 	private Cookie cookie(String kakaoUserId) {
-		return new Cookie("kakaoLogin", loginCookie.issue(kakaoUserId).getValue());
+		return new Cookie("kakaoLogin", loginCookie.issue(kakaoUserId, "attempt-1").getValue());
 	}
 
 	@TestConfiguration(proxyBeanMethods = false)

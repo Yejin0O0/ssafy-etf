@@ -21,6 +21,7 @@ class KakaoLoginCookie {
 	static final Duration TTL = Duration.ofMinutes(1);
 	private static final String USE = "login";
 	private static final String KAKAO_USER_ID_CLAIM = "kakaoUserId";
+	private static final String ATTEMPT_ID_CLAIM = "attemptId";
 
 	private final SignedCookieToken token;
 
@@ -28,8 +29,8 @@ class KakaoLoginCookie {
 		this.token = new SignedCookieToken(properties, clock);
 	}
 
-	ResponseCookie issue(String kakaoUserId) {
-		return cookie(token.issue(USE, Map.of(KAKAO_USER_ID_CLAIM, kakaoUserId), TTL), TTL);
+	ResponseCookie issue(String kakaoUserId, String attemptId) {
+		return cookie(token.issue(USE, Map.of(KAKAO_USER_ID_CLAIM, kakaoUserId, ATTEMPT_ID_CLAIM, attemptId), TTL), TTL);
 	}
 
 	ResponseCookie expired() {
@@ -37,10 +38,11 @@ class KakaoLoginCookie {
 	}
 
 	/** 쿠키가 없거나 위조·만료됐으면 비어 있다. */
-	Optional<String> kakaoUserId(String value) {
+	Optional<String> kakaoUserId(String value, String attemptId) {
 		return token.verify(value, USE).map(claims -> {
 			try {
-				return claims.getStringClaim(KAKAO_USER_ID_CLAIM);
+				return attemptId != null && attemptId.equals(claims.getStringClaim(ATTEMPT_ID_CLAIM))
+					? claims.getStringClaim(KAKAO_USER_ID_CLAIM) : null;
 			} catch (ParseException ex) {
 				return null;
 			}

@@ -32,6 +32,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   AUTH_LOGIN_LOCKED: '로그인 시도가 많아요. 10분 뒤 다시 시도해 주세요',
   // 카카오 로그인·가입 (MVP-A01·A02). AUTH_OAUTH_FAILED는 로그인 화면 주소의 쿼리로 온다
   AUTH_OAUTH_FAILED: '카카오 로그인을 완료하지 못했어요. 다시 시도해 주세요',
+  AUTH_KAKAO_UNSUPPORTED_BROWSER:
+    '이 브라우저에서는 카카오 로그인을 지원하지 않아요. 최신 Chrome이나 Edge를 이용해 주세요.',
   AUTH_KAKAO_SIGNUP_EXPIRED: '카카오 로그인부터 다시 해 주세요',
   // 로그인 토큰 (API 규약 9절). 재발급 흐름이 먼저 처리하고, 화면에는 다시 로그인 안내만 남는다
   AUTH_TOKEN_INVALID: '로그인이 끝났어요. 다시 로그인해 주세요.',

@@ -66,6 +66,9 @@ async function agree(wrapper: Page, count: number) {
 }
 
 beforeEach(() => {
+  vi.stubGlobal('navigator', {
+    locks: { request: (_name: string, fn: () => Promise<unknown>) => fn() },
+  })
   vi.useFakeTimers()
   sessionStorage.clear()
   sessionStorage.setItem('etf-return-to', '/community')

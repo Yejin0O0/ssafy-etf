@@ -13,6 +13,16 @@ const message = ref('')
 const loginMutation = useLogin()
 const { isPending } = loginMutation
 
+function startKakao(event: MouseEvent) {
+  if (!navigator.locks) {
+    event.preventDefault()
+    message.value =
+      '이 브라우저에서는 카카오 로그인을 지원하지 않아요. 최신 Chrome이나 Edge를 이용해 주세요.'
+    return
+  }
+  emit('kakao-start')
+}
+
 async function onSubmit() {
   if (isPending.value) return
   message.value = ''
@@ -53,7 +63,7 @@ async function onSubmit() {
     <!-- 카카오 인증은 SPA 라우터 대신 BE 주소로 브라우저를 이동시킨다 (routes.md) -->
     <a
       href="/api/v1/auth/oauth2/authorization/kakao"
-      @click="emit('kakao-start')"
+      @click="startKakao"
       class="flex h-12 items-center justify-center rounded-lg border border-line bg-surface text-15 font-bold text-ink hover:border-brand-line focus-visible:outline-2 focus-visible:outline-focus"
       >카카오로 로그인</a
     >

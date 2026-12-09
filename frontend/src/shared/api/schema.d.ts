@@ -147,7 +147,7 @@ export interface paths {
         put?: never;
         /**
          * 카카오 로그인 마무리
-         * @description 로그인용 쿠키의 카카오 회원에게 Access(본문)와 Refresh(쿠키)를 주고 로그인용 쿠키를 지운다. FE의 /auth/callback에서 부른다.
+         * @description 로그인용 쿠키의 카카오 회원에게 Access(본문)와 Refresh(쿠키)를 주고 시도 번호가 쿠키와 같을 때 로그인용 쿠키를 지운다. FE의 /auth/callback에서 부른다.
          */
         post: operations["login_1"];
         delete?: never;
@@ -1229,7 +1229,9 @@ export interface operations {
     };
     login_1: {
         parameters: {
-            query?: never;
+            query?: {
+                attemptId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1245,7 +1247,7 @@ export interface operations {
                     "*/*": components["schemas"]["AccessTokenResponse"];
                 };
             };
-            /** @description AUTH_OAUTH_FAILED(쿠키 없음, 만료, 회원 없음) */
+            /** @description AUTH_OAUTH_FAILED(쿠키 없음, 만료, 시도 불일치, 회원 없음) */
             401: {
                 headers: {
                     [name: string]: unknown;
