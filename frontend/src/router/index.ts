@@ -32,7 +32,7 @@ const router = createRouter({
       path: '/login',
       name: 'login',
       component: () => import('@/pages/LoginPage.vue'),
-      beforeEnter: () => (useAuthStore().isLoggedIn ? '/' : true),
+      beforeEnter: () => (useAuthStore().isLoggedIn ? '/etfs' : true),
     },
     {
       path: '/community',
@@ -49,7 +49,7 @@ const router = createRouter({
       path: '/signup',
       name: 'signup',
       component: () => import('@/pages/SignupPage.vue'),
-      beforeEnter: () => (useAuthStore().isLoggedIn ? '/' : true),
+      beforeEnter: () => (useAuthStore().isLoggedIn ? '/etfs' : true),
     },
     {
       path: '/members/:memberId',

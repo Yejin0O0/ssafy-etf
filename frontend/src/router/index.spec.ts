@@ -9,10 +9,10 @@ beforeEach(async () => {
 })
 
 describe('로그인 라우트', () => {
-  it('로그인한 사용자가 /login에 오면 /로 보낸다', async () => {
+  it('로그인한 사용자가 /login에 오면 /etfs로 보낸다 (MVP-A03, 랜딩은 거치지 않는다)', async () => {
     useAuthStore().setAccessToken('access')
     await router.push('/login')
-    expect(router.currentRoute.value.path).toBe('/')
+    expect(router.currentRoute.value.path).toBe('/etfs')
   })
   it('비회원은 /login에 들어온다', async () => {
     await router.push('/login')

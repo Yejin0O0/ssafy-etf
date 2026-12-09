@@ -13,10 +13,11 @@ const NAV = [{ to: '/community', label: '커뮤니티' }]
 // .scratch/auth/issues/06-login-prompt-and-return.md, 비회원 투자 성향 결과 이전은 07에서 다룬다
 const COMMUNITY_LIST = /^\/community(\?|$)/
 
+// 돌아갈 곳이 없으면 랜딩(/)을 거치지 않고 ETF 목록으로 간다 (MVP-A03, ADR 0032)
 function returnPath(returnTo: unknown): string {
-  if (typeof returnTo !== 'string') return '/'
+  if (typeof returnTo !== 'string') return '/etfs'
   if (returnTo === '/me' || COMMUNITY_LIST.test(returnTo)) return returnTo
-  return '/'
+  return '/etfs'
 }
 
 function onLoggedIn() {

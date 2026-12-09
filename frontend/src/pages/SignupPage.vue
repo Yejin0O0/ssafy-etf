@@ -8,9 +8,9 @@ const router = useRouter()
 
 const NAV = [{ to: '/community', label: '커뮤니티' }]
 
-// 가입 뒤 시작한 화면으로 돌아가기(MVP-A03)와 비회원 테스트 결과 옮기기(MVP-T12)는 각 작업에서 더한다. 지금은 메인으로 간다
+// 가입 뒤 시작한 화면으로 돌아가기(MVP-A03)와 비회원 테스트 결과 옮기기(MVP-T12)는 각 작업에서 더한다. 지금은 ETF 목록으로 간다(랜딩은 거치지 않는다, ADR 0032)
 function onSignedUp() {
-  router.replace('/')
+  router.replace('/etfs')
 }
 </script>
 

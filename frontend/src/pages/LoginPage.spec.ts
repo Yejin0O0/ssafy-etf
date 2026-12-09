@@ -9,13 +9,13 @@ const { replace, query } = vi.hoisted(() => ({
 vi.mock('vue-router', () => ({ useRouter: () => ({ replace }), useRoute: () => ({ query }) }))
 
 it.each([
-  [undefined, '/'],
+  [undefined, '/etfs'],
   ['/me', '/me'],
   ['/community?tab=following&page=2', '/community?tab=following&page=2'],
   ['/community', '/community'],
-  ['/communityx', '/'],
-  ['//example.com/community', '/'],
-  ['https://example.com', '/'],
+  ['/communityx', '/etfs'],
+  ['//example.com/community', '/etfs'],
+  ['https://example.com', '/etfs'],
 ])('로그인 성공 뒤 허용된 복귀 주소만 사용한다: %s', async (returnTo, destination) => {
   query.returnTo = returnTo
   const wrapper = mount(LoginPage, {
