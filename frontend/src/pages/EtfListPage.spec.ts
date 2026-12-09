@@ -449,6 +449,24 @@ describe('ETF 목록 화면', () => {
       expect(wrapper.text()).toContain('12월 4일 종가 기준')
     })
 
+    it('상세에 오래 머물다 뒤로가기로 돌아와도 불러온 페이지를 그대로 둔다', async () => {
+      const { get, publish } = server()
+      const router = await render()
+      await reachListEnd()
+      // 목록을 떠날 때 걸리는 캐시 정리 타이머를 1시간 앞당긴다
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      await wrapper.get('a[href="/etf/000025"]').trigger('click')
+      await vi.runAllTimersAsync()
+      vi.advanceTimersByTime(60 * 60 * 1000)
+      vi.useRealTimers()
+      publish('2026-12-05')
+      router.back()
+      await flushPromises()
+      expect(get).toHaveBeenCalledTimes(2)
+      expect(rows()).toHaveLength(40)
+      expect(wrapper.text()).toContain('12월 4일 종가 기준')
+    })
+
     it('뒤로가기로 돌아왔는데 복원할 목록이 없으면 URL의 정렬로 첫 페이지부터 다시 조회한다', async () => {
       const { get } = server()
       const router = await render('/etfs?sort=totalFee,asc')

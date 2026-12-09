@@ -36,6 +36,9 @@ export function useEtfList(sort: MaybeRefOrGetter<EtfListSort>, { restore = fals
     // 뒤로가기로 다시 마운트되거나 다른 탭을 보고 돌아온 것만으로 보이는 목록을 바꾸지 않는다.
     // 새 종가로 바꿀지는 사용자가 정한다('새로 보기'). 데이터가 없을 때의 첫 조회는 그대로 한다
     refetchOnMount: false,
+    // 상세에 오래 머물다 돌아와도 뒤로가기 스냅샷이 남아 있게 한다. 목록에 새로 들어올 때와
+    // 계정이 바뀔 때 캐시를 지우므로 쌓이지 않는다 (정렬 네 가지까지)
+    gcTime: Number.POSITIVE_INFINITY,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   })
