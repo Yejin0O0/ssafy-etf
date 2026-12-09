@@ -21,8 +21,8 @@ afterEach(() => {
 const etf = (ticker: string, name: string) => ({
   ticker,
   name,
-  assetClass: '채권',
-  region: '국내',
+  assetClass: 'BOND' as const,
+  region: 'DOMESTIC' as const,
   yieldMultiple: 1,
   shortTermCash: false,
   riskLevel: 5,

@@ -8,8 +8,8 @@ import EtfListRow from './EtfListRow.vue'
 const item: EtfListItem = {
   ticker: '000001',
   name: '테스트ETF 미국주식',
-  assetClass: '주식',
-  region: '미국',
+  assetClass: 'STOCK',
+  region: 'US',
   yieldMultiple: 1,
   shortTermCash: false,
   riskLevel: 4,
@@ -35,6 +35,8 @@ describe('ETF 목록 행', () => {
     expect(text).toContain('테스트ETF 미국주식')
     expect(text).toContain('000001')
     expect(text).toContain('주식·미국')
+    // API 코드 값을 그대로 보이지 않는다
+    expect(text).not.toContain('STOCK')
     expect(text).toContain('변동')
     expect(text).toContain('보통')
     expect(text).toContain('0.15%')

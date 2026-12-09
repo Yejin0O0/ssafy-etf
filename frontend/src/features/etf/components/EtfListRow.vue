@@ -17,11 +17,6 @@ import type { EtfRowValues } from '../types'
 const props = defineProps<{ etf: EtfRowValues }>()
 
 const classTag = computed(() => etfClassTag(props.etf.assetClass, props.etf.region))
-// 주식인데 투자 지역이 없어 '주식·-'인 경우도 결측 툴팁을 붙인다
-const classTagMissing = computed(
-  () =>
-    props.etf.assetClass === null || (props.etf.assetClass === '주식' && props.etf.region === null),
-)
 const leverageBadge = computed(() => etfLeverageBadge(props.etf.yieldMultiple))
 // 종가 미갱신이면 등락률은 비운다(MVP-L01). 서버도 비워 보내지만 행에서 한 번 더 지킨다
 const changeRate = computed(() => (props.etf.stale ? null : props.etf.changeRate))
@@ -63,10 +58,10 @@ const amounts = computed(() => [
       <p class="mt-0.5 flex items-center gap-2 text-13 text-ink-mute">
         <span class="tabular-nums">{{ etf.ticker }}</span>
         <span aria-hidden="true">·</span>
-        <BaseTooltip v-if="classTagMissing" class="relative z-10" :text="MISSING_HINT">{{
-          classTag
+        <BaseTooltip v-if="classTag.missing" class="relative z-10" :text="MISSING_HINT">{{
+          classTag.text
         }}</BaseTooltip>
-        <span v-else>{{ classTag }}</span>
+        <span v-else>{{ classTag.text }}</span>
       </p>
     </div>
 
