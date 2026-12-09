@@ -88,6 +88,25 @@ public class LoginTokenService {
 	}
 
 	/**
+	 * 로그아웃 (MVP-A02). Refresh 쿠키의 묶음과 Access의 묶음을 끝낸다. 둘 다 없거나 모르는 값이거나 이미 끝난 묶음이어도
+	 * 예외 없이 끝난다(멱등). Refresh 행은 재발급과 겹치지 않게 잠그고 찾는다.
+	 *
+	 * @param refreshToken Refresh 쿠키 값. 없으면 {@code null}
+	 * @param accessFamilyId 유효한 Access의 로그인 묶음. 없으면 {@code null}
+	 */
+	@Transactional
+	public void logout(String refreshToken, String accessFamilyId) {
+		Instant now = clock.instant();
+		if (refreshToken != null && !refreshToken.isBlank()) {
+			store.findForUpdate(SecretHash.of(refreshToken))
+				.ifPresent(stored -> store.revokeFamily(stored.familyId(), now));
+		}
+		if (accessFamilyId != null) {
+			store.revokeFamily(accessFamilyId, now);
+		}
+	}
+
+	/**
 	 * 회원의 모든 로그인 묶음을 끝낸다. 비밀번호 재설정(MVP-A04)이 쓴다.
 	 */
 	@Transactional
