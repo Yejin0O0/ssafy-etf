@@ -6,10 +6,15 @@ const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     {
-      // 홈이 곧 ETF 목록이다. 검색·정렬은 같은 화면의 쿼리로 붙는다 (화면 주소 표)
-      path: '/',
+      // ETF 목록. 검색·정렬은 같은 화면의 쿼리로 붙는다. /는 랜딩, 목록은 /etfs다 (PR #61, ADR 0032)
+      path: '/etfs',
       name: 'etf-list',
       component: () => import('@/pages/EtfListPage.vue'),
+    },
+    {
+      // 임시: 랜딩(home/01)이 생기기 전까지 /는 목록으로 보낸다. 로그인 뒤 /로 보내는 곳이 빈 화면으로 가지 않게 한다
+      path: '/',
+      redirect: '/etfs',
     },
     {
       path: '/me',

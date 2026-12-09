@@ -56,11 +56,11 @@ async function render() {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
-      { path: '/', component: EtfListPage },
+      { path: '/etfs', component: EtfListPage },
       { path: '/etf/:ticker', component: { template: '<div>상세</div>' } },
     ],
   })
-  await router.push('/')
+  await router.push('/etfs')
   wrapper = mount(
     { template: '<RouterView />' },
     { global: { plugins: [router, [VueQueryPlugin, { queryClient: queries }]] } },
