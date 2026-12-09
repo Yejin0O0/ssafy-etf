@@ -220,10 +220,22 @@ describe('HomePage (MVP-H01)', () => {
     expect(carousel.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  it('모바일에서 CTA가 두 줄로 접혀도 캐릭터가 윗 버튼을 가리지 않게 줄 간격을 둔다 (#84)', async () => {
+  it('모바일에서 CTA 두 개는 폭 가득 붙여 쌓고, 캐릭터는 주 버튼 위에 앉는다 (#84)', async () => {
     const w = await mountPage()
-    const row = w.get('[data-testid="test-cta"]').element.parentElement!
-    expect(row.classList).toContain('gap-y-16')
-    expect(row.classList).toContain('desktop:gap-y-3')
+    const row = w.get('[data-testid="hero-cta-row"]')
+    expect(row.classes()).toEqual(expect.arrayContaining(['grid', 'gap-3', 'desktop:flex']))
+    for (const link of row.findAll('a')) {
+      expect(link.classes()).toEqual(expect.arrayContaining(['w-full', 'desktop:w-auto']))
+    }
+    // 모바일 캐릭터는 주 버튼 쪽에만 있고 데스크탑에서는 숨는다
+    const mobile = w.get('[data-testid="hero-character-mobile"]')
+    expect(mobile.element.parentElement!.querySelector('a')!.getAttribute('href')).toBe('/etfs')
+    expect(mobile.classes()).toContain('desktop:hidden')
+    // 서브 버튼 캐릭터는 데스크탑에서만 보인다
+    for (const id of ['hero-character-rest', 'hero-character-wave']) {
+      expect(w.get(`[data-testid="${id}"]`).classes()).toEqual(
+        expect.arrayContaining(['hidden', 'desktop:block']),
+      )
+    }
   })
 })

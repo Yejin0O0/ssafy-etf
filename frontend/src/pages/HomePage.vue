@@ -31,7 +31,7 @@ watch(
       data-testid="home-hero-row"
       class="my-auto grid grid-cols-1 gap-10 desktop:grid-cols-2 desktop:items-center desktop:gap-12"
     >
-      <section aria-labelledby="home-title" class="grid gap-6">
+      <section aria-labelledby="home-title" class="grid gap-4 desktop:gap-6">
         <p class="text-13 font-bold text-ink-label">
           <span aria-hidden="true" class="text-brand">●</span> ETF INDEX · 대표 ETF 하나씩 살펴보기
         </p>
@@ -40,25 +40,42 @@ watch(
         </h1>
         <hr class="border-line" />
         <EtfIndexSummary data-testid="hero-card-summary" :item="currentItem" />
-        <!-- 모바일에서 버튼이 두 줄로 접히면 캐릭터가 윗 버튼을 가리지 않게 줄 간격을 둔다 -->
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-16 pt-10 desktop:gap-y-3">
-          <BaseButton to="/etfs" size="lg">ETF 탐색하기 →</BaseButton>
+        <!-- 모바일은 두 버튼을 폭 가득 세로로 쌓고, 캐릭터가 아래 버튼에 걸터앉을 줄 간격을 둔다 -->
+        <div
+          data-testid="hero-cta-row"
+          class="grid gap-3 pt-2 desktop:flex desktop:flex-wrap desktop:items-center desktop:gap-3 desktop:pt-10"
+        >
+          <!-- 모바일은 버튼을 붙여 쌓으니, 캐릭터가 칩 옆 빈자리로 주 버튼에 걸터앉는다 -->
+          <span class="relative flex desktop:inline-flex">
+            <BaseButton to="/etfs" size="lg" class="w-full desktop:w-auto"
+              >ETF 탐색하기 →</BaseButton
+            >
+            <img
+              data-testid="hero-character-mobile"
+              :src="peekRest"
+              alt=""
+              aria-hidden="true"
+              class="pointer-events-none absolute right-3 bottom-full w-20 origin-bottom translate-y-1 motion-safe:animate-peek-idle desktop:hidden"
+            />
+          </span>
           <!-- 엿보는 캐릭터가 서브 버튼에 걸터앉아 있다가, 버튼에 마우스나 포커스가 가면 손을 흔든다 -->
-          <span data-testid="test-cta" class="group relative inline-flex">
-            <BaseButton to="/test" variant="secondary" size="lg">투자 스타일 알아보기</BaseButton>
+          <span data-testid="test-cta" class="group relative flex desktop:inline-flex">
+            <BaseButton to="/test" variant="secondary" size="lg" class="w-full desktop:w-auto">
+              투자 스타일 알아보기
+            </BaseButton>
             <img
               data-testid="hero-character-rest"
               :src="peekRest"
               alt=""
               aria-hidden="true"
-              class="pointer-events-none absolute right-1 bottom-full w-24 origin-bottom translate-y-1 motion-safe:animate-peek-idle group-hover:animate-none group-focus-within:animate-none transition duration-250 ease-soft group-hover:translate-y-2 group-hover:opacity-0 group-focus-within:translate-y-2 group-focus-within:opacity-0 motion-reduce:transition-none"
+              class="pointer-events-none absolute right-1 bottom-full hidden w-24 desktop:block origin-bottom translate-y-1 motion-safe:animate-peek-idle group-hover:animate-none group-focus-within:animate-none transition duration-250 ease-soft group-hover:translate-y-2 group-hover:opacity-0 group-focus-within:translate-y-2 group-focus-within:opacity-0 motion-reduce:transition-none"
             />
             <img
               data-testid="hero-character-wave"
               :src="peekWave"
               alt=""
               aria-hidden="true"
-              class="pointer-events-none absolute right-0 bottom-full w-24 origin-bottom translate-y-2.5 group-hover:motion-safe:animate-peek-wave group-focus-within:motion-safe:animate-peek-wave opacity-0 transition duration-250 ease-soft group-hover:translate-y-1 group-hover:opacity-100 group-focus-within:translate-y-1 group-focus-within:opacity-100 motion-reduce:transition-none"
+              class="pointer-events-none absolute right-0 bottom-full hidden w-24 desktop:block origin-bottom translate-y-2.5 group-hover:motion-safe:animate-peek-wave group-focus-within:motion-safe:animate-peek-wave opacity-0 transition duration-250 ease-soft group-hover:translate-y-1 group-hover:opacity-100 group-focus-within:translate-y-1 group-focus-within:opacity-100 motion-reduce:transition-none"
             />
           </span>
         </div>
