@@ -25,7 +25,7 @@ export const ETF_LIST_SORTS: EtfListSortOption[] = (
 
 /** URL 쿼리 `sort`를 정렬 값으로 읽는다. 없거나 지원하지 않는 값이면 기본 정렬이다 (화면 주소 `/etfs?sort=…`) */
 export function parseEtfListSort(query: unknown): EtfListSort {
-  return typeof query === 'string' && query in SORT_TEXT
+  return typeof query === 'string' && Object.hasOwn(SORT_TEXT, query)
     ? (query as EtfListSort)
     : ETF_LIST_DEFAULT_SORT
 }

@@ -47,4 +47,9 @@ describe('parseEtfListSort', () => {
     expect(parseEtfListSort('name,asc')).toBe('netAssets,desc')
     expect(parseEtfListSort(['totalFee,asc', 'tradeValue,desc'])).toBe('netAssets,desc')
   })
+
+  it('객체 기본 속성 이름(toString 등)도 기본 정렬이다', () => {
+    expect(parseEtfListSort('toString')).toBe('netAssets,desc')
+    expect(parseEtfListSort('constructor')).toBe('netAssets,desc')
+  })
 })
