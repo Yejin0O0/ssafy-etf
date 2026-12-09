@@ -46,7 +46,7 @@ afterEach(() => {
 
 /** 목록 끝까지 스크롤해 끝 표지가 화면에 들어온다 */
 async function reachListEnd() {
-  for (const observer of [...watching]) observer.show(true)
+  for (const observer of watching) observer.show(true)
   await flushPromises()
 }
 
@@ -277,7 +277,7 @@ describe('ETF 목록 화면', () => {
       pages: Record<number, { items: unknown[]; hasNext: boolean; baseDate?: string }>,
     ) {
       return vi.spyOn(http, 'get').mockImplementation(async (_url, config) => {
-        const number = (config?.params as { page: number }).page
+        const { page: number } = (config?.params ?? {}) as { page: number }
         const found = pages[number] ?? { items: [], hasNext: false }
         return {
           data: {
