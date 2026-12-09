@@ -9,7 +9,7 @@
 접근권한: "로그인 사용자"
 기획범위: "MVP"
 _status: ready-for-agent
-_blocked_by: [05, 10]
+_blocked_by: ["#74", 10]
 ---
 
 # 회원 탈퇴

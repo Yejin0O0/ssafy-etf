@@ -9,7 +9,7 @@
 접근권한: "전체 사용자"
 기획범위: "MVP"
 _status: ready-for-agent
-_blocked_by: ["#16", 05, 17]
+_blocked_by: ["#16", "#74", 17]
 ---
 
 # 로그인 안내와 원래 화면 복귀

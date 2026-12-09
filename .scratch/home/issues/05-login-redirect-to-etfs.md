@@ -9,7 +9,7 @@
 접근권한: "비회원"
 기획범위: "MVP"
 _status: ready-for-agent
-_blocked_by: ["#61", 01, "auth/05", "auth/06"]
+_blocked_by: ["#61", 01, "#74", "auth/06"]
 ---
 
 # 로그인 직후 돌아갈 곳 없으면 `/etfs`로
@@ -83,5 +83,5 @@ ADR 0032의 결과: 로그인 사용자가 "ETF 쓰러 로그인했는데 왜 �
 
 - 선행: **PR #61** 머지 (ADR 0032)
 - 선행: **이슈 01** (`/etfs` 경로)
-- 선행: **auth 이슈 05** ([카카오 로그인·가입](../../auth/issues/05-kakao-login.md) — 지금 FE에 `/auth/callback` 경로가 없어 카카오 수용 기준을 확인할 수 없다), **auth 이슈 06** ([로그인 안내와 원래 화면 복귀](../../auth/issues/06-login-prompt-and-return.md) — 지금 `LoginPage.vue`는 `returnTo`가 `/me`일 때만 그쪽으로 보내 일반 `returnTo` 수용 기준을 확인할 수 없다). auth 06의 "돌아갈 곳이 없으면 메인 화면"은 이 이슈에서 `/etfs`로 바꾼다
+- 선행: **auth 이슈 05** ([카카오 로그인·가입](https://github.com/Yejin0O0/ssafy-etf/issues/74) — 지금 FE에 `/auth/callback` 경로가 없어 카카오 수용 기준을 확인할 수 없다), **auth 이슈 06** ([로그인 안내와 원래 화면 복귀](../../auth/issues/06-login-prompt-and-return.md) — 지금 `LoginPage.vue`는 `returnTo`가 `/me`일 때만 그쪽으로 보내 일반 `returnTo` 수용 기준을 확인할 수 없다). auth 06의 "돌아갈 곳이 없으면 메인 화면"은 이 이슈에서 `/etfs`로 바꾼다
 - 01 머지 뒤에는 다른 홈 이슈(02·03·04·06)와 병렬 가능
