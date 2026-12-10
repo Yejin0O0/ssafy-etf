@@ -3,7 +3,10 @@ package com.ssafy.etf.riskprofile;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Random;
 
 import tools.jackson.databind.json.JsonMapper;
 
@@ -35,6 +38,25 @@ public record RiskProfileQuestions(int questionVersion, List<Question> questions
 	}
 
 	/**
+	 * 표시 순서로 섞은 사본 (risk-profile-content.md 2절). 판정 문항과 그 선택지를 섞고, 맨 아래 고정 선택지는 끝에 둔다. 보조 문항은
+	 * 문서 순서대로 마지막에 두고 선택지를 섞지 않는다.
+	 */
+	public RiskProfileQuestions shuffled(Random random) {
+		List<Question> typeQuestions = new ArrayList<>();
+		List<Question> supportQuestions = new ArrayList<>();
+		for (Question question : questions) {
+			if (question.isTypeQuestion()) {
+				typeQuestions.add(question.withShuffledOptions(random));
+			} else {
+				supportQuestions.add(question);
+			}
+		}
+		Collections.shuffle(typeQuestions, random);
+		typeQuestions.addAll(supportQuestions);
+		return new RiskProfileQuestions(questionVersion, typeQuestions);
+	}
+
+	/**
 	 * 문항 하나.
 	 *
 	 * @param axis 판정 문항의 성향 축(SWING 가격이 출렁일 때, BASKET 담는 방식, PAYOUT 받는 방식). 보조 문항이면 null
@@ -44,6 +66,13 @@ public record RiskProfileQuestions(int questionVersion, List<Question> questions
 
 		public Question {
 			options = List.copyOf(options);
+		}
+
+		private Question withShuffledOptions(Random random) {
+			List<Option> shuffled = new ArrayList<>(options.stream().filter(option -> !option.pinnedLast()).toList());
+			Collections.shuffle(shuffled, random);
+			shuffled.addAll(options.stream().filter(Option::pinnedLast).toList());
+			return new Question(questionId, axis, support, text, shuffled);
 		}
 
 		/** 유형 판정 문항이면 true, 추천 보조 문항이면 false */
