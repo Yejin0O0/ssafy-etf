@@ -97,6 +97,36 @@ class RiskProfileScoringTest {
 			RiskProfileScore::riskLimit).containsExactly("6개월 안", "바이오", 5);
 	}
 
+	@ParameterizedTest(name = "{0} · {1} → 위험 한도 {2}")
+	@CsvSource({
+		"S-M-I, 1년 안, 4", "S-T-G, 1~3년, 3", "S-M-G, 3년+, 2", "D-M-I, 1년 안, 4", "D-T-I, 1~3년, 3",
+		"D-T-G, 3년+, 1"})
+	@DisplayName("회원 결과는 저장한 유형·투자 기간으로 위험 한도를 다시 계산한다 (MVP-T06)")
+	void restoreRecalculatesRiskLimit(String profileType, String investmentPeriod, int riskLimit) {
+		RiskProfileScore restored = questions.restore(profileType, investmentPeriod, "반도체",
+			questions.questionVersion());
+
+		assertThat(restored.riskLimit()).isEqualTo(riskLimit);
+		assertThat(restored).extracting(RiskProfileScore::profileType, RiskProfileScore::investmentPeriod,
+			RiskProfileScore::interestTopic).containsExactly(profileType, investmentPeriod, "반도체");
+	}
+
+	@Test
+	@DisplayName("저장된 문항 버전이 지금과 같으면 근거 문장을 채우고, 다르면 판정값만 두고 근거 문장은 null이다 (MVP-T06)")
+	void restoreHidesReasonsWhenQuestionVersionChanged() {
+		RiskProfileQuestions withReasons = new RiskProfileQuestions(2, questions.questions(),
+			Map.of("D", "D 근거", "T", "T 근거", "I", "I 근거"));
+
+		RiskProfileScore same = withReasons.restore("D-T-I", "1~3년", "2차전지", 2);
+		RiskProfileScore changed = withReasons.restore("D-T-I", "1~3년", "2차전지", 1);
+
+		assertThat(same.axes()).extracting(RiskProfileScore.Axis::reason)
+			.containsExactly("D 근거", "T 근거", "I 근거");
+		assertThat(changed.axes()).extracting(RiskProfileScore.Axis::side).containsExactly("D", "T", "I");
+		assertThat(changed.axes()).extracting(RiskProfileScore.Axis::reason).containsOnlyNulls();
+		assertThat(changed.riskLimit()).isEqualTo(same.riskLimit()).isEqualTo(3);
+	}
+
 	/** 문항마다 고른 선택지 순번 (q01~q11) */
 	static Map<String, String> answers(int... picks) {
 		Map<String, String> answers = new HashMap<>();
