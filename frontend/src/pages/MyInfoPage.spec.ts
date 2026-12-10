@@ -149,6 +149,19 @@ it('조회 실패 시 재시도를 제공한다', async () => {
   expect(wrapper.text()).toContain('내 정보를 불러오지 못했어요')
   expect(wrapper.text()).toContain('다시 시도')
 })
+it('내 정보 조회가 실패해도 로그아웃할 수 있다', async () => {
+  useAuthStore().setAccessToken('access')
+  vi.spyOn(http, 'get').mockRejectedValue(new ApiError(503, 'UNKNOWN', []))
+  const post = vi.spyOn(http, 'post').mockResolvedValue({ status: 204 })
+  await render()
+  await wrapper
+    .findAll('button')
+    .find((button) => button.text() === '로그아웃')!
+    .trigger('click')
+  await flushPromises()
+  expect(post).toHaveBeenCalledWith('/api/v1/auth/logout', undefined, { skipAuthRefresh: true })
+  expect(router.currentRoute.value.path).toBe('/')
+})
 it('탈퇴 성공 후 개인정보를 숨기고 완료 화면을 유지한다', async () => {
   useAuthStore().setAccessToken('access')
   vi.spyOn(http, 'get').mockResolvedValue({ data: EMAIL_MEMBER })

@@ -83,9 +83,6 @@ const NAV = [{ to: '/community', label: '커뮤니티' }]
             >
           </div>
         </section>
-        <BaseButton variant="secondary" :disabled="logout.isPending.value" @click="logout.mutate()"
-          >로그아웃</BaseButton
-        >
         <WithdrawalPanel
           v-if="info.data.value.loginType === 'EMAIL'"
           @withdrawn="completed = true"
@@ -95,6 +92,14 @@ const NAV = [{ to: '/community', label: '커뮤니티' }]
           >커뮤니티로 돌아가기</BaseButton
         >
       </template>
+      <!-- 내 정보 조회가 실패해도 로그아웃할 수 있게 조회 결과와 상관없이 둔다 -->
+      <BaseButton
+        v-if="auth.isLoggedIn && !completed"
+        variant="secondary"
+        :disabled="logout.isPending.value"
+        @click="logout.mutate()"
+        >로그아웃</BaseButton
+      >
     </div>
   </AppLayout>
 </template>
