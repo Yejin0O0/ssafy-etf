@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { ESLint } from 'eslint'
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 
 // FE 컨벤션 2절의 추가 규칙이 실제로 걸리는지 확인한다.
 const eslint = new ESLint({ cwd: process.cwd() })
@@ -11,6 +11,14 @@ async function ruleIds(code: string, filePath: string) {
 }
 
 describe('ESLint 추가 규칙 (FE 컨벤션 2절)', () => {
+  // 첫 lintText는 설정·플러그인·파서를 초기화한다. 전체 테스트 병렬 실행의
+  // 초기화 비용을 개별 규칙 검증의 5초 제한과 분리한다.
+  beforeAll(async () => {
+    await eslint.lintText('export {}\n', {
+      filePath: 'src/features/compare/components/CompareTable.ts',
+    })
+  }, 120_000)
+
   it('다른 도메인의 안쪽 파일을 직접 import하면 막는다', async () => {
     const ids = await ruleIds(
       "import X from '@/features/etf/components/EtfSummaryCard.vue'\nexport default X\n",
