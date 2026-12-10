@@ -22,6 +22,9 @@ class MemberMapperTest {
 	@Autowired
 	private MemberMapper memberMapper;
 
+	@Autowired
+	private FollowMapper followMapper;
+
 	@Test
 	@DisplayName("대소문자가 다른 이메일로 찾아도 정규화한 값으로 같은 이메일 계정을 찾는다")
 	void findsLocalAccountByNormalizedEmail() {
@@ -71,11 +74,26 @@ class MemberMapperTest {
 		memberMapper.insertSocialAccount(kakaoMember, SocialProvider.KAKAO, "1234567890", NOW);
 
 		assertThat(memberMapper.findMyInfo(emailMember))
-			.contains(new MyInfo("메일회원", LoginType.EMAIL, "user@example.com"));
+			.contains(new MyInfo(emailMember, "메일회원", LoginType.EMAIL, "user@example.com", 0, 0));
 		assertThat(memberMapper.findMyInfo(kakaoMember))
-			.contains(new MyInfo("카카오회원", LoginType.KAKAO, null));
+			.contains(new MyInfo(kakaoMember, "카카오회원", LoginType.KAKAO, null, 0, 0));
 		assertThat(memberMapper.findMyInfo(-1L)).isEmpty();
 		assertThat(memberMapper.findMyInfo(insertMember("계정없음"))).isEmpty();
+	}
+
+	@Test
+	@DisplayName("내 정보에 회원 ID와 내 팔로워 수·팔로잉 수가 담긴다")
+	void findsMyInfoWithFollowCounts() {
+		long me = insertMember("나");
+		memberMapper.insertLocalAccount(me, "me@example.com", "hash", NOW);
+		long a = insertMember("회원가");
+		long b = insertMember("회원나");
+		followMapper.insertFollow(a, me, NOW);
+		followMapper.insertFollow(b, me, NOW);
+		followMapper.insertFollow(me, a, NOW);
+
+		assertThat(memberMapper.findMyInfo(me))
+			.contains(new MyInfo(me, "나", LoginType.EMAIL, "me@example.com", 2, 1));
 	}
 
 	private long insertMember(String nickname) {

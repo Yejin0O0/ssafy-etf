@@ -62,16 +62,23 @@
 
 	<resultMap id="myInfo" type="com.ssafy.etf.member.MyInfo">
 		<constructor>
+			<arg column="member_id" javaType="long"/>
 			<arg column="nickname" javaType="String"/>
 			<arg column="login_type" javaType="com.ssafy.etf.member.LoginType"/>
 			<arg column="email" javaType="String"/>
+			<arg column="follower_count" javaType="long"/>
+			<arg column="following_count" javaType="long"/>
 		</constructor>
 	</resultMap>
 
 	<select id="findMyInfo" resultMap="myInfo">
-		SELECT m.nickname,
+		<!-- 팔로워·팔로잉 수는 회원 페이지(MemberPageMapper.findMember)와 같은 기준으로 센다 -->
+		SELECT m.id AS member_id,
+		       m.nickname,
 		       CASE WHEN la.member_id IS NOT NULL THEN 'EMAIL' ELSE 'KAKAO' END AS login_type,
-		       la.email
+		       la.email,
+		       (SELECT COUNT(*) FROM follow WHERE followee_id = m.id) AS follower_count,
+		       (SELECT COUNT(*) FROM follow WHERE follower_id = m.id) AS following_count
 		FROM member m
 		LEFT JOIN local_account la ON la.member_id = m.id
 		LEFT JOIN social_account sa ON sa.member_id = m.id AND sa.provider = 'KAKAO'
