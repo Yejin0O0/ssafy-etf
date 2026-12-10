@@ -41,6 +41,12 @@ function leave(to: string) {
   takeReturnTo()
   router.replace(to)
 }
+
+/** 로그인하지 않고 닫는다. 회원 전용 화면(`/me` 등)으로 돌아가면 다시 로그인 화면으로 오므로 랜딩으로 간다 */
+function close() {
+  const target = returnToQuery.value
+  leave(target && !router.resolve(target).meta.requiresAuth ? target : '/')
+}
 </script>
 
 <template>
@@ -48,9 +54,7 @@ function leave(to: string) {
     <div class="mx-auto grid w-full max-w-md gap-6">
       <div class="flex items-center justify-between gap-4">
         <h1 class="text-24 font-black tracking-tighter text-ink desktop:text-30">로그인</h1>
-        <BaseButton variant="secondary" size="sm" @click="leave(returnToQuery ?? '/')"
-          >닫기</BaseButton
-        >
+        <BaseButton variant="secondary" size="sm" @click="close">닫기</BaseButton>
       </div>
       <p v-if="kakaoFailedMessage" role="alert" class="text-13 font-semibold text-caution">
         {{ kakaoFailedMessage }}

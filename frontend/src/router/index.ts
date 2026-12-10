@@ -28,10 +28,11 @@ const router = createRouter({
       component: () => import('@/pages/RiskProfileTestPage.vue'),
     },
     {
-      // 회원 전용. 비회원이면 이 주소를 돌아갈 곳으로 두고 로그인 화면으로 보낸다 (MVP-A05, 화면 주소 표)
+      // 회원 전용. 비회원이면 이 주소를 돌아갈 곳으로 두고 로그인 화면으로 보낸다 (MVP-A05, 화면 주소 표).
+      // requiresAuth는 로그인 화면 닫기가 비회원을 이 화면으로 되돌려 보내지 않게 하는 표시다
       path: '/me',
       name: 'my-info',
-      meta: { waitForAuth: true },
+      meta: { waitForAuth: true, requiresAuth: true },
       component: () => import('@/pages/MyInfoPage.vue'),
       beforeEnter: (to) => (useAuthStore().isLoggedIn ? true : authPagePath('/login', to.fullPath)),
     },
