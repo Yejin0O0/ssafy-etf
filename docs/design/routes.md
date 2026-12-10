@@ -16,7 +16,7 @@
 | ETF 목록(검색 포함) | `/etfs` (`?q=…&sort=…`) | FE | 공개. 로그인하면 개인화 | 같은 화면. 검색어·정렬·스크롤 위치를 유지한다 | MVP-L01·L08·S02, [ADR 0004](../adr/0004-search-narrows-general-list.md) |
 | ETF 상세 | `/etf/{종목코드}` | FE | 공개. 관심 등록·평가는 회원 | 같은 ETF. 평가는 이어서 반영하고, 관심 ETF는 자동 등록하지 않는다 | MVP-D01·D08·W01 |
 | 투자 스타일 테스트 | `/test` | FE | 공개 | - | MVP-T01~T04 |
-| 테스트 결과 | `/test/result` | FE | 공개. 회원은 계정 결과, 비회원은 같은 탭에 보관한 결과를 읽는다 | 결과 저장 선택(MVP-T12 보충)을 마친 뒤 같은 화면 | MVP-T05·T06 |
+| 테스트 결과 | `/test/result` (`?view=account`) | FE | 공개. 회원은 계정 결과, 비회원은 같은 탭에 보관한 결과를 읽는다. `view=account`면 회원의 계정 결과를 보여 준다(탭에 저장하지 않은 비회원 결과가 있어도, 새로고침해도 유지) | 결과 저장 선택(MVP-T12 보충)을 마친 뒤 같은 화면 | MVP-T05·T06 |
 | 공유 링크 | `/share/{code}` | **BE** | 공개 | - (유형별 OG 메타 HTML을 내려준 뒤 공유 화면으로 넘긴다) | MVP-T08·T09 |
 | 공유 화면 | `/test/shared/{code}` (`?period=…&topic=…&ref=…`) | FE | 공개 | - | MVP-T09 |
 | 관심 ETF | `/interest-etfs` | FE | 회원 | 이 페이지 | MVP-W03 |
