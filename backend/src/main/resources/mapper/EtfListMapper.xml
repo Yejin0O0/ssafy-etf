@@ -22,7 +22,7 @@
 		     종가 미갱신 행은 응답에서 등락률·거래대금을 비우므로(EtfListItem) 정렬에서도 빈 값으로 본다 -->
 		ORDER BY
 		<!-- 관련도순: 완전 일치 → 앞부분 일치 → 포함, 같은 단계는 아래 otherwise(순자산총액순) → 종목코드순 -->
-		<if test="sort == @com.ssafy.etf.etf.EtfListSort@RELEVANCE">
+		<if test="sort == @com.ssafy.etf.etf.EtfListSort@RELEVANCE and matches != null">
 			CASE e.ticker
 			<foreach collection="matches" item="match">WHEN #{match.ticker} THEN #{match.rank} </foreach>
 			END ASC,

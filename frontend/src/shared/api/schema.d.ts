@@ -460,7 +460,7 @@ export interface paths {
         };
         /**
          * 일반 ETF 목록 조회
-         * @description 상장 ETF를 q로 좁히고 page/size로 나눈다
+         * @description 상장 ETF를 q로 좁히고(MVP-S02) page/size로 나눈다(ADR 0013)
          */
         get: operations["listEtfs"];
         put?: never;

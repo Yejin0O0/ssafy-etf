@@ -31,8 +31,9 @@ public class EtfListController {
 		this.etfListService = etfListService;
 	}
 
-	@Operation(operationId = "listEtfs", summary = "일반 ETF 목록 조회", description = "상장 ETF를 q로 좁히고 page/size로 나눈다")
-	// @formatter:off (오류 응답 명세가 한 줄 120자를 넘는다)
+	// @formatter:off (설명과 오류 응답 명세가 한 줄 120자를 넘는다)
+	@Operation(operationId = "listEtfs", summary = "일반 ETF 목록 조회",
+		description = "상장 ETF를 q로 좁히고(MVP-S02) page/size로 나눈다(ADR 0013)")
 	@ApiResponse(responseCode = "200", description = "조회 성공. 범위를 넘은 page는 빈 items")
 	@ApiResponse(responseCode = "400", description = "INVALID_INPUT(page·size 범위, 지원하지 않는 sort, q 50자 초과), "
 		+ "MALFORMED_REQUEST",

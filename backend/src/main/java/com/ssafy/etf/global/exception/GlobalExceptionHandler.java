@@ -39,7 +39,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
 	static final String CODE = "code";
-	static final String ERRORS = "errors";
+	static final String ERRORS = BusinessException.ERRORS;
 	public static final String INTERNAL_ERROR_DETAIL = "서버 오류가 발생했습니다.";
 	private static final URI BLANK_TYPE = URI.create("about:blank");
 

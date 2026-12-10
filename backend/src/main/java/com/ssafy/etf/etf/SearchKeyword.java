@@ -36,7 +36,8 @@ public record SearchKeyword(String value) {
 		String stripped = UnicodeWhiteSpace.strip(raw);
 		if (stripped.codePointCount(0, stripped.length()) > MAX_LENGTH) {
 			throw new BusinessException(CommonErrorCode.INVALID_INPUT, "검색어가 너무 깁니다.",
-				Map.of("errors", List.of(new FieldErrorResponse(PARAM, "TOO_LONG", "검색어는 50자 이하여야 합니다."))));
+				Map.of(BusinessException.ERRORS,
+					List.of(new FieldErrorResponse(PARAM, "TOO_LONG", "검색어는 50자 이하여야 합니다."))));
 		}
 		String normalized = normalize(stripped);
 		return normalized.isEmpty() ? Optional.empty() : Optional.of(new SearchKeyword(normalized));
