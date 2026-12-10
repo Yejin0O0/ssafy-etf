@@ -27,6 +27,30 @@ ETF 테이블의 분류 컬럼을 ETFro 원본 필드에서 만드는 규칙이�
 - `themes`의 반도체 · AI·기술 · 2차전지는 관심 분야(`interestTopic`) 선택지와 글자까지 같아야 한다. 한 글자라도 다르면 추천 일치로 보지 않는다.
 - `themes`에는 테마 이름(표시명)을 그대로 저장한다([ERD 7절](../design/erd.md#7-etf-데이터-확정)). 관심 분야를 영문 코드로 다루는 곳(공유 링크의 `topic=semiconductor` 등, [테스트 콘텐츠 6절](../design/risk-profile-content.md#6-공유-링크-코드))은 추천 점수를 계산하기 전에 그 표의 표시명으로 바꾼 뒤 비교한다. 코드를 그대로 `themes`와 비교하지 않는다.
 
+## 태그 어휘와 화면 표기
+
+분류 태그(자산 유형·투자 지역·테마)가 가질 수 있는 값과 화면 표기다. 코드는 DB·API 값([ERD 7절](../design/erd.md#7-etf-데이터-확정)), 값은 BE enum의 한국어 이름이다. 테마는 코드 없이 이름을 그대로 저장한다. 이 표와 BE 코드(`com.ssafy.etf.datacollect`)가 다르면 테스트(`ClassificationVocabularyDocTest`)가 실패한다. 값을 바꿀 때 이 표와 코드를 같은 PR에서 고친다.
+
+| 컬럼 | 코드 | 값 | 화면 표기 |
+|---|---|---|---|
+| `asset_class` | `STOCK` | 주식 | 주식 |
+| `asset_class` | `BOND` | 채권 | 채권 |
+| `asset_class` | `COMMODITY` | 원자재 | 원자재 |
+| `asset_class` | `REAL_ESTATE` | 부동산 | 부동산 |
+| `asset_class` | `CURRENCY` | 통화 | 통화 |
+| `asset_class` | `MIXED` | 혼합 | 혼합 |
+| `asset_class` | `OTHER` | 기타 | 기타 |
+| `region` | `DOMESTIC` | 국내 | 국내 |
+| `region` | `US` | 미국 | 미국 |
+| `region` | `OTHER_OVERSEAS` | 기타 해외 | 기타 해외 |
+| `themes` | - | 반도체 | 반도체 |
+| `themes` | - | AI·기술 | AI·기술 |
+| `themes` | - | 2차전지 | 2차전지 |
+
+- 미확인(`null`)은 [결측 처리](#결측-처리)의 화면 표시를 따른다.
+- 투자 지역은 자산 유형이 주식일 때만 보여준다.
+- 테마를 더하거나 이름을 바꾸면 [테마 키워드 사전](#테마-키워드-사전)도 함께 고친다. 반도체 · AI·기술 · 2차전지는 관심 분야 선택지와 글자까지 같아야 해서 화면 표기도 바꾸지 않는다.
+
 ## 쓰는 곳
 
 | 값 | 쓰는 곳 |
