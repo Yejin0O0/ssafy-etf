@@ -62,12 +62,12 @@
 
 	<resultMap id="myInfo" type="com.ssafy.etf.member.MyInfo">
 		<constructor>
-			<arg column="member_id" javaType="long"/>
+			<arg column="member_id" javaType="_long"/>
 			<arg column="nickname" javaType="String"/>
 			<arg column="login_type" javaType="com.ssafy.etf.member.LoginType"/>
 			<arg column="email" javaType="String"/>
-			<arg column="follower_count" javaType="long"/>
-			<arg column="following_count" javaType="long"/>
+			<arg column="follower_count" javaType="_long"/>
+			<arg column="following_count" javaType="_long"/>
 		</constructor>
 	</resultMap>
 
