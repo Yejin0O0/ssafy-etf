@@ -9,7 +9,7 @@
 접근권한: "전체 사용자"
 기획범위: "MVP"
 _status: ready-for-agent
-_blocked_by: [01, 02]
+_blocked_by: ["#93", "#103"]
 ---
 
 # 검색어로 일반 목록 좁히기

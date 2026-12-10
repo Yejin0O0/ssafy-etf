@@ -9,7 +9,7 @@
 접근권한: "전체 사용자"
 기획범위: "Next"
 _status: needs-triage
-_blocked_by: [01, 02, 03]
+_blocked_by: ["#93", "#103", 03]
 ---
 
 # 자연어 검색
