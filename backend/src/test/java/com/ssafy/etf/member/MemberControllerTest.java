@@ -35,14 +35,17 @@ class MemberControllerTest {
 	private MemberService memberService;
 
 	@Test
-	@DisplayName("로그인 상태에서 내 정보는 닉네임, 로그인 방식, 이메일을 준다")
+	@DisplayName("로그인 상태에서 내 정보는 회원 ID, 닉네임, 로그인 방식, 이메일, 팔로워·팔로잉 수를 준다")
 	void returnsMyInfoOfEmailMember() throws Exception {
 		givenLoggedIn(1L, MemberRole.USER);
-		given(memberService.getMyInfo(1L)).willReturn(new MyInfo("투자자", LoginType.EMAIL, "user@example.com"));
+		given(memberService.getMyInfo(1L)).willReturn(new MyInfo(1L, "투자자", LoginType.EMAIL, "user@example.com", 3, 2));
 
 		mockMvc.perform(get("/api/v1/members/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + ACCESS))
 			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.memberId").value(1))
 			.andExpect(jsonPath("$.nickname").value("투자자"))
+			.andExpect(jsonPath("$.followerCount").value(3))
+			.andExpect(jsonPath("$.followingCount").value(2))
 			.andExpect(jsonPath("$.loginType").value("EMAIL"))
 			.andExpect(jsonPath("$.email").value("user@example.com"));
 	}
@@ -51,7 +54,7 @@ class MemberControllerTest {
 	@DisplayName("카카오 계정은 로그인 방식 KAKAO이고 이메일은 null이다")
 	void returnsNullEmailForKakaoMember() throws Exception {
 		givenLoggedIn(2L, MemberRole.USER);
-		given(memberService.getMyInfo(2L)).willReturn(new MyInfo("카카오회원", LoginType.KAKAO, null));
+		given(memberService.getMyInfo(2L)).willReturn(new MyInfo(2L, "카카오회원", LoginType.KAKAO, null, 0, 0));
 
 		mockMvc.perform(get("/api/v1/members/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + ACCESS))
 			.andExpect(status().isOk())

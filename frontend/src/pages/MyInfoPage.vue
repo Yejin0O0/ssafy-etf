@@ -1,13 +1,19 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import { useAuthStore, useMyInfo, WithdrawalPanel } from '@/features/auth'
+import { computed, ref } from 'vue'
+import { useRoute } from 'vue-router'
+import { authPagePath, useAuthStore, useLogout, useMyInfo, WithdrawalPanel } from '@/features/auth'
 import AppLayout from '@/shared/components/AppLayout.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import BaseErrorState from '@/shared/components/BaseErrorState.vue'
 import BaseSkeleton from '@/shared/components/BaseSkeleton.vue'
 
 const auth = useAuthStore()
+const route = useRoute()
 const info = useMyInfo()
+const logout = useLogout()
+// 비회원은 라우터가 로그인 화면으로 보낸다. 화면에 있는 동안 다른 탭에서 로그아웃하면 이 안내를 보여준다.
+// 이 화면에서 로그아웃하면 메인 화면으로 가는 동안 안내를 띄우지 않는다
+const loginPath = computed(() => authPagePath('/login', route.fullPath))
 const completed = ref(false)
 const NAV = [{ to: '/community', label: '커뮤니티' }]
 </script>
@@ -25,10 +31,13 @@ const NAV = [{ to: '/community', label: '커뮤니티' }]
           >커뮤니티로 돌아가기 →</RouterLink
         >
       </section>
-      <section v-else-if="!auth.isLoggedIn" class="rounded-2xl border border-line bg-surface p-8">
+      <section
+        v-else-if="!auth.isLoggedIn && !logout.isPending.value"
+        class="rounded-2xl border border-line bg-surface p-8"
+      >
         <h2 class="text-20 font-extrabold text-ink">로그인이 필요해요.</h2>
         <p class="mt-3 text-15 text-ink-body">내 정보를 확인하려면 먼저 로그인해 주세요.</p>
-        <RouterLink to="/login?returnTo=/me" class="mt-6 inline-block text-15 font-bold text-brand"
+        <RouterLink :to="loginPath" class="mt-6 inline-block text-15 font-bold text-brand"
           >로그인하기 →</RouterLink
         >
       </section>
@@ -56,6 +65,23 @@ const NAV = [{ to: '/community', label: '커뮤니티' }]
               <dd class="break-all font-semibold text-ink">{{ info.data.value.email }}</dd>
             </div>
           </dl>
+          <div class="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 text-15 text-ink-label">
+            <RouterLink
+              :to="`/members/${info.data.value.memberId}/followers`"
+              class="hover:text-ink hover:underline"
+              >팔로워 {{ info.data.value.followerCount }}</RouterLink
+            >
+            <RouterLink
+              :to="`/members/${info.data.value.memberId}/following`"
+              class="hover:text-ink hover:underline"
+              >팔로잉 {{ info.data.value.followingCount }}</RouterLink
+            >
+            <RouterLink
+              :to="`/members/${info.data.value.memberId}`"
+              class="font-bold text-brand desktop:ml-auto"
+              >내 회원 페이지 보기 →</RouterLink
+            >
+          </div>
         </section>
         <WithdrawalPanel
           v-if="info.data.value.loginType === 'EMAIL'"
@@ -66,6 +92,14 @@ const NAV = [{ to: '/community', label: '커뮤니티' }]
           >커뮤니티로 돌아가기</BaseButton
         >
       </template>
+      <!-- 내 정보 조회가 실패해도 로그아웃할 수 있게 조회 결과와 상관없이 둔다 -->
+      <BaseButton
+        v-if="auth.isLoggedIn && !completed"
+        variant="secondary"
+        :disabled="logout.isPending.value"
+        @click="logout.mutate()"
+        >로그아웃</BaseButton
+      >
     </div>
   </AppLayout>
 </template>

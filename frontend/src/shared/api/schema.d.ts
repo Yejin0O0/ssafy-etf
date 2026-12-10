@@ -872,15 +872,21 @@ export interface components {
             page: components["schemas"]["PageInfo"];
         };
         MyInfoResponse: {
-            /** @example 투자자 */
-            nickname?: string;
-            /** @enum {string} */
-            loginType?: "EMAIL" | "KAKAO";
             /**
-             * @description 이메일 계정만 있다. 카카오 계정이면 null
-             * @example user@example.com
+             * Format: int64
+             * @example 1
              */
-            email?: string | null;
+            memberId: number;
+            /** @example 투자자 */
+            nickname: string;
+            /** @enum {string} */
+            loginType: "EMAIL" | "KAKAO";
+            /** @description 카카오 계정이면 null */
+            email: string | null;
+            /** Format: int64 */
+            followerCount: number;
+            /** Format: int64 */
+            followingCount: number;
         };
         InterestEtfListItem: {
             ticker: string;

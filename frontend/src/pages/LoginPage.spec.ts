@@ -6,7 +6,19 @@ const { replace, query } = vi.hoisted(() => ({
   replace: vi.fn<(to: unknown) => void>(),
   query: {} as { returnTo?: string; error?: string },
 }))
-vi.mock('vue-router', () => ({ useRouter: () => ({ replace }), useRoute: () => ({ query }) }))
+// 실제 라우트의 회원 화면 판단은 router/index.spec이 확인한다. 여기서는 /me와 커뮤니티 팔로잉 탭만 흉내 낸다
+const resolve = (to: string) => {
+  const url = new URL(to, 'http://localhost')
+  return {
+    name: url.pathname === '/community' ? 'community' : undefined,
+    meta: url.pathname === '/me' ? { requiresAuth: true } : {},
+    query: Object.fromEntries(url.searchParams),
+  }
+}
+vi.mock('vue-router', () => ({
+  useRouter: () => ({ replace, resolve }),
+  useRoute: () => ({ query }),
+}))
 
 const FAILED_MESSAGE = '카카오 로그인을 완료하지 못했어요. 다시 시도해 주세요'
 
@@ -77,6 +89,24 @@ describe('카카오 로그인에 다녀온 로그인 화면', () => {
     await closeButton(wrapper).trigger('click')
 
     expect(replace).toHaveBeenLastCalledWith('/community?page=2')
+  })
+
+  it('돌아갈 곳이 회원 전용 화면이면 닫기는 그 화면 대신 랜딩으로 간다', async () => {
+    query.returnTo = '/me'
+    const wrapper = mountPage()
+
+    await closeButton(wrapper).trigger('click')
+
+    expect(replace).toHaveBeenLastCalledWith('/')
+  })
+
+  it('돌아갈 곳이 커뮤니티 팔로잉 탭이면 닫기는 랜딩으로 간다', async () => {
+    query.returnTo = '/community?tab=following&page=2'
+    const wrapper = mountPage()
+
+    await closeButton(wrapper).trigger('click')
+
+    expect(replace).toHaveBeenLastCalledWith('/')
   })
 
   it('돌아갈 곳이 없으면 닫기는 랜딩으로 간다', async () => {
