@@ -97,6 +97,20 @@ it('로그아웃을 누르면 서버 로그아웃을 부르고 비회원이 되�
   expect(useAuthStore().isLoggedIn).toBe(false)
   expect(router.currentRoute.value.path).toBe('/')
 })
+it('로그아웃하고 메인 화면으로 가는 동안 로그인 안내를 띄우지 않는다', async () => {
+  useAuthStore().setAccessToken('access')
+  vi.spyOn(http, 'get').mockResolvedValue({ data: EMAIL_MEMBER })
+  vi.spyOn(http, 'post').mockResolvedValue({ status: 204 })
+  await render()
+  vi.spyOn(router, 'push').mockReturnValue(new Promise(() => {}))
+  await wrapper
+    .findAll('button')
+    .find((button) => button.text() === '로그아웃')!
+    .trigger('click')
+  await flushPromises()
+  expect(useAuthStore().isLoggedIn).toBe(false)
+  expect(wrapper.text()).not.toContain('로그인이 필요해요')
+})
 it('카카오 회원에게 이메일 탈퇴 버튼을 보여주지 않는다', async () => {
   useAuthStore().setAccessToken('access')
   vi.spyOn(http, 'get').mockResolvedValue({

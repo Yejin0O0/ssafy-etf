@@ -777,14 +777,14 @@ export interface components {
              */
             memberId: number;
             /** @example 투자자 */
-            nickname?: string;
+            nickname: string;
             /** @enum {string} */
-            loginType?: "EMAIL" | "KAKAO";
+            loginType: "EMAIL" | "KAKAO";
             /**
              * @description 이메일 계정만 있다. 카카오 계정이면 null
              * @example user@example.com
              */
-            email?: string | null;
+            email: string | null;
             /** Format: int64 */
             followerCount: number;
             /** Format: int64 */

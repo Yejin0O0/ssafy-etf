@@ -11,7 +11,8 @@ const auth = useAuthStore()
 const route = useRoute()
 const info = useMyInfo()
 const logout = useLogout()
-// 비회원은 라우터가 로그인 화면으로 보낸다. 화면에 있는 동안 다른 탭에서 로그아웃하면 이 안내를 보여준다
+// 비회원은 라우터가 로그인 화면으로 보낸다. 화면에 있는 동안 다른 탭에서 로그아웃하면 이 안내를 보여준다.
+// 이 화면에서 로그아웃하면 메인 화면으로 가는 동안 안내를 띄우지 않는다
 const loginPath = computed(() => authPagePath('/login', route.fullPath))
 const completed = ref(false)
 const NAV = [{ to: '/community', label: '커뮤니티' }]
@@ -30,7 +31,10 @@ const NAV = [{ to: '/community', label: '커뮤니티' }]
           >커뮤니티로 돌아가기 →</RouterLink
         >
       </section>
-      <section v-else-if="!auth.isLoggedIn" class="rounded-2xl border border-line bg-surface p-8">
+      <section
+        v-else-if="!auth.isLoggedIn && logout.isIdle.value"
+        class="rounded-2xl border border-line bg-surface p-8"
+      >
         <h2 class="text-20 font-extrabold text-ink">로그인이 필요해요.</h2>
         <p class="mt-3 text-15 text-ink-body">내 정보를 확인하려면 먼저 로그인해 주세요.</p>
         <RouterLink :to="loginPath" class="mt-6 inline-block text-15 font-bold text-brand"
