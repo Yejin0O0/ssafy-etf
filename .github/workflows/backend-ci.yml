@@ -1,4 +1,4 @@
-# BE 검사: backend/가 바뀐 PR에서 verify(형식·Checkstyle·SpotBugs·테스트·JaCoCo)를 돌린다.
+# BE 검사: backend/나 분류 규칙 문서(문서 일치 테스트 대상)가 바뀐 PR에서 verify(형식·Checkstyle·SpotBugs·테스트·JaCoCo)를 돌린다.
 # 실패하면 병합하지 않는다. 규칙은 docs/conventions/backend.md 2절 "코드 품질 도구"를 본다.
 name: Backend CI
 
@@ -6,6 +6,7 @@ on:
   pull_request:
     paths:
       - "backend/**"
+      - "docs/data/classification.md"
       - ".github/workflows/backend-ci.yml"
 
 permissions:
