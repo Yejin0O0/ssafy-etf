@@ -84,16 +84,19 @@ function submit() {
 
 // v-model은 한글 조합이 끝나야 값을 바꾼다. 칸의 글자가 조합 중에도 지워지지 않도록 input 이벤트로 직접 받고,
 // 조회할 검색어(term)는 조합이 끝났을 때만 보낸다 (MVP-S01)
+// query.value는 부모가 v-model 값을 바꿔야 새 값이 되므로, 이벤트의 값을 그대로 보낸다
 function onInput(e: Event) {
-  query.value = (e.target as HTMLInputElement).value
+  const value = (e.target as HTMLInputElement).value
+  query.value = value
   isOpen.value = true
-  if (!composing.value && !(e as InputEvent).isComposing) emit('term', query.value)
+  if (!composing.value && !(e as InputEvent).isComposing) emit('term', value)
 }
 
 function onCompositionEnd(e: CompositionEvent) {
   composing.value = false
-  query.value = (e.target as HTMLInputElement).value
-  emit('term', query.value)
+  const value = (e.target as HTMLInputElement).value
+  query.value = value
+  emit('term', value)
 }
 
 function onKeydown(e: KeyboardEvent) {
