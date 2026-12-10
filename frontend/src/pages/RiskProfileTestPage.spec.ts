@@ -5,6 +5,11 @@ import { createPinia, setActivePinia } from 'pinia'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createMemoryHistory, createRouter, RouterView, type Router } from 'vue-router'
 import { http } from '@/shared/api'
+import {
+  readGuestResult,
+  saveGuestResult,
+  type GuestRiskProfileResult,
+} from '@/features/risk-profile'
 import RiskProfileTestPage from './RiskProfileTestPage.vue'
 
 // 받은 순서가 문항 ID 순서와 다르게 섞여 온다 (MVP-T02)
@@ -208,5 +213,123 @@ describe('문항과 답 (MVP-T02·T03)', () => {
     await choose('q11-1')
     expect(questionText()).toBe('테스트 문항 q11')
     expect(buttonByText('결과 보기')!.attributes('disabled')).toBeUndefined()
+  })
+})
+
+const RESULT = {
+  profileType: 'S-M-I',
+  investmentPeriod: '1년 안',
+  interestTopic: '상관없음',
+  riskLimit: 4,
+  questionVersion: 3,
+  axes: [
+    { axis: 'SWING', side: 'S', reason: null },
+    { axis: 'BASKET', side: 'M', reason: null },
+    { axis: 'PAYOUT', side: 'I', reason: null },
+  ],
+}
+const GUEST_RESULT = { ...RESULT, resultId: '00000000-0000-4000-8000-0000000000aa' }
+const MEMBER_RESULT = { ...RESULT, resultId: null }
+
+type SubmitBody = {
+  attemptId: string
+  questionVersion: number
+  answers: unknown[]
+  entryPath: string
+}
+const bodies = (post: { mock: { calls: unknown[][] } }) =>
+  post.mock.calls.map((c) => c[1] as SubmitBody)
+
+async function submit() {
+  await buttonByText('결과 보기')!.trigger('click')
+  await flushPromises()
+}
+
+/** 시작해서 11문항을 첫째 답으로 고르고 제출한다 */
+async function runTest() {
+  await clickStart()
+  await answerFirst(ORDER.length)
+  await submit()
+}
+
+describe('제출 (MVP-T04 보충)', () => {
+  it('제출 본문에 시도 ID·문항 버전·11개 답·진입 경로 home이 있다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList(3) })
+    const post = vi.spyOn(http, 'post').mockResolvedValue({ data: GUEST_RESULT })
+    await mountPage()
+    await runTest()
+
+    const [body] = bodies(post)
+    expect(post.mock.calls[0]![0]).toBe('/api/v1/risk-profiles/results')
+    expect(body).toEqual({
+      attemptId: expect.stringMatching(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+      ),
+      questionVersion: 3,
+      answers: ORDER.map((id) => ({ questionId: id, optionId: `${id}-1` })),
+      entryPath: 'home',
+    })
+  })
+
+  it('11문항에 모두 답하기 전에는 제출되지 않는다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    const post = vi.spyOn(http, 'post').mockResolvedValue({ data: GUEST_RESULT })
+    await mountPage()
+    await clickStart()
+    await answerFirst(ORDER.length - 1)
+
+    await buttonByText('결과 보기')!.trigger('click')
+    await flushPromises()
+
+    expect(post).not.toHaveBeenCalled()
+  })
+
+  it('[이전]으로 돌아가 답을 바꾸면 바꾼 답이 제출된다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    const post = vi.spyOn(http, 'post').mockResolvedValue({ data: GUEST_RESULT })
+    await mountPage()
+    await clickStart()
+    await answerFirst(2)
+    await buttonByText('이전 질문으로')!.trigger('click')
+    await buttonByText('이전 질문으로')!.trigger('click')
+    await choose('q04-2')
+    for (const id of ORDER.slice(1)) await choose(`${id}-1`)
+    await submit()
+
+    expect(bodies(post)[0]!.answers[0]).toEqual({ questionId: 'q04', optionId: 'q04-2' })
+  })
+
+  it('[시작하기]를 누를 때마다 다른 시도 ID로 제출된다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    const post = vi.spyOn(http, 'post').mockResolvedValue({ data: GUEST_RESULT })
+    await mountPage()
+    await runTest()
+    await router.push('/test')
+    await flushPromises()
+    await runTest()
+
+    const [first, second] = bodies(post)
+    expect(first!.attemptId).not.toBe(second!.attemptId)
+  })
+
+  it('비회원이 제출에 성공하면 /test/result로 가고, 같은 탭에 결과와 resultId가 남는다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    vi.spyOn(http, 'post').mockResolvedValue({ data: GUEST_RESULT })
+    await mountPage()
+    await runTest()
+
+    expect(router.currentRoute.value.fullPath).toBe('/test/result')
+    expect(readGuestResult()).toEqual(GUEST_RESULT)
+  })
+
+  it('회원이 제출에 성공하면 /test/result?view=account로 가고, 탭에 둔 비회원 결과는 건드리지 않는다', async () => {
+    saveGuestResult(GUEST_RESULT as GuestRiskProfileResult)
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    vi.spyOn(http, 'post').mockResolvedValue({ data: MEMBER_RESULT })
+    await mountPage()
+    await runTest()
+
+    expect(router.currentRoute.value.fullPath).toBe('/test/result?view=account')
+    expect(readGuestResult()).toEqual(GUEST_RESULT)
   })
 })

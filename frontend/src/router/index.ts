@@ -22,10 +22,16 @@ const router = createRouter({
       component: () => import('@/pages/HomePage.vue'),
     },
     {
-      // 투자 스타일 테스트는 MVP-T01~T04에서 만든다. 그 전까지 준비 중 화면을 둔다
+      // 투자 스타일 테스트 (MVP-T01~T04)
       path: '/test',
       name: 'risk-profile-test',
       component: () => import('@/pages/RiskProfileTestPage.vue'),
+    },
+    {
+      // 테스트 결과. 결과 페이지(MVP-T05)를 만들기 전까지 준비 중 화면을 둔다
+      path: '/test/result',
+      name: 'risk-profile-result',
+      component: () => import('@/pages/RiskProfileResultPage.vue'),
     },
     {
       path: '/me',

@@ -1,7 +1,11 @@
 import { computed, ref } from 'vue'
 import { useRiskProfileQuestions } from '../api/useRiskProfileQuestions'
+import { useSubmitRiskProfileResult } from '../api/useSubmitRiskProfileResult'
+import { saveGuestResult } from '../guestResultStorage'
+import { buildSubmitRequest } from '../submitRequest'
+import type { RiskProfileResult } from '../types'
 
-export type TestStep = 'start' | 'loading' | 'question'
+export type TestStep = 'start' | 'loading' | 'question' | 'submitting'
 
 /**
  * 투자 스타일 테스트 한 시도의 흐름 (MVP-T01~T04). 화면을 떠나면 상태를 버린다(이어하기 없음)
@@ -20,7 +24,10 @@ export function useRiskProfileTest() {
     () => items.value.length > 0 && items.value.every((q) => answers.value[q.questionId]),
   )
 
+  const submission = useSubmitRiskProfileResult()
+
   const step = computed<TestStep>(() => {
+    if (submission.isPending.value) return 'submitting'
     if (attemptId.value === null || questions.isError.value) return 'start'
     if (!questions.data.value) return 'loading'
     return 'question'
@@ -48,7 +55,22 @@ export function useRiskProfileTest() {
     if (index.value > 0) index.value -= 1
   }
 
+  /**
+   * 11문항을 모두 답했을 때만 보낸다. 비회원 결과는 resultId와 함께 탭에 둔다 (ADR 0018).
+   * 회원 결과(resultId 없음)는 계정에 저장되므로 탭에 넣지 않는다
+   */
+  async function submit(): Promise<RiskProfileResult | null> {
+    const list = questions.data.value
+    if (!attemptId.value || !list) return null
+    const body = buildSubmitRequest(attemptId.value, list, answers.value)
+    if (!body) return null
+    const result = await submission.mutateAsync(body)
+    if (result.resultId) saveGuestResult({ ...result, resultId: result.resultId })
+    return result
+  }
+
   return {
+    submit,
     step,
     startError,
     items,
