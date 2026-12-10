@@ -7,6 +7,7 @@ import {
   announceAuthSessionChange,
   announceAuthSessionLogout,
   getAuthSessionKey,
+  getAuthSessionRevision,
   onAuthSessionChange,
 } from '../api/authSession'
 import { NetworkError } from '@/shared/api'
@@ -292,6 +293,33 @@ describe('다른 탭의 인증 변경 따라가기 (MVP-A02)', () => {
     // 받은 탭이 다시 로그아웃 알림을 보내 다른 탭의 새 로그인을 지우지 않는다
     expect(announceAuthSessionLogout).not.toHaveBeenCalled()
   })
+
+  it.each([false, true])(
+    '원격 로그아웃 뒤 B 로그인도 이전 A와 비교한다 (로그아웃 선반영: %s)',
+    async (logoutFirst) => {
+      vi.mocked(getAuthSessionKey).mockReturnValue('A')
+      vi.mocked(getAuthSessionRevision).mockReturnValue('A')
+      const store = useAuthStore()
+      store.setAccessToken(accessFor(1))
+      const switched = vi.fn<() => void>()
+      store.onAccountSwitch(switched)
+      if (logoutFirst) {
+        vi.mocked(refreshAccessToken).mockRejectedValueOnce(
+          new ApiError(401, 'AUTH_REFRESH_INVALID', []),
+        )
+        receiveSessionChange('A')
+        await new Promise((resolve) => setTimeout(resolve))
+      }
+      vi.mocked(getAuthSessionRevision).mockReturnValue('B')
+      vi.mocked(refreshAccessToken).mockImplementation(async (publish) => {
+        publish?.('B')
+        return { accessToken: accessFor(2) }
+      })
+      receiveSessionChange(logoutFirst ? undefined : 'A')
+      await vi.waitFor(() => expect(store.isLoggedIn).toBe(true))
+      expect(switched).toHaveBeenCalledTimes(1)
+    },
+  )
 
   it('알림이 이어서 오면 이전 재발급 결과는 버리고 처음 계정과 비교한다', async () => {
     const finishes: ((data: { accessToken: string }) => void)[] = []

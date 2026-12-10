@@ -11,6 +11,8 @@ declare module 'axios' {
   interface AxiosRequestConfig {
     /** 세션 잠금 안에서는 자동 재발급 대신 호출자가 잠금 밖에서 재발급한다. */
     skipAuthRefresh?: boolean
+    /** 성공한 인증 쿠키 응답의 Access가 세대 검증으로 폐기돼도 쿠키 변경 표식은 기록한다. */
+    onStaleAuthSuccess?: () => void
   }
 }
 
@@ -65,7 +67,13 @@ http.interceptors.request.use((config: AuthRequestConfig) => {
 
 http.interceptors.response.use(
   (response) => {
-    assertCurrentAuth(response.config)
+    try {
+      assertCurrentAuth(response.config)
+    } catch (error) {
+      // 브라우저가 이미 적용한 Set-Cookie는 오래된 Access 응답을 버려도 되돌릴 수 없다.
+      response.config.onStaleAuthSuccess?.()
+      throw error
+    }
     return response
   },
   async (error: AxiosError<ProblemDetail>) => {

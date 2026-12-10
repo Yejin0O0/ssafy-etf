@@ -371,3 +371,37 @@ it('세션 잠금 안의 만료 요청은 자동 재발급하지 않는다', asy
   ).rejects.toMatchObject({ code: 'AUTH_TOKEN_EXPIRED' })
   expect(refresh).not.toHaveBeenCalled()
 })
+
+it.each([false, true])(
+  '폐기할 인증 응답의 쿠키 표식은 성공 응답에만 기록한다 (실패: %s)',
+  async (failed) => {
+    let generation = 0
+    const publish = vi.fn<() => void>()
+    configureAuth({
+      getAccessToken: () => null,
+      getGeneration: () => generation,
+      refresh: vi.fn<() => Promise<string>>(),
+      onAuthFailure: vi.fn<() => void>(),
+    })
+    const request = http.post(
+      '/api/v1/auth/login',
+      {},
+      {
+        onStaleAuthSuccess: publish,
+        adapter: async (config) => {
+          generation++
+          if (failed) throw unauthorized(config, 'AUTH_LOGIN_FAILED')
+          return {
+            config,
+            status: 200,
+            statusText: 'OK',
+            headers: {},
+            data: { accessToken: 'stale' },
+          }
+        },
+      },
+    )
+    await expect(request).rejects.toMatchObject({ code: 'ERR_CANCELED' })
+    expect(publish).toHaveBeenCalledTimes(failed ? 0 : 1)
+  },
+)

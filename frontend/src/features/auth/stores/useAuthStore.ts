@@ -63,7 +63,6 @@ export const useAuthStore = defineStore('auth', () => {
         return
       if (loggedOutSession !== undefined) {
         blockAuthSessionRestore(sessionRevision.value)
-        memberBeforeChange = null
       }
       if (memberBeforeChange === undefined) memberBeforeChange = memberIdOf(accessToken.value)
       // 알림 전에 시작한 요청 결과는 세대가 바뀌어 버려진다
