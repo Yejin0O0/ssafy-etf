@@ -41,6 +41,16 @@ class ClassificationVocabularyDocTest {
 	}
 
 	@Test
+	@DisplayName("테마의 화면 표기는 관심 분야 선택지와 같아야 하므로 테마 이름과 글자까지 같다")
+	void themeDisplayLabelEqualsThemeName() throws IOException {
+		List<List<String>> themeRows = tableRows("## 태그 어휘와 화면 표기").stream()
+			.filter(row -> row.get(0).equals("`themes`"))
+			.toList();
+
+		assertThat(themeRows).extracting(row -> row.get(3)).containsExactlyElementsOf(Theme.labels());
+	}
+
+	@Test
 	@DisplayName("테마 키워드 사전 표의 테마와 포함어가 코드의 사전과 같다")
 	void themeDictionaryMatchesCode() throws IOException {
 		Map<String, List<String>> documented = tableRows("## 테마 키워드 사전").stream()
