@@ -8,7 +8,6 @@ import java.util.regex.Pattern;
  */
 public final class UnicodeWhiteSpace {
 
-	private static final Pattern EDGES = Pattern.compile("^\\p{IsWhite_Space}+|\\p{IsWhite_Space}+$");
 	private static final Pattern ANY = Pattern.compile("\\p{IsWhite_Space}+");
 
 	private UnicodeWhiteSpace() {
@@ -17,7 +16,23 @@ public final class UnicodeWhiteSpace {
 
 	/** 양 끝의 {@code White_Space} 문자를 지운다. 가운데 공백은 둔다. */
 	public static String strip(String value) {
-		return EDGES.matcher(value).replaceAll("");
+		int start = 0;
+		int end = value.length();
+		while (start < end && isWhiteSpace(value.charAt(start))) {
+			start++;
+		}
+		while (end > start && isWhiteSpace(value.charAt(end - 1))) {
+			end--;
+		}
+		return value.substring(start, end);
+	}
+
+	private static boolean isWhiteSpace(char character) {
+		return (character >= 0x0009 && character <= 0x000d) || character == 0x0020 || character == 0x0085
+			|| character == 0x00a0
+			|| character == 0x1680 || (character >= 0x2000 && character <= 0x200a) || character == 0x2028
+			|| character == 0x2029
+			|| character == 0x202f || character == 0x205f || character == 0x3000;
 	}
 
 	/** 모든 {@code White_Space} 문자를 지운다. */
