@@ -5,6 +5,7 @@ import {
   ETF_LIST_DEFAULT_SORT,
   EtfList,
   EtfListSortPicker,
+  EtfSearchBox,
   parseEtfListSort,
   useEtfList,
   type EtfListSort,
@@ -34,6 +35,7 @@ const list = useEtfList(sort, {
 
 <template>
   <AppLayout :nav="NAV" tone="page">
+    <template #search><EtfSearchBox /></template>
     <h1 class="mb-4 text-24 font-black text-ink">ETF 목록</h1>
     <EtfListSortPicker v-model="sort" />
     <EtfList

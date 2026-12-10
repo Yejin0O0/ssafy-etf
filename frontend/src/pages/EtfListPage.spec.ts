@@ -238,6 +238,46 @@ describe('ETF 목록 화면', () => {
     expect(router.currentRoute.value.path).toBe('/etf/000001')
   })
 
+  describe('검색창 (MVP-S01)', () => {
+    const searchBox = () => wrapper.get('header input[role="combobox"]')
+
+    it('헤더에 ETF 검색창이 있다', async () => {
+      vi.spyOn(http, 'get').mockResolvedValue(page([etf('000001', '테스트ETF 채권')]))
+      await render()
+      expect(searchBox().attributes('aria-label')).toBe('ETF 검색')
+    })
+
+    it('입력만 하면 드롭다운만 조회하고 일반 목록은 다시 요청하지 않는다', async () => {
+      const get = vi.spyOn(http, 'get').mockResolvedValue(page([etf('000001', '테스트ETF 채권')]))
+      await render()
+      await searchBox().trigger('focus')
+      await searchBox().setValue('채권')
+      await flushPromises()
+      const sizes = get.mock.calls.map((c) => (c[1] as { params: { size: number } }).params.size)
+      expect(sizes).toEqual([20, 5])
+      expect(rows()).toHaveLength(1)
+    })
+
+    it('글자가 있는 채로 Enter를 누르면 주소에 검색어가 붙는다', async () => {
+      vi.spyOn(http, 'get').mockResolvedValue(page([etf('000001', '테스트ETF 채권')]))
+      const router = await render()
+      await searchBox().setValue('채권')
+      await searchBox().trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+      expect(router.currentRoute.value.query).toEqual({ q: '채권' })
+    })
+
+    it('검색 중에 검색어를 비우고 Enter를 눌러도 실행된 검색은 그대로다', async () => {
+      vi.spyOn(http, 'get').mockResolvedValue(page([etf('000001', '테스트ETF 채권')]))
+      const router = await render(`/etfs?q=${encodeURIComponent('채권')}`)
+      expect((searchBox().element as HTMLInputElement).value).toBe('채권')
+      await searchBox().setValue('')
+      await searchBox().trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+      expect(router.currentRoute.value.query).toEqual({ q: '채권' })
+    })
+  })
+
   it('목록에 찜 버튼이 없다', async () => {
     vi.spyOn(http, 'get').mockResolvedValue(page([etf('000001', '테스트ETF 채권')]))
     await render()
