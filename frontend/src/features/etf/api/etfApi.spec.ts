@@ -4,7 +4,7 @@ import { fetchEtfList } from './etfApi'
 
 vi.mock('@/shared/api', () => ({
   apiPath: (_method: string, path: string) => path,
-  http: { get: vi.fn() },
+  http: { get: vi.fn<typeof http.get>() },
 }))
 
 describe('fetchEtfList', () => {
