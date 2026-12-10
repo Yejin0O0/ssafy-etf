@@ -9,24 +9,44 @@ export function saveGuestResult(result: GuestRiskProfileResult) {
 }
 
 export function readGuestResult(): GuestRiskProfileResult | null {
-  const raw = sessionStorage.getItem(STORAGE_KEY)
-  if (!raw) return null
+  // 저장소가 막혔거나 값이 깨졌으면 결과가 없는 것으로 본다
   try {
+    const raw = sessionStorage.getItem(STORAGE_KEY)
+    if (!raw) return null
     const value: unknown = JSON.parse(raw)
     return isGuestResult(value) ? value : null
-  } catch {
+  } catch (error) {
+    console.error(error)
     return null
   }
 }
 
 export function clearGuestResult() {
-  sessionStorage.removeItem(STORAGE_KEY)
+  try {
+    sessionStorage.removeItem(STORAGE_KEY)
+  } catch (error) {
+    console.error(error)
+  }
 }
 
+// 결과 페이지·저장 선택·비회원 추천 카드가 믿고 쓰도록 모양을 확인한다
 function isGuestResult(value: unknown): value is GuestRiskProfileResult {
   if (typeof value !== 'object' || value === null) return false
   const v = value as Record<string, unknown>
   return (
-    typeof v.resultId === 'string' && typeof v.profileType === 'string' && Array.isArray(v.axes)
+    typeof v.resultId === 'string' &&
+    typeof v.profileType === 'string' &&
+    typeof v.investmentPeriod === 'string' &&
+    typeof v.interestTopic === 'string' &&
+    typeof v.riskLimit === 'number' &&
+    typeof v.questionVersion === 'number' &&
+    Array.isArray(v.axes) &&
+    v.axes.every(isAxis)
   )
+}
+
+function isAxis(value: unknown) {
+  if (typeof value !== 'object' || value === null) return false
+  const a = value as Record<string, unknown>
+  return typeof a.axis === 'string' && typeof a.side === 'string'
 }

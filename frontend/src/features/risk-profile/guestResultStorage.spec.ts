@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { clearGuestResult, readGuestResult, saveGuestResult } from './guestResultStorage'
 import type { GuestRiskProfileResult } from './types'
 
@@ -33,11 +33,27 @@ describe('비회원 결과 보관 (ADR 0018)', () => {
     expect(readGuestResult()).toBeNull()
     sessionStorage.setItem('riskProfile.guestResult', JSON.stringify({ ...result, resultId: null }))
     expect(readGuestResult()).toBeNull()
+    const { riskLimit: _, ...noRiskLimit } = result
+    sessionStorage.setItem('riskProfile.guestResult', JSON.stringify(noRiskLimit))
+    expect(readGuestResult()).toBeNull()
+    sessionStorage.setItem('riskProfile.guestResult', JSON.stringify({ ...result, axes: [{}] }))
+    expect(readGuestResult()).toBeNull()
   })
 
   it('지우면 없음으로 읽는다', () => {
     saveGuestResult(result)
     clearGuestResult()
     expect(readGuestResult()).toBeNull()
+  })
+
+  it('저장소를 읽거나 지울 수 없으면 결과가 없는 것으로 본다', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const blocked = () => {
+      throw new DOMException('막힘', 'SecurityError')
+    }
+    vi.stubGlobal('sessionStorage', { getItem: blocked, setItem: blocked, removeItem: blocked })
+    expect(readGuestResult()).toBeNull()
+    expect(() => clearGuestResult()).not.toThrow()
+    vi.unstubAllGlobals()
   })
 })

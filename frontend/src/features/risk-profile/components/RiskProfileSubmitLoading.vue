@@ -19,8 +19,9 @@ const later = (ms: number, run: () => void) => timers.push(setTimeout(run, ms))
 
 function reveal(result: RiskProfileResult) {
   const all = result.axes.map((a) => ({
-    name: AXIS_LABELS[a.axis].name,
-    side: AXIS_LABELS[a.axis].sides[a.side] ?? a.side,
+    // 모르는 기준이 와도 로딩이 멈추지 않게 서버 값을 그대로 보여 준다
+    name: AXIS_LABELS[a.axis]?.name ?? a.axis,
+    side: AXIS_LABELS[a.axis]?.sides[a.side] ?? a.side,
   }))
   all.forEach((line, i) => later(FIRST_LINE_MS + i * NEXT_LINE_MS, () => lines.value.push(line)))
   later(FIRST_LINE_MS + (all.length - 1) * NEXT_LINE_MS + HOLD_MS, () => emit('done'))

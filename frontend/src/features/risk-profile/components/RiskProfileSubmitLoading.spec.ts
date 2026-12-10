@@ -48,4 +48,14 @@ describe('RiskProfileSubmitLoading (제출 로딩)', () => {
     ])
     expect(w.emitted('done')).toHaveLength(1)
   })
+
+  it('모르는 기준이 와도 서버 값으로 보여 주고 끝난다', async () => {
+    const unknown = { ...result, axes: [{ axis: 'NEW', side: 'X', reason: null }] }
+    const w = mount(RiskProfileSubmitLoading, {
+      props: { result: unknown as unknown as RiskProfileResult },
+    })
+    await vi.runAllTimersAsync()
+    expect(lines(w)).toEqual(['NEW X'])
+    expect(w.emitted('done')).toHaveLength(1)
+  })
 })

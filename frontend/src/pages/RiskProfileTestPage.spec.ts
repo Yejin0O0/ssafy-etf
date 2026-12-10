@@ -4,7 +4,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createMemoryHistory, createRouter, RouterView, type Router } from 'vue-router'
-import { ApiError, http, NetworkError } from '@/shared/api'
+import { ApiError, createAuthCanceledError, http, NetworkError } from '@/shared/api'
 import {
   readGuestResult,
   saveGuestResult,
@@ -56,6 +56,7 @@ beforeEach(() => {
 afterEach(() => {
   wrapper?.unmount()
   queries.clear()
+  vi.unstubAllGlobals()
   sessionStorage.clear()
   vi.restoreAllMocks()
 })
@@ -373,6 +374,8 @@ describe('제출 실패 (MVP-T04 보충)', () => {
     ['시간 초과', new NetworkError('timeout')],
     ['네트워크 끊김', new NetworkError('offline')],
     ['서버 오류', new ApiError(500, 'INTERNAL_ERROR', [])],
+    ['로그인이 끝남', new ApiError(401, 'AUTH_TOKEN_INVALID', [])],
+    ['다른 탭에서 로그인 상태가 바뀜', createAuthCanceledError()],
   ])(
     '응답을 받지 못하면(%s) [다시 보내기]가 같은 시도 ID·같은 답으로 다시 보낸다',
     async (_, error) => {
@@ -429,5 +432,50 @@ describe('제출 실패 (MVP-T04 보충)', () => {
     expect(buttonByText('다시 하기')).toBeDefined()
     expect(buttonByText('다시 보내기')).toBeUndefined()
     expect(wrapper.text()).not.toMatch(/적합|등급/)
+  })
+})
+
+describe('제출 예외', () => {
+  it('[결과 보기]를 빠르게 두 번 눌러도 한 번만 보낸다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    const post = vi.spyOn(http, 'post').mockResolvedValue({ data: GUEST_RESULT })
+    await mountPage()
+    await clickStart()
+    await answerFirst(ORDER.length)
+
+    const button = buttonByText('결과 보기')!
+    await Promise.all([button.trigger('click'), button.trigger('click')])
+    await flushPromises()
+
+    expect(post).toHaveBeenCalledTimes(1)
+  })
+
+  it('탭에 결과를 남기지 못해도 결과 화면으로 간다', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    // jsdom의 sessionStorage는 속성 대입을 저장 값으로 받아 spyOn이 먹지 않는다. 통째로 바꾼다
+    const setItem = vi.fn(() => {
+      throw new DOMException('가득 참', 'QuotaExceededError')
+    })
+    vi.stubGlobal('sessionStorage', {
+      getItem: () => null,
+      setItem,
+      removeItem: vi.fn(),
+      clear: vi.fn(),
+    })
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    vi.spyOn(http, 'post').mockResolvedValue({ data: GUEST_RESULT })
+    await mountPage()
+    await runTest()
+
+    expect(setItem).toHaveBeenCalled()
+    expect(router.currentRoute.value.fullPath).toBe('/test/result')
+  })
+
+  it('문항이 하나도 오지 않으면 시작 화면에 안내한다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: { questionVersion: 3, items: [] } })
+    await mountPage()
+    await clickStart()
+
+    expect(wrapper.get('[data-testid="test-start"]').text()).toContain('문항을 불러오지 못했어요')
   })
 })

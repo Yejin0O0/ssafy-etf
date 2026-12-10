@@ -1,10 +1,10 @@
 import { computed, ref } from 'vue'
-import { ApiError, getErrorMessage, NetworkError } from '@/shared/api'
+import { ApiError, getErrorMessage, isRequestCanceled, NetworkError } from '@/shared/api'
 import { useRiskProfileQuestions } from '../api/useRiskProfileQuestions'
 import { useSubmitRiskProfileResult } from '../api/useSubmitRiskProfileResult'
 import { saveGuestResult } from '../guestResultStorage'
 import { buildSubmitRequest } from '../submitRequest'
-import type { RiskProfileResult } from '../types'
+import type { GuestRiskProfileResult, RiskProfileResult } from '../types'
 
 export type TestStep = 'start' | 'loading' | 'question' | 'submitting' | 'submitFailed'
 
@@ -19,18 +19,32 @@ const RESTART_CODES = new Set([
   'RISK_PROFILE_ATTEMPT_EXPIRED',
 ])
 
-// 응답을 못 받았으면(네트워크·시간 초과·5xx) 서버가 이미 채점했을 수 있다. 같은 시도로 다시 보내면
-// 첫 결과가 돌아온다. 그 밖의 거절은 이 시도로 더 할 수 없다 (MVP-T04 보충)
+// 결과를 못 받았으면 같은 시도로 다시 보낸다. 서버가 이미 채점했으면 첫 결과가 돌아온다.
+// 응답 없음(네트워크·시간 초과·5xx)과 로그인 상태가 바뀐 경우(401, 인증 전환으로 취소)가 여기다.
+// 그 밖의 거절은 이 시도로 더 할 수 없다 (MVP-T04 보충)
 function toSubmitFailure(error: unknown): SubmitFailure {
-  if (error instanceof NetworkError || (error instanceof ApiError && error.status >= 500)) {
+  if (
+    error instanceof NetworkError ||
+    isRequestCanceled(error) ||
+    (error instanceof ApiError && (error.status >= 500 || error.status === 401))
+  ) {
     return { action: 'resend', message: RESEND_MESSAGE }
   }
   if (error instanceof ApiError && RESTART_CODES.has(error.code)) {
     return { action: 'restart', message: getErrorMessage(error) }
   }
   // 예상하지 못한 오류는 개발자가 볼 수 있게 남긴다
-  if (!(error instanceof ApiError)) console.error(error)
+  console.error(error)
   return { action: 'restart', message: RESTART_MESSAGE }
+}
+
+// 탭에 남기지 못해도(저장소 막힘·가득 참) 결과 화면으로는 간다. 그 결과는 이 탭에서 다시 볼 수 없다
+function keepGuestResult(result: GuestRiskProfileResult) {
+  try {
+    saveGuestResult(result)
+  } catch (error) {
+    console.error(error)
+  }
 }
 
 /**
@@ -54,15 +68,23 @@ export function useRiskProfileTest() {
 
   const submitFailure = ref<SubmitFailure | null>(null)
 
+  // 문항이 하나도 없으면 조회 실패와 같이 시작 화면에 안내한다
+  const isLoadFailed = computed(
+    () =>
+      questions.isError.value || (questions.data.value !== undefined && items.value.length === 0),
+  )
+  // 결과를 기다리는 동안 두 번 보내지 않는다. isPending은 다음 틱에 바뀌어 바로 막지 못한다
+  const isSending = ref(false)
+
   const step = computed<TestStep>(() => {
-    if (submission.isPending.value) return 'submitting'
+    if (isSending.value || submission.isPending.value) return 'submitting'
     if (submitFailure.value) return 'submitFailed'
-    if (attemptId.value === null || questions.isError.value) return 'start'
+    if (attemptId.value === null || isLoadFailed.value) return 'start'
     if (!questions.data.value) return 'loading'
     return 'question'
   })
   const startError = computed(() =>
-    questions.isError.value ? '문항을 불러오지 못했어요. 잠시 후 다시 시작해 주세요.' : '',
+    isLoadFailed.value ? '문항을 불러오지 못했어요. 잠시 후 다시 시작해 주세요.' : '',
   )
 
   // [시작하기]를 누를 때마다 새 시도다 (MVP-T04 보충)
@@ -97,19 +119,21 @@ export function useRiskProfileTest() {
    */
   async function submit(): Promise<RiskProfileResult | null> {
     const list = questions.data.value
-    if (!attemptId.value || !list) return null
+    if (isSending.value || !attemptId.value || !list) return null
     const body = buildSubmitRequest(attemptId.value, list, answers.value)
     if (!body) return null
     submitFailure.value = null
-    let result: RiskProfileResult
+    isSending.value = true
     try {
-      result = await submission.mutateAsync(body)
+      const result = await submission.mutateAsync(body)
+      if (result.resultId) keepGuestResult({ ...result, resultId: result.resultId })
+      return result
     } catch (error) {
       submitFailure.value = toSubmitFailure(error)
       return null
+    } finally {
+      isSending.value = false
     }
-    if (result.resultId) saveGuestResult({ ...result, resultId: result.resultId })
-    return result
   }
 
   return {
