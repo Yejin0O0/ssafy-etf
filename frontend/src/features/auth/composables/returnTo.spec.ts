@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { allowedReturnPath, authPagePath, storeReturnTo, takeReturnTo } from './returnTo'
+import {
+  afterLoginPath,
+  allowedReturnPath,
+  authPagePath,
+  storeReturnTo,
+  takeReturnTo,
+} from './returnTo'
 
 beforeEach(() => sessionStorage.clear())
 
@@ -78,6 +84,23 @@ describe('돌아갈 곳을 이어 붙인 인증 화면 주소', () => {
     '허용하지 않거나 없으면 붙이지 않는다: %s',
     (value) => {
       expect(authPagePath('/signup', value)).toBe('/signup')
+    },
+  )
+})
+
+describe('로그인·가입 뒤 갈 곳 (MVP-A03)', () => {
+  it.each([
+    [undefined, '/etfs'],
+    [null, '/etfs'],
+    ['/etfs/069500?tab=info', '/etfs/069500?tab=info'],
+    ['/me', '/me'],
+    ['https://example.com', '/etfs'],
+    ['//example.com', '/etfs'],
+    ['/login', '/etfs'],
+  ])(
+    '돌아갈 곳이 없거나 허용하지 않으면 랜딩을 거치지 않고 ETF 목록(/etfs)으로 간다: %s',
+    (value, expected) => {
+      expect(afterLoginPath(value)).toBe(expected)
     },
   )
 })

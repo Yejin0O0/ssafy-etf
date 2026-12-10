@@ -2,7 +2,7 @@
 import { onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { takeReturnTo, useKakaoLogin } from '@/features/auth'
+import { afterLoginPath, takeReturnTo, useKakaoLogin } from '@/features/auth'
 import { ApiError, isRequestCanceled } from '@/shared/api'
 import AppLayout from '@/shared/components/AppLayout.vue'
 
@@ -39,7 +39,7 @@ onMounted(async () => {
       return
     }
   }
-  if (!hasLeft) await router.replace(returnTo ?? '/')
+  if (!hasLeft) await router.replace(afterLoginPath(returnTo))
 })
 </script>
 

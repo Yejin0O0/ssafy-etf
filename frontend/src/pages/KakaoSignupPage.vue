@@ -2,7 +2,12 @@
 import { watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { KakaoSignupForm, takeReturnTo, usePendingKakaoSignup } from '@/features/auth'
+import {
+  afterLoginPath,
+  KakaoSignupForm,
+  takeReturnTo,
+  usePendingKakaoSignup,
+} from '@/features/auth'
 import { ApiError, getErrorMessage } from '@/shared/api'
 import AppLayout from '@/shared/components/AppLayout.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
@@ -31,8 +36,13 @@ watch(
   { immediate: true },
 )
 
-/** 가입을 마쳤거나 화면을 닫으면 원래 화면으로 간다. 닫으면 계정을 만들지 않는다 */
-function leave() {
+/** 가입을 마치면 원래 화면으로 간다(MVP-A03) */
+function onSignedUp() {
+  router.replace(afterLoginPath(takeReturnTo()))
+}
+
+/** 닫으면 계정을 만들지 않고 원래 화면으로 간다. 돌아갈 곳이 없으면 랜딩으로 간다 */
+function close() {
   router.replace(takeReturnTo() ?? '/')
 }
 </script>
@@ -44,12 +54,12 @@ function leave() {
         <h1 class="text-24 font-black tracking-tighter text-ink desktop:text-30">
           카카오로 가입하기
         </h1>
-        <BaseButton variant="secondary" size="sm" @click="leave">닫기</BaseButton>
+        <BaseButton variant="secondary" size="sm" @click="close">닫기</BaseButton>
       </div>
       <KakaoSignupForm
         v-if="pending.data.value"
         :signup-attempt-id="pending.data.value"
-        @signed-up="leave"
+        @signed-up="onSignedUp"
         @expired="toLogin"
       />
       <BaseErrorState
