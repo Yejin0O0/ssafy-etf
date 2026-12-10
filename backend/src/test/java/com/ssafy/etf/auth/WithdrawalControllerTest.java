@@ -65,7 +65,7 @@ class WithdrawalControllerTest {
 	}
 
 	@Test
-	@DisplayName("65코드 포인트 비밀번호는 탈퇴 서비스를 부르지 않고 INVALID_INPUT으로 거절한다")
+	@DisplayName("65코드 포인트 비밀번호는 탈퇴 서비스를 부르지 않고 INVALID_INPUT·TOO_LONG으로 거절한다")
 	void rejectsPasswordOverSixtyFourCodePoints() throws Exception {
 		given(tokens.authenticate("access")).willReturn(new AuthenticatedMember(7L, MemberRole.USER, "family"));
 		String ascii = "a1" + "b".repeat(63);
@@ -73,7 +73,8 @@ class WithdrawalControllerTest {
 		for (String password : new String[] {ascii, emoji}) {
 			withdraw("{\"password\":\"" + password + "\"}").andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("INVALID_INPUT"))
-				.andExpect(jsonPath("$.errors[0].field").value("password"));
+				.andExpect(jsonPath("$.errors[0].field").value("password"))
+				.andExpect(jsonPath("$.errors[0].code").value("TOO_LONG"));
 		}
 		then(service).shouldHaveNoInteractions();
 	}

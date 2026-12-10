@@ -17,7 +17,9 @@ import jakarta.validation.Payload;
 @Constraint(validatedBy = MaxCodePointsValidator.class)
 @Target({ElementType.FIELD, ElementType.PARAMETER, ElementType.RECORD_COMPONENT})
 @Retention(RetentionPolicy.RUNTIME)
+// @formatter:off (팀 포매터는 어노테이션 타입의 { 앞 공백을 지워 Checkstyle과 맞지 않는다)
 public @interface MaxCodePoints {
+// @formatter:on
 	/** 허용하는 최대 코드 포인트 수 */
 	int value();
 
