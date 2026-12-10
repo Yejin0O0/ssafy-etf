@@ -102,6 +102,8 @@ export function useEtfList(
 
   const items = computed(() => mergeEtfListPages(query.data.value?.pages ?? []))
   const baseDate = computed(() => query.data.value?.pages[0]?.baseDate ?? null)
+  /** 조건에 맞는 ETF 전체 개수. 검색 중 목록 상단의 'N개'에 쓴다 (MVP-S02) */
+  const totalCount = computed(() => query.data.value?.pages[0]?.page.totalCount ?? null)
   /** 지금 다음 페이지를 불러와도 되는지. 조회 중이거나 실패한 뒤에는 저절로 더 부르지 않는다 */
   const canLoadMore = computed(
     () => query.hasNextPage.value && !query.isFetching.value && !query.isError.value,
@@ -120,6 +122,7 @@ export function useEtfList(
   return {
     items,
     baseDate,
+    totalCount,
     isPending: query.isPending,
     /** 보여줄 목록이 없을 때만 오류 화면을 띄운다. 이미 보이는 목록은 실패해도 오류 화면으로 바꾸지 않는다 */
     isError: computed(() => query.isError.value && items.value.length === 0),

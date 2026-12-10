@@ -26,6 +26,8 @@ const props = defineProps<{
   loadMoreFailed: boolean
   /** 거래대금순이면 행에 거래대금 열을 보여준다 (MVP-L01 보충) */
   sort?: EtfListSort
+  /** 검색 중 목록이면 빈 목록을 결과 없음으로 안내한다 (MVP-S02) */
+  searching?: boolean
 }>()
 const emit = defineEmits<{ retry: []; loadMore: []; retryLoadMore: []; reload: [] }>()
 
@@ -46,6 +48,11 @@ watch([reached, () => props.canLoadMore], ([isReached, canLoad]) => {
     <BaseSkeleton v-for="n in 5" :key="n" shape="text" :lines="2" />
   </div>
   <BaseErrorState v-else-if="isError" @retry="$emit('retry')" />
+  <BaseEmptyState
+    v-else-if="items.length === 0 && searching"
+    title="검색 결과가 없어요"
+    description="종목명이나 종목코드 6자리로 찾아보세요"
+  />
   <BaseEmptyState
     v-else-if="items.length === 0"
     title="아직 보여줄 ETF가 없어요"

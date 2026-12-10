@@ -6,8 +6,15 @@ export type EtfListSortOption = { value: EtfListSort; label: string; description
 /** 기본 정렬: 순자산총액순 (MVP-L01) */
 export const ETF_LIST_DEFAULT_SORT: EtfListSort = 'netAssets,desc'
 
-/** 검색어가 있을 때만 쓰는 관련도순. 정렬 선택에는 검색 중 목록(MVP-S02)을 만들 때 넣는다 */
+/** 검색어가 있을 때만 쓰는 관련도순 (MVP-S02) */
 type SearchOnlySort = 'relevance'
+
+/** 검색 중 목록의 기본 정렬: 관련도순. 검색 중에만 정렬 선택지에 보인다 (MVP-S02, ADR 0004) */
+const RELEVANCE_SORT: EtfListSortOption = {
+  value: 'relevance',
+  label: '관련도순',
+  description: '검색어와 가장 잘 맞는 ETF부터',
+}
 
 // 화면 라벨·설명은 용어집(순자산총액순·총보수 낮은 순·등락률 높은 순·거래대금순)을 따른다.
 // Record라서 명세에 정렬 값이 늘면 type-check가 빠진 문구를 잡는다
@@ -26,9 +33,24 @@ export const ETF_LIST_SORTS: EtfListSortOption[] = (
   ['netAssets,desc', 'totalFee,asc', 'changeRate,desc', 'tradeValue,desc'] as const
 ).map((value) => ({ value, ...SORT_TEXT[value] }))
 
-/** URL 쿼리 `sort`를 정렬 값으로 읽는다. 없거나 지원하지 않는 값이면 기본 정렬이다 (화면 주소 `/etfs?sort=…`) */
-export function parseEtfListSort(query: unknown): EtfListSort {
-  return typeof query === 'string' && Object.hasOwn(SORT_TEXT, query)
-    ? (query as EtfListSort)
-    : ETF_LIST_DEFAULT_SORT
+/** 정렬 선택지. 검색 중이면 관련도순을 맨 앞에 더한다 (MVP-L08·S02) */
+export function etfListSorts(searching: boolean): EtfListSortOption[] {
+  return searching ? [RELEVANCE_SORT, ...ETF_LIST_SORTS] : ETF_LIST_SORTS
+}
+
+/** 정렬 쿼리가 없을 때의 정렬. 검색 중이면 관련도순, 아니면 순자산총액순이다 */
+export function etfListDefaultSort(searching: boolean): EtfListSort {
+  return searching ? RELEVANCE_SORT.value : ETF_LIST_DEFAULT_SORT
+}
+
+/**
+ * URL 쿼리 `sort`를 정렬 값으로 읽는다. 없거나 지원하지 않는 값이면 기본 정렬이다 (화면 주소 `/etfs?q=…&sort=…`).
+ * 관련도순은 검색 중에만 읽는다
+ */
+export function parseEtfListSort(
+  query: unknown,
+  { searching = false }: { searching?: boolean } = {},
+): EtfListSort {
+  const found = etfListSorts(searching).find((sort) => sort.value === query)
+  return found?.value ?? etfListDefaultSort(searching)
 }
