@@ -32,7 +32,7 @@ const NAV = [{ to: '/community', label: '커뮤니티' }]
         >
       </section>
       <section
-        v-else-if="!auth.isLoggedIn && logout.isIdle.value"
+        v-else-if="!auth.isLoggedIn && !logout.isPending.value"
         class="rounded-2xl border border-line bg-surface p-8"
       >
         <h2 class="text-20 font-extrabold text-ink">로그인이 필요해요.</h2>

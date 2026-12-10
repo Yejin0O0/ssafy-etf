@@ -111,6 +111,28 @@ it('로그아웃하고 메인 화면으로 가는 동안 로그인 안내를 띄
   expect(useAuthStore().isLoggedIn).toBe(false)
   expect(wrapper.text()).not.toContain('로그인이 필요해요')
 })
+it('로그아웃 중 세션이 바뀌어 이동 없이 끝나고 비회원으로 남으면 로그인 안내와 복귀 링크를 보여준다', async () => {
+  const auth = useAuthStore()
+  auth.setAccessToken('access')
+  vi.spyOn(http, 'get').mockResolvedValue({ data: EMAIL_MEMBER })
+  // 서버 로그아웃 응답 전에 다른 로그인이 들어와 useLogout이 이 로그인을 건드리지 않고 끝난다
+  vi.spyOn(http, 'post').mockImplementation(async () => {
+    auth.setAccessToken('other')
+    return { status: 204 }
+  })
+  await render()
+  await wrapper
+    .findAll('button')
+    .find((button) => button.text() === '로그아웃')!
+    .trigger('click')
+  await flushPromises()
+  // 이어진 재발급이 실패해 이 탭은 비회원이 된다
+  auth.clearAfterAuthFailure()
+  await flushPromises()
+  expect(router.currentRoute.value.path).toBe('/me')
+  expect(wrapper.text()).toContain('로그인이 필요해요')
+  expect(wrapper.find('a[href="/login?returnTo=%2Fme"]').exists()).toBe(true)
+})
 it('카카오 회원에게 이메일 탈퇴 버튼을 보여주지 않는다', async () => {
   useAuthStore().setAccessToken('access')
   vi.spyOn(http, 'get').mockResolvedValue({
