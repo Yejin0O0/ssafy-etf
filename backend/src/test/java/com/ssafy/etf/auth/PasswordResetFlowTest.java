@@ -1,0 +1,278 @@
+package com.ssafy.etf.auth;
+
+import static org.assertj.core.api.Assertions.*;
+
+import java.time.Duration;
+import java.time.Instant;
+
+import javax.sql.DataSource;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.ssafy.etf.global.exception.BusinessException;
+import com.ssafy.etf.global.exception.CommonErrorCode;
+import com.ssafy.etf.global.exception.ErrorCode;
+import com.ssafy.etf.member.MemberMapper;
+import com.ssafy.etf.member.MemberRole;
+import com.ssafy.etf.member.NewMemberRow;
+import com.ssafy.etf.member.SocialProvider;
+import com.ssafy.etf.support.DbTest;
+import com.ssafy.etf.support.MutableClock;
+
+/**
+ * 비밀번호 찾기의 재설정 메일과 재설정을 실제 테이블로 확인한다 (MVP-A04, Issue #115).
+ */
+@DbTest
+@Import({PasswordResetService.class, LoginService.class, LoginTokenService.class, AccessTokenProvider.class,
+	MyBatisRefreshTokenStore.class, PasswordResetFlowTest.Config.class})
+class PasswordResetFlowTest {
+
+	private static final Instant START = Instant.parse("2026-12-10T00:00:00Z");
+	private static final String EMAIL = "user@example.com";
+	private static final String OLD_PASSWORD = "password1!";
+	private static final String NEW_PASSWORD = "newpassword2";
+
+	@Autowired
+	private PasswordResetService service;
+	@Autowired
+	private LoginService loginService;
+	@Autowired
+	private LoginTokenService loginTokenService;
+	@Autowired
+	private FakeAuthMailSender mailSender;
+	@Autowired
+	private MemberMapper memberMapper;
+	@Autowired
+	private PasswordEncoder passwordEncoder;
+	@Autowired
+	private MutableClock clock;
+	@Autowired
+	private DataSource dataSource;
+
+	@BeforeEach
+	void setUp() {
+		mailSender.resetLinks().clear();
+		mailSender.failNext(false);
+	}
+
+	@Test
+	@DisplayName("이메일 계정에만 정규화한 주소로 재설정 링크를 보내고, 가입하지 않은 이메일과 카카오 회원도 똑같이 끝난다")
+	void sendsLinkOnlyToEmailAccount() {
+		insertEmailMember("투자자1", EMAIL);
+		long kakaoMember = insertMember("카카오");
+		memberMapper.insertSocialAccount(kakaoMember, SocialProvider.KAKAO, "1234567890", START);
+
+		service.request(" User@Example.com ");
+		service.request("nobody@example.com");
+		service.request("kakao@example.com");
+
+		assertThat(mailSender.resetLinks()).singleElement().satisfies(sent -> {
+			assertThat(sent.to()).isEqualTo(EMAIL);
+			assertThat(sent.link()).startsWith("http://localhost:5173/password/reset?token=");
+			assertThat(sent.token()).isNotBlank();
+		});
+	}
+
+	@Test
+	@DisplayName("같은 이메일로 1분 안에 다시 요청하면 메일을 보내지 않고, 1분이 지나면 다시 보낸다")
+	void sendsNothingWithinOneMinute() {
+		insertEmailMember("투자자1", EMAIL);
+		service.request(EMAIL);
+		clock.advance(Duration.ofSeconds(59));
+
+		service.request(EMAIL);
+		assertThat(mailSender.resetLinks()).hasSize(1);
+
+		clock.advance(Duration.ofSeconds(1));
+		service.request(EMAIL);
+		assertThat(mailSender.resetLinks()).hasSize(2);
+	}
+
+	@Test
+	@DisplayName("30분 안의 링크는 쓸 수 있고, 30분이 지나면 AUTH_PASSWORD_RESET_EXPIRED다")
+	void expiresLinkAfterThirtyMinutes() {
+		insertEmailMember("투자자1", EMAIL);
+		insertEmailMember("투자자2", "late@example.com");
+		service.request(EMAIL);
+		String token = mailSender.lastResetToken();
+		service.request("late@example.com");
+		String lateToken = mailSender.lastResetToken();
+		clock.advance(Duration.ofMinutes(30).minusSeconds(1));
+
+		service.reset(token, NEW_PASSWORD);
+
+		clock.advance(Duration.ofSeconds(1));
+		assertThat(resetFails(lateToken, NEW_PASSWORD)).isEqualTo(AuthErrorCode.AUTH_PASSWORD_RESET_EXPIRED);
+	}
+
+	@Test
+	@DisplayName("이미 쓴 링크와 모르는 링크는 AUTH_PASSWORD_RESET_EXPIRED다")
+	void rejectsUsedAndUnknownLink() {
+		insertEmailMember("투자자1", EMAIL);
+		service.request(EMAIL);
+		String token = mailSender.lastResetToken();
+		service.reset(token, NEW_PASSWORD);
+
+		assertThat(resetFails(token, "another-password3")).isEqualTo(AuthErrorCode.AUTH_PASSWORD_RESET_EXPIRED);
+		assertThat(resetFails("unknown-token", NEW_PASSWORD)).isEqualTo(AuthErrorCode.AUTH_PASSWORD_RESET_EXPIRED);
+		assertThat(resetFails("", NEW_PASSWORD)).isEqualTo(AuthErrorCode.AUTH_PASSWORD_RESET_EXPIRED);
+	}
+
+	@Test
+	@DisplayName("새로 요청하면 이전 링크는 AUTH_PASSWORD_RESET_EXPIRED이고 새 링크는 쓸 수 있다")
+	void newRequestInvalidatesPreviousLink() {
+		insertEmailMember("투자자1", EMAIL);
+		service.request(EMAIL);
+		String oldToken = mailSender.lastResetToken();
+		clock.advance(Duration.ofMinutes(1));
+		service.request(EMAIL);
+		String newToken = mailSender.lastResetToken();
+
+		assertThat(resetFails(oldToken, NEW_PASSWORD)).isEqualTo(AuthErrorCode.AUTH_PASSWORD_RESET_EXPIRED);
+		service.reset(newToken, NEW_PASSWORD);
+	}
+
+	@Test
+	@DisplayName("재설정하면 그 계정의 모든 로그인 묶음이 끝나, 다른 브라우저의 Refresh는 AUTH_REFRESH_INVALID이고 Access도 거부된다")
+	void resetRevokesAllLoginFamilies() {
+		insertEmailMember("투자자1", EMAIL);
+		LoginTokens browserA = loginService.login(EMAIL, OLD_PASSWORD);
+		LoginTokens browserB = loginService.login(EMAIL, OLD_PASSWORD);
+		service.request(EMAIL);
+
+		service.reset(mailSender.lastResetToken(), NEW_PASSWORD);
+
+		for (LoginTokens tokens : new LoginTokens[] {browserA, browserB}) {
+			assertThat(catchThrowableOfType(BusinessException.class,
+				() -> loginTokenService.refresh(tokens.refreshToken())).getErrorCode())
+				.isEqualTo(AuthErrorCode.AUTH_REFRESH_INVALID);
+			assertThat(catchThrowableOfType(BusinessException.class,
+				() -> loginTokenService.authenticate(tokens.accessToken())).getErrorCode())
+				.isEqualTo(AuthErrorCode.AUTH_TOKEN_INVALID);
+		}
+	}
+
+	@Test
+	@DisplayName("5번 틀려 잠긴 이메일도 재설정 뒤 새 비밀번호로 바로 로그인되고, 이전 비밀번호는 맞지 않는다")
+	void resetUnlocksLockedEmail() {
+		insertEmailMember("투자자1", EMAIL);
+		for (int i = 0; i < LoginService.MAX_FAILURES; i++) {
+			catchThrowable(() -> loginService.login(EMAIL, "wrong-password9"));
+		}
+		assertThat(loginFails(EMAIL, NEW_PASSWORD)).isEqualTo(AuthErrorCode.AUTH_LOGIN_LOCKED);
+		service.request(EMAIL);
+
+		service.reset(mailSender.lastResetToken(), NEW_PASSWORD);
+
+		assertThat(loginService.login(EMAIL, NEW_PASSWORD).accessToken()).isNotBlank();
+		assertThat(loginFails(EMAIL, OLD_PASSWORD)).isEqualTo(AuthErrorCode.AUTH_LOGIN_FAILED);
+	}
+
+	@Test
+	@DisplayName("새 비밀번호가 규칙에 맞지 않으면 INVALID_INPUT이고, 비밀번호는 그대로이며 링크는 다시 쓸 수 있다")
+	void rejectsPasswordAgainstRule() {
+		String email = "user1@example.com";
+		insertEmailMember("투자자1", email);
+		service.request(email);
+		String token = mailSender.lastResetToken();
+
+		// 7자, 숫자 없음, 영문 없음, 65자, 이메일과 같음(대소문자 무시), 없음
+		for (String invalid : new String[] {"short1a", "onlyletters", "12345678", "a1".repeat(32) + "b",
+			"User1@Example.com", null}) {
+			assertThat(resetFails(token, invalid)).isEqualTo(CommonErrorCode.INVALID_INPUT);
+		}
+
+		assertThat(loginService.login(email, OLD_PASSWORD).accessToken()).isNotBlank();
+		service.reset(token, NEW_PASSWORD);
+		assertThat(loginService.login(email, NEW_PASSWORD).accessToken()).isNotBlank();
+	}
+
+	@Test
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	@DisplayName("메일을 보내지 못해도 예외 없이 끝나고, 기록이 남지 않아 바로 다시 요청할 수 있다")
+	void leavesNoRecordWhenMailFails() {
+		String email = "mail-fail@example.com";
+		long memberId = insertEmailMember("메일실패", email);
+		try {
+			mailSender.failNext(true);
+			assertThatCode(() -> service.request(email)).doesNotThrowAnyException();
+
+			mailSender.failNext(false);
+			service.request(email);
+			assertThat(mailSender.resetLinks()).hasSize(1);
+		} finally {
+			new JdbcTemplate(dataSource).update("DELETE FROM member WHERE id = ?", memberId);
+		}
+	}
+
+	@Test
+	@DisplayName("정리는 만료된 지 하루가 지난 재설정 링크만 지운다")
+	void cleansUpExpiredLinks() {
+		long oldMember = insertEmailMember("투자자1", EMAIL);
+		service.request(EMAIL);
+		clock.advance(Duration.ofMinutes(30).plusDays(1));
+		insertEmailMember("투자자2", "fresh@example.com");
+		service.request("fresh@example.com");
+
+		service.cleanUp();
+
+		JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM password_reset_token WHERE member_id = ?",
+			Integer.class, oldMember)).isZero();
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM password_reset_token", Integer.class)).isEqualTo(1);
+	}
+
+	private ErrorCode resetFails(String token, String password) {
+		return catchThrowableOfType(BusinessException.class, () -> service.reset(token, password)).getErrorCode();
+	}
+
+	private ErrorCode loginFails(String email, String password) {
+		return catchThrowableOfType(BusinessException.class, () -> loginService.login(email, password))
+			.getErrorCode();
+	}
+
+	private long insertEmailMember(String nickname, String email) {
+		long memberId = insertMember(nickname);
+		memberMapper.insertLocalAccount(memberId, email, passwordEncoder.encode(OLD_PASSWORD), START);
+		return memberId;
+	}
+
+	private long insertMember(String nickname) {
+		NewMemberRow row = new NewMemberRow(nickname, MemberRole.USER, "v1", START);
+		memberMapper.insertMember(row);
+		return row.getId();
+	}
+
+	@TestConfiguration(proxyBeanMethods = false)
+	@EnableConfigurationProperties({JwtProperties.class, PasswordResetProperties.class})
+	static class Config {
+
+		@Bean
+		MutableClock clock() {
+			return new MutableClock(START);
+		}
+
+		@Bean
+		FakeAuthMailSender mailSender() {
+			return new FakeAuthMailSender();
+		}
+
+		/** 테스트를 빠르게 하려고 BCrypt 비용만 낮춘다 */
+		@Bean
+		PasswordEncoder passwordEncoder() {
+			return new BCryptPasswordEncoder(4);
+		}
+	}
+}

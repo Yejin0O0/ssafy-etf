@@ -13,7 +13,16 @@ class FakeAuthMailSender implements AuthMailSender {
 	record SentCode(String to, String code) {
 	}
 
+	record SentResetLink(String to, String link) {
+
+		/** 링크의 {@code token} 쿼리 값 */
+		String token() {
+			return link.substring(link.indexOf("token=") + "token=".length());
+		}
+	}
+
 	private final List<SentCode> sent = new ArrayList<>();
+	private final List<SentResetLink> resetLinks = new ArrayList<>();
 	private boolean failing;
 
 	@Override
@@ -22,6 +31,23 @@ class FakeAuthMailSender implements AuthMailSender {
 			throw new MailDeliveryException("테스트 발송 실패", null);
 		}
 		sent.add(new SentCode(to.value(), code));
+	}
+
+	@Override
+	public void sendPasswordResetLink(Email to, String link) {
+		if (failing) {
+			throw new MailDeliveryException("테스트 발송 실패", null);
+		}
+		resetLinks.add(new SentResetLink(to.value(), link));
+	}
+
+	List<SentResetLink> resetLinks() {
+		return resetLinks;
+	}
+
+	/** 마지막으로 보낸 재설정 링크의 증표 */
+	String lastResetToken() {
+		return resetLinks.getLast().token();
 	}
 
 	List<SentCode> sent() {
