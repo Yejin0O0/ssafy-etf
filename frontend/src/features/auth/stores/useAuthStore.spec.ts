@@ -153,6 +153,26 @@ describe('앱 시작 로그인 복원 (MVP-A02, 인증 설계 04 공통 3)', () 
     expect(store.isLoggedIn).toBe(true)
   })
 
+  it('복원을 기다리기 시작한 뒤 알림이 와도 후속 재발급까지 기다린다', async () => {
+    const finishes: ((data: { accessToken: string }) => void)[] = []
+    vi.mocked(refreshAccessToken).mockImplementation(
+      () => new Promise((resolve) => finishes.push(resolve)),
+    )
+    const store = useAuthStore()
+    void store.restore()
+    let completed = false
+    const waiting = store.whenRestored().then(() => {
+      completed = true
+    })
+    receiveSessionChange()
+    finishes[0]!({ accessToken: 'old' })
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(completed).toBe(false)
+    finishes[1]!({ accessToken: 'new' })
+    await waiting
+    expect(store.accessToken).toBe('new')
+  })
+
   it('복원 중에 다른 탭 알림이 오면 그 재발급까지 기다린다', async () => {
     const finishes: ((data: { accessToken: string }) => void)[] = []
     vi.mocked(refreshAccessToken).mockImplementation(
@@ -207,6 +227,20 @@ describe('다른 탭의 인증 변경 따라가기 (MVP-A02)', () => {
     expect(refreshAccessToken).toHaveBeenCalledTimes(1)
     expect(store.accessToken).toBe(accessFor(1) + 'new')
     expect(switched).not.toHaveBeenCalled()
+  })
+
+  it('다른 탭 알림보다 일반 재발급이 먼저 끝나도 계정 전환을 한 번 알린다', async () => {
+    const store = useAuthStore()
+    store.setAccessToken(accessFor(1))
+    const switched = vi.fn<() => void>()
+    store.onAccountSwitch(switched)
+    vi.mocked(refreshAccessToken).mockResolvedValue({ accessToken: accessFor(2) })
+    await store.refresh()
+    expect(switched).toHaveBeenCalledTimes(1)
+    receiveSessionChange()
+    await vi.waitFor(() => expect(refreshAccessToken).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(store.isLoggedIn).toBe(true))
+    expect(switched).toHaveBeenCalledTimes(1)
   })
 
   it('다른 계정으로 로그인하면 계정 전환을 알린다', async () => {

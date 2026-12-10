@@ -70,9 +70,8 @@ export const useAuthStore = defineStore('auth', () => {
 
   /** 공유 Refresh 쿠키로 다른 탭이 바꾼 로그인을 따른다. 끝난 로그인이면 비로그인으로 둔다 */
   async function followSharedSession() {
-    let token: string
     try {
-      token = await refresh()
+      await refresh()
     } catch (error) {
       logUnexpected(error)
       // 더 새 알림이나 이 탭의 로그인·로그아웃이 이어받았으면 그쪽이 정리한다
@@ -81,11 +80,6 @@ export const useAuthStore = defineStore('auth', () => {
       memberBeforeChange = undefined
       return
     }
-    const previous = memberBeforeChange
-    memberBeforeChange = undefined
-    const current = memberIdOf(token)
-    if (previous && current && previous !== current)
-      for (const notify of accountSwitchListeners) notify()
   }
 
   /** 앱 시작 시 공유 Refresh 쿠키로 로그인을 복원한다. 실패하면 조용히 비로그인으로 시작한다 */
@@ -100,8 +94,12 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   /** 화면 가드가 로그인 여부를 판단하기 전에 시작 복원을 기다린다 */
-  function whenRestored(): Promise<void> {
-    return restoring
+  async function whenRestored(): Promise<void> {
+    let current: Promise<void>
+    do {
+      current = restoring
+      await current
+    } while (current !== restoring)
   }
 
   /** 다른 탭의 로그인으로 다른 계정이 되면 알린다. 화면 이동은 받는 쪽이 한다 */
@@ -146,7 +144,13 @@ export const useAuthStore = defineStore('auth', () => {
     // 다른 로그인에서 얻은 Access로 바뀌면 이전 회원의 조회도 무효화한다. 같은 로그인 재발급은 세대를 유지한다.
     if (sessionRevision.value !== responseRevision) generation.value++
     sessionRevision.value = responseRevision
+    const previous =
+      memberBeforeChange === undefined ? memberIdOf(accessToken.value) : memberBeforeChange
+    memberBeforeChange = undefined
     accessToken.value = data.accessToken
+    const current = memberIdOf(data.accessToken)
+    if (previous && current && previous !== current)
+      for (const notify of accountSwitchListeners) notify()
     return data.accessToken
   }
 
