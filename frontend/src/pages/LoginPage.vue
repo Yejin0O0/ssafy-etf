@@ -12,6 +12,7 @@ import {
 import { ApiError, getErrorMessage } from '@/shared/api'
 import AppLayout from '@/shared/components/AppLayout.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
+import { isMemberOnly } from '@/router/memberOnly'
 
 const router = useRouter()
 const route = useRoute()
@@ -42,10 +43,10 @@ function leave(to: string) {
   router.replace(to)
 }
 
-/** 로그인하지 않고 닫는다. 회원 전용 화면(`/me` 등)으로 돌아가면 다시 로그인 화면으로 오므로 랜딩으로 간다 */
+/** 로그인하지 않고 닫는다. 회원 화면(`/me`, 커뮤니티 팔로잉 탭)으로 돌아가면 다시 로그인 화면으로 오므로 랜딩으로 간다 */
 function close() {
   const target = returnToQuery.value
-  leave(target && !router.resolve(target).meta.requiresAuth ? target : '/')
+  leave(target && !isMemberOnly(router.resolve(target)) ? target : '/')
 }
 </script>
 

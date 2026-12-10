@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { useAuthStore } from '@/features/auth'
 import { http } from '@/shared/api'
 import router from './index'
+import { isMemberOnly } from './memberOnly'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -34,9 +35,14 @@ describe('내 정보 라우트', () => {
     expect(router.currentRoute.value.path).toBe('/login')
     expect(router.currentRoute.value.query.returnTo).toBe('/me')
   })
-  it('/me는 회원 전용 화면으로 표시한다. 로그인 화면 닫기가 이 표시를 보고 랜딩으로 간다', () => {
-    expect(router.resolve('/me').meta.requiresAuth).toBe(true)
-    expect(router.resolve('/community').meta.requiresAuth).toBeUndefined()
+  it.each([
+    ['/me', true],
+    ['/community?tab=following&page=2', true],
+    ['/community', false],
+    ['/community?tab=all', false],
+    ['/etfs', false],
+  ])('로그인 화면 닫기가 판단하는 회원 화면: %s → %s', (path, memberOnly) => {
+    expect(isMemberOnly(router.resolve(path))).toBe(memberOnly)
   })
   it('회원은 /me에 들어온다 (MVP-A05)', async () => {
     useAuthStore().setAccessToken('access')
