@@ -178,6 +178,83 @@ class EtfClassifierTest {
 	}
 
 	@Nested
+	@DisplayName("결측 처리")
+	class MissingSourceRule {
+
+		@Test
+		@DisplayName("ETFro 원본이 아예 없으면 자산 유형·투자 지역·시장대표 여부·단기 자금용이 모두 미확인(null)이다")
+		void noEtfroDataIsUnknown() {
+			EtfClassification classification = EtfClassifier.classify(
+				new EtfClassificationSource("가짜 ETF", null, null, null, null, null));
+
+			assertThat(classification.assetClass()).isNull();
+			assertThat(classification.region()).isNull();
+			assertThat(classification.isMarketRepresentative()).isNull();
+			assertThat(classification.isShortTermCash()).isNull();
+			assertThat(classification.themes()).isEmpty();
+		}
+
+		@Test
+		@DisplayName("빈 문자열도 원본이 없는 것으로 보고 기타로 채우지 않는다")
+		void blankIsUnknown() {
+			EtfClassification classification = EtfClassifier.classify(
+				new EtfClassificationSource("가짜 ETF", "", " ", "", "", BigDecimal.ONE));
+
+			assertThat(classification.assetClass()).isNull();
+			assertThat(classification.region()).isNull();
+			assertThat(classification.isMarketRepresentative()).isNull();
+			assertThat(classification.isShortTermCash()).isNull();
+		}
+
+		@Test
+		@DisplayName("배수가 없으면 시장대표 경로라도 시장대표 여부는 미확인(null)이다")
+		void missingYieldMultipleIsUnknown() {
+			assertThat(EtfClassifier.classify(new EtfClassificationSource("가짜 200", null,
+				MARKET_REPRESENTATIVE_PATH, "국내", "0101999", null)).isMarketRepresentative()).isNull();
+		}
+
+		@Test
+		@DisplayName("단기 자금용은 있는 값만으로 참이면 참이고, 참이 아닌데 원본 하나가 없으면 미확인(null)이다")
+		void shortTermCashWithPartialSource() {
+			assertThat(EtfClassifier.classify(new EtfClassificationSource("가짜 CD금리", null, null, "국내", "0108001",
+				BigDecimal.ONE)).isShortTermCash()).isTrue();
+			assertThat(EtfClassifier.classify(new EtfClassificationSource("가짜 단기채권", null, "채권 > 국공채 > 단기",
+				"국내", null, BigDecimal.ONE)).isShortTermCash()).isTrue();
+			assertThat(EtfClassifier.classify(new EtfClassificationSource("가짜 ETF", null, null, "국내", "0101999",
+				BigDecimal.ONE)).isShortTermCash()).isNull();
+			assertThat(EtfClassifier.classify(new EtfClassificationSource("가짜 ETF", null, MARKET_REPRESENTATIVE_PATH,
+				"국내", null, BigDecimal.ONE)).isShortTermCash()).isNull();
+		}
+
+		@Test
+		@DisplayName("기초지수명이 없어도 상품명으로 테마를 판정하고, 걸리지 않으면 빈 배열이다")
+		void themesWithoutIndexName() {
+			assertThat(EtfClassifier.classify(new EtfClassificationSource("가짜 2차전지", null, null, null, null,
+				null)).themes()).containsExactly("2차전지");
+			assertThat(EtfClassifier.classify(new EtfClassificationSource("가짜 200", null, MARKET_REPRESENTATIVE_PATH,
+				"국내", "0101999", BigDecimal.ONE)).themes()).isEmpty();
+		}
+
+		@Test
+		@DisplayName("원본이 있는데 규칙에 걸리지 않을 때만 기타·빈 배열·거짓이 된다")
+		void confirmedNegativeValues() {
+			EtfClassification classification = EtfClassifier.classify(new EtfClassificationSource("가짜 리츠", null,
+				"부동산 > 리츠", "국내", "0105001", BigDecimal.ONE));
+
+			assertThat(classification.themes()).isEmpty();
+			assertThat(classification.isMarketRepresentative()).isFalse();
+			assertThat(classification.isShortTermCash()).isFalse();
+		}
+
+		@Test
+		@DisplayName("상품명은 배치 검증상 항상 있으므로 없으면 받지 않는다")
+		void nameIsRequired() {
+			assertThatNullPointerException().isThrownBy(
+				() -> new EtfClassificationSource(null, null, null, null, null, null));
+		}
+	}
+
+	@Nested
 	@DisplayName("투자 지역")
 	class RegionRule {
 

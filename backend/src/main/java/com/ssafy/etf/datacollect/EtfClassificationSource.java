@@ -1,6 +1,7 @@
 package com.ssafy.etf.datacollect;
 
 import java.math.BigDecimal;
+import java.util.Objects;
 
 /**
  * 분류 계산에 쓰는 원본값. 없는 값은 {@code null}로 받는다(빈 문자열도 없는 값으로 본다).
@@ -14,4 +15,8 @@ import java.math.BigDecimal;
  */
 public record EtfClassificationSource(String name, String indexName, String assetPath, String marketPath,
 	String themeCode, BigDecimal yieldMultiple) {
+
+	public EtfClassificationSource {
+		Objects.requireNonNull(name, "상품명은 배치 검증상 항상 있어야 한다");
+	}
 }
