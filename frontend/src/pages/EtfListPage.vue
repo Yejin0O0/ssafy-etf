@@ -13,6 +13,7 @@ import {
   type EtfListSort,
 } from '@/features/etf'
 import AppLayout from '@/shared/components/AppLayout.vue'
+import { isBlankSearch } from '@/shared/format'
 import {
   useCurrentHistoryEntryKey,
   useHistoryRestore,
@@ -23,9 +24,13 @@ const NAV = [{ to: '/community', label: '커뮤니티' }]
 const route = useRoute()
 const router = useRouter()
 
-// 검색어가 있으면 일반 목록을 그 검색어로 좁힌다 (검색 중 목록, MVP-S02)
-const q = computed(() => (typeof route.query.q === 'string' ? route.query.q : undefined))
-const searching = computed(() => !!q.value)
+// 검색어가 있으면 일반 목록을 그 검색어로 좁힌다 (검색 중 목록, MVP-S02).
+// 정규화해서 비는 검색어(공백뿐)는 서버도 검색어 없음으로 보므로 검색 중으로 보지 않는다 (MVP-S01 보충)
+const q = computed(() => {
+  const value = route.query.q
+  return typeof value === 'string' && !isBlankSearch(value) ? value : undefined
+})
+const searching = computed(() => q.value !== undefined)
 
 // 고른 정렬은 URL 쿼리로 유지해 상세에서 돌아와도 같다 (MVP-L08·S02, 화면 주소 /etfs?q=…&sort=…).
 // 기본 정렬(검색 중이면 관련도순)이면 쿼리를 빼고, 정렬을 바꿀 때마다 기록을 쌓지 않도록 replace한다.

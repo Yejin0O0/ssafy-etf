@@ -380,6 +380,14 @@ describe('ETF 목록 화면', () => {
       ])
     })
 
+    it('주소의 검색어가 공백뿐이면 검색 중으로 보지 않고 전체 목록을 순자산총액순으로 요청한다', async () => {
+      const get = respond()
+      await render(`/etfs?q=${encodeURIComponent('　 ')}`)
+      expect(listCalls(get).at(-1)).toEqual({ page: 0, size: 20, sort: 'netAssets,desc' })
+      expect(wrapper.find('[aria-label="검색 결과 개수"]').exists()).toBe(false)
+      expect(sortChip('투자금 많은 순').attributes('aria-pressed')).toBe('true')
+    })
+
     it('검색 중이 아니면 주소의 관련도순은 순자산총액순으로 요청한다', async () => {
       const get = respond()
       await render('/etfs?sort=relevance')

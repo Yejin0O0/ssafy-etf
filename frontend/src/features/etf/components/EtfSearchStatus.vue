@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import BaseButton from '@/shared/components/BaseButton.vue'
 
 /**
  * 검색 중 목록 상단 줄 (MVP-S02): "'OO' 검색 결과 N개 · ✕ 검색 해제".
@@ -20,13 +21,8 @@ const summary = computed(() => {
       {{ summary }}
     </p>
     <span aria-hidden="true" class="text-ink-mute">·</span>
-    <button
-      type="button"
-      aria-label="검색 해제"
-      class="rounded-md text-14 font-semibold text-ink-label hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-      @click="$emit('clear')"
-    >
+    <BaseButton variant="text" size="sm" aria-label="검색 해제" @click="$emit('clear')">
       <span aria-hidden="true">✕</span> 검색 해제
-    </button>
+    </BaseButton>
   </div>
 </template>
