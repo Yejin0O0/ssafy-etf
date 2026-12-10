@@ -1,0 +1,42 @@
+{
+  "questionVersion": 1,
+  "questions": [
+    { "questionId": "q01", "axis": "SWING", "text": "주문한 택배에 '배송 지연'이 떴어요", "options": [
+      { "optionId": "q01-1", "text": "바로 문의 넣고 수시로 조회한다", "side": "S" },
+      { "optionId": "q01-2", "text": "언젠간 오겠지, 잊고 지낸다", "side": "D" } ] },
+    { "questionId": "q02", "axis": "SWING", "text": "여행 당일, 비 예보가 떴어요", "options": [
+      { "optionId": "q02-1", "text": "일정을 다시 짤지 계속 고민된다", "side": "S" },
+      { "optionId": "q02-2", "text": "비 오면 비 오는 대로 즐긴다", "side": "D" } ] },
+    { "questionId": "q03", "axis": "SWING", "text": "넣어둔 100만 원이 한 달 만에 80만 원이 됐어요", "options": [
+      { "optionId": "q03-1", "text": "더 떨어질까 봐 일단 빼고 싶다", "side": "S" },
+      { "optionId": "q03-2", "text": "원래 오르내리는 거니까 기다린다", "side": "D" },
+      { "optionId": "q03-3", "text": "잘 모르겠다", "side": "S", "pinnedLast": true } ] },
+    { "questionId": "q04", "axis": "BASKET", "text": "처음 가보는 뷔페에서 나는", "options": [
+      { "optionId": "q04-1", "text": "이것저것 조금씩 다 맛본다", "side": "M" },
+      { "optionId": "q04-2", "text": "끌리는 코너 하나를 집중 공략한다", "side": "T" } ] },
+    { "questionId": "q05", "axis": "BASKET", "text": "유튜브 볼 때 나는", "options": [
+      { "optionId": "q05-1", "text": "추천 뜨는 대로 이것저것 본다", "side": "M" },
+      { "optionId": "q05-2", "text": "좋아하는 분야 채널만 판다", "side": "T" } ] },
+    { "questionId": "q06", "axis": "BASKET", "text": "100만 원을 투자한다면", "options": [
+      { "optionId": "q06-1", "text": "여러 회사에 골고루 나눠 담는다", "side": "M" },
+      { "optionId": "q06-2", "text": "잘 알고 기대되는 분야에 몰아 담는다", "side": "T" } ] },
+    { "questionId": "q07", "axis": "PAYOUT", "text": "카페 적립 쿠폰, 나는", "options": [
+      { "optionId": "q07-1", "text": "도장 몇 개만 모여도 바로 음료로 바꾼다", "side": "I" },
+      { "optionId": "q07-2", "text": "꽉 채워서 큰 메뉴로 바꾼다", "side": "G" } ] },
+    { "questionId": "q08", "axis": "PAYOUT", "text": "게임 보상을 고른다면", "options": [
+      { "optionId": "q08-1", "text": "매일 접속하면 주는 출석 보상", "side": "I" },
+      { "optionId": "q08-2", "text": "오래 걸려도 한 번에 크게 주는 보상", "side": "G" } ] },
+    { "questionId": "q09", "axis": "PAYOUT", "text": "투자한 돈에서 수익이 생긴다면", "options": [
+      { "optionId": "q09-1", "text": "조금씩이라도 꼬박꼬박 받아서 쓰고 싶다", "side": "I" },
+      { "optionId": "q09-2", "text": "안 빼고 계속 굴려서 나중에 크게 받고 싶다", "side": "G" } ] },
+    { "questionId": "q10", "support": "INVESTMENT_PERIOD", "text": "투자할 돈, 언제쯤 다시 꺼내 쓸 것 같아요?", "options": [
+      { "optionId": "q10-1", "text": "1년 안에 쓸 수도 있다", "value": "1년 안" },
+      { "optionId": "q10-2", "text": "1~3년 뒤쯤", "value": "1~3년" },
+      { "optionId": "q10-3", "text": "3년 넘게 안 써도 된다", "value": "3년+" } ] },
+    { "questionId": "q11", "support": "INTEREST_TOPIC", "text": "요즘 관심 가는 분야는? (하나만 선택)", "options": [
+      { "optionId": "q11-1", "text": "반도체", "value": "반도체" },
+      { "optionId": "q11-2", "text": "AI·기술", "value": "AI·기술" },
+      { "optionId": "q11-3", "text": "2차전지", "value": "2차전지" },
+      { "optionId": "q11-4", "text": "상관없음", "value": "상관없음" } ] }
+  ]
+}
