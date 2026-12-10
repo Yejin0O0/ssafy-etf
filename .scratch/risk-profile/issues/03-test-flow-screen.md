@@ -37,7 +37,7 @@ _blocked_by: ["#95", "#96"]
 - 응답을 받지 못하면(네트워크 오류·시간 초과) 같은 시도 ID와 같은 답으로 다시 보낼 수 있게 [다시 보내기]를 보여 준다.
 - 409 `RISK_PROFILE_QUESTION_VERSION_CHANGED`: '문항이 바뀌었어요. 처음부터 다시 해 주세요'와 [다시 하기](시작 화면, 새 시도).
 - 410 `RISK_PROFILE_ATTEMPT_EXPIRED`·409 `RISK_PROFILE_ATTEMPT_CONFLICT`: 다시 테스트하도록 안내한다. 이 두 코드는 #96(PR #104)에서 API 규약에 들어간다. 이슈로 올릴 때 #96 머지 뒤 이름을 다시 확인한다.
-- 성공하면 결과를 탭에 두고 `/test/result`(04)로 간다. 비회원이면 결과와 `resultId`를 sessionStorage에 보관하고, 회원 결과는 넣지 않는다(04). sessionStorage 읽기·쓰기는 한 모듈에서 맡는다(ADR 0018). auth/07(결과 저장 선택)과 etf-recommendation/07(비회원 카드 요청에 결과 다섯 값을 실음)이 같은 모듈을 읽는다.
+- 성공하면 결과를 탭에 두고 결과 페이지(04)로 간다. 비회원은 `/test/result`, 회원은 `/test/result?view=account`다. 회원 제출은 계정 결과를 덮어쓰므로, 새로고침해도 탭에 남은 저장하지 않은 비회원 결과가 아니라 방금 결과가 나오게 하려는 것이다(06). 비회원이면 결과와 `resultId`를 sessionStorage에 보관하고, 회원 결과는 넣지 않는다(04). sessionStorage 읽기·쓰기는 한 모듈에서 맡는다(ADR 0018). auth/07(결과 저장 선택)과 etf-recommendation/07(비회원 카드 요청에 결과 다섯 값을 실음)이 같은 모듈을 읽는다.
 
 ## 수용 기준
 
@@ -51,7 +51,7 @@ _blocked_by: ["#95", "#96"]
 - [ ] 제출 본문에 시도 ID·문항 버전·11개 답·진입 경로 `home`이 있다.
 - [ ] 제출 응답을 받지 못하면 [다시 보내기]가 같은 시도 ID·같은 답으로 다시 보낸다.
 - [ ] 문항 버전이 바뀌었다는 409를 받으면 안내와 [다시 하기]가 나오고, [다시 하기]는 새 시도로 시작 화면에서 다시 시작한다.
-- [ ] 제출에 성공하면 `/test/result`로 간다. 비회원은 sessionStorage에 결과와 `resultId`가 남는다.
+- [ ] 제출에 성공하면 비회원은 `/test/result`, 회원은 `/test/result?view=account`로 간다. 비회원은 sessionStorage에 결과와 `resultId`가 남는다.
 - [ ] 테스트 중 다른 화면으로 갔다가 `/test`로 돌아오면 시작 화면이다.
 - [ ] 화면 문구에 적합성·등급 표현이 없다(ADR 0019).
 
