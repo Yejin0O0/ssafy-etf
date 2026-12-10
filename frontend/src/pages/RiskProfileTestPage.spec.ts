@@ -126,3 +126,87 @@ describe('투자 스타일 테스트 시작 (MVP-T01)', () => {
     }
   })
 })
+
+const progress = () => wrapper.get('[data-testid="question-progress"]').text().replace(/\s/g, '')
+const optionText = (optionId: string) =>
+  `${optionId.slice(0, 3)} ${optionId.endsWith('-1') ? '첫째' : '둘째'} 답`
+const option = (optionId: string) =>
+  wrapper.findAll('button').find((b) => b.text().includes(optionText(optionId)))!
+
+async function choose(optionId: string) {
+  await option(optionId).trigger('click')
+  await flushPromises()
+}
+
+/** 첫째 답으로 n문항을 답한다 */
+async function answerFirst(n: number) {
+  for (let i = 0; i < n; i++) await choose(`${ORDER[i]}-1`)
+}
+
+describe('문항과 답 (MVP-T02·T03)', () => {
+  it('문항은 API가 준 순서로 나오고, 마지막 문항까지 가는 동안 문항 조회는 한 번이다', async () => {
+    const get = vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    await mountPage()
+    await clickStart()
+
+    const seen = [questionText()]
+    for (let i = 0; i < ORDER.length - 1; i++) {
+      await choose(`${ORDER[i]}-1`)
+      seen.push(questionText())
+    }
+
+    expect(seen).toEqual(ORDER.map((id) => `테스트 문항 ${id}`))
+    expect(get).toHaveBeenCalledTimes(1)
+  })
+
+  it('진행률이 현재 문항 번호/11로 바뀐다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    await mountPage()
+    await clickStart()
+    expect(progress()).toBe('01/11')
+
+    await choose('q04-1')
+    expect(progress()).toBe('02/11')
+
+    await buttonByText('이전 질문으로')!.trigger('click')
+    expect(progress()).toBe('01/11')
+  })
+
+  it('[이전]으로 돌아가면 고른 답이 보이고, 다른 답을 고르면 그 답으로 바뀐다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    await mountPage()
+    await clickStart()
+    await choose('q04-1')
+
+    await buttonByText('이전 질문으로')!.trigger('click')
+    expect(option('q04-1').attributes('aria-pressed')).toBe('true')
+
+    await choose('q04-2')
+    await buttonByText('이전 질문으로')!.trigger('click')
+    expect(option('q04-2').attributes('aria-pressed')).toBe('true')
+    expect(option('q04-1').attributes('aria-pressed')).toBe('false')
+  })
+
+  it('첫 문항에서는 [이전]이 꺼져 있다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    await mountPage()
+    await clickStart()
+    expect(buttonByText('이전 질문으로')!.attributes('disabled')).toBeDefined()
+  })
+
+  it('마지막 문항 전에는 [결과 보기]가 없고, 마지막 문항은 답을 고르기 전까지 [결과 보기]가 꺼져 있다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    await mountPage()
+    await clickStart()
+    await answerFirst(9)
+    expect(buttonByText('결과 보기')).toBeUndefined()
+
+    await choose('q10-1')
+    expect(questionText()).toBe('테스트 문항 q11')
+    expect(buttonByText('결과 보기')!.attributes('disabled')).toBeDefined()
+
+    await choose('q11-1')
+    expect(questionText()).toBe('테스트 문항 q11')
+    expect(buttonByText('결과 보기')!.attributes('disabled')).toBeUndefined()
+  })
+})

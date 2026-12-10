@@ -10,7 +10,7 @@ import {
 // 투자 스타일 테스트 (MVP-T01~T04). 화면을 떠나면 시도를 버린다
 const NAV = [{ to: '/community', label: '커뮤니티' }]
 const test = useRiskProfileTest()
-const { step, startError, items, index, current } = test
+const { step, startError, items, index, current, isLast, answers, isComplete } = test
 </script>
 
 <template>
@@ -28,9 +28,12 @@ const { step, startError, items, index, current } = test
       :question="current"
       :number="index + 1"
       :total="items.length"
+      :selected-option-id="answers[current.questionId]"
       :can-go-back="index > 0"
-      :is-last="index === items.length - 1"
-      :can-submit="false"
+      :is-last="isLast"
+      :can-submit="isComplete"
+      @choose="test.choose"
+      @back="test.back"
     />
   </RiskProfileQuestionScreen>
 </template>
