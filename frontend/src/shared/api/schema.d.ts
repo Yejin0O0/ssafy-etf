@@ -434,6 +434,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/members/me/risk-profile-result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 내 투자 성향 테스트 결과 조회
+         * @description 계정에 저장된 최신 결과를 준다. 위험 한도와 근거 문장은 유형·투자 기간으로 다시 만들고, 저장된 문항 버전이 지금과 다르면 근거 문장은 null이다. 결과가 없으면 RISK_PROFILE_RESULT_NOT_FOUND(FE는 '결과 없음'으로 다룬다)
+         */
+        get: operations["getMyRiskProfileResult"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/members/me/interest-etfs": {
         parameters: {
             query?: never;
@@ -643,7 +663,7 @@ export interface components {
              * @enum {string}
              */
             side: "S" | "D" | "M" | "T" | "I" | "G";
-            /** @description 축별 근거 문장. 콘텐츠가 정해지기 전에는 null */
+            /** @description 축별 근거 문장. 콘텐츠가 정해지기 전이거나 회원 결과의 문항 버전이 바뀌었으면 null */
             reason?: string | null;
         };
         RiskProfileResultResponse: {
@@ -881,6 +901,54 @@ export interface components {
              * @example user@example.com
              */
             email?: string | null;
+        };
+        RiskProfileMemberResultResponse: {
+            /**
+             * @description 투자 성향 유형 코드
+             * @example S-M-I
+             */
+            profileType: string;
+            /**
+             * @description 투자 기간: 1년 안 / 1~3년 / 3년+
+             * @example 1년 안
+             */
+            investmentPeriod: string;
+            /**
+             * @description 관심 분야: 반도체 / AI·기술 / 2차전지 / 상관없음
+             * @example 반도체
+             */
+            interestTopic: string;
+            /**
+             * Format: int32
+             * @description 위험 한도(위험 수준 1~6). 1이 가장 위험하다. 비교는 isWithinRiskLimit로만 한다
+             * @example 4
+             */
+            riskLimit: number;
+            /** @description 흔들림-담는 방식-받는 방식 순. 문항 버전이 바뀌었으면 reason은 null */
+            axes: components["schemas"]["RiskProfileAxisItem"][];
+            /**
+             * Format: int32
+             * @description 저장된 문항 버전
+             * @example 1
+             */
+            questionVersion: number;
+            /**
+             * @description 저장된 문항 버전이 지금과 다르면 true. 근거 자리에 다시 하기를 안내한다(MVP-T06)
+             * @example false
+             */
+            questionVersionChanged: boolean;
+            /**
+             * Format: date-time
+             * @description 완료 시각
+             * @example 2026-12-10T09:05:00+09:00
+             */
+            completedAt: string;
+            /**
+             * Format: int64
+             * @description 결과 버전. 결과 이전(claim) 때 사용자가 확인한 계정 결과의 버전으로 보낸다
+             * @example 1
+             */
+            version: number;
         };
         InterestEtfListItem: {
             ticker: string;
@@ -2047,6 +2115,44 @@ export interface operations {
             };
             /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    getMyRiskProfileResult: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 조회 성공 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RiskProfileMemberResultResponse"];
+                };
+            };
+            /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description RISK_PROFILE_RESULT_NOT_FOUND, MEMBER_NOT_FOUND */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
