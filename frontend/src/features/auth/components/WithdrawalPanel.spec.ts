@@ -64,12 +64,13 @@ describe('WithdrawalPanel', () => {
   })
   it('가입 규칙 최대 길이인 64코드 포인트 비밀번호를 자르지 않고 보낸다', async () => {
     vi.spyOn(http, 'delete').mockResolvedValue({ status: 204 })
-    const password = 'a1' + 'b'.repeat(61) + '😀'
-    expect(password.length).toBe(65)
+    const password = 'a1' + 'b'.repeat(60) + '😀😀'
+    expect([...password]).toHaveLength(64)
+    expect(password.length).toBe(66)
     await open()
     const input = document.querySelector('input')!
-    // 브라우저의 maxlength는 UTF-16 길이를 세므로 이 비밀번호보다 짧게 걸려 있으면 입력이 잘린다
-    expect(input.maxLength === -1 || input.maxLength >= password.length).toBe(true)
+    // 64코드 포인트는 UTF-16으로 최대 128단위이므로 모든 조합을 입력할 수 있어야 한다
+    expect(input.maxLength === -1 || input.maxLength >= 128).toBe(true)
     input.value = password
     input.dispatchEvent(new Event('input', { bubbles: true }))
     await flushPromises()
