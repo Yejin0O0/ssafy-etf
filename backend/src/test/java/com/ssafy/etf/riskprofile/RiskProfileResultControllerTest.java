@@ -89,11 +89,12 @@ class RiskProfileResultControllerTest {
 	}
 
 	@Test
-	@DisplayName("시도 ID가 UUID가 아니거나, 진입 경로·유입 채널이 정해진 값이 아니거나, 답이 11개보다 많으면 400 INVALID_INPUT이다")
+	@DisplayName("시도 ID가 UUID가 아니거나, 진입 경로·유입 채널이 정해진 값이 아니거나, 답이 50개보다 많으면 400 INVALID_INPUT이다")
 	void rejectsInvalidFields() throws Exception {
 		for (String invalid : List.of(body("not-a-uuid", "home", null), body(ATTEMPT_ID, "kakao", null),
 			body(ATTEMPT_ID, "home", "kakao"),
-			body(ATTEMPT_ID, "home", null).replace("[{", "[{\"questionId\":\"q01\",\"optionId\":\"q01-1\"},{"),
+			body(ATTEMPT_ID, "home", null).replace("[{",
+				"[" + "{\"questionId\":\"q01\",\"optionId\":\"q01-1\"},".repeat(40) + "{"),
 			"{\"questionVersion\": 1, \"answers\": [], \"entryPath\": \"home\"}")) {
 			mvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content(invalid))
 				.andExpect(status().isBadRequest())

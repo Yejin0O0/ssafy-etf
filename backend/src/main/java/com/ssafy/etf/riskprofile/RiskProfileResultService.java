@@ -30,11 +30,13 @@ public class RiskProfileResultService {
 
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
-	private final RiskProfileQuestions questions = RiskProfileQuestions.load();
+	private final RiskProfileQuestions questions;
 	private final RiskProfileResultMapper riskProfileResultMapper;
 	private final Clock clock;
 
-	public RiskProfileResultService(RiskProfileResultMapper riskProfileResultMapper, Clock clock) {
+	public RiskProfileResultService(RiskProfileQuestions questions, RiskProfileResultMapper riskProfileResultMapper,
+		Clock clock) {
+		this.questions = questions;
 		this.riskProfileResultMapper = riskProfileResultMapper;
 		this.clock = clock;
 	}
@@ -80,6 +82,7 @@ public class RiskProfileResultService {
 		Map<String, String> submitted) {
 		Map<String, String> stored = JSON.readValue(log.answers(),
 			JSON.getTypeFactory().constructMapType(Map.class, String.class, String.class));
+		// 비회원끼리는 회원 ID로 가를 수 없어 시도 ID(추측할 수 없는 UUID, 그 탭에만 있다)와 같은 답을 함께 가진 경우만 첫 결과를 준다
 		if (!Objects.equals(log.memberId(), memberId) || !stored.equals(submitted)) {
 			throw new BusinessException(RiskProfileErrorCode.RISK_PROFILE_ATTEMPT_CONFLICT,
 				"같은 시도 ID로 다른 답이나 다른 제출자의 요청이 왔습니다.");

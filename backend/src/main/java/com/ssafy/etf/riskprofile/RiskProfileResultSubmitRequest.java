@@ -28,8 +28,8 @@ public record RiskProfileResultSubmitRequest(
 	private static final String UUID = "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$";
 	private static final String VERSION = "문항 조회에서 받은 문항 버전";
 	private static final String CHANNEL = "유입 채널. 공유 링크의 ref, 없으면 생략";
-	/** 문항 수보다 많은 답은 검증 전에 거절한다 */
-	private static final int LIMIT = 11;
+	/** 지나치게 긴 목록만 먼저 막는다. 정확한 개수는 문항과 맞춰 validate가 본다 */
+	private static final int LIMIT = 50;
 
 	RiskProfileSubmission toSubmission() {
 		return new RiskProfileSubmission(attemptId, questionVersion, answers, entryPath, channel);

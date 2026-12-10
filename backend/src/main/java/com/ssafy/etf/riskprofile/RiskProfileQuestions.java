@@ -81,7 +81,7 @@ public record RiskProfileQuestions(int questionVersion, List<Question> questions
 	public Map<String, String> validate(int submittedVersion, List<RiskProfileAnswer> answers) {
 		if (submittedVersion != questionVersion) {
 			throw new BusinessException(RiskProfileErrorCode.RISK_PROFILE_QUESTION_VERSION_CHANGED,
-				"문항 버전이 %d이 아니라 %d입니다.".formatted(questionVersion, submittedVersion));
+				"제출한 문항 버전 %d이 지금 문항 버전 %d과 다릅니다.".formatted(submittedVersion, questionVersion));
 		}
 		Map<String, String> byQuestion = new LinkedHashMap<>();
 		for (RiskProfileAnswer answer : answers) {
