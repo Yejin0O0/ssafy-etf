@@ -4,6 +4,7 @@ import AppLayout from '@/shared/components/AppLayout.vue'
 import {
   RiskProfileQuestionScreen,
   RiskProfileQuestionStep,
+  RiskProfileSubmitFailure,
   RiskProfileTestStart,
   useRiskProfileTest,
 } from '@/features/risk-profile'
@@ -21,7 +22,7 @@ async function submit() {
     result.resultId ? '/test/result' : { path: '/test/result', query: { view: 'account' } },
   )
 }
-const { step, startError, items, index, current, isLast, answers, isComplete } = test
+const { step, startError, items, index, current, isLast, answers, isComplete, submitFailure } = test
 </script>
 
 <template>
@@ -46,6 +47,12 @@ const { step, startError, items, index, current, isLast, answers, isComplete } =
       @choose="test.choose"
       @back="test.back"
       @submit="submit"
+    />
+    <RiskProfileSubmitFailure
+      v-else-if="step === 'submitFailed' && submitFailure"
+      :failure="submitFailure"
+      @resend="submit"
+      @restart="test.restart"
     />
   </RiskProfileQuestionScreen>
 </template>

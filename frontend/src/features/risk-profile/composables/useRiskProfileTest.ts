@@ -1,11 +1,37 @@
 import { computed, ref } from 'vue'
+import { ApiError, getErrorMessage, NetworkError } from '@/shared/api'
 import { useRiskProfileQuestions } from '../api/useRiskProfileQuestions'
 import { useSubmitRiskProfileResult } from '../api/useSubmitRiskProfileResult'
 import { saveGuestResult } from '../guestResultStorage'
 import { buildSubmitRequest } from '../submitRequest'
 import type { RiskProfileResult } from '../types'
 
-export type TestStep = 'start' | 'loading' | 'question' | 'submitting'
+export type TestStep = 'start' | 'loading' | 'question' | 'submitting' | 'submitFailed'
+
+/** resend: 같은 본문으로 다시 보낼 수 있다. restart: 처음부터 새 시도로 해야 한다 */
+export type SubmitFailure = { action: 'resend' | 'restart'; message: string }
+
+const RESEND_MESSAGE = '결과를 받지 못했어요. 답은 그대로 두었으니 다시 보내 주세요.'
+const RESTART_MESSAGE = '이 테스트는 이어갈 수 없어요. 처음부터 다시 해 주세요'
+const RESTART_CODES = new Set([
+  'RISK_PROFILE_QUESTION_VERSION_CHANGED',
+  'RISK_PROFILE_ATTEMPT_CONFLICT',
+  'RISK_PROFILE_ATTEMPT_EXPIRED',
+])
+
+// 응답을 못 받았으면(네트워크·시간 초과·5xx) 서버가 이미 채점했을 수 있다. 같은 시도로 다시 보내면
+// 첫 결과가 돌아온다. 그 밖의 거절은 이 시도로 더 할 수 없다 (MVP-T04 보충)
+function toSubmitFailure(error: unknown): SubmitFailure {
+  if (error instanceof NetworkError || (error instanceof ApiError && error.status >= 500)) {
+    return { action: 'resend', message: RESEND_MESSAGE }
+  }
+  if (error instanceof ApiError && RESTART_CODES.has(error.code)) {
+    return { action: 'restart', message: getErrorMessage(error) }
+  }
+  // 예상하지 못한 오류는 개발자가 볼 수 있게 남긴다
+  if (!(error instanceof ApiError)) console.error(error)
+  return { action: 'restart', message: RESTART_MESSAGE }
+}
 
 /**
  * 투자 스타일 테스트 한 시도의 흐름 (MVP-T01~T04). 화면을 떠나면 상태를 버린다(이어하기 없음)
@@ -26,8 +52,11 @@ export function useRiskProfileTest() {
 
   const submission = useSubmitRiskProfileResult()
 
+  const submitFailure = ref<SubmitFailure | null>(null)
+
   const step = computed<TestStep>(() => {
     if (submission.isPending.value) return 'submitting'
+    if (submitFailure.value) return 'submitFailed'
     if (attemptId.value === null || questions.isError.value) return 'start'
     if (!questions.data.value) return 'loading'
     return 'question'
@@ -41,6 +70,13 @@ export function useRiskProfileTest() {
     attemptId.value = crypto.randomUUID()
     index.value = 0
     answers.value = {}
+    submitFailure.value = null
+  }
+
+  // [다시 하기]: 이 시도를 버리고 시작 화면으로 간다
+  function restart() {
+    attemptId.value = null
+    submitFailure.value = null
   }
 
   // 답을 고르면 다음 문항으로 간다. 마지막 문항은 [결과 보기]로 제출한다
@@ -64,13 +100,22 @@ export function useRiskProfileTest() {
     if (!attemptId.value || !list) return null
     const body = buildSubmitRequest(attemptId.value, list, answers.value)
     if (!body) return null
-    const result = await submission.mutateAsync(body)
+    submitFailure.value = null
+    let result: RiskProfileResult
+    try {
+      result = await submission.mutateAsync(body)
+    } catch (error) {
+      submitFailure.value = toSubmitFailure(error)
+      return null
+    }
     if (result.resultId) saveGuestResult({ ...result, resultId: result.resultId })
     return result
   }
 
   return {
     submit,
+    restart,
+    submitFailure,
     step,
     startError,
     items,

@@ -4,7 +4,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createMemoryHistory, createRouter, RouterView, type Router } from 'vue-router'
-import { http } from '@/shared/api'
+import { ApiError, http, NetworkError } from '@/shared/api'
 import {
   readGuestResult,
   saveGuestResult,
@@ -331,5 +331,69 @@ describe('제출 (MVP-T04 보충)', () => {
 
     expect(router.currentRoute.value.fullPath).toBe('/test/result?view=account')
     expect(readGuestResult()).toEqual(GUEST_RESULT)
+  })
+})
+
+describe('제출 실패 (MVP-T04 보충)', () => {
+  it.each([
+    ['시간 초과', new NetworkError('timeout')],
+    ['네트워크 끊김', new NetworkError('offline')],
+    ['서버 오류', new ApiError(500, 'INTERNAL_ERROR', [])],
+  ])(
+    '응답을 받지 못하면(%s) [다시 보내기]가 같은 시도 ID·같은 답으로 다시 보낸다',
+    async (_, error) => {
+      vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+      const post = vi
+        .spyOn(http, 'post')
+        .mockRejectedValueOnce(error)
+        .mockResolvedValue({ data: GUEST_RESULT })
+      await mountPage()
+      await runTest()
+      expect(router.currentRoute.value.path).toBe('/test')
+
+      await buttonByText('다시 보내기')!.trigger('click')
+      await flushPromises()
+
+      const [first, second] = bodies(post)
+      expect(second).toEqual(first)
+      expect(router.currentRoute.value.fullPath).toBe('/test/result')
+    },
+  )
+
+  it('문항 버전이 바뀌었다는 409를 받으면 안내와 [다시 하기]가 나오고, [다시 하기]는 새 시도로 시작 화면부터 다시 한다', async () => {
+    const get = vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    const post = vi
+      .spyOn(http, 'post')
+      .mockRejectedValueOnce(new ApiError(409, 'RISK_PROFILE_QUESTION_VERSION_CHANGED', []))
+      .mockResolvedValue({ data: GUEST_RESULT })
+    await mountPage()
+    await runTest()
+    expect(wrapper.text()).toContain('문항이 바뀌었어요. 처음부터 다시 해 주세요')
+    expect(buttonByText('다시 보내기')).toBeUndefined()
+
+    await buttonByText('다시 하기')!.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="test-start"]').exists()).toBe(true)
+
+    await runTest()
+    const [first, second] = bodies(post)
+    expect(second!.attemptId).not.toBe(first!.attemptId)
+    expect(get).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    ['복구 기간이 지난 410', new ApiError(410, 'RISK_PROFILE_ATTEMPT_EXPIRED', [])],
+    ['같은 시도에 다른 답인 409', new ApiError(409, 'RISK_PROFILE_ATTEMPT_CONFLICT', [])],
+    ['검증에 걸린 400', new ApiError(400, 'INVALID_INPUT', [])],
+  ])('%s 응답이면 다시 테스트하도록 안내하고 [다시 하기]만 보여 준다', async (_, error) => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    vi.spyOn(http, 'post').mockRejectedValue(error)
+    await mountPage()
+    await runTest()
+
+    expect(wrapper.text()).toContain('처음부터 다시')
+    expect(buttonByText('다시 하기')).toBeDefined()
+    expect(buttonByText('다시 보내기')).toBeUndefined()
+    expect(wrapper.text()).not.toMatch(/적합|등급/)
   })
 })
