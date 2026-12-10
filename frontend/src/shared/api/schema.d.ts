@@ -460,7 +460,7 @@ export interface paths {
         };
         /**
          * 일반 ETF 목록 조회
-         * @description 상장 ETF를 page/size로 나눈다(ADR 0013)
+         * @description 상장 ETF를 q로 좁히고 page/size로 나눈다
          */
         get: operations["listEtfs"];
         put?: never;
@@ -855,6 +855,8 @@ export interface components {
             missingReasons: {
                 [key: string]: "UNDISCLOSED" | "NOT_APPLICABLE" | "CHECKING";
             };
+            /** @enum {string|null} */
+            matchType: "EXACT" | "PREFIX" | "CONTAINS" | null;
         };
         EtfListResponse: {
             items: components["schemas"]["EtfListItem"][];
@@ -1907,10 +1909,12 @@ export interface operations {
                 page?: number;
                 /** @description 기본 20, 최대 100 */
                 size?: number;
-                /** @description 필드,방향. 순자산총액순(기본)·총보수 낮은 순·등락률 높은 순·거래대금순 */
-                sort?: "netAssets,desc" | "totalFee,asc" | "changeRate,desc" | "tradeValue,desc";
+                /** @description 필드,방향. 순자산총액순(기본)·총보수 낮은 순·등락률 높은 순·거래대금순·관련도순(relevance, 검색어가 없으면 순자산총액순) */
+                sort?: "netAssets,desc" | "totalFee,asc" | "changeRate,desc" | "tradeValue,desc" | "relevance";
                 /** @description 첫 페이지 응답의 baseDate. 두 번째 페이지부터 보낸다 */
                 baseDate?: string;
+                /** @description 검색어. 종목명·종목코드를 정규화해 포함 검색한다. 앞뒤 공백을 뺀 50자(코드 포인트)까지, 공백만 있으면 검색어 없음 */
+                q?: string;
             };
             header?: never;
             path?: never;
@@ -1927,7 +1931,7 @@ export interface operations {
                     "*/*": components["schemas"]["EtfListResponse"];
                 };
             };
-            /** @description INVALID_INPUT(page·size 범위, 지원하지 않는 sort), MALFORMED_REQUEST */
+            /** @description INVALID_INPUT(page·size 범위, 지원하지 않는 sort, q 50자 초과), MALFORMED_REQUEST */
             400: {
                 headers: {
                     [name: string]: unknown;

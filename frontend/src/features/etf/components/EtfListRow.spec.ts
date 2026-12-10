@@ -20,6 +20,7 @@ const item: EtfListItem = {
   tradeValue: 188_500_000_000,
   stale: false,
   missingReasons: {},
+  matchType: null,
 }
 
 function render(etf: Partial<EtfListItem> = {}, extra: { tradeValue?: number | null } = {}) {

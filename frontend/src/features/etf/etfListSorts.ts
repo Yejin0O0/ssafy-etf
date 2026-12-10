@@ -6,9 +6,12 @@ export type EtfListSortOption = { value: EtfListSort; label: string; description
 /** 기본 정렬: 순자산총액순 (MVP-L01) */
 export const ETF_LIST_DEFAULT_SORT: EtfListSort = 'netAssets,desc'
 
+/** 검색어가 있을 때만 쓰는 관련도순. 정렬 선택에는 검색 중 목록(MVP-S02)을 만들 때 넣는다 */
+type SearchOnlySort = 'relevance'
+
 // 화면 라벨·설명은 용어집(순자산총액순·총보수 낮은 순·등락률 높은 순·거래대금순)을 따른다.
 // Record라서 명세에 정렬 값이 늘면 type-check가 빠진 문구를 잡는다
-const SORT_TEXT: Record<EtfListSort, Omit<EtfListSortOption, 'value'>> = {
+const SORT_TEXT: Record<Exclude<EtfListSort, SearchOnlySort>, Omit<EtfListSortOption, 'value'>> = {
   'netAssets,desc': { label: '투자금 많은 순', description: '사람들이 많이 투자한 ETF부터' },
   'totalFee,asc': { label: '수수료 싼 순', description: '1년 동안 떼는 비용이 적은 ETF부터' },
   'changeRate,desc': {

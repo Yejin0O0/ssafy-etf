@@ -43,8 +43,9 @@ describe('parseEtfListSort', () => {
     expect(parseEtfListSort(undefined)).toBe('netAssets,desc')
   })
 
-  it('지원하지 않는 값이거나 여러 개면 기본 정렬이다', () => {
+  it('지원하지 않는 값, 여러 개, 검색어 없는 관련도순이면 기본 정렬이다', () => {
     expect(parseEtfListSort('name,asc')).toBe('netAssets,desc')
+    expect(parseEtfListSort('relevance')).toBe('netAssets,desc')
     expect(parseEtfListSort(['totalFee,asc', 'tradeValue,desc'])).toBe('netAssets,desc')
   })
 
