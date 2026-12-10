@@ -207,6 +207,12 @@ class EtfClassifierTest {
 		}
 
 		@Test
+		@DisplayName("asset_path 첫 칸이 비어 있으면 기타가 아니라 미확인(null)이다")
+		void emptyFirstSegmentIsUnknown() {
+			assertThat(classify(" > 시장대표", "국내").assetClass()).isNull();
+		}
+
+		@Test
 		@DisplayName("배수가 없으면 시장대표 경로라도 시장대표 여부는 미확인(null)이다")
 		void missingYieldMultipleIsUnknown() {
 			assertThat(EtfClassifier.classify(new EtfClassificationSource("가짜 200", null,

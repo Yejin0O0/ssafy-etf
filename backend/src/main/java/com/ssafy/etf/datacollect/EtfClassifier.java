@@ -7,6 +7,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Stream;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+
 /**
  * ETFro 원본 필드와 상품명·기초지수명으로 분류 값을 계산한다(MVP-D02·L03·L06). 규칙의 원본은 {@code docs/data/classification.md}다.
  * 판정할 원본이 없으면 {@code null}(미확인)로 두고, '기타'·빈 배열·거짓은 원본으로 확인된 경우에만 쓴다.
@@ -14,6 +16,9 @@ import java.util.stream.Stream;
 public final class EtfClassifier {
 
 	private static final String PATH_DELIMITER = ">";
+
+	/** 참·거짓 판정값의 null은 오류가 아니라 '미확인'이라는 값이다(classification.md 결측 처리) */
+	private static final String NULL_IS_UNKNOWN = "null은 판정할 원본이 없다는 미확인 값이다";
 
 	/** {@code asset_path} 둘째 칸이 이 값이면 시장대표 후보다 */
 	private static final String MARKET_REPRESENTATIVE = "시장대표";
@@ -28,7 +33,9 @@ public final class EtfClassifier {
 		List.of("채권", "국공채", "단기"),
 		List.of("채권", "혼합", "단기"));
 
-	private EtfClassifier() {}
+	private EtfClassifier() {
+		// 인스턴스를 만들지 않는다
+	}
 
 	public static EtfClassification classify(EtfClassificationSource source) {
 		List<String> assetPath = splitPath(source.assetPath());
@@ -45,6 +52,7 @@ public final class EtfClassifier {
 	 * {@code asset_path} 둘째 칸이 '시장대표'이고 배수가 1이며 상품명에 '커버드콜'이 없으면 참. {@code asset_path}나 배수가 없으면
 	 * {@code null}이다. {@code theme_code} 0101999(종합주식)는 업종 ETF도 포함하므로 쓰지 않는다.
 	 */
+	@SuppressFBWarnings(value = "NP_BOOLEAN_RETURN_NULL", justification = NULL_IS_UNKNOWN)
 	private static Boolean isMarketRepresentative(String name, List<String> assetPath, BigDecimal yieldMultiple) {
 		if (assetPath == null || yieldMultiple == null) {
 			return null;
@@ -59,6 +67,7 @@ public final class EtfClassifier {
 	 * 단기 {@code theme_code}이거나 단기 채권 경로면 참. 있는 값만으로 참이 아닌데 {@code theme_code}나 {@code asset_path}가 없으면
 	 * {@code null}이다.
 	 */
+	@SuppressFBWarnings(value = "NP_BOOLEAN_RETURN_NULL", justification = NULL_IS_UNKNOWN)
 	private static Boolean isShortTermCash(List<String> assetPath, String themeCode) {
 		if (themeCode != null && SHORT_TERM_THEME_CODES.contains(themeCode)) {
 			return true;
@@ -72,13 +81,17 @@ public final class EtfClassifier {
 		return false;
 	}
 
-	/** {@code 주식 > 시장대표 > 시장대표}를 칸 목록으로 나눈다. 값이 없으면 {@code null} */
+	/** {@code 주식 > 시장대표 > 시장대표}를 칸 목록으로 나눈다. 값이 없거나 첫 칸이 비면 {@code null} */
 	private static List<String> splitPath(String path) {
 		String value = blankToNull(path);
 		if (value == null) {
 			return null;
 		}
-		return Arrays.stream(value.split(PATH_DELIMITER)).map(String::strip).toList();
+		List<String> segments = Arrays.stream(value.split(PATH_DELIMITER)).map(String::strip).toList();
+		if (segments.isEmpty() || segments.getFirst().isEmpty()) {
+			return null;
+		}
+		return segments;
 	}
 
 	private static String blankToNull(String value) {

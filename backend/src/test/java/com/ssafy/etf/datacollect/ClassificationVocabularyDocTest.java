@@ -67,6 +67,7 @@ class ClassificationVocabularyDocTest {
 			.toList();
 		return table.stream()
 			.skip(2)
+			.map(String::strip)
 			.map(line -> Arrays.stream(line.substring(1, line.length() - 1).split("\\|")).map(String::strip).toList())
 			.toList();
 	}
