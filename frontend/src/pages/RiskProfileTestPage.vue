@@ -1,23 +1,36 @@
 <script setup lang="ts">
 import AppLayout from '@/shared/components/AppLayout.vue'
-import BaseButton from '@/shared/components/BaseButton.vue'
-import BaseEmptyState from '@/shared/components/BaseEmptyState.vue'
+import {
+  RiskProfileQuestionScreen,
+  RiskProfileQuestionStep,
+  RiskProfileTestStart,
+  useRiskProfileTest,
+} from '@/features/risk-profile'
 
-// 투자 스타일 테스트 자리 (MVP-T01~T04 전까지). 홈 랜딩의 서브 버튼이 없는 화면으로 가지 않게 한다
+// 투자 스타일 테스트 (MVP-T01~T04). 화면을 떠나면 시도를 버린다
 const NAV = [{ to: '/community', label: '커뮤니티' }]
+const test = useRiskProfileTest()
+const { step, startError, items, index, current } = test
 </script>
 
 <template>
-  <AppLayout :nav="NAV" fill>
-    <div data-testid="test-pending" class="mx-auto my-auto w-full max-w-md">
-      <BaseEmptyState
-        title="투자 스타일 테스트를 준비 중이에요"
-        description="곧 몇 가지 질문으로 나에게 맞는 투자 스타일을 알려 드릴게요."
-      >
-        <template #action>
-          <BaseButton to="/">홈으로</BaseButton>
-        </template>
-      </BaseEmptyState>
-    </div>
+  <AppLayout v-if="step === 'start' || step === 'loading'" :nav="NAV" fill>
+    <RiskProfileTestStart
+      :is-loading="step === 'loading'"
+      :error-message="startError"
+      @start="test.start"
+    />
   </AppLayout>
+
+  <RiskProfileQuestionScreen v-else>
+    <RiskProfileQuestionStep
+      v-if="step === 'question' && current"
+      :question="current"
+      :number="index + 1"
+      :total="items.length"
+      :can-go-back="index > 0"
+      :is-last="index === items.length - 1"
+      :can-submit="false"
+    />
+  </RiskProfileQuestionScreen>
 </template>
