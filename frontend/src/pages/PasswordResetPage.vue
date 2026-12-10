@@ -23,7 +23,8 @@ function onReset() {
   <AppLayout :nav="NAV" tone="page">
     <div class="mx-auto grid w-full max-w-md gap-6">
       <h1 class="text-24 font-black tracking-tighter text-ink desktop:text-30">비밀번호 재설정</h1>
-      <PasswordResetForm :token="token" @reset="onReset" />
+      <!-- 같은 탭에서 다른 링크를 열면 폼 상태(만료 안내 등)를 새로 시작한다 -->
+      <PasswordResetForm :key="token" :token="token" @reset="onReset" />
     </div>
   </AppLayout>
 </template>

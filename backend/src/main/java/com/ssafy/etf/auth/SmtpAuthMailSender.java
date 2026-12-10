@@ -57,11 +57,11 @@ public class SmtpAuthMailSender implements AuthMailSender {
 		} catch (MailAuthenticationException ex) {
 			// 계정·앱 비밀번호 설정 오류라 다시 시도해도 풀리지 않는다
 			log.error("메일 발송 실패(SMTP 인증) type={} to={} cause={}", type, mask(to), rootCause(ex));
-			throw new MailDeliveryException("인증 메일을 보내지 못했습니다.", ex);
+			throw new MailDeliveryException("메일을 보내지 못했습니다. type=" + type, ex);
 		} catch (MailException ex) {
 			// 예외 메시지에는 주소가 섞일 수 있어 원인 클래스만 남긴다
 			log.warn("메일 발송 실패 type={} to={} cause={}", type, mask(to), rootCause(ex));
-			throw new MailDeliveryException("인증 메일을 보내지 못했습니다.", ex);
+			throw new MailDeliveryException("메일을 보내지 못했습니다. type=" + type, ex);
 		}
 	}
 

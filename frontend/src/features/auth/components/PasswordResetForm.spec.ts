@@ -1,16 +1,21 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
+import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { ApiError } from '@/shared/api'
 import PasswordResetForm from './PasswordResetForm.vue'
 import { resetPassword } from '../api/authApi'
+import { useAuthStore } from '../stores/useAuthStore'
 
 vi.mock('../api/authApi')
 let wrapper: VueWrapper
 
 const EXPIRED = '링크가 만료됐어요. 다시 요청해 주세요'
 
+beforeEach(() => {
+  setActivePinia(createPinia())
+})
 afterEach(() => {
   wrapper?.unmount()
   vi.resetAllMocks()
@@ -40,6 +45,18 @@ describe('PasswordResetForm (MVP-A04)', () => {
     await wrapper.find('form').trigger('submit')
     await flushPromises()
     expect(resetPassword).toHaveBeenCalledWith('reset-token', 'newpassword2')
+    expect(wrapper.emitted('reset')).toHaveLength(1)
+  })
+
+  it('이 브라우저에 로그인이 남아 있으면 재설정 뒤 정리해 로그인 화면으로 갈 수 있게 한다', async () => {
+    vi.mocked(resetPassword).mockResolvedValue(undefined)
+    const auth = useAuthStore()
+    auth.setAccessToken('access')
+    mountForm('reset-token')
+    await fill('newpassword2')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(auth.isLoggedIn).toBe(false)
     expect(wrapper.emitted('reset')).toHaveLength(1)
   })
 
