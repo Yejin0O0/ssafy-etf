@@ -98,6 +98,86 @@ class EtfClassifierTest {
 	}
 
 	@Nested
+	@DisplayName("시장대표 여부")
+	class MarketRepresentativeRule {
+
+		private Boolean isMarketRepresentative(String name, String assetPath, String themeCode,
+			BigDecimal yieldMultiple) {
+			return EtfClassifier.classify(
+				new EtfClassificationSource(name, null, assetPath, "국내", themeCode, yieldMultiple))
+				.isMarketRepresentative();
+		}
+
+		@Test
+		@DisplayName("asset_path 둘째 칸이 시장대표이고 배수 1이면 시장대표다(KODEX 200과 같은 원본값)")
+		void marketRepresentativePathWithSingleMultiple() {
+			assertThat(isMarketRepresentative("가짜 200", MARKET_REPRESENTATIVE_PATH, "0101999", new BigDecimal("1.0")))
+				.isTrue();
+		}
+
+		@Test
+		@DisplayName("업종섹터 경로는 theme_code가 종합주식(0101999)이어도 시장대표가 아니다(KODEX 반도체와 같은 원본값)")
+		void sectorPathIsNotMarketRepresentative() {
+			assertThat(isMarketRepresentative("가짜 반도체", "주식 > 업종섹터 > 업종테마", "0101999", BigDecimal.ONE))
+				.isFalse();
+		}
+
+		@ParameterizedTest(name = "배수 {0}")
+		@CsvSource({"2", "-1", "-2"})
+		@DisplayName("시장대표 경로라도 배수가 1이 아니면 시장대표가 아니다(KODEX 레버리지·인버스와 같은 원본값)")
+		void leveragedIsNotMarketRepresentative(BigDecimal yieldMultiple) {
+			assertThat(isMarketRepresentative("가짜 레버리지", MARKET_REPRESENTATIVE_PATH, "0301002", yieldMultiple))
+				.isFalse();
+		}
+
+		@Test
+		@DisplayName("상품명에 커버드콜이 있으면 시장대표가 아니다")
+		void coveredCallIsNotMarketRepresentative() {
+			assertThat(isMarketRepresentative("가짜 미국배당커버드콜액티브", MARKET_REPRESENTATIVE_PATH, "0101999",
+				BigDecimal.ONE)).isFalse();
+		}
+	}
+
+	@Nested
+	@DisplayName("단기 자금용")
+	class ShortTermCashRule {
+
+		private EtfClassification classifyCash(String assetPath, String themeCode) {
+			return EtfClassifier.classify(
+				new EtfClassificationSource("가짜 ETF", null, assetPath, "국내", themeCode, BigDecimal.ONE));
+		}
+
+		@ParameterizedTest(name = "theme_code {0}")
+		@CsvSource({"0108001", "0108002", "0108003", "0102004"})
+		@DisplayName("theme_code가 단기금리·MMF·초단기채권·단기채면 단기 자금용이다")
+		void shortTermThemeCode(String themeCode) {
+			assertThat(classifyCash("채권 > 국공채 > 중기", themeCode).isShortTermCash()).isTrue();
+		}
+
+		@ParameterizedTest(name = "{0}")
+		@CsvSource({"채권 > 국공채 > 단기", "채권 > 혼합 > 단기"})
+		@DisplayName("asset_path가 단기 채권 경로면 단기 자금용이다(KODEX 단기채권과 같은 원본값)")
+		void shortTermBondPath(String assetPath) {
+			assertThat(classifyCash(assetPath, "0102001").isShortTermCash()).isTrue();
+		}
+
+		@Test
+		@DisplayName("CD금리 ETF는 단기 자금용이고 자산 유형은 기타다(TIGER CD금리투자KIS와 같은 원본값)")
+		void cdRateIsShortTermCashAndOther() {
+			EtfClassification classification = classifyCash("기타 > 기타", "0108001");
+			assertThat(classification.isShortTermCash()).isTrue();
+			assertThat(classification.assetClass()).isEqualTo(AssetClass.OTHER);
+		}
+
+		@Test
+		@DisplayName("단기 theme_code도 단기 경로도 아니면 단기 자금용이 아니다")
+		void notShortTermCash() {
+			assertThat(classifyCash("채권 > 국공채 > 장기", "0102001").isShortTermCash()).isFalse();
+			assertThat(classifyCash(MARKET_REPRESENTATIVE_PATH, "0101999").isShortTermCash()).isFalse();
+		}
+	}
+
+	@Nested
 	@DisplayName("투자 지역")
 	class RegionRule {
 
