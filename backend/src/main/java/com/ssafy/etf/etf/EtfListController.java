@@ -31,10 +31,11 @@ public class EtfListController {
 		this.etfListService = etfListService;
 	}
 
-	@Operation(operationId = "listEtfs", summary = "일반 ETF 목록 조회", description = "상장 ETF를 page/size로 나눈다(ADR 0013)")
+	@Operation(operationId = "listEtfs", summary = "일반 ETF 목록 조회", description = "상장 ETF를 q로 좁히고 page/size로 나눈다")
 	// @formatter:off (오류 응답 명세가 한 줄 120자를 넘는다)
 	@ApiResponse(responseCode = "200", description = "조회 성공. 범위를 넘은 page는 빈 items")
-	@ApiResponse(responseCode = "400", description = "INVALID_INPUT(page·size 범위, 지원하지 않는 sort), MALFORMED_REQUEST",
+	@ApiResponse(responseCode = "400", description = "INVALID_INPUT(page·size 범위, 지원하지 않는 sort, q 50자 초과), "
+		+ "MALFORMED_REQUEST",
 		content = @Content(mediaType = MEDIA_TYPE, schema = @Schema(implementation = ProblemResponse.class)))
 	@ApiResponse(responseCode = "409", description = "ETF_LIST_BASE_DATE_CHANGED(baseDate가 서버 기준일과 다름)",
 		content = @Content(mediaType = MEDIA_TYPE, schema = @Schema(implementation = ProblemResponse.class)))
@@ -50,16 +51,22 @@ public class EtfListController {
 		@Max(100)
 		@RequestParam(defaultValue = "20")
 		int size,
-		@Parameter(description = "필드,방향. 순자산총액순(기본)·총보수 낮은 순·등락률 높은 순·거래대금순", schema = @Schema(allowableValues = {
-			EtfListSort.NET_ASSETS, EtfListSort.TOTAL_FEE, EtfListSort.CHANGE_RATE,
-			EtfListSort.TRADE_VALUE}, defaultValue = EtfListSort.DEFAULT_PARAM))
+		@Parameter(description = "필드,방향. 순자산총액순(기본)·총보수 낮은 순·등락률 높은 순·거래대금순·"
+			+ "관련도순(relevance, 검색어가 없으면 순자산총액순)", schema = @Schema(allowableValues = {
+				EtfListSort.NET_ASSETS, EtfListSort.TOTAL_FEE, EtfListSort.CHANGE_RATE, EtfListSort.TRADE_VALUE,
+				EtfListSort.RELEVANCE_PARAM}, defaultValue = EtfListSort.DEFAULT_PARAM))
 		@Pattern(regexp = EtfListSort.PARAM_PATTERN)
 		@RequestParam(defaultValue = EtfListSort.DEFAULT_PARAM)
 		String sort,
 		@Parameter(description = "첫 페이지 응답의 baseDate. 두 번째 페이지부터 보낸다")
 		@DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
 		@RequestParam(required = false)
-		LocalDate baseDate) {
-		return etfListService.list(EtfListSort.fromParam(sort), page, size, baseDate);
+		LocalDate baseDate,
+		@Parameter(name = SearchKeyword.PARAM, description = "검색어. 종목명·종목코드를 정규화해 포함 검색한다. "
+			+ "앞뒤 공백을 뺀 50자(코드 포인트)까지, 공백만 있으면 검색어 없음")
+		@RequestParam(name = SearchKeyword.PARAM, required = false)
+		String keyword) {
+		return etfListService.list(SearchKeyword.from(keyword).orElse(null), EtfListSort.fromParam(sort), page, size,
+			baseDate);
 	}
 }

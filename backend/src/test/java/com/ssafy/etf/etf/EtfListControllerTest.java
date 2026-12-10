@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -37,7 +38,7 @@ class EtfListControllerTest {
 	@Test
 	@DisplayName("비회원도 조회할 수 있고 items, baseDate, page 객체를 받는다")
 	void guestCanList() throws Exception {
-		given(etfListService.list(EtfListSort.NET_ASSETS_DESC, 0, 20, null))
+		given(etfListService.list(null, EtfListSort.NET_ASSETS_DESC, 0, 20, null))
 			.willReturn(new EtfListResponse(List.of(), BASE_DATE, new PageInfo(0, 20, true, 41)));
 
 		mockMvc.perform(get(PATH))
@@ -53,24 +54,24 @@ class EtfListControllerTest {
 	@Test
 	@DisplayName("size를 주지 않으면 20건, page를 주지 않으면 0페이지, 정렬은 순자산총액순으로 조회한다")
 	void usesSizeTwentyByDefault() throws Exception {
-		given(etfListService.list(any(), anyInt(), anyInt(), any()))
+		given(etfListService.list(any(), any(), anyInt(), anyInt(), any()))
 			.willReturn(new EtfListResponse(List.of(), BASE_DATE, new PageInfo(0, 20, false, 0)));
 
 		mockMvc.perform(get(PATH)).andExpect(status().isOk());
 
-		then(etfListService).should().list(EtfListSort.NET_ASSETS_DESC, 0, 20, null);
+		then(etfListService).should().list(null, EtfListSort.NET_ASSETS_DESC, 0, 20, null);
 	}
 
 	@Test
 	@DisplayName("page·size·sort·baseDate를 그대로 넘긴다")
 	void passesParameters() throws Exception {
-		given(etfListService.list(any(), anyInt(), anyInt(), any()))
+		given(etfListService.list(any(), any(), anyInt(), anyInt(), any()))
 			.willReturn(new EtfListResponse(List.of(), BASE_DATE, new PageInfo(2, 100, false, 0)));
 
 		mockMvc.perform(get(PATH).param("page", "2").param("size", "100").param("sort", "netAssets,desc")
 			.param("baseDate", "2026-12-07")).andExpect(status().isOk());
 
-		then(etfListService).should().list(EtfListSort.NET_ASSETS_DESC, 2, 100, BASE_DATE);
+		then(etfListService).should().list(null, EtfListSort.NET_ASSETS_DESC, 2, 100, BASE_DATE);
 	}
 
 	@ParameterizedTest
@@ -78,12 +79,61 @@ class EtfListControllerTest {
 		"'changeRate,desc', CHANGE_RATE_DESC", "'tradeValue,desc', TRADE_VALUE_DESC"})
 	@DisplayName("네 정렬을 받아 그대로 넘긴다")
 	void passesEachSort(String param, EtfListSort sort) throws Exception {
-		given(etfListService.list(any(), anyInt(), anyInt(), any()))
+		given(etfListService.list(any(), any(), anyInt(), anyInt(), any()))
 			.willReturn(new EtfListResponse(List.of(), BASE_DATE, new PageInfo(0, 20, false, 0)));
 
 		mockMvc.perform(get(PATH).param("sort", param)).andExpect(status().isOk());
 
-		then(etfListService).should().list(sort, 0, 20, null);
+		then(etfListService).should().list(null, sort, 0, 20, null);
+	}
+
+	@Test
+	@DisplayName("비회원도 검색어로 조회할 수 있고, 검색어는 정규화해 관련도순과 함께 넘긴다")
+	void guestCanSearch() throws Exception {
+		given(etfListService.list(any(), any(), anyInt(), anyInt(), any()))
+			.willReturn(new EtfListResponse(List.of(), BASE_DATE, new PageInfo(0, 5, false, 0)));
+
+		mockMvc.perform(get(PATH).param("q", " KODEX 200 ").param("sort", "relevance").param("size", "5"))
+			.andExpect(status().isOk());
+
+		then(etfListService).should()
+			.list(new SearchKeyword("kodex200"), EtfListSort.RELEVANCE, 0, 5, null);
+	}
+
+	@Test
+	@DisplayName("공백만 있는 검색어는 검색어 없이 넘긴다")
+	void blankKeywordIsNoKeyword() throws Exception {
+		given(etfListService.list(any(), any(), anyInt(), anyInt(), any()))
+			.willReturn(new EtfListResponse(List.of(), BASE_DATE, new PageInfo(0, 20, false, 0)));
+
+		mockMvc.perform(get(PATH).param("q", " 　 ")).andExpect(status().isOk());
+
+		then(etfListService).should().list(null, EtfListSort.NET_ASSETS_DESC, 0, 20, null);
+	}
+
+	@Test
+	@DisplayName("앞뒤 공백을 뺀 검색어가 50자면 처리하고 51자면 400 INVALID_INPUT(q, TOO_LONG)이다")
+	void rejectsKeywordOverFiftyCodePoints() throws Exception {
+		given(etfListService.list(any(), any(), anyInt(), anyInt(), any()))
+			.willReturn(new EtfListResponse(List.of(), BASE_DATE, new PageInfo(0, 20, false, 0)));
+
+		mockMvc.perform(get(PATH).param("q", " " + "가".repeat(50) + " ")).andExpect(status().isOk());
+		expectProblem(mockMvc.perform(get(PATH).param("q", "가".repeat(51))), 400, "INVALID_INPUT")
+			.andExpect(jsonPath("$.errors[0].field").value("q"))
+			.andExpect(jsonPath("$.errors[0].code").value("TOO_LONG"));
+	}
+
+	@Test
+	@DisplayName("검색어가 있으면 각 항목에 matchType을 담는다")
+	void returnsMatchType() throws Exception {
+		EtfListItem item = new EtfListItem("069500", "KODEX 200", null, null, null, null, null, null, null, null, null,
+			null, false, Map.of(), SearchMatchType.EXACT);
+		given(etfListService.list(any(), any(), anyInt(), anyInt(), any()))
+			.willReturn(new EtfListResponse(List.of(item), BASE_DATE, new PageInfo(0, 20, false, 1)));
+
+		mockMvc.perform(get(PATH).param("q", "069500"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.items[0].matchType").value("EXACT"));
 	}
 
 	@Test
@@ -113,7 +163,7 @@ class EtfListControllerTest {
 	@Test
 	@DisplayName("기준일이 서버와 다르면 409 ETF_LIST_BASE_DATE_CHANGED이고 items가 없다")
 	void baseDateChangedIs409() throws Exception {
-		given(etfListService.list(EtfListSort.NET_ASSETS_DESC, 1, 20, LocalDate.parse("2026-12-04")))
+		given(etfListService.list(null, EtfListSort.NET_ASSETS_DESC, 1, 20, LocalDate.parse("2026-12-04")))
 			.willThrow(new BusinessException(EtfErrorCode.ETF_LIST_BASE_DATE_CHANGED, "기준일이 바뀌었습니다."));
 
 		expectProblem(mockMvc.perform(get(PATH).param("page", "1").param("baseDate", "2026-12-04")), 409,

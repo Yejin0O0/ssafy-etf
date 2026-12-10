@@ -10,15 +10,23 @@ import org.apache.ibatis.annotations.Param;
 @Mapper
 public interface EtfListMapper {
 
+	/**
+	 * @param matches 검색어와 맞은 ETF. {@code null}이면 좁히지 않는다. 비어 있으면 안 된다
+	 */
 	List<EtfListRow> findPage(
 		@Param("sort")
 		EtfListSort sort,
 		@Param("offset")
 		long offset,
 		@Param("limit")
-		int limit);
+		int limit,
+		@Param("matches")
+		List<EtfSearchMatch> matches);
 
 	long countListed();
+
+	/** 검색어와 비교할 상장 ETF 전체의 종목코드·종목명 */
+	List<EtfSearchTarget> findListedSearchTargets();
 
 	LocalDate findPublishedBaseDate();
 }

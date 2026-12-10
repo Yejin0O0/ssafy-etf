@@ -11,7 +11,9 @@ public final class UnicodeWhiteSpace {
 	private static final Pattern EDGES = Pattern.compile("^\\p{IsWhite_Space}+|\\p{IsWhite_Space}+$");
 	private static final Pattern ANY = Pattern.compile("\\p{IsWhite_Space}+");
 
-	private UnicodeWhiteSpace() {}
+	private UnicodeWhiteSpace() {
+		// 정적 함수만 둔다
+	}
 
 	/** 양 끝의 {@code White_Space} 문자를 지운다. 가운데 공백은 둔다. */
 	public static String strip(String value) {

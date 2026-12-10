@@ -48,7 +48,7 @@ class EtfApiDocsTest {
 	}
 
 	@Test
-	@DisplayName("목록 API의 sort 파라미터는 네 정렬 값만 받는다고 명세에 나온다 (MVP-L08)")
+	@DisplayName("목록 API의 sort 파라미터는 네 정렬 값과 관련도순만 받는다고 명세에 나온다 (MVP-L08·S02)")
 	void listSortValues() throws Exception {
 		String body = mvc.perform(get("/v3/api-docs")).andReturn().getResponse().getContentAsString();
 		JsonNode parameters = JsonMapper.builder().build().readTree(body).at("/paths/~1api~1v1~1etfs/get/parameters");
@@ -60,7 +60,7 @@ class EtfApiDocsTest {
 		}
 		assertThat(sort).isNotNull();
 		assertThat(values(sort.path("schema").path("enum")))
-			.containsExactly("netAssets,desc", "totalFee,asc", "changeRate,desc", "tradeValue,desc");
+			.containsExactly("netAssets,desc", "totalFee,asc", "changeRate,desc", "tradeValue,desc", "relevance");
 		assertThat(sort.path("schema").path("default").asText()).isEqualTo("netAssets,desc");
 	}
 

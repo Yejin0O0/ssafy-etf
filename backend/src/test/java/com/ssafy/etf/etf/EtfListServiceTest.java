@@ -34,20 +34,20 @@ class EtfListServiceTest {
 	void requestsRowsFromPageTimesSize() {
 		given(mapper.countListed()).willReturn(100L);
 
-		service.list(EtfListSort.NET_ASSETS_DESC, 3, 20, null);
+		service.list(null, EtfListSort.NET_ASSETS_DESC, 3, 20, null);
 
-		then(mapper).should().findPage(EtfListSort.NET_ASSETS_DESC, 60L, 20);
+		then(mapper).should().findPage(EtfListSort.NET_ASSETS_DESC, 60L, 20, null);
 	}
 
 	@Test
 	@DisplayName("page 객체에 요청한 번호·크기와 hasNext, totalCount를 담는다")
 	void computesHasNextAndTotalCount() {
 		given(mapper.countListed()).willReturn(41L);
-		given(mapper.findPage(EtfListSort.NET_ASSETS_DESC, 20L, 20)).willReturn(List.of(row("D00021")));
-		given(mapper.findPage(EtfListSort.NET_ASSETS_DESC, 40L, 20)).willReturn(List.of(row("D00041")));
+		given(mapper.findPage(EtfListSort.NET_ASSETS_DESC, 20L, 20, null)).willReturn(List.of(row("D00021")));
+		given(mapper.findPage(EtfListSort.NET_ASSETS_DESC, 40L, 20, null)).willReturn(List.of(row("D00041")));
 
-		EtfListResponse middle = service.list(EtfListSort.NET_ASSETS_DESC, 1, 20, null);
-		EtfListResponse last = service.list(EtfListSort.NET_ASSETS_DESC, 2, 20, BASE_DATE);
+		EtfListResponse middle = service.list(null, EtfListSort.NET_ASSETS_DESC, 1, 20, null);
+		EtfListResponse last = service.list(null, EtfListSort.NET_ASSETS_DESC, 2, 20, BASE_DATE);
 
 		assertThat(middle.page().number()).isEqualTo(1);
 		assertThat(middle.page().size()).isEqualTo(20);
@@ -62,32 +62,32 @@ class EtfListServiceTest {
 	void hasNextFalseAtExactEnd() {
 		given(mapper.countListed()).willReturn(40L);
 
-		assertThat(service.list(EtfListSort.NET_ASSETS_DESC, 1, 20, null).page().hasNext()).isFalse();
+		assertThat(service.list(null, EtfListSort.NET_ASSETS_DESC, 1, 20, null).page().hasNext()).isFalse();
 	}
 
 	@Test
 	@DisplayName("응답에 공개 종가 기준일을 담는다")
 	void returnsPublishedBaseDate() {
-		assertThat(service.list(EtfListSort.NET_ASSETS_DESC, 0, 20, null).baseDate()).isEqualTo(BASE_DATE);
+		assertThat(service.list(null, EtfListSort.NET_ASSETS_DESC, 0, 20, null).baseDate()).isEqualTo(BASE_DATE);
 	}
 
 	@Test
 	@DisplayName("요청 기준일이 서버 기준일과 같으면 항목을 준다")
 	void acceptsSameBaseDate() {
 		given(mapper.countListed()).willReturn(1L);
-		given(mapper.findPage(EtfListSort.NET_ASSETS_DESC, 0L, 20)).willReturn(List.of(row("D00001")));
+		given(mapper.findPage(EtfListSort.NET_ASSETS_DESC, 0L, 20, null)).willReturn(List.of(row("D00001")));
 
-		assertThat(service.list(EtfListSort.NET_ASSETS_DESC, 0, 20, BASE_DATE).items()).hasSize(1);
+		assertThat(service.list(null, EtfListSort.NET_ASSETS_DESC, 0, 20, BASE_DATE).items()).hasSize(1);
 	}
 
 	@Test
 	@DisplayName("요청 기준일이 서버 기준일과 다르면 항목을 읽지 않고 ETF_LIST_BASE_DATE_CHANGED를 던진다")
 	void rejectsChangedBaseDate() {
-		assertThatThrownBy(() -> service.list(EtfListSort.NET_ASSETS_DESC, 1, 20, LocalDate.parse("2026-12-04")))
+		assertThatThrownBy(() -> service.list(null, EtfListSort.NET_ASSETS_DESC, 1, 20, LocalDate.parse("2026-12-04")))
 			.isInstanceOf(BusinessException.class)
 			.extracting(ex -> ((BusinessException)ex).getErrorCode())
 			.isEqualTo(EtfErrorCode.ETF_LIST_BASE_DATE_CHANGED);
-		then(mapper).should(never()).findPage(any(), anyLong(), anyInt());
+		then(mapper).should(never()).findPage(any(), anyLong(), anyInt(), any());
 	}
 
 	@Test
@@ -95,7 +95,7 @@ class EtfListServiceTest {
 	void rejectsBaseDateBeforePublish() {
 		given(mapper.findPublishedBaseDate()).willReturn(null);
 
-		assertThatThrownBy(() -> service.list(EtfListSort.NET_ASSETS_DESC, 1, 20, BASE_DATE))
+		assertThatThrownBy(() -> service.list(null, EtfListSort.NET_ASSETS_DESC, 1, 20, BASE_DATE))
 			.isInstanceOf(BusinessException.class)
 			.extracting(ex -> ((BusinessException)ex).getErrorCode())
 			.isEqualTo(EtfErrorCode.ETF_LIST_BASE_DATE_CHANGED);
@@ -111,13 +111,56 @@ class EtfListServiceTest {
 	}
 
 	@Test
-	@DisplayName("sort 파라미터는 순자산총액순·총보수 낮은 순·등락률 높은 순·거래대금순 네 가지다")
-	void supportsFourSorts() {
+	@DisplayName("sort 파라미터는 순자산총액순·총보수 낮은 순·등락률 높은 순·거래대금순·관련도순 다섯 가지다")
+	void supportsFiveSorts() {
 		assertThat(EtfListSort.fromParam("netAssets,desc")).isEqualTo(EtfListSort.NET_ASSETS_DESC);
 		assertThat(EtfListSort.fromParam("totalFee,asc")).isEqualTo(EtfListSort.TOTAL_FEE_ASC);
 		assertThat(EtfListSort.fromParam("changeRate,desc")).isEqualTo(EtfListSort.CHANGE_RATE_DESC);
 		assertThat(EtfListSort.fromParam("tradeValue,desc")).isEqualTo(EtfListSort.TRADE_VALUE_DESC);
-		assertThat(EtfListSort.values()).hasSize(4);
+		assertThat(EtfListSort.fromParam("relevance")).isEqualTo(EtfListSort.RELEVANCE);
+		assertThat(EtfListSort.values()).hasSize(5);
+	}
+
+	@Test
+	@DisplayName("검색어 없이 관련도순을 주면 순자산총액순으로 읽는다")
+	void relevanceWithoutKeywordReadsNetAssets() {
+		service.list(null, EtfListSort.RELEVANCE, 0, 20, null);
+
+		then(mapper).should().findPage(EtfListSort.NET_ASSETS_DESC, 0L, 20, null);
+	}
+
+	@Test
+	@DisplayName("검색어가 있으면 맞은 ETF로만 좁혀 읽고, totalCount는 맞은 개수, 항목마다 matchType을 담는다")
+	void narrowsToMatchesWithKeyword() {
+		given(mapper.findListedSearchTargets())
+			.willReturn(List.of(target("D00001", "반도체"), target("D00002", "KODEX 200"), target("D00003", "ACE 반도체")));
+		given(mapper.findPage(eq(EtfListSort.RELEVANCE), eq(0L), eq(20), any()))
+			.willReturn(List.of(row("D00001"), row("D00003")));
+
+		EtfListResponse response = service.list(SearchKeyword.from("반도체").orElseThrow(), EtfListSort.RELEVANCE, 0,
+			20, null);
+
+		then(mapper).should(never()).countListed();
+		then(mapper).should()
+			.findPage(eq(EtfListSort.RELEVANCE), eq(0L), eq(20),
+				argThat(matches -> matches.stream().map(EtfSearchMatch::getTicker).toList()
+					.equals(List.of("D00001", "D00003"))));
+		assertThat(response.page().totalCount()).isEqualTo(2L);
+		assertThat(response.items()).extracting(EtfListItem::matchType)
+			.containsExactly(SearchMatchType.EXACT, SearchMatchType.CONTAINS);
+	}
+
+	@Test
+	@DisplayName("검색어에 맞는 ETF가 없으면 목록 SQL을 부르지 않고 빈 items다")
+	void skipsPageQueryWhenNothingMatches() {
+		given(mapper.findListedSearchTargets()).willReturn(List.of(target("D00001", "KODEX 200")));
+
+		EtfListResponse response = service.list(SearchKeyword.from("반도체").orElseThrow(), EtfListSort.RELEVANCE, 0,
+			20, null);
+
+		then(mapper).should(never()).findPage(any(), anyLong(), anyInt(), any());
+		assertThat(response.items()).isEmpty();
+		assertThat(response.page().totalCount()).isZero();
 	}
 
 	@Test
@@ -137,10 +180,18 @@ class EtfListServiceTest {
 		stale.setTradeValue(5_000L);
 		stale.setStale(true);
 		given(mapper.countListed()).willReturn(2L);
-		given(mapper.findPage(EtfListSort.TRADE_VALUE_DESC, 0L, 20)).willReturn(List.of(fresh, stale));
+		given(mapper.findPage(EtfListSort.TRADE_VALUE_DESC, 0L, 20, null)).willReturn(List.of(fresh, stale));
 
-		assertThat(service.list(EtfListSort.TRADE_VALUE_DESC, 0, 20, null).items()).extracting(EtfListItem::tradeValue)
+		assertThat(service.list(null, EtfListSort.TRADE_VALUE_DESC, 0, 20, null).items())
+			.extracting(EtfListItem::tradeValue)
 			.containsExactly(188_500_000_000L, null);
+	}
+
+	private static EtfSearchTarget target(String ticker, String name) {
+		EtfSearchTarget target = new EtfSearchTarget();
+		target.setTicker(ticker);
+		target.setName(name);
+		return target;
 	}
 
 	private static EtfListRow row(String ticker) {
