@@ -655,6 +655,27 @@ describe('ETF 목록 화면', () => {
       expect(rows()).toHaveLength(40)
     })
 
+    it('검색 A에서 검색 B로 바꾼 뒤 뒤로가기로 돌아오면 A에서 불러온 목록을 다시 조회하지 않는다', async () => {
+      const { get } = server()
+      const router = await render(`/etfs?q=${encodeURIComponent('가')}`)
+      await reachListEnd()
+      expect(rows()).toHaveLength(40)
+      const listCalls = () =>
+        get.mock.calls.filter((c) => (c[1] as { params: { size: number } }).params.size === 20)
+          .length
+      const box = wrapper.get('header input[role="combobox"]')
+      await box.setValue('나')
+      await box.trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+      expect(router.currentRoute.value.query).toEqual({ q: '나' })
+      const calls = listCalls()
+      router.back()
+      await flushPromises()
+      expect(router.currentRoute.value.query).toEqual({ q: '가' })
+      expect(listCalls()).toBe(calls)
+      expect(rows()).toHaveLength(40)
+    })
+
     it('상세에서 뒤로가기로 돌아오면 불러온 페이지와 기준일을 그대로 두고 다시 조회하지 않는다', async () => {
       const { get, publish } = server()
       const router = await render()

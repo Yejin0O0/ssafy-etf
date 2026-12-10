@@ -14,6 +14,7 @@ import AppLayout from '@/shared/components/AppLayout.vue'
 import {
   useCurrentHistoryEntryKey,
   useHistoryRestore,
+  useHistoryRestoreReader,
 } from '@/shared/composables/useHistoryRestore'
 
 const NAV = [{ to: '/community', label: '커뮤니티' }]
@@ -35,6 +36,7 @@ const q = computed(() => (typeof route.query.q === 'string' ? route.query.q : un
 // 검색은 같은 화면에서 기록을 하나 쌓으므로, 목록이 기억하는 기록 식별자도 주소를 따라간다
 const list = useEtfList(sort, {
   restore: useHistoryRestore(),
+  isRestoring: useHistoryRestoreReader(),
   historyEntryKey: useCurrentHistoryEntryKey(),
   q,
 })

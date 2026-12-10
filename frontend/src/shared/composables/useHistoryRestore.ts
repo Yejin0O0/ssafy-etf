@@ -87,3 +87,12 @@ export function useCurrentHistoryEntryKey(): ComputedRef<symbol | undefined> {
 export function useHistoryRestore(): boolean {
   return restoring.get(useRouter())?.() ?? false
 }
+
+/**
+ * 같은 화면 안에서 주소만 바뀔 때(검색 기록 사이의 뒤로·앞으로가기) 그 이동이 복원인지 읽는 함수.
+ * 화면 setup에서 한 번 받고, 주소가 바뀔 때 부른다
+ */
+export function useHistoryRestoreReader(): () => boolean {
+  const read = restoring.get(useRouter())
+  return () => read?.() ?? false
+}

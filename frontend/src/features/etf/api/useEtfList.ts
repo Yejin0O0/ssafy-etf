@@ -20,10 +20,13 @@ export function useEtfList(
   sort: MaybeRefOrGetter<EtfListSort>,
   {
     restore = false,
+    isRestoring,
     historyEntryKey,
     q,
   }: {
     restore?: boolean
+    /** 같은 화면에서 주소가 바뀐 이동이 뒤로·앞으로가기인지. 검색 기록 사이를 오갈 때 쓴다 */
+    isRestoring?: () => boolean
     /** 지금 기록의 식별자. 같은 화면에서 검색으로 새 기록을 쌓으면 바뀐다 */
     historyEntryKey?: MaybeRefOrGetter<symbol | undefined>
     /** 검색어. 있으면 그 검색어로 좁힌 목록을 조회한다 (MVP-S02) */
@@ -48,8 +51,13 @@ export function useEtfList(
   watch(
     queryKey,
     (key) => {
-      queryClient.removeQueries({ queryKey: key, exact: true })
-      meta.value = { historyEntryKey: toValue(historyEntryKey) }
+      const entryKey = toValue(historyEntryKey)
+      // 검색 기록 사이를 뒤로·앞으로가기로 오가면 그 기록에서 불러 둔 페이지를 그대로 쓴다
+      const cached = queryClient.getQueryCache().find({ queryKey: key, exact: true })
+      const isSameEntry = !!entryKey && cached?.meta?.historyEntryKey === entryKey
+      if (!(isRestoring?.() && isSameEntry))
+        queryClient.removeQueries({ queryKey: key, exact: true })
+      meta.value = { historyEntryKey: entryKey }
     },
     { flush: 'sync' },
   )
@@ -82,6 +90,9 @@ export function useEtfList(
     // 뒤로가기로 다시 마운트되거나 다른 탭을 보고 돌아온 것만으로 보이는 목록을 바꾸지 않는다.
     // 새 종가로 바꿀지는 사용자가 정한다('새로 보기'). 데이터가 없을 때의 첫 조회는 그대로 한다
     refetchOnMount: false,
+    // 검색 기록 사이를 오가며 남겨 둔 키로 돌아와도 다시 조회하지 않는다.
+    // 새로 조회할 때(목록 갱신·정렬·검색 변경·'새로 보기')는 캐시를 지우거나 초기화하므로 오래됨 판단에 기대지 않는다
+    staleTime: Number.POSITIVE_INFINITY,
     // 상세에 오래 머물다 돌아와도 뒤로가기 스냅샷이 남아 있게 한다. 목록에 새로 들어올 때와
     // 계정이 바뀔 때 캐시를 지우므로 쌓이지 않는다 (정렬 네 가지까지)
     gcTime: Number.POSITIVE_INFINITY,
