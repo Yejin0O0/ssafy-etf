@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  blockAuthSessionRestore,
+  isAuthSessionRestoreBlocked,
   getAuthSessionRevision,
   getAuthSessionKey,
   markAuthSessionChanged,
@@ -17,6 +19,43 @@ afterEach(() => {
 })
 
 describe('인증 세션 조정', () => {
+  it('새 탭이나 새로고침에서도 종료한 로그인 표식을 복원하지 않는다', async () => {
+    const storage = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+    })
+    markAuthSessionChanged()
+    const oldRevision = getAuthSessionRevision()
+    blockAuthSessionRestore(oldRevision)
+    expect(isAuthSessionRestoreBlocked()).toBe(true)
+    vi.resetModules()
+    const newTab = await import('./authSession')
+    expect(newTab.isAuthSessionRestoreBlocked()).toBe(true)
+    newTab.markAuthSessionChanged()
+    expect(newTab.isAuthSessionRestoreBlocked()).toBe(false)
+    expect(isAuthSessionRestoreBlocked()).toBe(false)
+    newTab.blockAuthSessionRestore(newTab.getAuthSessionRevision())
+    blockAuthSessionRestore(oldRevision)
+    expect(newTab.isAuthSessionRestoreBlocked()).toBe(true)
+  })
+
+  it('저장소가 막혀도 현재 탭의 자동 복원은 차단한다', () => {
+    vi.stubGlobal('localStorage', {
+      getItem: () => {
+        throw new Error('blocked')
+      },
+      setItem: () => {
+        throw new Error('blocked')
+      },
+    })
+    markAuthSessionChanged()
+    blockAuthSessionRestore(getAuthSessionRevision())
+    expect(isAuthSessionRestoreBlocked()).toBe(true)
+    markAuthSessionChanged()
+    expect(isAuthSessionRestoreBlocked()).toBe(false)
+  })
+
   it('쓰기 실패 뒤에도 로컬 변경과 이후 다른 탭의 공유 변경을 모두 감지한다', () => {
     let shared = 'old-login'
     vi.stubGlobal('localStorage', {

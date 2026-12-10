@@ -95,13 +95,17 @@ describe('카카오 가입 동의 화면', () => {
     await button(wrapper, '가입하기').trigger('click')
     await flushPromises()
 
-    expect(http.post).toHaveBeenCalledWith(SIGNUP, {
-      signupAttemptId: 'attempt-1',
-      nickname: '투자자1',
-      agreedToTerms: true,
-      agreedToPrivacy: true,
-      agreedToAge14: true,
-    })
+    expect(http.post).toHaveBeenCalledWith(
+      SIGNUP,
+      {
+        signupAttemptId: 'attempt-1',
+        nickname: '투자자1',
+        agreedToTerms: true,
+        agreedToPrivacy: true,
+        agreedToAge14: true,
+      },
+      { onStaleAuthSuccess: expect.any(Function) },
+    )
     expect(useAuthStore().accessToken).toBe('access')
     expect(replace).toHaveBeenCalledWith('/community')
   })

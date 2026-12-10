@@ -1,6 +1,18 @@
 import type { components } from '@/shared/api/schema'
 import { ApiError, apiPath, http } from '@/shared/api'
-import { getAuthSessionRevision, markAuthSessionChanged, withAuthSessionLock } from './authSession'
+import {
+  announceAuthSessionChange,
+  getAuthSessionRevision,
+  isAuthSessionRestoreBlocked,
+  markAuthSessionChanged,
+  withAuthSessionLock,
+} from './authSession'
+
+// 서버가 바꾼 쿠키는 남으므로 Access 응답이 폐기돼도 새 표식을 기록하고 다른 탭에 알린다.
+function publishStaleAuthSuccess() {
+  markAuthSessionChanged()
+  announceAuthSessionChange()
+}
 
 export type SignupRequest = components['schemas']['SignupRequest']
 export type LoginRequest = components['schemas']['LoginRequest']
@@ -40,7 +52,9 @@ export async function checkNicknameAvailability(
 
 export async function signup(request: SignupRequest): Promise<AccessTokenResponse> {
   return withAuthSessionLock(async () => {
-    const res = await http.post(apiPath('post', '/api/v1/auth/signup'), request)
+    const res = await http.post(apiPath('post', '/api/v1/auth/signup'), request, {
+      onStaleAuthSuccess: publishStaleAuthSuccess,
+    })
     markAuthSessionChanged()
     return res.data
   })
@@ -57,7 +71,7 @@ export async function loginWithKakao(attemptId: string): Promise<AccessTokenResp
     const { data } = await http.post<AccessTokenResponse>(
       apiPath('post', '/api/v1/auth/kakao/login'),
       undefined,
-      { params: { attemptId } },
+      { params: { attemptId }, onStaleAuthSuccess: publishStaleAuthSuccess },
     )
     markAuthSessionChanged()
     return data
@@ -75,7 +89,9 @@ export async function checkKakaoSignup(attemptId: string): Promise<KakaoPendingS
 export async function signupWithKakao(request: KakaoSignupRequest): Promise<AccessTokenResponse> {
   requireCrossTabLock()
   return withAuthSessionLock(async () => {
-    const res = await http.post(apiPath('post', '/api/v1/auth/kakao/signup'), request)
+    const res = await http.post(apiPath('post', '/api/v1/auth/kakao/signup'), request, {
+      onStaleAuthSuccess: publishStaleAuthSuccess,
+    })
     markAuthSessionChanged()
     return res.data
   })
@@ -86,6 +102,7 @@ export async function login(request: LoginRequest): Promise<AccessTokenResponse>
     const { data } = await http.post<AccessTokenResponse>(
       apiPath('post', '/api/v1/auth/login'),
       request,
+      { onStaleAuthSuccess: publishStaleAuthSuccess },
     )
     markAuthSessionChanged()
     return data
@@ -101,7 +118,9 @@ export async function refreshAccessToken(
   onSessionRevision?: (revision: string) => void,
 ): Promise<AccessTokenResponse> {
   return withAuthSessionLock(async () => {
+    if (isAuthSessionRestoreBlocked()) throw new ApiError(401, 'AUTH_REFRESH_INVALID', [])
     const { data } = await http.post<AccessTokenResponse>(apiPath('post', '/api/v1/auth/refresh'))
+    if (isAuthSessionRestoreBlocked()) throw new ApiError(401, 'AUTH_REFRESH_INVALID', [])
     // 다음 로그인에 잠금을 넘기기 전에 이 응답의 쿠키와 연결된 표식을 확보한다.
     onSessionRevision?.(getAuthSessionRevision())
     return data

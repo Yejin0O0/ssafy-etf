@@ -46,6 +46,7 @@ describe('카카오 로그인 뒤 /auth/callback', () => {
 
     expect(http.post).toHaveBeenCalledWith('/api/v1/auth/kakao/login', undefined, {
       params: { attemptId: 'attempt-1' },
+      onStaleAuthSuccess: expect.any(Function),
     })
     expect(useAuthStore().accessToken).toBe('access')
     expect(replace).toHaveBeenCalledWith('/me')
