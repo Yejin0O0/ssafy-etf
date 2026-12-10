@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AppLayout from '@/shared/components/AppLayout.vue'
 import {
   RiskProfileQuestionScreen,
   RiskProfileQuestionStep,
   RiskProfileSubmitFailure,
+  RiskProfileSubmitLoading,
+  type RiskProfileResult,
   RiskProfileTestStart,
   useRiskProfileTest,
 } from '@/features/risk-profile'
@@ -14,11 +17,18 @@ const NAV = [{ to: '/community', label: '커뮤니티' }]
 const router = useRouter()
 const test = useRiskProfileTest()
 
-// 비회원은 탭에 둔 결과를, 회원은 방금 덮어쓴 계정 결과를 본다 (routes.md /test/result)
+// 받은 결과. 로딩 화면이 세 기준을 보여 준 뒤 결과 화면으로 간다
+const received = ref<RiskProfileResult | null>(null)
+
 async function submit() {
-  const result = await test.submit()
+  received.value = await test.submit()
+}
+
+// 비회원은 탭에 둔 결과를, 회원은 방금 덮어쓴 계정 결과를 본다 (routes.md /test/result)
+function showResult() {
+  const result = received.value
   if (!result) return
-  await router.push(
+  void router.push(
     result.resultId ? '/test/result' : { path: '/test/result', query: { view: 'account' } },
   )
 }
@@ -33,6 +43,12 @@ const { step, startError, items, index, current, isLast, answers, isComplete, su
       @start="test.start"
     />
   </AppLayout>
+
+  <RiskProfileSubmitLoading
+    v-else-if="step === 'submitting' || received"
+    :result="received"
+    @done="showResult"
+  />
 
   <RiskProfileQuestionScreen v-else>
     <RiskProfileQuestionStep

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import BaseButton from '@/shared/components/BaseButton.vue'
 import peekLine from '@/assets/characters/peek-line.webp'
+import { AXIS_LABELS } from '../axisLabels'
 
 // 시작 화면 (MVP-T01). 목업 「ETF 탐색 홈 · 미니멀」의 테스트 시작 화면을 따른다
 defineProps<{ isLoading: boolean; errorMessage: string }>()
@@ -12,11 +13,7 @@ const FACTS = [
   { title: '로그인 없이', sub: '바로 시작' },
 ]
 // 세 가지 기준과 양 끝 (테스트 콘텐츠 1절)
-const AXES = [
-  { name: '가격이 출렁일 때', ends: ['신중', '느긋'] },
-  { name: '담는 방식', ends: ['골고루', '콕 집어서'] },
-  { name: '받는 방식', ends: ['꼬박꼬박', '모아서 크게'] },
-]
+const AXES = Object.values(AXIS_LABELS)
 </script>
 
 <template>

@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import peekLine from '@/assets/characters/peek-line.webp'
 import type { RiskProfileQuestion } from '../types'
+import { questionIllustration } from './questionIllustrations'
 
 // 한 화면에 한 문항 (MVP-T02·T03). 목업의 문항 화면(주황 진행선 · 밑줄 선택지)을 따른다
 const props = defineProps<{
@@ -18,6 +19,7 @@ defineEmits<{ choose: [optionId: string]; back: []; submit: [] }>()
 
 const progressText = computed(() => `${String(props.number).padStart(2, '0')} / ${props.total}`)
 const progressWidth = computed(() => `${(props.number / props.total) * 100}%`)
+const illustration = computed(() => questionIllustration(props.question.questionId))
 const optionColumns = computed(() =>
   props.question.options.length === 3 ? 'desktop:grid-cols-3' : 'desktop:grid-cols-2',
 )
@@ -37,13 +39,23 @@ const optionColumns = computed(() =>
     </div>
   </div>
 
-  <div class="border-b-2 border-line pt-6 pb-5 desktop:pt-9 desktop:pb-7">
+  <div
+    class="grid items-center gap-4 border-b-2 border-line pt-6 pb-5 desktop:grid-cols-2 desktop:gap-10 desktop:pt-9 desktop:pb-7"
+  >
     <h2
       data-testid="question-text"
       class="text-24 leading-snug font-extrabold tracking-tighter text-ink desktop:text-30"
     >
       {{ question.text }}
     </h2>
+    <!-- 장식 그림. 목업에서 옮긴 고정 SVG 문자열이라 v-html로 넣는다 -->
+    <!-- eslint-disable-next-line vue/no-v-html -->
+    <div
+      v-if="illustration"
+      data-testid="question-illustration"
+      class="mx-auto w-full max-w-80 desktop:max-w-96"
+      v-html="illustration"
+    />
   </div>
 
   <ul class="grid grid-cols-1 desktop:gap-x-12" :class="optionColumns">

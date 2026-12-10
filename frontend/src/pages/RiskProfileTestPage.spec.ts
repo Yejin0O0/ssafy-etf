@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, h } from 'vue'
+import { defineComponent, h, watch } from 'vue'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
@@ -31,6 +31,20 @@ function questionList(version = 3) {
 
 const Blank = defineComponent({ render: () => h('p', '다른 화면') })
 
+// 로딩의 한 줄씩 보여 주기는 RiskProfileSubmitLoading.spec이 확인한다. 여기서는 결과를 받으면 바로 끝낸다
+const InstantLoading = defineComponent({
+  props: { result: { type: Object, default: null } },
+  emits: ['done'],
+  setup(props, { emit }) {
+    watch(
+      () => props.result,
+      (result) => result && emit('done'),
+      { immediate: true },
+    )
+    return () => h('section', { 'data-testid': 'submit-loading' }, '답을 정리하고 있어요')
+  },
+})
+
 let wrapper: VueWrapper
 let router: Router
 let queries: QueryClient
@@ -57,7 +71,10 @@ async function mountPage() {
   })
   await router.push('/test')
   wrapper = mount(defineComponent({ render: () => h(RouterView) }), {
-    global: { plugins: [router, [VueQueryPlugin, { queryClient: queries }]] },
+    global: {
+      plugins: [router, [VueQueryPlugin, { queryClient: queries }]],
+      stubs: { RiskProfileSubmitLoading: InstantLoading },
+    },
   })
   await flushPromises()
 }
@@ -331,6 +348,23 @@ describe('제출 (MVP-T04 보충)', () => {
 
     expect(router.currentRoute.value.fullPath).toBe('/test/result?view=account')
     expect(readGuestResult()).toEqual(GUEST_RESULT)
+  })
+})
+
+describe('제출 로딩', () => {
+  it('제출하는 동안 로딩 화면이 나오고, 결과를 받아 로딩이 끝나면 결과 화면으로 간다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    let respond!: (value: unknown) => void
+    vi.spyOn(http, 'post').mockReturnValue(new Promise((resolve) => (respond = resolve)))
+    await mountPage()
+    await runTest()
+    expect(wrapper.find('[data-testid="submit-loading"]').exists()).toBe(true)
+    expect(router.currentRoute.value.path).toBe('/test')
+
+    respond({ data: GUEST_RESULT })
+    await flushPromises()
+
+    expect(router.currentRoute.value.fullPath).toBe('/test/result')
   })
 })
 
