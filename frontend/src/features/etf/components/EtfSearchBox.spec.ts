@@ -74,7 +74,7 @@ async function type(value: string) {
   await flushPromises()
 }
 
-const searchCalls = (get: ReturnType<typeof vi.spyOn>) =>
+const searchCalls = (get: { mock: { calls: unknown[][] } }) =>
   get.mock.calls.map((call) => (call[1] as { params: Record<string, unknown> }).params)
 
 describe('EtfSearchBox (MVP-S01)', () => {
