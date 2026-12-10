@@ -9,7 +9,7 @@
 접근권한: "전체 사용자"
 기획범위: "MVP"
 _status: ready-for-agent
-_blocked_by: [06]
+_blocked_by: [06, "risk-profile/03"]
 ---
 
 # AI 추천 카드
