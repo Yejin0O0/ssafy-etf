@@ -10,10 +10,16 @@ export type EtfListPageParams = EtfListQuery &
   Required<Pick<EtfListQuery, 'page' | 'size' | 'sort'>>
 
 export async function fetchEtfList(
-  { page, size, sort, baseDate }: EtfListPageParams,
+  { page, size, sort, baseDate, q }: EtfListPageParams,
   signal?: AbortSignal,
 ): Promise<EtfListResponse> {
-  const params = baseDate ? { page, size, sort, baseDate } : { page, size, sort }
+  const params = {
+    page,
+    size,
+    sort,
+    ...(baseDate ? { baseDate } : {}),
+    ...(q !== undefined ? { q } : {}),
+  }
   return (await http.get(apiPath('get', '/api/v1/etfs'), { params, signal })).data
 }
 
