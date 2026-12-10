@@ -83,6 +83,20 @@ class EtfClassifierTest {
 			assertThat(classifyNamed("가짜 dram", null).themes()).containsExactly("반도체");
 		}
 
+		@ParameterizedTest(name = "{0}")
+		@CsvSource({"가짜 AI전력", "가짜 글로벌AI", "가짜 Global AI Index", "가짜 생성형AI액티브", "가짜 (AI)"})
+		@DisplayName("영문 포함어 앞뒤에 영문자가 없으면 AI·기술이 붙는다")
+		void englishKeywordAsWord(String name) {
+			assertThat(classifyNamed(name, null).themes()).containsExactly("AI·기술");
+		}
+
+		@ParameterizedTest(name = "{0}")
+		@CsvSource({"가짜 MSCI Taiwan", "가짜 S&P 500 Daily", "가짜 Thailand", "가짜 China Mainland"})
+		@DisplayName("영문 단어 안에 든 ai는 포함어로 보지 않는다")
+		void englishKeywordInsideWordIsIgnored(String indexName) {
+			assertThat(classifyNamed("가짜 ETF", indexName).themes()).isEmpty();
+		}
+
 		@Test
 		@DisplayName("포함어가 여러 테마에 걸리면 테마가 여러 개 붙는다")
 		void multipleThemes() {
