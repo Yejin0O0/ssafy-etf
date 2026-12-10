@@ -10,6 +10,8 @@ public class BusinessException extends RuntimeException {
 
 	/** 다시 요청할 수 있을 때까지 남은 초. 응답 본문과 {@code Retry-After} 헤더로 나간다 */
 	public static final String RETRY_AFTER_SECONDS = "retryAfterSeconds";
+	/** 필드 검증 오류 목록({@link FieldErrorResponse}). 주면 응답의 {@code errors}를 이 값으로 바꾼다 (API 규약 7절) */
+	public static final String ERRORS = "errors";
 
 	private final transient ErrorCode errorCode;
 	private final transient Map<String, Object> properties;

@@ -16,15 +16,23 @@ public enum EtfListSort {
 	/** 등락률 높은 순(최근 많이 오른 순). 종가 미갱신 ETF는 등락률이 비어 맨 아래다 */
 	CHANGE_RATE_DESC(EtfListSort.CHANGE_RATE),
 	/** 거래대금순(거래 많은 순). 거래대금 최소 기준으로 거르지 않는다 */
-	TRADE_VALUE_DESC(EtfListSort.TRADE_VALUE);
+	TRADE_VALUE_DESC(EtfListSort.TRADE_VALUE),
+	/**
+	 * 관련도순(검색 중 목록, MVP-S02). 완전 일치 → 종목명 앞부분 일치 → 포함, 같은 단계는 순자산총액 큰 순, 그다음 종목코드순이다.
+	 * 검색어가 없으면 순자산총액순으로 처리한다({@link #withoutKeyword()})
+	 */
+	RELEVANCE(EtfListSort.RELEVANCE_PARAM);
 
 	/** 어노테이션 상수라 enum에서 만들 수 없어 따로 두고, 테스트가 enum과 맞는지 본다 */
 	public static final String NET_ASSETS = "netAssets,desc";
 	public static final String TOTAL_FEE = "totalFee,asc";
 	public static final String CHANGE_RATE = "changeRate,desc";
 	public static final String TRADE_VALUE = "tradeValue,desc";
+	public static final String RELEVANCE_PARAM = "relevance";
 	/** 컨트롤러 {@code sort} 파라미터가 받는 값 */
-	public static final String PARAM_PATTERN = NET_ASSETS + "|" + TOTAL_FEE + "|" + CHANGE_RATE + "|" + TRADE_VALUE;
+	public static final String PARAM_PATTERN = NET_ASSETS + "|" + TOTAL_FEE + "|" + CHANGE_RATE + "|" + TRADE_VALUE
+		+ "|"
+		+ RELEVANCE_PARAM;
 	public static final String DEFAULT_PARAM = NET_ASSETS;
 
 	private final String param;
@@ -35,6 +43,11 @@ public enum EtfListSort {
 
 	public String getParam() {
 		return param;
+	}
+
+	/** 검색어가 없을 때 쓸 정렬. 관련도순은 순자산총액순이 되고 나머지는 그대로다. */
+	public EtfListSort withoutKeyword() {
+		return this == RELEVANCE ? NET_ASSETS_DESC : this;
 	}
 
 	/** {@code sort} 파라미터(필드,방향)에 맞는 정렬. 없으면 400 INVALID_INPUT이다. */

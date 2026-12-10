@@ -58,7 +58,7 @@ class EtfListFlowTest {
 		listed("D21006", null);
 		etf("D21001", "LISTED");
 
-		assertThat(service.list(EtfListSort.NET_ASSETS_DESC, 0, 20, null).items()).extracting(EtfListItem::ticker)
+		assertThat(service.list(null, EtfListSort.NET_ASSETS_DESC, 0, 20, null).items()).extracting(EtfListItem::ticker)
 			.containsExactly("D21003", "D21002", "D21004", "D21005", "D21001", "D21006", "D21007");
 	}
 
@@ -69,11 +69,11 @@ class EtfListFlowTest {
 			listed("D2200" + number, 1000L - number);
 		}
 
-		assertThat(service.list(EtfListSort.NET_ASSETS_DESC, 1, 3, null).items()).extracting(EtfListItem::ticker)
+		assertThat(service.list(null, EtfListSort.NET_ASSETS_DESC, 1, 3, null).items()).extracting(EtfListItem::ticker)
 			.containsExactly("D22004", "D22005", "D22006");
-		assertThat(service.list(EtfListSort.NET_ASSETS_DESC, 2, 3, null).items()).extracting(EtfListItem::ticker)
+		assertThat(service.list(null, EtfListSort.NET_ASSETS_DESC, 2, 3, null).items()).extracting(EtfListItem::ticker)
 			.containsExactly("D22007");
-		assertThat(service.list(EtfListSort.NET_ASSETS_DESC, 3, 3, null).items()).isEmpty();
+		assertThat(service.list(null, EtfListSort.NET_ASSETS_DESC, 3, 3, null).items()).isEmpty();
 	}
 
 	@Test
@@ -88,7 +88,7 @@ class EtfListFlowTest {
 		jdbc.update("UPDATE etf SET yield_multiple = -1 WHERE ticker = 'D23002'");
 		jdbc.update("UPDATE etf SET is_short_term_cash = true WHERE ticker = 'D23003'");
 
-		EtfListResponse response = service.list(EtfListSort.NET_ASSETS_DESC, 0, 2, null);
+		EtfListResponse response = service.list(null, EtfListSort.NET_ASSETS_DESC, 0, 2, null);
 
 		assertThat(response.page().totalCount()).isEqualTo(3L);
 		assertThat(response.page().hasNext()).isTrue();
@@ -114,7 +114,7 @@ class EtfListFlowTest {
 		jdbc.update("INSERT INTO etf_risk_level (ticker, risk_level, missing_reason, calc_base_date) "
 			+ "VALUES ('D24002', NULL, 'CHECKING', '2026-12-07')");
 
-		EtfListResponse response = service.list(EtfListSort.NET_ASSETS_DESC, 0, 20, null);
+		EtfListResponse response = service.list(null, EtfListSort.NET_ASSETS_DESC, 0, 20, null);
 		EtfListItem fresh = response.items().getFirst();
 		EtfListItem stale = response.items().get(1);
 
@@ -209,7 +209,7 @@ class EtfListFlowTest {
 		jdbc.update("UPDATE etf SET is_short_term_cash = true WHERE ticker = 'D28003'");
 		jdbc.update("UPDATE etf SET index_name_krx = '테스트지수' WHERE ticker IN ('D28003', 'D28004')");
 
-		EtfListResponse response = service.list(sort, 0, 20, null);
+		EtfListResponse response = service.list(null, sort, 0, 20, null);
 
 		assertThat(response.page().totalCount()).isEqualTo(4L);
 		assertThat(response.items()).extracting(EtfListItem::ticker)
@@ -233,7 +233,7 @@ class EtfListFlowTest {
 	}
 
 	private List<String> tickers(EtfListSort sort) {
-		return service.list(sort, 0, 20, null).items().stream().map(EtfListItem::ticker).toList();
+		return service.list(null, sort, 0, 20, null).items().stream().map(EtfListItem::ticker).toList();
 	}
 
 	private void etf(String ticker, String status) {
