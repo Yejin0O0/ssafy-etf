@@ -304,6 +304,7 @@ FE가 재발급할지, 로그아웃할지 구분할 수 있도록 401을 나눠 
 | `RISK_PROFILE_QUESTION_VERSION_CHANGED` | 409 | 제출의 문항 버전이 지금 문항 버전과 다름. 다시 테스트하도록 안내한다(MVP-T04 보충) |
 | `RISK_PROFILE_ATTEMPT_CONFLICT` | 409 | 같은 시도 ID로 다른 답이 오거나 다른 제출자(다른 회원, 회원↔비회원)가 보냄. 첫 결과를 돌려주지 않는다(MVP-T04 보충) |
 | `RISK_PROFILE_ATTEMPT_EXPIRED` | 410 | 첫 제출 뒤 24시간이 지난 시도의 재전송. 새 제출로 처리하지 않고 다시 테스트하도록 안내한다(MVP-T04 보충) |
+| `RISK_PROFILE_RESULT_NOT_FOUND` | 404 | 회원 계정에 저장된 테스트 결과가 없음(`GET /api/v1/members/me/risk-profile-result`). FE는 오류 안내 없이 '테스트 결과 없음'으로 다룬다(MVP-T06·T12). 처리 중 탈퇴해 회원이 없으면 `MEMBER_NOT_FOUND`다 |
 | `INTEREST_ETF_LIMIT_EXCEEDED` | 409 | 관심 ETF 30개 초과(MVP-W01). 이미 담은 ETF를 다시 추가하는 것은 오류가 아니다(멱등) |
 | `POST_NOT_FOUND` | 404 | 커뮤니티 글이 없거나 삭제됨. 삭제된 글의 댓글 작성·수정·삭제도 같은 코드다(MVP-C02, MVP-C05~C09 공통) |
 
