@@ -48,6 +48,11 @@ const ERROR_MESSAGES: Record<string, string> = {
   ETF_LIST_BASE_DATE_CHANGED: '새 종가가 나왔어요',
   // 관심 ETF (MVP-W01)
   INTEREST_ETF_LIMIT_EXCEEDED: '관심 ETF는 30개까지 담을 수 있어요',
+  // 투자 스타일 테스트 제출 (MVP-T04 보충). 화면은 [다시 하기]를 함께 보여준다
+  RISK_PROFILE_QUESTION_VERSION_CHANGED: '문항이 바뀌었어요. 처음부터 다시 해 주세요',
+  RISK_PROFILE_ATTEMPT_CONFLICT: '결과를 불러오지 못했어요. 처음부터 다시 해 주세요',
+  RISK_PROFILE_ATTEMPT_EXPIRED:
+    '결과를 다시 불러올 수 있는 시간이 지났어요. 처음부터 다시 해 주세요',
   // 커뮤니티 (MVP-C02). 삭제된 글에 댓글 쓰기·수정·삭제 시에도 같은 코드가 나온다
   POST_NOT_FOUND: '찾을 수 없는 글이에요',
 }

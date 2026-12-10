@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.etf.riskprofile.RiskProfileResultMapper">
+
+	<sql id="logColumns">
+		attempt_id, member_id, result_id, answers, profile_type, investment_period, interest_topic, risk_limit,
+		question_version, created_at
+	</sql>
+
+	<select id="findLog" resultType="com.ssafy.etf.riskprofile.RiskProfileResponseLogRow">
+		SELECT <include refid="logColumns"/> FROM risk_profile_response_log WHERE attempt_id = #{attemptId}
+	</select>
+
+	<!-- 같은 시도의 동시 요청이 UNIQUE에 걸린 뒤, 먼저 커밋된 행을 읽는다(MVP-T04 보충) -->
+	<select id="findLogForShare" resultType="com.ssafy.etf.riskprofile.RiskProfileResponseLogRow">
+		SELECT <include refid="logColumns"/> FROM risk_profile_response_log WHERE attempt_id = #{attemptId}
+		FOR SHARE
+	</select>
+
+	<insert id="insertLog">
+		INSERT INTO risk_profile_response_log
+			(attempt_id, member_id, result_id, answers, profile_type, investment_period, interest_topic, risk_limit,
+			 question_version, entry_path, channel, created_at)
+		VALUES (#{attemptId}, #{memberId}, #{resultId}, #{answers}, #{score.profileType}, #{score.investmentPeriod},
+			#{score.interestTopic}, #{score.riskLimit}, #{questionVersion}, #{entryPath}, #{channel}, #{createdAt})
+	</insert>
+
+	<insert id="insertGuestResult">
+		INSERT INTO risk_profile_guest_result
+			(result_id, profile_type, investment_period, interest_topic, answers, question_version, completed_at,
+			 created_at)
+		VALUES (#{resultId}, #{score.profileType}, #{score.investmentPeriod}, #{score.interestTopic}, #{answers},
+			#{questionVersion}, #{completedAt}, #{completedAt})
+	</insert>
+
+	<insert id="upsertMemberResult">
+		INSERT INTO risk_profile_result
+			(member_id, profile_type, investment_period, interest_topic, answers, question_version, completed_at,
+			 version)
+		VALUES (#{memberId}, #{score.profileType}, #{score.investmentPeriod}, #{score.interestTopic}, #{answers},
+			#{questionVersion}, #{completedAt}, 1)
+		ON DUPLICATE KEY UPDATE
+			profile_type = VALUES(profile_type),
+			investment_period = VALUES(investment_period),
+			interest_topic = VALUES(interest_topic),
+			answers = VALUES(answers),
+			question_version = VALUES(question_version),
+			completed_at = VALUES(completed_at),
+			version = version + 1
+	</insert>
+</mapper>

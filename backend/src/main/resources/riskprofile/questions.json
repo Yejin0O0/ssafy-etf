@@ -1,5 +1,6 @@
 {
   "questionVersion": 1,
+  "axisReasons": {},
   "questions": [
     { "questionId": "q01", "axis": "SWING", "text": "주문한 택배에 '배송 지연'이 떴어요", "options": [
       { "optionId": "q01-1", "text": "바로 문의 넣고 수시로 조회한다", "side": "S" },

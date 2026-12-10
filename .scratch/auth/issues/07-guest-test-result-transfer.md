@@ -36,6 +36,7 @@ _blocked_by: [03, "#16", "#74", 17]
 - [ ] 확정 거부되면 계정 결과는 그대로이고 저장할 수 없다는 안내가 나오며 이전용 resultId가 지워진다.
 - [ ] claim이 실패해도 로그인 상태는 유지된다.
 - [ ] claim 요청 본문에 결과 값(유형, 답변 등)이 없다.
+- [ ] 매일 한 번 `risk_profile_guest_result`에서 `created_at`(이전한 행은 `claimed_at`)이 24시간 지난 행을 지운다(ERD 3-1). 응답 로그는 지우지 않는다. 이를 위해 `risk_profile_guest_result(created_at)` 인덱스를 추가한다(PR #104 리뷰).
 
 ## Comments
 

@@ -16,7 +16,7 @@ import com.ssafy.etf.support.ApiSliceTest;
  * 투자성향 테스트 문항 조회 API (MVP-T02). 실제 문항 리소스로 응답 모양을 확인한다.
  */
 @ApiSliceTest(RiskProfileQuestionController.class)
-@Import(RiskProfileQuestionService.class)
+@Import({RiskProfileQuestionService.class, RiskProfileConfig.class})
 class RiskProfileQuestionControllerTest {
 
 	@Autowired
