@@ -36,7 +36,7 @@ _blocked_by: ["#95", "#96"]
 - `POST /api/v1/risk-profiles/results`에 시도 ID, 문항 버전, 문항별 답, 진입 경로 `home`을 보낸다. 로그인 상태면 토큰을 함께 보낸다.
 - 응답을 받지 못하면(네트워크 오류·시간 초과) 같은 시도 ID와 같은 답으로 다시 보낼 수 있게 [다시 보내기]를 보여 준다.
 - 409 `RISK_PROFILE_QUESTION_VERSION_CHANGED`: '문항이 바뀌었어요. 처음부터 다시 해 주세요'와 [다시 하기](시작 화면, 새 시도).
-- 410 `RISK_PROFILE_ATTEMPT_EXPIRED`·409 `RISK_PROFILE_ATTEMPT_CONFLICT`: 다시 테스트하도록 안내한다.
+- 410 `RISK_PROFILE_ATTEMPT_EXPIRED`·409 `RISK_PROFILE_ATTEMPT_CONFLICT`: 다시 테스트하도록 안내한다. 이 두 코드는 #96(PR #104)에서 API 규약에 들어간다. 이슈로 올릴 때 #96 머지 뒤 이름을 다시 확인한다.
 - 성공하면 결과를 탭에 두고 `/test/result`(04)로 간다. 비회원이면 결과와 `resultId`를 sessionStorage에 보관하고, 회원 결과는 넣지 않는다(04). sessionStorage 읽기·쓰기는 한 모듈에서 맡는다(ADR 0018). auth/07(결과 저장 선택)과 etf-recommendation/07(비회원 카드 요청에 결과 다섯 값을 실음)이 같은 모듈을 읽는다.
 
 ## 수용 기준

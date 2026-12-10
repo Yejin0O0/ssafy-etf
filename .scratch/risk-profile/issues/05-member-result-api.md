@@ -23,7 +23,7 @@ _blocked_by: ["#96"]
   - 위험 한도와 근거 문장은 저장하지 않으므로 유형과 투자 기간으로 다시 만든다(#96 재전송과 같은 방식).
   - 저장된 문항 버전이 지금과 다르면 근거 문장은 `null`이고 버전이 바뀌었음을 표시한다(MVP-T06).
   - `version`은 결과 이전(auth/07) 때 '사용자가 확인한 계정 결과의 버전'으로 보낸다.
-- 결과가 없으면 404 `RISK_PROFILE_RESULT_NOT_FOUND`다. 성공 응답에 래퍼를 두지 않는 규약([ADR 0011](../../../docs/adr/0011-no-success-response-wrapper.md))이라 200에 빈 결과를 담을 자리가 없다. FE는 이 코드를 "테스트 결과 없음"으로 다룬다(오류 안내를 띄우지 않는다). 오류 코드는 API 규약과 FE `errorMessages.ts`에 더한다.
+- 결과가 없으면 404 `RISK_PROFILE_RESULT_NOT_FOUND`다. 성공 응답에 래퍼를 두지 않는 규약([ADR 0011](../../../docs/adr/0011-no-success-response-wrapper.md))이라 200에 빈 결과를 담을 자리가 없다. FE는 이 코드를 "테스트 결과 없음"으로 다룬다(오류 안내를 띄우지 않는다, 06). 처리 중 탈퇴한 회원의 404 `MEMBER_NOT_FOUND`와는 오류 코드로 구분한다. 오류 코드는 API 규약과 FE `errorMessages.ts`에 더한다.
 - 토큰이 없으면 401 `UNAUTHORIZED`, 만료면 401 `AUTH_TOKEN_EXPIRED`.
 
 ## 수용 기준

@@ -22,11 +22,15 @@ _blocked_by: [03, 04]
 
 - `event_log` 테이블을 Flyway로 만든다(ERD 3-2).
 - 이벤트 기록 API `POST /api/v1/risk-profiles/events`. 인증 선택이고 회원 ID는 저장하지 않는다.
-  - 테스트 시작: 시도 ID, 진입 경로(`home`/`share`), `ref`
-  - 결과 도달: 시도 ID
-  - 공유 클릭: 채널(`share`/`copy`)
-  - 공유 화면 조회: `ref`
-  - ETF 후보 클릭: 종목코드
+  - 테스트 시작 `test_start`: 시도 ID, 진입 경로(`home`/`share`), `ref`
+  - 결과 도달 `result_reached`: 시도 ID
+  - 공유 클릭 `share_click`: 공유 방식(`share`/`copy`, 칼럼 `share_channel`). 유입 채널(`channel`, 받는 쪽)과 다른 값이다.
+  - 공유 화면 조회 `share_view`: `ref`
+  - ETF 후보 클릭 `candidate_click`: 종목코드
+- 값 확인(로그인 없이 부를 수 있어 지표를 부풀리지 못하게):
+  - 결과 도달은 `risk_profile_response_log`에 그 `attempt_id`가 있을 때만 남긴다.
+  - ETF 후보 클릭은 있는 종목코드일 때만 남긴다.
+  - 확인에 걸린 요청은 남기지 않고 400 `INVALID_INPUT`이다.
 - 같은 시도의 시작·결과 도달이 다시 오면 새 행을 만들지 않고 성공으로 돌려준다.
 - 완료율과 공유 전환율(전체, `ref=share`, `ref=copy`)을 기간으로 계산하는 관리 API `GET /api/v1/admin/risk-profile-metrics?from=&to=`를 둔다. `/api/v1/admin`은 ADMIN만 쓴다(API 규약). 화면은 없고, 분모가 0이면 집계 불가(`null`)로 돌려준다.
 
@@ -42,6 +46,8 @@ _blocked_by: [03, 04]
 - [ ] 같은 시도의 시작을 두 번 보내도 행은 하나다.
 - [ ] 제출 뒤 결과 화면이 뜨면 결과 도달이 하나 남는다. 새로고침이나 다시 보기로는 늘지 않는다.
 - [ ] 이벤트 행에 회원 ID가 없다.
+- [ ] 제출되지 않은 시도 ID의 결과 도달, 없는 종목코드의 후보 클릭은 남지 않는다.
+- [ ] 공유 클릭의 공유 방식은 `share_channel`에 들어간다.
 - [ ] 공유 클릭·공유 화면 조회·ETF 후보 클릭은 시도 ID 없이 여러 번 남을 수 있다.
 - [ ] 완료율 = 결과 도달 ÷ 시작 × 100이 기간별로 계산된다.
 - [ ] 공유 전환율 = 진입 경로가 공유인 시작 ÷ 공유 화면 조회 × 100이 전체·`share`·`copy`별로 계산된다. `ref`가 없거나 모르는 공유 화면 조회는 전체에만 들어간다.
