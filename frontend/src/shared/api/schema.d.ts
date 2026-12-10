@@ -52,6 +52,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/risk-profiles/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 투자 성향 테스트 제출·채점
+         * @description 답을 채점해 유형·추천 조건·축별 판정을 돌려주고 응답 로그와 결과를 저장한다. 인증 선택: 토큰이 없으면 비회원(임시 결과와 resultId), 있으면 회원 결과를 덮어쓴다. 같은 시도 ID·같은 답을 다시 보내면 첫 결과를 그대로 준다
+         */
+        post: operations["submitRiskProfileResult"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/signup": {
         parameters: {
             query?: never;
@@ -581,6 +601,87 @@ export interface components {
             /** Format: date-time */
             addedAt: string;
         };
+        RiskProfileAnswer: {
+            /** @example q01 */
+            questionId: string;
+            /** @example q01-1 */
+            optionId: string;
+        };
+        RiskProfileResultSubmitRequest: {
+            /**
+             * @description 시도 ID(UUID). 시작할 때마다 새로 만들고, 결과를 받지 못해 다시 보낼 때는 같은 값을 쓴다
+             * @example 6f1c2a4e-8b7d-4c3a-9e2f-1a2b3c4d5e6f
+             */
+            attemptId: string;
+            /**
+             * Format: int32
+             * @description 문항 조회에서 받은 문항 버전
+             * @example 1
+             */
+            questionVersion: number;
+            /** @description 11문항의 답 */
+            answers: components["schemas"]["RiskProfileAnswer"][];
+            /**
+             * @description 진입 경로
+             * @enum {string}
+             */
+            entryPath: "home" | "share";
+            /**
+             * @description 유입 채널. 공유 링크의 ref, 없으면 생략
+             * @enum {string|null}
+             */
+            channel?: "share" | "copy" | null;
+        };
+        RiskProfileAxisItem: {
+            /**
+             * @description SWING 가격이 출렁일 때, BASKET 담는 방식, PAYOUT 받는 방식
+             * @enum {string}
+             */
+            axis: "SWING" | "BASKET" | "PAYOUT";
+            /**
+             * @description 판정값
+             * @enum {string}
+             */
+            side: "S" | "D" | "M" | "T" | "I" | "G";
+            /** @description 축별 근거 문장. 콘텐츠가 정해지기 전에는 null */
+            reason?: string | null;
+        };
+        RiskProfileResultResponse: {
+            /**
+             * @description 비회원 임시 결과의 ID. 로그인 뒤 계정에 저장할 때 쓴다. 회원이면 null
+             * @example 0b6e1f2a-1111-4222-8333-944455556666
+             */
+            resultId?: string | null;
+            /**
+             * @description 투자 성향 유형 코드
+             * @example S-M-I
+             */
+            profileType: string;
+            /**
+             * @description 투자 기간: 1년 안 / 1~3년 / 3년+
+             * @example 1년 안
+             */
+            investmentPeriod: string;
+            /**
+             * @description 관심 분야: 반도체 / AI·기술 / 2차전지 / 상관없음
+             * @example 반도체
+             */
+            interestTopic: string;
+            /**
+             * Format: int32
+             * @description 위험 한도(위험 수준 1~6). 1이 가장 위험하다. 비교는 isWithinRiskLimit로만 한다
+             * @example 4
+             */
+            riskLimit: number;
+            /**
+             * Format: int32
+             * @description 채점한 문항 버전
+             * @example 1
+             */
+            questionVersion: number;
+            /** @description 흔들림-담는 방식-받는 방식 순 */
+            axes: components["schemas"]["RiskProfileAxisItem"][];
+        };
         SignupRequest: {
             /** @description 이메일 인증 코드 확인에서 받은 인증 증표 */
             verificationProof?: string;
@@ -1109,6 +1210,66 @@ export interface operations {
             };
             /** @description ETF_NOT_FOUND, MEMBER_NOT_FOUND */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    submitRiskProfileResult: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RiskProfileResultSubmitRequest"];
+            };
+        };
+        responses: {
+            /** @description 채점 성공 (같은 시도의 재전송이면 첫 결과) */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RiskProfileResultResponse"];
+                };
+            };
+            /** @description INVALID_INPUT, MALFORMED_REQUEST */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description RISK_PROFILE_QUESTION_VERSION_CHANGED, RISK_PROFILE_ATTEMPT_CONFLICT */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description RISK_PROFILE_ATTEMPT_EXPIRED */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -10,6 +10,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import com.ssafy.etf.global.exception.BusinessException;
+
 /**
  * 채점과 위험 한도 (MVP-T04, design/risk-level.md 2절, risk-profile-content.md 1절).
  */
@@ -77,6 +79,25 @@ class RiskProfileScoringTest {
 		assertThat(score.axes()).extracting(RiskProfileScore.Axis::axis, RiskProfileScore.Axis::side)
 			.containsExactly(tuple("SWING", "D"), tuple("BASKET", "T"), tuple("PAYOUT", "I"));
 		assertThat(score.axes()).extracting(RiskProfileScore.Axis::reason).containsOnlyNulls();
+	}
+
+	@Test
+	@DisplayName("저장한 유형과 답으로 다시 만든 결과는 채점 결과와 같다")
+	void restoreMatchesScore() {
+		Map<String, String> answers = answers(2, 2, 2, 2, 2, 2, 2, 1, 2, 2, 3);
+
+		assertThat(questions.restore("D-T-G", answers)).isEqualTo(questions.score(answers));
+	}
+
+	@Test
+	@DisplayName("그사이 보조 문항 선택지가 없어져 다시 만들 수 없으면 RISK_PROFILE_ATTEMPT_EXPIRED다")
+	void restoreWithRemovedOption() {
+		Map<String, String> answers = answers(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1);
+		answers.put("q10", "q10-9");
+
+		assertThatThrownBy(() -> questions.restore("S-M-I", answers)).isInstanceOf(BusinessException.class)
+			.extracting(e -> ((BusinessException)e).getErrorCode())
+			.isEqualTo(RiskProfileErrorCode.RISK_PROFILE_ATTEMPT_EXPIRED);
 	}
 
 	/** 문항마다 고른 선택지 순번 (q01~q11) */

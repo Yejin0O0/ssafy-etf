@@ -1,0 +1,106 @@
+package com.ssafy.etf.riskprofile;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.TreeMap;
+import java.util.UUID;
+
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.ssafy.etf.global.exception.BusinessException;
+
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 투자성향 테스트 제출·채점 (MVP-T04, MVP-T10, MVP-T12 저장).
+ */
+@Service
+public class RiskProfileResultService {
+
+	/** 재전송으로 결과를 복구할 수 있는 기간 (MVP-T04 보충) */
+	static final Duration RECOVERY_PERIOD = Duration.ofHours(24);
+
+	private static final JsonMapper JSON = JsonMapper.builder().build();
+
+	private final RiskProfileQuestions questions = RiskProfileQuestions.load();
+	private final RiskProfileResultMapper riskProfileResultMapper;
+	private final Clock clock;
+
+	public RiskProfileResultService(RiskProfileResultMapper riskProfileResultMapper, Clock clock) {
+		this.riskProfileResultMapper = riskProfileResultMapper;
+		this.clock = clock;
+	}
+
+	/**
+	 * 답을 채점하고 응답 로그와 결과를 한 트랜잭션에서 저장한다. 비회원이면 임시 결과를, 회원이면 회원 결과를 덮어쓴다. 같은 시도의
+	 * 재전송과 동시 요청에는 첫 결과를 그대로 돌려주고 아무것도 새로 저장하지 않는다.
+	 *
+	 * @param memberId 회원 ID. 비회원이면 null
+	 * @throws BusinessException 같은 시도에 다른 답이나 다른 제출자면 {@code RISK_PROFILE_ATTEMPT_CONFLICT}, 복구 기간이
+	 *     지났으면 {@code RISK_PROFILE_ATTEMPT_EXPIRED}. 새 제출의 검증 실패는 {@link RiskProfileQuestions#validate}
+	 */
+	@Transactional
+	public RiskProfileSubmitResult submit(Long memberId, RiskProfileSubmission submission) {
+		Map<String, String> submitted = toMap(submission);
+		var existing = riskProfileResultMapper.findLog(submission.attemptId());
+		if (existing.isPresent()) {
+			return resend(existing.get(), memberId, submitted);
+		}
+		Map<String, String> answers = questions.validate(submission.questionVersion(), submission.answers());
+		RiskProfileScore score = questions.score(answers);
+		LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+		String resultId = memberId == null ? UUID.randomUUID().toString() : null;
+		String answersJson = JSON.writeValueAsString(new TreeMap<>(answers));
+		try {
+			riskProfileResultMapper.insertLog(submission.attemptId(), memberId, resultId, answersJson,
+				score.profileType(), submission.questionVersion(), submission.entryPath(), submission.channel(), now);
+		} catch (DuplicateKeyException ex) {
+			// 같은 시도의 동시 요청이 먼저 저장했다
+			return resend(riskProfileResultMapper.findLogForShare(submission.attemptId()).orElseThrow(), memberId,
+				submitted);
+		}
+		if (memberId == null) {
+			riskProfileResultMapper.insertGuestResult(resultId, score, answersJson, submission.questionVersion(), now);
+		} else {
+			riskProfileResultMapper.upsertMemberResult(memberId, score, answersJson, submission.questionVersion(),
+				now);
+		}
+		return new RiskProfileSubmitResult(resultId, submission.questionVersion(), score);
+	}
+
+	private RiskProfileSubmitResult resend(RiskProfileResponseLogRow log, Long memberId,
+		Map<String, String> submitted) {
+		Map<String, String> stored = JSON.readValue(log.answers(),
+			JSON.getTypeFactory().constructMapType(Map.class, String.class, String.class));
+		if (!Objects.equals(log.memberId(), memberId) || !stored.equals(submitted)) {
+			throw new BusinessException(RiskProfileErrorCode.RISK_PROFILE_ATTEMPT_CONFLICT,
+				"같은 시도 ID로 다른 답이나 다른 제출자의 요청이 왔습니다.");
+		}
+		Instant submittedAt = log.createdAt().toInstant(ZoneOffset.UTC);
+		if (!clock.instant().isBefore(submittedAt.plus(RECOVERY_PERIOD))) {
+			throw new BusinessException(RiskProfileErrorCode.RISK_PROFILE_ATTEMPT_EXPIRED,
+				"첫 제출 뒤 24시간이 지나 결과를 복구할 수 없습니다.");
+		}
+		return new RiskProfileSubmitResult(log.resultId(), log.questionVersion(),
+			questions.restore(log.profileType(), stored));
+	}
+
+	/** 재전송 비교용. 같은 문항이 두 번 오면 다른 답으로 본다 */
+	private static Map<String, String> toMap(RiskProfileSubmission submission) {
+		Map<String, String> answers = new LinkedHashMap<>();
+		for (RiskProfileAnswer answer : submission.answers()) {
+			if (answers.put(answer.questionId(), answer.optionId()) != null) {
+				answers.put(answer.questionId(), null);
+			}
+		}
+		return answers;
+	}
+}

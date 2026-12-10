@@ -302,6 +302,8 @@ FE가 재발급할지, 로그아웃할지 구분할 수 있도록 401을 나눠 
 | `AUTH_VERIFICATION_PROOF_EXPIRED` | 410 | 가입에 낸 이메일 인증 증표가 없거나, 만료됐거나, 이미 썼거나, 새 코드 발송으로 무효(MVP-A01). 이유를 구분하지 않는다 |
 | `AUTH_KAKAO_SIGNUP_EXPIRED` | 410 | 카카오 가입용 쿠키가 없거나 만료됐거나, 다른 카카오 인증으로 바뀜(MVP-A01). FE는 로그인 화면으로 보내 카카오 로그인부터 다시 하게 한다 |
 | `RISK_PROFILE_QUESTION_VERSION_CHANGED` | 409 | 제출의 문항 버전이 지금 문항 버전과 다름. 다시 테스트하도록 안내한다(MVP-T04 보충) |
+| `RISK_PROFILE_ATTEMPT_CONFLICT` | 409 | 같은 시도 ID로 다른 답이 오거나 다른 제출자(다른 회원, 회원↔비회원)가 보냄. 첫 결과를 돌려주지 않는다(MVP-T04 보충) |
+| `RISK_PROFILE_ATTEMPT_EXPIRED` | 410 | 첫 제출 뒤 24시간이 지난 시도의 재전송. 새 제출로 처리하지 않고 다시 테스트하도록 안내한다(MVP-T04 보충) |
 | `INTEREST_ETF_LIMIT_EXCEEDED` | 409 | 관심 ETF 30개 초과(MVP-W01). 이미 담은 ETF를 다시 추가하는 것은 오류가 아니다(멱등) |
 | `POST_NOT_FOUND` | 404 | 커뮤니티 글이 없거나 삭제됨. 삭제된 글의 댓글 작성·수정·삭제도 같은 코드다(MVP-C02, MVP-C05~C09 공통) |
 
