@@ -10,6 +10,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 
+import com.ssafy.etf.global.exception.BusinessException;
+import com.ssafy.etf.global.exception.CommonErrorCode;
+
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -69,10 +72,45 @@ public record RiskProfileQuestions(int questionVersion, List<Question> questions
 	}
 
 	/**
+	 * 제출을 검증한다 (MVP-T04 보충: 문항 버전과 제출 검증). 지금 문항 버전 하나만 채점한다.
+	 *
+	 * @return 문항 ID → 선택지 ID
+	 * @throws BusinessException 문항 버전이 다르면 {@code RISK_PROFILE_QUESTION_VERSION_CHANGED}. 빠진 문항, 같은 문항 두 번, 그 문항의
+	 *     선택지가 아닌 답이면 {@code INVALID_INPUT}
+	 */
+	public Map<String, String> validate(int submittedVersion, List<RiskProfileAnswer> answers) {
+		if (submittedVersion != questionVersion) {
+			throw new BusinessException(RiskProfileErrorCode.RISK_PROFILE_QUESTION_VERSION_CHANGED,
+				"문항 버전이 %d이 아니라 %d입니다.".formatted(questionVersion, submittedVersion));
+		}
+		Map<String, String> byQuestion = new LinkedHashMap<>();
+		for (RiskProfileAnswer answer : answers) {
+			Question question = questions.stream()
+				.filter(candidate -> candidate.questionId().equals(answer.questionId()))
+				.findFirst()
+				.orElseThrow(() -> invalid("없는 문항입니다: " + answer.questionId()));
+			if (question.options().stream().noneMatch(option -> option.optionId().equals(answer.optionId()))) {
+				throw invalid(answer.questionId() + "의 선택지가 아닙니다: " + answer.optionId());
+			}
+			if (byQuestion.putIfAbsent(answer.questionId(), answer.optionId()) != null) {
+				throw invalid("같은 문항에 답이 두 번 왔습니다: " + answer.questionId());
+			}
+		}
+		if (byQuestion.size() != questions.size()) {
+			throw invalid("모든 문항에 답해야 합니다.");
+		}
+		return byQuestion;
+	}
+
+	private static BusinessException invalid(String detail) {
+		return new BusinessException(CommonErrorCode.INVALID_INPUT, detail);
+	}
+
+	/**
 	 * 답을 채점한다 (MVP-T04). 축마다 3문항 다수결이고, 흔들림 축은 q03이 S('잘 모르겠다' 포함)면 S다. 보조 문항은 유형을 바꾸지 않고
 	 * 투자 기간·관심 분야가 된다. 위험 한도 = max(유형 한도, 기간 한도)다.
 	 *
-	 * @param answers 문항 ID → 선택지 ID. 11문항이 모두 이 문항의 선택지로 있다고 본다
+	 * @param answers 문항 ID → 선택지 ID. 11문항이 모두 이 문항의 선택지로 있다고 본다(검증은 {@link #validate})
 	 */
 	public RiskProfileScore score(Map<String, String> answers) {
 		Map<String, Integer> sideVotes = new LinkedHashMap<>();
