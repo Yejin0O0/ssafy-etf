@@ -17,7 +17,7 @@ public record MyInfoResponse(
 	@Schema(requiredMode = RequiredMode.REQUIRED, example = "1") long memberId,
 	@Schema(requiredMode = RequiredMode.REQUIRED, example = "투자자") String nickname,
 	@Schema(requiredMode = RequiredMode.REQUIRED) LoginType loginType,
-	@Schema(requiredMode = RequiredMode.REQUIRED, nullable = true, description = "이메일 계정만 있다. 카카오 계정이면 null", example = "user@example.com") String email,
+	@Schema(requiredMode = RequiredMode.REQUIRED, nullable = true, description = "카카오 계정이면 null") String email,
 	@Schema(requiredMode = RequiredMode.REQUIRED) long followerCount,
 	@Schema(requiredMode = RequiredMode.REQUIRED) long followingCount) {
 

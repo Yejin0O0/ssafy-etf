@@ -780,10 +780,7 @@ export interface components {
             nickname: string;
             /** @enum {string} */
             loginType: "EMAIL" | "KAKAO";
-            /**
-             * @description 이메일 계정만 있다. 카카오 계정이면 null
-             * @example user@example.com
-             */
+            /** @description 카카오 계정이면 null */
             email: string | null;
             /** Format: int64 */
             followerCount: number;
