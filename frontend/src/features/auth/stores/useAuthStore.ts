@@ -4,6 +4,7 @@ import { computed, onScopeDispose, ref } from 'vue'
 import { ApiError, createAuthCanceledError, isRequestCanceled, NetworkError } from '@/shared/api'
 import { refreshAccessToken } from '../api/authApi'
 import {
+  blockAuthSessionRestore,
   announceAuthSessionChange,
   announceAuthSessionLogout,
   getAuthSessionKey,
@@ -58,6 +59,7 @@ export const useAuthStore = defineStore('auth', () => {
         loggedOutSession !== getAuthSessionKey(sessionRevision.value)
       )
         return
+      if (loggedOutSession !== undefined) blockAuthSessionRestore(sessionRevision.value)
       if (memberBeforeChange === undefined) memberBeforeChange = memberIdOf(accessToken.value)
       // 알림 전에 시작한 요청 결과는 세대가 바뀌어 버려진다
       generation.value++
@@ -154,8 +156,9 @@ export const useAuthStore = defineStore('auth', () => {
     return data.accessToken
   }
 
-  // 메모리의 로그인 상태만 버린다. 서버 로그아웃과 캐시 정리·화면 이동은 useLogout이 한다
+  // 자동 복원을 차단하고 메모리 로그인을 버린다. 서버 로그아웃과 캐시 정리·화면 이동은 useLogout이 한다
   function logout() {
+    blockAuthSessionRestore(sessionRevision.value)
     memberBeforeChange = undefined
     generation.value++
     accessToken.value = null

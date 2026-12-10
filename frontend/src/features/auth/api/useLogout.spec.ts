@@ -75,6 +75,22 @@ describe('useLogout', () => {
     expect(push).toHaveBeenCalledWith('/')
   })
 
+  it('실패한 로그아웃 뒤 새 저장소의 복원도 같은 쿠키를 재발급하지 않는다', async () => {
+    const post = vi.spyOn(http, 'post').mockRejectedValue(new ApiError(0, 'NETWORK_ERROR', []))
+    await logout.mutateAsync()
+    post.mockClear()
+    post.mockResolvedValue({ data: { accessToken: 'still-valid-cookie' } })
+    setActivePinia(createPinia())
+    const reloaded = useAuthStore()
+    await reloaded.restore()
+    expect(reloaded.isLoggedIn).toBe(false)
+    expect(post).not.toHaveBeenCalled()
+    // 명시적으로 다시 로그인하면 새 표식의 쿠키를 복원할 수 있다.
+    markAuthSessionChanged()
+    await reloaded.restore()
+    expect(reloaded.isLoggedIn).toBe(true)
+  })
+
   it('로그아웃이 세션 잠금을 기다리는 사이 다른 로그인으로 바뀌면 그 로그인을 끝내거나 지우지 않는다', async () => {
     const post = vi.spyOn(http, 'post').mockResolvedValue({ status: 204 })
     const auth = useAuthStore()

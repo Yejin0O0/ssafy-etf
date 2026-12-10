@@ -39,6 +39,33 @@ export function getAuthSessionKey(revision: string): string {
   return sessionKey
 }
 
+const RESTORE_BLOCKED_SESSION = 'etf-auth-restore-blocked-session'
+let locallyBlockedSession: string | undefined
+
+/** 서버 응답과 무관하게 사용자가 끝낸 로그인은 자동 재발급하지 않는다. */
+export function blockAuthSessionRestore(revision: string) {
+  const key = getAuthSessionKey(revision)
+  // 이전 로그인의 늦은 알림이 새 로그인의 차단 표식을 덮어쓰지 않는다.
+  if (key !== getAuthSessionKey(getAuthSessionRevision())) return
+  try {
+    window.localStorage.setItem(RESTORE_BLOCKED_SESSION, key)
+  } catch {
+    // 저장소가 막힌 경우 이 탭에서는 로그아웃 의도를 유지한다.
+    locallyBlockedSession = key
+  }
+}
+
+export function isAuthSessionRestoreBlocked(): boolean {
+  const key = getAuthSessionKey(getAuthSessionRevision())
+  try {
+    return (
+      window.localStorage.getItem(RESTORE_BLOCKED_SESSION) === key || locallyBlockedSession === key
+    )
+  } catch {
+    return locallyBlockedSession === key
+  }
+}
+
 const listeners = new Set<(loggedOutSession?: string) => void>()
 let channel: BroadcastChannel | undefined
 let pending: Promise<unknown> = Promise.resolve()

@@ -1,6 +1,11 @@
 import type { components } from '@/shared/api/schema'
 import { ApiError, apiPath, http } from '@/shared/api'
-import { getAuthSessionRevision, markAuthSessionChanged, withAuthSessionLock } from './authSession'
+import {
+  getAuthSessionRevision,
+  isAuthSessionRestoreBlocked,
+  markAuthSessionChanged,
+  withAuthSessionLock,
+} from './authSession'
 
 export type SignupRequest = components['schemas']['SignupRequest']
 export type LoginRequest = components['schemas']['LoginRequest']
@@ -101,7 +106,9 @@ export async function refreshAccessToken(
   onSessionRevision?: (revision: string) => void,
 ): Promise<AccessTokenResponse> {
   return withAuthSessionLock(async () => {
+    if (isAuthSessionRestoreBlocked()) throw new ApiError(401, 'AUTH_REFRESH_INVALID', [])
     const { data } = await http.post<AccessTokenResponse>(apiPath('post', '/api/v1/auth/refresh'))
+    if (isAuthSessionRestoreBlocked()) throw new ApiError(401, 'AUTH_REFRESH_INVALID', [])
     // 다음 로그인에 잠금을 넘기기 전에 이 응답의 쿠키와 연결된 표식을 확보한다.
     onSessionRevision?.(getAuthSessionRevision())
     return data
