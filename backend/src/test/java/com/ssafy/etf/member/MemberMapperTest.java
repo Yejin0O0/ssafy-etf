@@ -84,16 +84,16 @@ class MemberMapperTest {
 	@Test
 	@DisplayName("내 정보에 회원 ID와 내 팔로워 수·팔로잉 수가 담긴다")
 	void findsMyInfoWithFollowCounts() {
-		long me = insertMember("나");
+		long me = insertMember("내정보회원");
 		memberMapper.insertLocalAccount(me, "me@example.com", "hash", NOW);
-		long a = insertMember("회원가");
-		long b = insertMember("회원나");
-		followMapper.insertFollow(a, me, NOW);
-		followMapper.insertFollow(b, me, NOW);
-		followMapper.insertFollow(me, a, NOW);
+		long follower1 = insertMember("회원가");
+		long follower2 = insertMember("회원나");
+		followMapper.insertFollow(follower1, me, NOW);
+		followMapper.insertFollow(follower2, me, NOW);
+		followMapper.insertFollow(me, follower1, NOW);
 
 		assertThat(memberMapper.findMyInfo(me))
-			.contains(new MyInfo(me, "나", LoginType.EMAIL, "me@example.com", 2, 1));
+			.contains(new MyInfo(me, "내정보회원", LoginType.EMAIL, "me@example.com", 2, 1));
 	}
 
 	private long insertMember(String nickname) {
