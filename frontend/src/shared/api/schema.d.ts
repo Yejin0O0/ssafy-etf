@@ -216,6 +216,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/risk-profiles/questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 투자 성향 테스트 문항 조회
+         * @description 요청마다 판정 문항과 그 선택지를 섞어 준다. '잘 모르겠다'(q03-3)는 맨 아래, 보조 문항 q10·q11은 마지막이고 선택지를 섞지 않는다. FE는 받은 순서대로 보여 주고 한 시도 동안 다시 조회하지 않는다
+         */
+        get: operations["listRiskProfileQuestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/posts": {
         parameters: {
             query?: never;
@@ -635,6 +655,28 @@ export interface components {
         VerificationProofResponse: {
             /** @description 인증 증표. 30분 동안 한 번 가입에 쓸 수 있다 */
             verificationProof?: string;
+        };
+        RiskProfileOptionItem: {
+            /** @example q01-1 */
+            optionId: string;
+            text: string;
+        };
+        RiskProfileQuestionItem: {
+            /** @example q01 */
+            questionId: string;
+            text: string;
+            /** @description 표시 순서 */
+            options: components["schemas"]["RiskProfileOptionItem"][];
+        };
+        RiskProfileQuestionListResponse: {
+            /**
+             * Format: int32
+             * @description 문항 버전. 제출할 때 그대로 보낸다
+             * @example 1
+             */
+            questionVersion: number;
+            /** @description 표시 순서. 판정 문항 9개가 섞여 오고 보조 문항 q10·q11이 마지막이다 */
+            items: components["schemas"]["RiskProfileQuestionItem"][];
         };
         PageInfo: {
             /** Format: int32 */
@@ -1436,6 +1478,26 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    listRiskProfileQuestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 조회 성공 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RiskProfileQuestionListResponse"];
                 };
             };
         };
