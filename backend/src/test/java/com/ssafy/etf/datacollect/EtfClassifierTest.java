@@ -54,6 +54,50 @@ class EtfClassifierTest {
 	}
 
 	@Nested
+	@DisplayName("테마")
+	class ThemeRule {
+
+		private EtfClassification classifyNamed(String name, String indexName) {
+			return EtfClassifier.classify(new EtfClassificationSource(name, indexName, MARKET_REPRESENTATIVE_PATH,
+				"국내", "0101999", BigDecimal.ONE));
+		}
+
+		@Test
+		@DisplayName("상품명에 테마 키워드 사전 포함어가 있으면 그 테마가 붙는다")
+		void themeFromName() {
+			assertThat(classifyNamed("가짜 반도체", null).themes()).containsExactly("반도체");
+			assertThat(classifyNamed("가짜 전고체 액티브", null).themes()).containsExactly("2차전지");
+			assertThat(classifyNamed("가짜 미국빅테크", null).themes()).containsExactly("AI·기술");
+		}
+
+		@Test
+		@DisplayName("기초지수명에만 포함어가 있어도 테마가 붙는다")
+		void themeFromIndexName() {
+			assertThat(classifyNamed("가짜 ETF", "가짜 필라델피아 지수").themes()).containsExactly("반도체");
+		}
+
+		@Test
+		@DisplayName("영문 포함어는 대소문자를 구분하지 않는다")
+		void englishKeywordIgnoresCase() {
+			assertThat(classifyNamed("가짜 Ai전력", null).themes()).containsExactly("AI·기술");
+			assertThat(classifyNamed("가짜 dram", null).themes()).containsExactly("반도체");
+		}
+
+		@Test
+		@DisplayName("포함어가 여러 테마에 걸리면 테마가 여러 개 붙는다")
+		void multipleThemes() {
+			assertThat(classifyNamed("가짜 AI반도체", "가짜 2차전지 지수").themes())
+				.containsExactly("반도체", "AI·기술", "2차전지");
+		}
+
+		@Test
+		@DisplayName("테마 값에 관심 분야 선택지(반도체 / AI·기술 / 2차전지)가 글자까지 같게 들어 있다")
+		void themeLabelsMatchInterestTopics() {
+			assertThat(Theme.labels()).contains("반도체", "AI·기술", "2차전지");
+		}
+	}
+
+	@Nested
 	@DisplayName("투자 지역")
 	class RegionRule {
 

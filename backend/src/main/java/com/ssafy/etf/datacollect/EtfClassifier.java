@@ -2,6 +2,8 @@ package com.ssafy.etf.datacollect;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
+import java.util.stream.Stream;
 
 /**
  * ETFro 원본 필드와 상품명·기초지수명으로 분류 값을 계산한다(MVP-D02·L03·L06). 규칙의 원본은 {@code docs/data/classification.md}다.
@@ -19,7 +21,7 @@ public final class EtfClassifier {
 		return new EtfClassification(
 			assetPath == null ? null : AssetClass.fromAssetPathHead(assetPath.getFirst()),
 			marketPath == null ? null : Region.fromMarketPath(marketPath),
-			null,
+			Theme.match(Stream.of(source.name(), source.indexName()).filter(Objects::nonNull).toList()),
 			null,
 			null);
 	}
