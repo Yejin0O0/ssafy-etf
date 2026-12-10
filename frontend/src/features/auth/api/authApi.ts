@@ -126,3 +126,13 @@ export async function refreshAccessToken(
     return data
   })
 }
+
+/** 비밀번호 재설정 메일을 요청한다 (MVP-A04). 가입 여부와 관계없이 같은 202다 */
+export async function requestPasswordReset(email: string): Promise<void> {
+  await http.post(apiPath('post', '/api/v1/auth/password-reset-requests'), { email })
+}
+
+/** 링크의 증표로 비밀번호를 바꾼다 (MVP-A04). 로그인시키지 않으므로 인증 상태를 건드리지 않는다 */
+export async function resetPassword(token: string, newPassword: string): Promise<void> {
+  await http.post(apiPath('post', '/api/v1/auth/password-resets'), { token, newPassword })
+}

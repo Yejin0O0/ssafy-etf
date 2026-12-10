@@ -1,0 +1,89 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { ApiError } from '@/shared/api'
+import PasswordResetForm from './PasswordResetForm.vue'
+import { resetPassword } from '../api/authApi'
+
+vi.mock('../api/authApi')
+let wrapper: VueWrapper
+
+const EXPIRED = '링크가 만료됐어요. 다시 요청해 주세요'
+
+afterEach(() => {
+  wrapper?.unmount()
+  vi.resetAllMocks()
+})
+
+function mountForm(token?: string) {
+  const router = createRouter({ history: createMemoryHistory(), routes: [] })
+  wrapper = mount(PasswordResetForm, {
+    props: { token },
+    global: { plugins: [router, [VueQueryPlugin, { queryClient: new QueryClient() }]] },
+  })
+  return wrapper
+}
+
+async function fill(password: string, confirm = password) {
+  await wrapper.find('input[name="newPassword"]').setValue(password)
+  await wrapper.find('input[name="newPasswordConfirm"]').setValue(confirm)
+}
+
+const submitButton = () => wrapper.find('button[type="submit"]')
+
+describe('PasswordResetForm (MVP-A04)', () => {
+  it('새 비밀번호로 바꾸면 토큰과 함께 보내고 reset을 보낸다. 로그인시키지 않는다', async () => {
+    vi.mocked(resetPassword).mockResolvedValue(undefined)
+    mountForm('reset-token')
+    await fill('newpassword2')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(resetPassword).toHaveBeenCalledWith('reset-token', 'newpassword2')
+    expect(wrapper.emitted('reset')).toHaveLength(1)
+  })
+
+  it.each([
+    ['short1a', 'short1a', '8~64자, 영문과 숫자를 함께 넣어 주세요'],
+    ['onlyletters', 'onlyletters', '8~64자, 영문과 숫자를 함께 넣어 주세요'],
+    ['newpassword2', 'newpassword3', '비밀번호가 같지 않아요'],
+  ])(
+    '규칙에 맞지 않거나 확인이 다르면(%s / %s) 안내하고 보내지 않는다',
+    async (pw, confirm, msg) => {
+      mountForm('reset-token')
+      await fill(pw, confirm)
+      expect(wrapper.text()).toContain(msg)
+      expect(submitButton().attributes('disabled')).toBeDefined()
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+      expect(resetPassword).not.toHaveBeenCalled()
+    },
+  )
+
+  it('서버가 규칙 위반(INVALID_INPUT)으로 거절하면 비밀번호 규칙을 안내한다', async () => {
+    vi.mocked(resetPassword).mockRejectedValue(new ApiError(400, 'INVALID_INPUT', []))
+    mountForm('reset-token')
+    await fill('User1@Example.com')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').text()).toContain('이메일과 다른')
+    expect(wrapper.emitted('reset')).toBeUndefined()
+  })
+
+  it('만료·사용됨·무효 링크(410)면 이유를 구분하지 않고 만료 안내와 비밀번호 찾기 버튼을 보여준다', async () => {
+    vi.mocked(resetPassword).mockRejectedValue(new ApiError(410, 'AUTH_PASSWORD_RESET_EXPIRED', []))
+    mountForm('used-token')
+    await fill('newpassword2')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain(EXPIRED)
+    expect(wrapper.find('form').exists()).toBe(false)
+    expect(wrapper.find('a[href="/password/forgot"]').exists()).toBe(true)
+  })
+
+  it('링크에 토큰이 없으면 바로 만료 안내를 보여준다', () => {
+    mountForm(undefined)
+    expect(wrapper.text()).toContain(EXPIRED)
+    expect(wrapper.find('a[href="/password/forgot"]').exists()).toBe(true)
+  })
+})
