@@ -122,6 +122,19 @@ describe('EtfSearchBox (MVP-S01)', () => {
     expect(wrapper.text()).not.toContain('검색 결과가 없어요')
   })
 
+  it('한글을 조합하는 동안에는 이전 검색어의 후보를 보여주지 않는다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue(result(FIVE))
+    const input = await render()
+    await type('미국')
+    expect(wrapper.findAll('[role="option"]')).toHaveLength(5)
+    await input.trigger('compositionstart')
+    ;(input.element as HTMLInputElement).value = '미국채'
+    await input.trigger('input', { isComposing: true })
+    await flushPromises()
+    expect(wrapper.findAll('[role="option"]')).toHaveLength(0)
+    expect(wrapper.text()).not.toContain('검색 결과가 없어요')
+  })
+
   it('빈칸이나 공백만 입력하면 요청하지 않는다', async () => {
     const get = vi.spyOn(http, 'get').mockResolvedValue(result(FIVE))
     await render()

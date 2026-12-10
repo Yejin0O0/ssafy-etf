@@ -26,8 +26,10 @@ watch(searched, (next) => {
 
 // 현재 검색어의 응답이 아직 없으면(조회 중, 한글 첫 글자 조합 중) 결과 없음 대신 찾는 중으로 본다
 const suggestions = useEtfSearchSuggestions(term)
+/** 칸의 글자와 조회한 검색어가 다르다(한글 조합 중). 이전 검색어의 후보는 보이지 않는다 */
+const isStale = computed(() => query.value.trim() !== term.value.trim())
 const items = computed<SearchSuggestion[]>(() =>
-  (suggestions.data.value?.items ?? []).map((etf) => ({
+  (isStale.value ? [] : (suggestions.data.value?.items ?? [])).map((etf) => ({
     id: etf.ticker,
     name: etf.name,
     code: etf.ticker,
@@ -35,7 +37,8 @@ const items = computed<SearchSuggestion[]>(() =>
   })),
 )
 const hasMore = computed(
-  () => (suggestions.data.value?.page.totalCount ?? 0) > ETF_SEARCH_SUGGESTION_SIZE,
+  () =>
+    !isStale.value && (suggestions.data.value?.page.totalCount ?? 0) > ETF_SEARCH_SUGGESTION_SIZE,
 )
 
 function openDetail(item: SearchSuggestion) {
@@ -54,7 +57,7 @@ function search(q: string) {
     v-model="query"
     :suggestions="items"
     :has-more="hasMore"
-    :is-loading="suggestions.isPending.value"
+    :is-loading="suggestions.isPending.value || isStale"
     :is-error="suggestions.isError.value"
     @term="term = $event"
     @select="openDetail"

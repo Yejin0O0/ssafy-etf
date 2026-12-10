@@ -1,4 +1,5 @@
-import { useRouter, type RouteLocationNormalized, type Router } from 'vue-router'
+import { computed, type ComputedRef } from 'vue'
+import { useRoute, useRouter, type RouteLocationNormalized, type Router } from 'vue-router'
 
 /** 라우터마다 지금 이동이 브라우저 뒤로·앞으로가기였는지 */
 const restoring = new WeakMap<Router, () => boolean>()
@@ -64,6 +65,19 @@ export function trackHistoryRestore(router: Router) {
 /** 같은 URL로 여러 번 들어온 기록도 구분한다. 메모리 history에서도 동작한다. */
 export function useHistoryEntryKey(): symbol | undefined {
   return entries.get(useRouter())?.()
+}
+
+/**
+ * 화면을 다시 만들지 않고 같은 화면 안에서 새 기록을 쌓을 때(검색처럼 쿼리만 바꾸는 push) 쓰는
+ * 지금 기록의 식별자. 주소가 바뀔 때마다 다시 읽는다. replace는 같은 기록이라 식별자가 그대로다.
+ */
+export function useCurrentHistoryEntryKey(): ComputedRef<symbol | undefined> {
+  const read = entries.get(useRouter())
+  const route = useRoute()
+  return computed(() => {
+    void route.fullPath
+    return read?.()
+  })
 }
 
 /**

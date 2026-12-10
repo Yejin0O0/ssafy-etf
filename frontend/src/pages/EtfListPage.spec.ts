@@ -267,6 +267,27 @@ describe('ETF 목록 화면', () => {
       expect(router.currentRoute.value.query).toEqual({ q: '채권' })
     })
 
+    it('주소에 검색어가 있으면 일반 목록을 그 검색어로 좁혀 요청한다 (MVP-S02)', async () => {
+      const get = vi.spyOn(http, 'get').mockResolvedValue(page([etf('000001', '테스트ETF 채권')]))
+      await render(`/etfs?q=${encodeURIComponent('채권')}`)
+      expect(get).toHaveBeenCalledWith('/api/v1/etfs', {
+        params: { page: 0, size: 20, sort: 'netAssets,desc', q: '채권' },
+        signal: expect.any(AbortSignal),
+      })
+    })
+
+    it('목록 화면에서 검색하면 그 검색어로 일반 목록을 첫 페이지부터 다시 요청한다', async () => {
+      const get = vi.spyOn(http, 'get').mockResolvedValue(page([etf('000001', '테스트ETF 채권')]))
+      await render()
+      await searchBox().setValue('채권')
+      await searchBox().trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+      expect(get).toHaveBeenLastCalledWith('/api/v1/etfs', {
+        params: { page: 0, size: 20, sort: 'netAssets,desc', q: '채권' },
+        signal: expect.any(AbortSignal),
+      })
+    })
+
     it('검색 중에 검색어를 비우고 Enter를 눌러도 실행된 검색은 그대로다', async () => {
       vi.spyOn(http, 'get').mockResolvedValue(page([etf('000001', '테스트ETF 채권')]))
       const router = await render(`/etfs?q=${encodeURIComponent('채권')}`)
@@ -611,6 +632,27 @@ describe('ETF 목록 화면', () => {
       router.back()
       await flushPromises()
       expect(get).toHaveBeenCalledTimes(4)
+    })
+
+    it('목록 화면에서 검색한 뒤 상세에 갔다가 뒤로가기로 돌아오면 검색 목록을 다시 조회하지 않는다', async () => {
+      const { get } = server()
+      const router = await render()
+      await wrapper.get('header input[role="combobox"]').setValue('테스트')
+      await wrapper.get('header input[role="combobox"]').trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+      await reachListEnd()
+      expect(rows()).toHaveLength(40)
+      // 검색창 드롭다운(5개) 조회는 빼고 일반 목록(20개) 조회만 센다
+      const listCalls = () =>
+        get.mock.calls.filter((c) => (c[1] as { params: { size: number } }).params.size === 20)
+          .length
+      const calls = listCalls()
+      await router.push('/etf/000001')
+      router.back()
+      await flushPromises()
+      expect(router.currentRoute.value.query).toEqual({ q: '테스트' })
+      expect(listCalls()).toBe(calls)
+      expect(rows()).toHaveLength(40)
     })
 
     it('상세에서 뒤로가기로 돌아오면 불러온 페이지와 기준일을 그대로 두고 다시 조회하지 않는다', async () => {

@@ -1,4 +1,4 @@
-import { computed, toValue, watch, type MaybeRefOrGetter } from 'vue'
+import { computed, shallowRef, toValue, watch, type MaybeRefOrGetter } from 'vue'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/vue-query'
 import { ApiError } from '@/shared/api'
 import type { EtfListSort } from '../types'
@@ -18,24 +18,44 @@ type PageParam = { page: number; baseDate?: string | null }
  */
 export function useEtfList(
   sort: MaybeRefOrGetter<EtfListSort>,
-  { restore = false, historyEntryKey }: { restore?: boolean; historyEntryKey?: symbol } = {},
+  {
+    restore = false,
+    historyEntryKey,
+    q,
+  }: {
+    restore?: boolean
+    /** 지금 기록의 식별자. 같은 화면에서 검색으로 새 기록을 쌓으면 바뀐다 */
+    historyEntryKey?: MaybeRefOrGetter<symbol | undefined>
+    /** 검색어. 있으면 그 검색어로 좁힌 목록을 조회한다 (MVP-S02) */
+    q?: MaybeRefOrGetter<string | undefined>
+  } = {},
 ) {
   const queryClient = useQueryClient()
-  const queryKey = computed(() => etfKeys.list(toValue(sort), ETF_LIST_SIZE))
+  const search = computed(() => toValue(q) || undefined)
+  const queryKey = computed(() => etfKeys.list(toValue(sort), ETF_LIST_SIZE, search.value))
   if (!restore) queryClient.removeQueries({ queryKey: etfKeys.lists() })
   else {
     const cached = queryClient.getQueryCache().find({ queryKey: queryKey.value, exact: true })
-    if (!historyEntryKey || cached?.meta?.historyEntryKey !== historyEntryKey) {
+    const entryKey = toValue(historyEntryKey)
+    if (!entryKey || cached?.meta?.historyEntryKey !== entryKey) {
       queryClient.removeQueries({ queryKey: queryKey.value, exact: true })
     }
   }
-  // 정렬을 바꾸면 그 정렬로 전에 불러 둔 페이지를 버린다. 쿼리가 새 키를 보기 전에 지워야 해서 sync로 둔다
-  watch(queryKey, (key) => queryClient.removeQueries({ queryKey: key, exact: true }), {
-    flush: 'sync',
-  })
+  // 조회가 만들어질 때의 기록 식별자. 같은 기록 안에서 주소만 바뀌어도(해시) 바꾸지 않는다
+  const meta = shallowRef({ historyEntryKey: toValue(historyEntryKey) })
+  // 정렬·검색어를 바꾸면 그 키로 전에 불러 둔 페이지를 버린다. 쿼리가 새 키를 보기 전에 지워야 해서 sync로 둔다.
+  // 검색은 새 기록을 쌓으므로 새 키의 조회에는 지금 기록의 식별자를 남긴다
+  watch(
+    queryKey,
+    (key) => {
+      queryClient.removeQueries({ queryKey: key, exact: true })
+      meta.value = { historyEntryKey: toValue(historyEntryKey) }
+    },
+    { flush: 'sync' },
+  )
   const query = useInfiniteQuery({
     queryKey,
-    meta: { historyEntryKey },
+    meta,
     queryFn: async ({ pageParam, signal }) => {
       const page = await fetchEtfList(
         {
@@ -43,6 +63,7 @@ export function useEtfList(
           baseDate: pageParam.baseDate ?? undefined,
           size: ETF_LIST_SIZE,
           sort: toValue(sort),
+          q: search.value,
         },
         signal,
       )
