@@ -771,6 +771,11 @@ export interface components {
             page: components["schemas"]["PageInfo"];
         };
         MyInfoResponse: {
+            /**
+             * Format: int64
+             * @example 1
+             */
+            memberId: number;
             /** @example 투자자 */
             nickname?: string;
             /** @enum {string} */
@@ -780,6 +785,10 @@ export interface components {
              * @example user@example.com
              */
             email?: string | null;
+            /** Format: int64 */
+            followerCount: number;
+            /** Format: int64 */
+            followingCount: number;
         };
         InterestEtfListItem: {
             ticker: string;

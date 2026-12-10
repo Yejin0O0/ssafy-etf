@@ -28,6 +28,19 @@ describe('로그인 라우트', () => {
   })
 })
 
+describe('내 정보 라우트', () => {
+  it('비회원이 /me에 오면 /me를 돌아갈 곳으로 두고 로그인 화면으로 보낸다 (MVP-A05)', async () => {
+    await router.push('/me')
+    expect(router.currentRoute.value.path).toBe('/login')
+    expect(router.currentRoute.value.query.returnTo).toBe('/me')
+  })
+  it('회원은 /me에 들어온다 (MVP-A05)', async () => {
+    useAuthStore().setAccessToken('access')
+    await router.push('/me')
+    expect(router.currentRoute.value.name).toBe('my-info')
+  })
+})
+
 describe('ETF 목록 라우트', () => {
   it('/etfs는 ETF 목록 화면이다 (화면 주소 표, ADR 0032)', async () => {
     await router.push('/etfs')

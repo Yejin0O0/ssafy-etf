@@ -1,6 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
-import { useAuthStore } from '@/features/auth'
+import { authPagePath, useAuthStore } from '@/features/auth'
 import { trackHistoryRestore } from '@/shared/composables/useHistoryRestore'
 
 import { scrollBehavior } from './scrollBehavior'
@@ -28,10 +28,12 @@ const router = createRouter({
       component: () => import('@/pages/RiskProfileTestPage.vue'),
     },
     {
+      // 회원 전용. 비회원이면 이 주소를 돌아갈 곳으로 두고 로그인 화면으로 보낸다 (MVP-A05, 화면 주소 표)
       path: '/me',
       name: 'my-info',
       meta: { waitForAuth: true },
       component: () => import('@/pages/MyInfoPage.vue'),
+      beforeEnter: (to) => (useAuthStore().isLoggedIn ? true : authPagePath('/login', to.fullPath)),
     },
     {
       path: '/login',
