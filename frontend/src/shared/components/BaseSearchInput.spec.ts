@@ -11,9 +11,16 @@ const items: SearchSuggestion[] = [
   { id: '000006', name: '테스트ETF 미국소형', code: '000006' },
 ]
 
-const setup = (props: Partial<{ modelValue: string; suggestions: SearchSuggestion[] }> = {}) =>
+type Props = {
+  modelValue: string
+  suggestions: SearchSuggestion[]
+  hasMore: boolean
+  isLoading: boolean
+  isError: boolean
+}
+const setup = (props: Partial<Props> = {}) =>
   mount(BaseSearchInput, {
-    props: { modelValue: '미국', suggestions: items, ...props },
+    props: { modelValue: '미국', suggestions: items, hasMore: true, ...props },
     attachTo: document.body,
   })
 
@@ -43,6 +50,16 @@ describe('BaseSearchInput (검색칸, MVP-S01)', () => {
     expect(w.get('[role="option"] mark').text()).toBe('미국')
   })
 
+  it('공백·대소문자·전각이 달라도 일치하는 글자를 강조한다', async () => {
+    const w = setup({ modelValue: 'ＥＴＦ미국' })
+    await w.get('input').trigger('focus')
+    expect(w.get('[role="option"] mark').text()).toBe('ETF 미국')
+  })
+
+  it('검색어는 50자까지만 입력받는다', () => {
+    expect(setup().get('input').attributes('maxlength')).toBe('50')
+  })
+
   it('레버리지·인버스 배지를 함께 보여준다', async () => {
     const w = setup()
     await w.get('input').trigger('focus')
@@ -70,11 +87,18 @@ describe('BaseSearchInput (검색칸, MVP-S01)', () => {
     expect(w.emitted('select')).toBeUndefined()
   })
 
-  it('"검색 결과 전체 보기"를 누르면 submit을 보낸다', async () => {
+  it('"검색 결과 전체 보기"를 누르면 Enter처럼 submit을 보낸다', async () => {
     const w = setup()
     await w.get('input').trigger('focus')
+    expect(w.get('[data-see-all]').text()).toBe("'미국' 검색 결과 전체 보기")
     await w.get('[data-see-all]').trigger('click')
     expect(w.emitted('submit')?.[0]).toEqual(['미국'])
+  })
+
+  it('결과가 5개를 넘지 않으면 "검색 결과 전체 보기"를 보여주지 않는다', async () => {
+    const w = setup({ suggestions: items.slice(0, 5), hasMore: false })
+    await w.get('input').trigger('focus')
+    expect(w.find('[data-see-all]').exists()).toBe(false)
   })
 
   it('Esc를 누르면 드롭다운을 닫는다', async () => {
@@ -85,26 +109,63 @@ describe('BaseSearchInput (검색칸, MVP-S01)', () => {
     expect(w.find('[role="listbox"]').exists()).toBe(false)
   })
 
-  it('검색어가 비어 있으면 드롭다운을 열지 않는다', async () => {
-    const w = setup({ modelValue: '' })
-    await w.get('input').trigger('focus')
-    expect(w.find('[role="listbox"]').exists()).toBe(false)
+  it('검색어가 비어 있거나 공백뿐이면 드롭다운을 열지 않는다', async () => {
+    for (const modelValue of ['', '  ']) {
+      const w = setup({ modelValue })
+      await w.get('input').trigger('focus')
+      expect(w.find('[role="listbox"]').exists()).toBe(false)
+      w.unmount()
+    }
   })
 
-  it('후보가 없으면 "일치하는 ETF가 없어요"를 보여준다', async () => {
-    const w = setup({ suggestions: [] })
+  it('후보가 없으면 결과 없음과 종목명·종목코드로 찾아보라는 안내를 보여준다', async () => {
+    const w = setup({ suggestions: [], hasMore: false })
     await w.get('input').trigger('focus')
-    expect(w.text()).toContain('일치하는 ETF가 없어요')
+    expect(w.text()).toContain('검색 결과가 없어요')
+    expect(w.text()).toContain('종목명이나 종목코드 6자리로 찾아보세요')
+    expect(w.find('[data-see-all]').exists()).toBe(false)
   })
 
-  // 한글은 IME로 조합한다. 조합 중에도 검색어가 따라와야 하고, 조합을 끝내는 Enter로 검색하면 안 된다.
+  it('찾는 중에는 결과 없음 안내를 보여주지 않는다', async () => {
+    const w = setup({ suggestions: [], hasMore: false, isLoading: true })
+    await w.get('input').trigger('focus')
+    expect(w.text()).not.toContain('검색 결과가 없어요')
+  })
+
+  it('드롭다운 조회에 실패하면 드롭다운을 보여주지 않는다', async () => {
+    const w = setup({ suggestions: [], hasMore: false, isError: true })
+    await w.get('input').trigger('focus')
+    expect(w.get('input').attributes('aria-expanded')).toBe('false')
+    expect(w.text()).not.toContain('검색 결과가 없어요')
+  })
+
+  // 한글은 IME로 조합한다. 칸의 글자는 조합 중에도 따라오지만, 조회할 검색어(term)는 조합이 끝나야 보낸다.
+  // 조합을 끝내는 Enter로 검색하면 안 된다.
   it('한글 조합 중에도 입력한 글자를 바로 보낸다', async () => {
     const w = setup({ modelValue: '' })
     const input = w.get('input')
     await input.trigger('compositionstart')
     ;(input.element as HTMLInputElement).value = '반도체'
-    await input.trigger('input')
+    await input.trigger('input', { isComposing: true })
     expect(w.emitted('update:modelValue')?.at(-1)).toEqual(['반도체'])
+  })
+
+  it('조회할 검색어는 한글 조합 중에는 보내지 않고, 조합이 끝나면 보낸다', async () => {
+    const w = setup({ modelValue: '' })
+    const input = w.get('input')
+    await input.trigger('compositionstart')
+    ;(input.element as HTMLInputElement).value = '반ㄷ'
+    await input.trigger('input', { isComposing: true })
+    expect(w.emitted('term')).toBeUndefined()
+    ;(input.element as HTMLInputElement).value = '반도'
+    await input.trigger('compositionend')
+    expect(w.emitted('term')).toEqual([['반도']])
+  })
+
+  it('조합 없이 입력하면 조회할 검색어를 바로 보낸다', async () => {
+    const w = setup({ modelValue: '' })
+    await w.get('input').setValue('kodex')
+    expect(w.emitted('term')).toEqual([['kodex']])
   })
 
   it('한글 조합을 끝내는 Enter로는 검색하지 않는다', async () => {
@@ -114,10 +175,14 @@ describe('BaseSearchInput (검색칸, MVP-S01)', () => {
     expect(w.emitted('submit')).toBeUndefined()
   })
 
-  // 용어집 "검색 중 목록": 검색어를 비우고 Enter를 누르면 검색이 풀려 전체 목록으로 돌아간다
-  it('검색어를 비우고 Enter를 누르면 빈 검색어로 submit한다', async () => {
-    const w = setup({ modelValue: '  ' })
-    await w.get('input').trigger('keydown', { key: 'Enter' })
-    expect(w.emitted('submit')?.[0]).toEqual([''])
+  // 빈칸 Enter는 검색 중이어도 검색을 풀지 않는다. 검색 해제는 ✕로만 한다 (MVP-S01·S02)
+  it('빈칸이나 공백뿐인 칸에서 Enter를 누르면 아무것도 보내지 않는다', async () => {
+    for (const modelValue of ['', '  ']) {
+      const w = setup({ modelValue })
+      await w.get('input').trigger('keydown', { key: 'Enter' })
+      expect(w.emitted('submit')).toBeUndefined()
+      expect(w.emitted('select')).toBeUndefined()
+      w.unmount()
+    }
   })
 })

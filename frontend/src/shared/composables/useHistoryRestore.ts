@@ -1,4 +1,5 @@
-import { useRouter, type RouteLocationNormalized, type Router } from 'vue-router'
+import { computed, type ComputedRef } from 'vue'
+import { useRoute, useRouter, type RouteLocationNormalized, type Router } from 'vue-router'
 
 /** 라우터마다 지금 이동이 브라우저 뒤로·앞으로가기였는지 */
 const restoring = new WeakMap<Router, () => boolean>()
@@ -67,9 +68,31 @@ export function useHistoryEntryKey(): symbol | undefined {
 }
 
 /**
+ * 화면을 다시 만들지 않고 같은 화면 안에서 새 기록을 쌓을 때(검색처럼 쿼리만 바꾸는 push) 쓰는
+ * 지금 기록의 식별자. 주소가 바뀔 때마다 다시 읽는다. replace는 같은 기록이라 식별자가 그대로다.
+ */
+export function useCurrentHistoryEntryKey(): ComputedRef<symbol | undefined> {
+  const read = entries.get(useRouter())
+  const route = useRoute()
+  return computed(() => {
+    void route.fullPath
+    return read?.()
+  })
+}
+
+/**
  * 지금 화면이 뒤로·앞으로가기로 돌아온 것인지 (MVP-L01·L02·L06·L08 공통: 화면 유지와 갱신).
  * 화면 setup에서 한 번 읽는다. 다음 이동이 시작되면 값이 바뀐다
  */
 export function useHistoryRestore(): boolean {
   return restoring.get(useRouter())?.() ?? false
+}
+
+/**
+ * 같은 화면 안에서 주소만 바뀔 때(검색 기록 사이의 뒤로·앞으로가기) 그 이동이 복원인지 읽는 함수.
+ * 화면 setup에서 한 번 받고, 주소가 바뀔 때 부른다
+ */
+export function useHistoryRestoreReader(): () => boolean {
+  const read = restoring.get(useRouter())
+  return () => read?.() ?? false
 }

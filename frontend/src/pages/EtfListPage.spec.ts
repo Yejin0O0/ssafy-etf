@@ -238,6 +238,67 @@ describe('ETF 목록 화면', () => {
     expect(router.currentRoute.value.path).toBe('/etf/000001')
   })
 
+  describe('검색창 (MVP-S01)', () => {
+    const searchBox = () => wrapper.get('header input[role="combobox"]')
+
+    it('헤더에 ETF 검색창이 있다', async () => {
+      vi.spyOn(http, 'get').mockResolvedValue(page([etf('000001', '테스트ETF 채권')]))
+      await render()
+      expect(searchBox().attributes('aria-label')).toBe('ETF 검색')
+    })
+
+    it('입력만 하면 드롭다운만 조회하고 일반 목록은 다시 요청하지 않는다', async () => {
+      const get = vi.spyOn(http, 'get').mockResolvedValue(page([etf('000001', '테스트ETF 채권')]))
+      await render()
+      await searchBox().trigger('focus')
+      await searchBox().setValue('채권')
+      await flushPromises()
+      const sizes = get.mock.calls.map((c) => (c[1] as { params: { size: number } }).params.size)
+      expect(sizes).toEqual([20, 5])
+      expect(rows()).toHaveLength(1)
+    })
+
+    it('글자가 있는 채로 Enter를 누르면 주소에 검색어가 붙는다', async () => {
+      vi.spyOn(http, 'get').mockResolvedValue(page([etf('000001', '테스트ETF 채권')]))
+      const router = await render()
+      await searchBox().setValue('채권')
+      await searchBox().trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+      expect(router.currentRoute.value.query).toEqual({ q: '채권' })
+    })
+
+    it('주소에 검색어가 있으면 일반 목록을 그 검색어로 좁혀 요청한다 (MVP-S02)', async () => {
+      const get = vi.spyOn(http, 'get').mockResolvedValue(page([etf('000001', '테스트ETF 채권')]))
+      await render(`/etfs?q=${encodeURIComponent('채권')}`)
+      expect(get).toHaveBeenCalledWith('/api/v1/etfs', {
+        params: { page: 0, size: 20, sort: 'netAssets,desc', q: '채권' },
+        signal: expect.any(AbortSignal),
+      })
+    })
+
+    it('목록 화면에서 검색하면 그 검색어로 일반 목록을 첫 페이지부터 다시 요청한다', async () => {
+      const get = vi.spyOn(http, 'get').mockResolvedValue(page([etf('000001', '테스트ETF 채권')]))
+      await render()
+      await searchBox().setValue('채권')
+      await searchBox().trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+      expect(get).toHaveBeenLastCalledWith('/api/v1/etfs', {
+        params: { page: 0, size: 20, sort: 'netAssets,desc', q: '채권' },
+        signal: expect.any(AbortSignal),
+      })
+    })
+
+    it('검색 중에 검색어를 비우고 Enter를 눌러도 실행된 검색은 그대로다', async () => {
+      vi.spyOn(http, 'get').mockResolvedValue(page([etf('000001', '테스트ETF 채권')]))
+      const router = await render(`/etfs?q=${encodeURIComponent('채권')}`)
+      expect((searchBox().element as HTMLInputElement).value).toBe('채권')
+      await searchBox().setValue('')
+      await searchBox().trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+      expect(router.currentRoute.value.query).toEqual({ q: '채권' })
+    })
+  })
+
   it('목록에 찜 버튼이 없다', async () => {
     vi.spyOn(http, 'get').mockResolvedValue(page([etf('000001', '테스트ETF 채권')]))
     await render()
@@ -571,6 +632,48 @@ describe('ETF 목록 화면', () => {
       router.back()
       await flushPromises()
       expect(get).toHaveBeenCalledTimes(4)
+    })
+
+    it('목록 화면에서 검색한 뒤 상세에 갔다가 뒤로가기로 돌아오면 검색 목록을 다시 조회하지 않는다', async () => {
+      const { get } = server()
+      const router = await render()
+      await wrapper.get('header input[role="combobox"]').setValue('테스트')
+      await wrapper.get('header input[role="combobox"]').trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+      await reachListEnd()
+      expect(rows()).toHaveLength(40)
+      // 검색창 드롭다운(5개) 조회는 빼고 일반 목록(20개) 조회만 센다
+      const listCalls = () =>
+        get.mock.calls.filter((c) => (c[1] as { params: { size: number } }).params.size === 20)
+          .length
+      const calls = listCalls()
+      await router.push('/etf/000001')
+      router.back()
+      await flushPromises()
+      expect(router.currentRoute.value.query).toEqual({ q: '테스트' })
+      expect(listCalls()).toBe(calls)
+      expect(rows()).toHaveLength(40)
+    })
+
+    it('검색 A에서 검색 B로 바꾼 뒤 뒤로가기로 돌아오면 A에서 불러온 목록을 다시 조회하지 않는다', async () => {
+      const { get } = server()
+      const router = await render(`/etfs?q=${encodeURIComponent('가')}`)
+      await reachListEnd()
+      expect(rows()).toHaveLength(40)
+      const listCalls = () =>
+        get.mock.calls.filter((c) => (c[1] as { params: { size: number } }).params.size === 20)
+          .length
+      const box = wrapper.get('header input[role="combobox"]')
+      await box.setValue('나')
+      await box.trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+      expect(router.currentRoute.value.query).toEqual({ q: '나' })
+      const calls = listCalls()
+      router.back()
+      await flushPromises()
+      expect(router.currentRoute.value.query).toEqual({ q: '가' })
+      expect(listCalls()).toBe(calls)
+      expect(rows()).toHaveLength(40)
     })
 
     it('상세에서 뒤로가기로 돌아오면 불러온 페이지와 기준일을 그대로 두고 다시 조회하지 않는다', async () => {
