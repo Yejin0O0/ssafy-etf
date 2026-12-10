@@ -30,6 +30,13 @@ describe('findSearchMatch', () => {
     expect(findSearchMatch('테스트ETF 200', 'ＥＴＦ　２００')).toEqual({ start: 3, end: 10 })
   })
 
+  it('자모 분리형 한글(macOS에서 붙여 넣은 글자)도 같은 글자로 일치한다', () => {
+    const decomposed = '미국'.normalize('NFD')
+    expect(findSearchMatch('테스트ETF 미국', decomposed)).toEqual({ start: 7, end: 9 })
+    const name = `테스트ETF ${decomposed}`
+    expect(findSearchMatch(name, '미국')).toEqual({ start: 7, end: name.length })
+  })
+
   it('특수문자는 글자 그대로 비교한다', () => {
     expect(findSearchMatch('테스트ETF S&P500', 's&p')).toEqual({ start: 7, end: 10 })
     expect(findSearchMatch('테스트ETF SP500', 's&p')).toBeNull()

@@ -24,6 +24,7 @@ watch(searched, (next) => {
   term.value = next
 })
 
+// 현재 검색어의 응답이 아직 없으면(조회 중, 한글 첫 글자 조합 중) 결과 없음 대신 찾는 중으로 본다
 const suggestions = useEtfSearchSuggestions(term)
 const items = computed<SearchSuggestion[]>(() =>
   (suggestions.data.value?.items ?? []).map((etf) => ({
@@ -53,7 +54,7 @@ function search(q: string) {
     v-model="query"
     :suggestions="items"
     :has-more="hasMore"
-    :is-loading="suggestions.isFetching.value && !suggestions.data.value"
+    :is-loading="suggestions.isPending.value"
     :is-error="suggestions.isError.value"
     @term="term = $event"
     @select="openDetail"

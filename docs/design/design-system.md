@@ -104,7 +104,7 @@ Tailwind 기본 색·글자 크기·모서리·화면 구간은 지웠다. `text
 | `BaseInput` | 라벨이 위에 있는 입력칸(`v-model`). 오류 문구는 `error`, 안내는 `hint` | placeholder로 라벨 대신하기 |
 | `BaseChangeRate` | 등락률. 상승 `text-up`·▲·+, 하락 `text-down`·▼·−, 0은 `text-ink`. `baseDate`를 넘기면 "기준"을 붙인다 | 색만으로 상승·하락 알리기 |
 | `BaseRiskGauge` | 위험 수준(MVP-D05). `variant="short"`(기본, 카드용)는 "변동 ■■■□□□ 보통" + ⓘ, `variant="full"`(상세용)은 "가격 변동 보통 · 서비스 산출 기준" + 설명 한 줄, 시세 이력이 짧으면 `isFallback`으로 "대체 기준" | 숫자로 단계 보여주기, 빨강·파랑·초록 쓰기, 부등호로 위험 한도 비교하기(`isWithinRiskLimit`만 쓴다) |
-| `BaseSearchInput` | ETF 검색칸(MVP-S01). 서버가 준 후보를 최대 5개 드롭다운으로 보여주고, 고르면 `select`(상세 화면), Enter·"전체 보기"는 `submit`(검색 중 목록). 검색어를 비우고 Enter를 누르면 `submit('')`(검색을 풀고 전체 목록). 레버리지·인버스는 `badge` | 화면마다 검색칸을 새로 만들기, 후보 순서를 FE에서 다시 정하기 |
+| `BaseSearchInput` | ETF 검색칸(MVP-S01). 서버가 준 후보를 최대 5개 드롭다운으로 보여주고, 고르면 `select`(상세 화면), Enter·"전체 보기"는 `submit`(검색 중 목록). "전체 보기"는 `hasMore`(결과 5개 초과)일 때만 보인다. 빈칸 Enter는 아무것도 보내지 않는다(검색 해제는 ✕). 조회할 검색어는 `term`으로 보내고 한글 조합 중에는 보내지 않는다. 조회 실패(`isError`)면 드롭다운을 닫는다. 레버리지·인버스는 `badge` | 화면마다 검색칸을 새로 만들기, 후보 순서를 FE에서 다시 정하기 |
 | `BaseTabs` | 같은 자리의 내용을 바꾸는 알약 탭(`v-model`). ← → Home End 키로 옮기고, `idPrefix`로 패널과 잇는다 | 페이지 이동 메뉴나 스크롤로 구역을 찾아가는 메뉴로 쓰기(그건 링크다) |
 | 토스트 (`useToast`) | 짧은 결과 알림. `App.vue`의 `BaseToastHost`가 그리고, 어디서든 `useToast().show(문구, { action })`. 행동이 있으면 6초, 없으면 4초. 마우스를 올리거나 포커스가 있는 동안에는 멈춘다 | 오류를 토스트로만 알리기(조회 실패는 `BaseErrorState`) |
 | `BaseInfoTip` | 어려운 용어·비용 항목·위험 수준 옆 ⓘ 설명(MVP-D02·D04·D05). `label`은 무엇에 대한 설명인지(버튼 이름 "<label> 설명"). 모바일은 눌러서 고정 | 꼭 읽어야 하는 내용을 ⓘ 안에만 두기 |

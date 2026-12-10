@@ -1,14 +1,13 @@
 // Unicode White_Space. JS의 \s에는 U+0085(NEL)가 빠져 있어 함께 넣는다
 const WHITE_SPACE = /[\s\u0085]/u
 
-/** 한 글자를 서버와 같은 순서로 정규화한다: NFKC → 영문 소문자 → 공백 제거 (MVP-S01 보충) */
-function normalizeChar(char: string) {
-  return [...char.normalize('NFKC').toLowerCase()].filter((c) => !WHITE_SPACE.test(c)).join('')
+/** 서버와 같은 순서로 정규화한다: NFKC → 영문 소문자 → 공백 제거 (MVP-S01 보충) */
+function normalize(text: string) {
+  return [...text.normalize('NFKC').toLowerCase()].filter((c) => !WHITE_SPACE.test(c)).join('')
 }
 
-function normalize(text: string) {
-  return [...text].map(normalizeChar).join('')
-}
+// 자모 분리형 한글(ㅁ+ㅣ)은 한 글자 묶음으로 정규화해야 '미'가 된다. 화면에 보이는 글자 단위로 나눈다
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
 
 /** 정규화하면 빈 검색어다. 드롭다운을 조회하지 않고 Enter로도 검색하지 않는다 (MVP-S01 보충) */
 export function isBlankSearch(query: string) {
@@ -29,12 +28,13 @@ export function findSearchMatch(
   let haystack = ''
   const from: { start: number; end: number }[] = []
   let offset = 0
-  for (const char of text) {
-    for (const c of normalizeChar(char)) {
-      haystack += c
-      for (let i = 0; i < c.length; i++) from.push({ start: offset, end: offset + char.length })
+  for (const { segment } of graphemes.segment(text)) {
+    const normalized = normalize(segment)
+    haystack += normalized
+    for (let i = 0; i < normalized.length; i++) {
+      from.push({ start: offset, end: offset + segment.length })
     }
-    offset += char.length
+    offset += segment.length
   }
   const at = haystack.indexOf(needle)
   if (at < 0) return null

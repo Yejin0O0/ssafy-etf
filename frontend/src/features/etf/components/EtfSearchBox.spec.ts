@@ -111,6 +111,17 @@ describe('EtfSearchBox (MVP-S01)', () => {
     expect(options[0]!.text()).toContain('테스트ETF 미국배당')
   })
 
+  it('빈칸에서 한글 첫 글자를 조합하는 동안에는 결과 없음 안내를 보여주지 않는다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue(result(FIVE))
+    const input = await render()
+    await input.trigger('focus')
+    await input.trigger('compositionstart')
+    ;(input.element as HTMLInputElement).value = '미'
+    await input.trigger('input', { isComposing: true })
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('검색 결과가 없어요')
+  })
+
   it('빈칸이나 공백만 입력하면 요청하지 않는다', async () => {
     const get = vi.spyOn(http, 'get').mockResolvedValue(result(FIVE))
     await render()
