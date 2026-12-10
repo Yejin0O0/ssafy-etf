@@ -305,7 +305,8 @@ describe('ETF 목록 화면', () => {
 
   describe('검색 중 목록 (MVP-S02)', () => {
     const searchBox = () => wrapper.get('header input[role="combobox"]')
-    const listCalls = (get: ReturnType<typeof vi.spyOn>) =>
+    /** 검색창 드롭다운(5개) 조회는 빼고 일반 목록(20개) 조회의 파라미터만 모은다 */
+    const listCalls = (get: { mock: { calls: unknown[][] } }) =>
       get.mock.calls
         .map((c) => (c[1] as { params: Record<string, unknown> }).params)
         .filter((params) => params.size === 20)
