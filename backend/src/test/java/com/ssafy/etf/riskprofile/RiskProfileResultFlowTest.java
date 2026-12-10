@@ -36,7 +36,7 @@ import com.ssafy.etf.support.MutableClock;
  * 제출·채점과 저장을 실제 테이블로 확인한다 (MVP-T04 보충, MVP-T10, MVP-T12, Issue #96).
  */
 @DbTest
-@Import({RiskProfileResultService.class, RiskProfileResultFlowTest.Config.class})
+@Import({RiskProfileResultService.class, RiskProfileConfig.class, RiskProfileResultFlowTest.Config.class})
 class RiskProfileResultFlowTest {
 
 	private static final Instant START = Instant.parse("2026-12-10T00:00:00Z");
@@ -143,18 +143,21 @@ class RiskProfileResultFlowTest {
 	}
 
 	@Test
-	@DisplayName("그사이 문항 버전이 바뀌어도 이미 채점한 시도의 재전송은 첫 결과를 돌려준다")
+	@DisplayName("그사이 문항 버전과 선택지가 바뀌어도 이미 채점한 시도의 재전송은 응답 로그의 첫 결과를 돌려준다")
 	void resendAfterVersionChange() {
 		String attemptId = UUID.randomUUID().toString();
 		RiskProfileSubmitResult first = riskProfileResultService.submit(null, submission(attemptId, 1, 2, "home",
 			null));
-		// 첫 제출이 옛 버전(0)으로 채점됐던 것처럼 만든다
-		jdbc.update("UPDATE risk_profile_response_log SET question_version = 0 WHERE attempt_id = ?", attemptId);
+		// 첫 제출이 옛 버전(0)의, 지금은 없는 투자 기간 선택지로 채점됐던 것처럼 만든다
+		jdbc.update("UPDATE risk_profile_response_log SET question_version = 0, investment_period = '6개월 안', "
+			+ "risk_limit = 5 WHERE attempt_id = ?", attemptId);
 
 		RiskProfileSubmitResult again = riskProfileResultService.submit(null,
 			new RiskProfileSubmission(attemptId, 0, answers(1, 2), "home", null));
 
-		assertThat(again.score()).isEqualTo(first.score());
+		assertThat(again.score().profileType()).isEqualTo(first.score().profileType());
+		assertThat(again.score().investmentPeriod()).isEqualTo("6개월 안");
+		assertThat(again.score().riskLimit()).isEqualTo(5);
 		assertThat(again.resultId()).isEqualTo(first.resultId());
 		assertThat(again.questionVersion()).isZero();
 	}

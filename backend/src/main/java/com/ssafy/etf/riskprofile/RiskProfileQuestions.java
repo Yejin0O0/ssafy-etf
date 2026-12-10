@@ -138,46 +138,25 @@ public record RiskProfileQuestions(int questionVersion, List<Question> questions
 	}
 
 	/**
-	 * 이미 채점해 둔 결과를 다시 만든다 (MVP-T04 보충: 재전송). 유형 코드는 저장한 값을 쓰고, 투자 기간·관심 분야는 q10·q11 선택지
-	 * ID로 찾는다. 위험 한도와 근거 문장은 유형과 투자 기간으로 정해지므로 문항 버전이 바뀌어도 다시 채점하지 않는다.
-	 *
-	 * @throws BusinessException 그사이 보조 문항의 선택지가 바뀌어 다시 만들 수 없으면 {@code RISK_PROFILE_ATTEMPT_EXPIRED}
+	 * 응답 로그에 저장한 첫 채점 값으로 결과를 다시 만든다 (MVP-T04 보충: 재전송). 지금 선택지로 다시 채점하지 않아, 그사이 문항이
+	 * 바뀌어도 첫 결과와 같다. 축별 근거 문장만 지금 콘텐츠를 쓴다.
 	 */
-	public RiskProfileScore restore(String profileType, Map<String, String> answers) {
-		String investmentPeriod = null;
-		String interestTopic = null;
-		for (Question question : questions) {
-			if (question.isTypeQuestion()) {
-				continue;
-			}
-			String optionId = answers.get(question.questionId());
-			Option picked = question.options().stream()
-				.filter(option -> option.optionId().equals(optionId))
-				.findFirst()
-				.orElse(null);
-			boolean isPeriod = question.support().equals("INVESTMENT_PERIOD");
-			if (picked == null || isPeriod && !PERIOD_LIMITS.containsKey(picked.value())) {
-				throw new BusinessException(RiskProfileErrorCode.RISK_PROFILE_ATTEMPT_EXPIRED,
-					"문항이 바뀌어 첫 결과를 다시 만들 수 없습니다: " + optionId);
-			}
-			String value = picked.value();
-			if (isPeriod) {
-				investmentPeriod = value;
-			} else {
-				interestTopic = value;
-			}
-		}
-		return toScore(profileType, investmentPeriod, interestTopic);
+	public RiskProfileScore replay(String profileType, String investmentPeriod, String interestTopic, int riskLimit) {
+		return new RiskProfileScore(profileType, investmentPeriod, interestTopic, riskLimit, axesOf(profileType));
 	}
 
 	private RiskProfileScore toScore(String profileType, String investmentPeriod, String interestTopic) {
+		int riskLimit = Math.max(TYPE_LIMITS.get(profileType.split("-")[0]), PERIOD_LIMITS.get(investmentPeriod));
+		return replay(profileType, investmentPeriod, interestTopic, riskLimit);
+	}
+
+	private List<RiskProfileScore.Axis> axesOf(String profileType) {
 		String[] sides = profileType.split("-");
 		List<RiskProfileScore.Axis> axes = new ArrayList<>();
 		for (int i = 0; i < AXES.size(); i++) {
 			axes.add(new RiskProfileScore.Axis(AXES.get(i), sides[i], axisReasons.get(sides[i])));
 		}
-		int riskLimit = Math.max(TYPE_LIMITS.get(sides[0]), PERIOD_LIMITS.get(investmentPeriod));
-		return new RiskProfileScore(profileType, investmentPeriod, interestTopic, riskLimit, axes);
+		return axes;
 	}
 
 	private String majority(String axis, Map<String, Integer> sideVotes) {

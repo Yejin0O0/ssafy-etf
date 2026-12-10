@@ -10,8 +10,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-import com.ssafy.etf.global.exception.BusinessException;
-
 /**
  * 채점과 위험 한도 (MVP-T04, design/risk-level.md 2절, risk-profile-content.md 1절).
  */
@@ -82,22 +80,21 @@ class RiskProfileScoringTest {
 	}
 
 	@Test
-	@DisplayName("저장한 유형과 답으로 다시 만든 결과는 채점 결과와 같다")
-	void restoreMatchesScore() {
-		Map<String, String> answers = answers(2, 2, 2, 2, 2, 2, 2, 1, 2, 2, 3);
+	@DisplayName("저장한 첫 채점 값으로 다시 만든 결과는 채점 결과와 같다")
+	void replayMatchesScore() {
+		RiskProfileScore score = questions.score(answers(2, 2, 2, 2, 2, 2, 2, 1, 2, 2, 3));
 
-		assertThat(questions.restore("D-T-G", answers)).isEqualTo(questions.score(answers));
+		assertThat(questions.replay(score.profileType(), score.investmentPeriod(), score.interestTopic(),
+			score.riskLimit())).isEqualTo(score);
 	}
 
 	@Test
-	@DisplayName("그사이 보조 문항 선택지가 없어져 다시 만들 수 없으면 RISK_PROFILE_ATTEMPT_EXPIRED다")
-	void restoreWithRemovedOption() {
-		Map<String, String> answers = answers(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1);
-		answers.put("q10", "q10-9");
+	@DisplayName("다시 만들 때 지금 선택지로 다시 채점하지 않아, 지금 문항에 없는 값도 그대로 돌려준다")
+	void replayKeepsStoredValues() {
+		RiskProfileScore replayed = questions.replay("S-M-I", "6개월 안", "바이오", 5);
 
-		assertThatThrownBy(() -> questions.restore("S-M-I", answers)).isInstanceOf(BusinessException.class)
-			.extracting(e -> ((BusinessException)e).getErrorCode())
-			.isEqualTo(RiskProfileErrorCode.RISK_PROFILE_ATTEMPT_EXPIRED);
+		assertThat(replayed).extracting(RiskProfileScore::investmentPeriod, RiskProfileScore::interestTopic,
+			RiskProfileScore::riskLimit).containsExactly("6개월 안", "바이오", 5);
 	}
 
 	/** 문항마다 고른 선택지 순번 (q01~q11) */

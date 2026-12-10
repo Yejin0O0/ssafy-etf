@@ -3,7 +3,8 @@
 <mapper namespace="com.ssafy.etf.riskprofile.RiskProfileResultMapper">
 
 	<sql id="logColumns">
-		attempt_id, member_id, result_id, answers, profile_type, question_version, created_at
+		attempt_id, member_id, result_id, answers, profile_type, investment_period, interest_topic, risk_limit,
+		question_version, created_at
 	</sql>
 
 	<select id="findLog" resultType="com.ssafy.etf.riskprofile.RiskProfileResponseLogRow">
@@ -18,10 +19,10 @@
 
 	<insert id="insertLog">
 		INSERT INTO risk_profile_response_log
-			(attempt_id, member_id, result_id, answers, profile_type, question_version, entry_path, channel,
-			 created_at)
-		VALUES (#{attemptId}, #{memberId}, #{resultId}, #{answers}, #{profileType}, #{questionVersion},
-			#{entryPath}, #{channel}, #{createdAt})
+			(attempt_id, member_id, result_id, answers, profile_type, investment_period, interest_topic, risk_limit,
+			 question_version, entry_path, channel, created_at)
+		VALUES (#{attemptId}, #{memberId}, #{resultId}, #{answers}, #{score.profileType}, #{score.investmentPeriod},
+			#{score.interestTopic}, #{score.riskLimit}, #{questionVersion}, #{entryPath}, #{channel}, #{createdAt})
 	</insert>
 
 	<insert id="insertGuestResult">

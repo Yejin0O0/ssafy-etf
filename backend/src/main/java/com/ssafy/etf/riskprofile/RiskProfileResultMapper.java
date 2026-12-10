@@ -27,8 +27,8 @@ public interface RiskProfileResultMapper {
 		String resultId,
 		@Param("answers")
 		String answers,
-		@Param("profileType")
-		String profileType,
+		@Param("score")
+		RiskProfileScore score,
 		@Param("questionVersion")
 		int questionVersion,
 		@Param("entryPath")

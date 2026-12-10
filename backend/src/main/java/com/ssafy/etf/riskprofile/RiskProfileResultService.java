@@ -60,8 +60,8 @@ public class RiskProfileResultService {
 		String resultId = memberId == null ? UUID.randomUUID().toString() : null;
 		String answersJson = JSON.writeValueAsString(new TreeMap<>(answers));
 		try {
-			riskProfileResultMapper.insertLog(submission.attemptId(), memberId, resultId, answersJson,
-				score.profileType(), submission.questionVersion(), submission.entryPath(), submission.channel(), now);
+			riskProfileResultMapper.insertLog(submission.attemptId(), memberId, resultId, answersJson, score,
+				submission.questionVersion(), submission.entryPath(), submission.channel(), now);
 		} catch (DuplicateKeyException ex) {
 			// 같은 시도의 동시 요청이 먼저 저장했다
 			return resend(riskProfileResultMapper.findLogForShare(submission.attemptId()).orElseThrow(), memberId,
@@ -89,8 +89,8 @@ public class RiskProfileResultService {
 			throw new BusinessException(RiskProfileErrorCode.RISK_PROFILE_ATTEMPT_EXPIRED,
 				"첫 제출 뒤 24시간이 지나 결과를 복구할 수 없습니다.");
 		}
-		return new RiskProfileSubmitResult(log.resultId(), log.questionVersion(),
-			questions.restore(log.profileType(), stored));
+		return new RiskProfileSubmitResult(log.resultId(), log.questionVersion(), questions.replay(log.profileType(),
+			log.investmentPeriod(), log.interestTopic(), log.riskLimit()));
 	}
 
 	/** 재전송 비교용. 같은 문항이 두 번 오면 다른 답으로 본다 */

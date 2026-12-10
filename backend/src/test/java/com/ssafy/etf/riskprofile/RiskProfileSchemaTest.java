@@ -67,7 +67,8 @@ class RiskProfileSchemaTest {
 
 	private void insertLog(String attemptId, Long memberId) {
 		jdbc.update("INSERT INTO risk_profile_response_log (attempt_id, member_id, result_id, answers, profile_type, "
-			+ "question_version, entry_path, channel, created_at) VALUES (?, ?, NULL, ?, 'S-M-I', 1, 'home', NULL, ?)",
+			+ "investment_period, interest_topic, risk_limit, question_version, entry_path, channel, created_at) "
+			+ "VALUES (?, ?, NULL, ?, 'S-M-I', '1년 안', '반도체', 4, 1, 'home', NULL, ?)",
 			attemptId, memberId, ANSWERS, NOW);
 	}
 

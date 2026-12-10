@@ -35,18 +35,22 @@ CREATE TABLE risk_profile_guest_result (
 
 -- 응답 로그. 완료한 시도마다 1건이고 같은 시도의 재전송은 새 행을 만들지 않는다(MVP-T04 보충·T10).
 -- result_id는 비회원 임시 결과의 ID(회원이면 NULL)이고, 임시 결과는 24시간 뒤 지워지므로 FK로 잇지 않는다.
+-- 재전송은 첫 채점 값(profile_type·investment_period·interest_topic·risk_limit)을 그대로 돌려준다(문항이 바뀌어도 같다).
 -- 탈퇴하면 member_id만 비운다. 프로젝트 기간 동안 지우지 않는다
 CREATE TABLE risk_profile_response_log (
-	id               BIGINT      NOT NULL AUTO_INCREMENT,
-	attempt_id       CHAR(36)    NOT NULL,
-	member_id        BIGINT      NULL,
-	result_id        CHAR(36)    NULL,
-	answers          JSON        NOT NULL,
-	profile_type     VARCHAR(5)  NOT NULL,
-	question_version INT         NOT NULL,
-	entry_path       VARCHAR(10) NOT NULL,
-	channel          VARCHAR(10) NULL,
-	created_at       DATETIME(6) NOT NULL,
+	id                BIGINT      NOT NULL AUTO_INCREMENT,
+	attempt_id        CHAR(36)    NOT NULL,
+	member_id         BIGINT      NULL,
+	result_id         CHAR(36)    NULL,
+	answers           JSON        NOT NULL,
+	profile_type      VARCHAR(5)  NOT NULL,
+	investment_period VARCHAR(10) NOT NULL,
+	interest_topic    VARCHAR(10) NOT NULL,
+	risk_limit        TINYINT     NOT NULL,
+	question_version  INT         NOT NULL,
+	entry_path        VARCHAR(10) NOT NULL,
+	channel           VARCHAR(10) NULL,
+	created_at        DATETIME(6) NOT NULL,
 	PRIMARY KEY (id),
 	UNIQUE KEY uk_risk_profile_response_log_attempt (attempt_id),
 	CONSTRAINT fk_risk_profile_response_log_member FOREIGN KEY (member_id) REFERENCES member (id)
