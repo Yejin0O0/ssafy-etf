@@ -9,7 +9,7 @@
 접근권한: "회원"
 기획범위: "MVP"
 _status: ready-for-agent
-_blocked_by: [03, "#16", "#74", 17]
+_blocked_by: [03, "#16", "#74", 17, "risk-profile/03", "risk-profile/05"]
 ---
 
 # 비회원 테스트 결과 계정 이전
