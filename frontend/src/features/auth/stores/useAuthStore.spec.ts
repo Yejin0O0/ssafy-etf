@@ -243,6 +243,21 @@ describe('다른 탭의 인증 변경 따라가기 (MVP-A02)', () => {
     expect(switched).toHaveBeenCalledTimes(1)
   })
 
+  it('동기화가 실패해도 마지막 회원을 기억해 후속 계정 전환을 알린다', async () => {
+    const store = useAuthStore()
+    store.setAccessToken(accessFor(1))
+    const switched = vi.fn<() => void>()
+    store.onAccountSwitch(switched)
+    vi.mocked(refreshAccessToken).mockRejectedValueOnce(new NetworkError('offline'))
+    receiveSessionChange()
+    await vi.waitFor(() => expect(refreshAccessToken).toHaveBeenCalledTimes(1))
+    await new Promise((resolve) => setTimeout(resolve))
+    vi.mocked(refreshAccessToken).mockResolvedValue({ accessToken: accessFor(2) })
+    receiveSessionChange()
+    await vi.waitFor(() => expect(store.isLoggedIn).toBe(true))
+    expect(switched).toHaveBeenCalledTimes(1)
+  })
+
   it('다른 계정으로 로그인하면 계정 전환을 알린다', async () => {
     const store = useAuthStore()
     store.setAccessToken(accessFor(1))

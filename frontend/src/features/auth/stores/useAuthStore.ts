@@ -36,6 +36,8 @@ function logUnexpected(error: unknown) {
 export const useAuthStore = defineStore('auth', () => {
   const accessToken = ref<string | null>(null)
   const generation = ref(0)
+  // 이 탭의 명시적 로그인·로그아웃만 바꾼다. 같은 로그인 알림은 로그아웃 의도를 취소하지 않는다.
+  const localSessionVersion = ref(0)
   const sessionRevision = ref(getAuthSessionRevision())
   const isLoggedIn = computed(() => accessToken.value !== null)
   // 시작 복원과 그 사이 온 알림의 재발급. 화면 가드가 이것을 기다린다
@@ -59,7 +61,10 @@ export const useAuthStore = defineStore('auth', () => {
         loggedOutSession !== getAuthSessionKey(sessionRevision.value)
       )
         return
-      if (loggedOutSession !== undefined) blockAuthSessionRestore(sessionRevision.value)
+      if (loggedOutSession !== undefined) {
+        blockAuthSessionRestore(sessionRevision.value)
+        memberBeforeChange = null
+      }
       if (memberBeforeChange === undefined) memberBeforeChange = memberIdOf(accessToken.value)
       // 알림 전에 시작한 요청 결과는 세대가 바뀌어 버려진다
       generation.value++
@@ -79,7 +84,7 @@ export const useAuthStore = defineStore('auth', () => {
       // 더 새 알림이나 이 탭의 로그인·로그아웃이 이어받았으면 그쪽이 정리한다
       if (isRequestCanceled(error)) return
       // 로그인이 끝났거나(401) 네트워크 오류다. 다른 탭에 로그아웃을 알리지 않고 이 탭만 비로그인으로 둔다
-      memberBeforeChange = undefined
+      // 실패 뒤에도 마지막 회원은 기억해 후속 성공 시 계정 전환을 판단한다.
       return
     }
   }
@@ -112,6 +117,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   /** 로그인·가입에 성공해 받은 Access 토큰을 둔다. Refresh는 서버가 쿠키로 준다 */
   function setAccessToken(token: string) {
+    localSessionVersion.value++
     memberBeforeChange = undefined
     generation.value++
     accessToken.value = token
@@ -156,8 +162,16 @@ export const useAuthStore = defineStore('auth', () => {
     return data.accessToken
   }
 
-  // 자동 복원을 차단하고 메모리 로그인을 버린다. 서버 로그아웃과 캐시 정리·화면 이동은 useLogout이 한다
+  // 자동 인증 실패는 이 탭의 메모리만 정리한다. 공유 쿠키의 복원은 막지 않는다.
+  function clearAfterAuthFailure() {
+    if (memberBeforeChange === undefined) memberBeforeChange = memberIdOf(accessToken.value)
+    generation.value++
+    accessToken.value = null
+  }
+
+  // 사용자의 명시적 로그아웃은 같은 로그인의 자동 복원을 지속 차단한다.
   function logout() {
+    localSessionVersion.value++
     blockAuthSessionRestore(sessionRevision.value)
     memberBeforeChange = undefined
     generation.value++
@@ -168,6 +182,7 @@ export const useAuthStore = defineStore('auth', () => {
   return {
     accessToken,
     generation,
+    localSessionVersion,
     sessionRevision,
     isLoggedIn,
     setAccessToken,
@@ -176,5 +191,6 @@ export const useAuthStore = defineStore('auth', () => {
     whenRestored,
     onAccountSwitch,
     logout,
+    clearAfterAuthFailure,
   }
 })

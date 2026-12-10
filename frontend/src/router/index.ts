@@ -30,11 +30,13 @@ const router = createRouter({
     {
       path: '/me',
       name: 'my-info',
+      meta: { waitForAuth: true },
       component: () => import('@/pages/MyInfoPage.vue'),
     },
     {
       path: '/login',
       name: 'login',
+      meta: { waitForAuth: true },
       component: () => import('@/pages/LoginPage.vue'),
       beforeEnter: () => (useAuthStore().isLoggedIn ? '/etfs' : true),
     },
@@ -52,6 +54,7 @@ const router = createRouter({
       // 이미 로그인했으면 메인으로 보낸다 (화면 주소 표)
       path: '/signup',
       name: 'signup',
+      meta: { waitForAuth: true },
       component: () => import('@/pages/SignupPage.vue'),
       beforeEnter: () => (useAuthStore().isLoggedIn ? '/etfs' : true),
     },
@@ -65,12 +68,14 @@ const router = createRouter({
       // 가입용 쿠키가 없으면 화면이 /login으로 보낸다 (화면 주소 표)
       path: '/signup/kakao',
       name: 'kakao-signup',
+      meta: { waitForAuth: true },
       component: () => import('@/pages/KakaoSignupPage.vue'),
       beforeEnter: () => (useAuthStore().isLoggedIn ? '/etfs' : true),
     },
     {
       path: '/members/:memberId',
       name: 'member-page',
+      meta: { waitForAuth: true },
       component: () => import('@/pages/MemberPage.vue'),
     },
     {
@@ -96,7 +101,10 @@ const router = createRouter({
 })
 
 // 새로고침 뒤 로그인 복원이 끝나야 비회원 화면 가드(/login 등)와 회원 화면이 로그인 여부를 판단한다 (MVP-A02)
-router.beforeEach(() => useAuthStore().whenRestored())
+router.beforeEach((to) => {
+  const followingTab = to.name === 'community' && to.query.tab === 'following'
+  if (to.meta.waitForAuth || followingTab) return useAuthStore().whenRestored()
+})
 
 // 뒤로·앞으로가기로 온 화면인지 기록한다. 일반 목록이 스냅샷 복원과 목록 갱신을 가른다 (MVP-L01·L02·L06·L08 공통)
 trackHistoryRestore(router)

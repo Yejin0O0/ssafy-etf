@@ -5,7 +5,12 @@ import { createPinia, setActivePinia } from 'pinia'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { ApiError, http } from '@/shared/api'
 import { useAuthStore } from '../stores/useAuthStore'
-import { getAuthSessionRevision, markAuthSessionChanged, withAuthSessionLock } from './authSession'
+import {
+  getAuthSessionRevision,
+  isAuthSessionRestoreBlocked,
+  markAuthSessionChanged,
+  withAuthSessionLock,
+} from './authSession'
 import { useLogout } from './useLogout'
 import { useLogin } from './useLogin'
 
@@ -17,6 +22,7 @@ let queries: QueryClient
 let logout: ReturnType<typeof useLogout>
 let login: ReturnType<typeof useLogin>
 beforeEach(() => {
+  vi.stubGlobal('BroadcastChannel', undefined)
   const storage = new Map<string, string>()
   vi.stubGlobal('localStorage', {
     getItem: (key: string) => storage.get(key) ?? null,
@@ -40,6 +46,7 @@ beforeEach(() => {
   )
 })
 afterEach(() => {
+  useAuthStore().$dispose()
   wrapper.unmount()
   queries.clear()
   window.localStorage.clear()
@@ -88,6 +95,63 @@ describe('useLogout', () => {
     // 명시적으로 다시 로그인하면 새 표식의 쿠키를 복원할 수 있다.
     markAuthSessionChanged()
     await reloaded.restore()
+    expect(reloaded.isLoggedIn).toBe(true)
+  })
+
+  it('같은 로그인 알림이 요청 중 늦게 와도 로그아웃 의도를 유지한다', async () => {
+    let receive!: (event: MessageEvent<unknown>) => void
+    class Channel {
+      set onmessage(handler: (event: MessageEvent<unknown>) => void) {
+        receive = handler
+      }
+      postMessage() {}
+      close() {}
+    }
+    useAuthStore().$dispose()
+    vi.stubGlobal('BroadcastChannel', Channel)
+    setActivePinia(createPinia())
+    const auth = useAuthStore()
+    auth.setAccessToken('access')
+    let rejectLogout!: (error: unknown) => void
+    const post = vi.spyOn(http, 'post').mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          rejectLogout = reject
+        }),
+    )
+    // 컴포저블도 새 Pinia의 저장소를 받는다.
+    wrapper.unmount()
+    wrapper = mount(
+      defineComponent({
+        setup() {
+          logout = useLogout()
+          return () => null
+        },
+      }),
+      { global: { plugins: [[VueQueryPlugin, { queryClient: queries }]] } },
+    )
+    const pending = logout.mutateAsync()
+    await flushPromises()
+    receive(new MessageEvent('message', { data: 'changed' }))
+    rejectLogout(new ApiError(0, 'NETWORK_ERROR', []))
+    await pending
+    await flushPromises()
+    expect(auth.isLoggedIn).toBe(false)
+    expect(isAuthSessionRestoreBlocked()).toBe(true)
+    expect(post).toHaveBeenCalledTimes(1)
+    expect(push).toHaveBeenCalledWith('/')
+  })
+
+  it('자동 인증 실패는 복원을 차단하지 않고 네트워크 복구 뒤 같은 쿠키로 복원한다', async () => {
+    const auth = useAuthStore()
+    auth.clearAfterAuthFailure()
+    expect(auth.isLoggedIn).toBe(false)
+    expect(isAuthSessionRestoreBlocked()).toBe(false)
+    const post = vi.spyOn(http, 'post').mockResolvedValue({ data: { accessToken: 'restored' } })
+    setActivePinia(createPinia())
+    const reloaded = useAuthStore()
+    await reloaded.restore()
+    expect(post).toHaveBeenCalledTimes(1)
     expect(reloaded.isLoggedIn).toBe(true)
   })
 

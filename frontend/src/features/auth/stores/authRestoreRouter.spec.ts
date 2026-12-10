@@ -31,4 +31,54 @@ describe('복원 중 라우터 가드', () => {
     await navigation
     expect(router.currentRoute.value.path).toBe('/etfs')
   })
+  it.each(['/', '/etfs', '/community'])(
+    '공개 화면 %s는 복원 응답을 기다리지 않는다',
+    async (path) => {
+      setActivePinia(createPinia())
+      vi.mocked(onAuthSessionChange).mockImplementation(() => () => {})
+      let finish!: (data: { accessToken: string }) => void
+      vi.mocked(refreshAccessToken).mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve
+          }),
+      )
+      const auth = useAuthStore()
+      void auth.restore()
+      const waiting = vi.spyOn(auth, 'whenRestored')
+      const navigation = router.push(path)
+      await new Promise((resolve) => setTimeout(resolve))
+      const callsBeforeRestoration = waiting.mock.calls.length
+      finish({ accessToken: 'restored' })
+      await navigation
+      expect(callsBeforeRestoration).toBe(0)
+      expect(router.currentRoute.value.path).toBe(path)
+      waiting.mockRestore()
+    },
+  )
+  it.each(['/me', '/members/1', '/community?tab=following'])(
+    '로그인 여부를 판단하는 %s는 복원까지 기다린다',
+    async (path) => {
+      setActivePinia(createPinia())
+      vi.mocked(onAuthSessionChange).mockImplementation(() => () => {})
+      let finish!: (data: { accessToken: string }) => void
+      vi.mocked(refreshAccessToken).mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve
+          }),
+      )
+      const auth = useAuthStore()
+      void auth.restore()
+      let navigated = false
+      const navigation = router.push(path).then(() => {
+        navigated = true
+      })
+      await new Promise((resolve) => setTimeout(resolve))
+      expect(navigated).toBe(false)
+      finish({ accessToken: 'restored' })
+      await navigation
+      expect(router.currentRoute.value.fullPath).toBe(path)
+    },
+  )
 })

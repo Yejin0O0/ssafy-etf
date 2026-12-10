@@ -23,7 +23,7 @@ configureAuth({
   getAccessToken: () => authStore.accessToken,
   getGeneration: () => authStore.generation,
   refresh: () => authStore.refresh(),
-  onAuthFailure: () => authStore.logout(),
+  onAuthFailure: () => authStore.clearAfterAuthFailure(),
 })
 // 새로고침해도 공유 Refresh 쿠키로 로그인을 복원한다. 라우터 가드는 이 복원을 기다린다 (인증 설계 04 공통 3)
 void authStore.restore()
