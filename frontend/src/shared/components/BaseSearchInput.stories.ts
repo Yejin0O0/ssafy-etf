@@ -19,7 +19,7 @@ const meta = {
     docs: {
       description: {
         component:
-          'ETF 검색칸(MVP-S01). 입력 중 드롭다운에 후보를 최대 5개 보여주고, 고르면 select(상세 화면), Enter·전체 보기는 submit(검색 중 목록). 후보는 서버가 관련도순으로 준 것을 넘긴다. 레버리지·인버스는 배지로 알린다. ↑↓ Enter Esc로 조작한다.',
+          'ETF 검색칸(MVP-S01). 입력 중 드롭다운에 후보를 최대 5개 보여주고, 고르면 select(상세 화면), Enter·전체 보기는 submit(검색 중 목록, 빈칸이면 보내지 않음). 전체 보기는 hasMore일 때만 보인다. 조회할 검색어는 term으로 보내고 한글 조합 중에는 보내지 않는다. 후보는 서버가 관련도순으로 준 것을 넘긴다. 레버리지·인버스는 배지로 알린다. ↑↓ Enter Esc로 조작한다.',
       },
     },
   },
@@ -42,7 +42,7 @@ export const Default: Story = {
       return { q, found, last }
     },
     template: `<div class="max-w-lg pb-72">
-      <BaseSearchInput v-model="q" :suggestions="found"
+      <BaseSearchInput v-model="q" :suggestions="found" :has-more="found.length > 5"
         @select="(e) => (last = '상세로: ' + e.name)" @submit="(s) => (last = '검색 중 목록: ' + s)" />
       <p class="mt-3 text-13 text-ink-mute">{{ last || '후보를 고르거나 Enter를 눌러보세요' }}</p>
     </div>`,
