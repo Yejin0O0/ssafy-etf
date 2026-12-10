@@ -251,7 +251,7 @@
 | `FORBIDDEN` | 403 | 권한 없음 |
 | `RESOURCE_NOT_FOUND` | 404 | 존재하지 않는 URL |
 | `METHOD_NOT_ALLOWED` | 405 | 지원하지 않는 HTTP 메서드 |
-| `TOO_MANY_REQUESTS` | 429 | 정해진 간격보다 자주 요청함(인증 코드·비밀번호 재설정 메일 1분 간격 등). 본문 `retryAfterSeconds`와 `Retry-After` 헤더에 남은 초를 담는다 |
+| `TOO_MANY_REQUESTS` | 429 | 정해진 간격보다 자주 요청함(이메일 인증 코드 1분 간격 등). 비밀번호 재설정 메일 요청은 가입 여부를 드러내지 않도록 1분 안에 다시 요청해도 쓰지 않는다(MVP-A04). 본문 `retryAfterSeconds`와 `Retry-After` 헤더에 남은 초를 담는다 |
 | `EXTERNAL_SERVICE_ERROR` | 502 | 외부 데이터 출처, AI API 호출 실패 |
 | `INTERNAL_ERROR` | 500 | 예상하지 못한 서버 오류 |
 
@@ -300,6 +300,7 @@ FE가 재발급할지, 로그아웃할지 구분할 수 있도록 401을 나눠 
 | `AUTH_VERIFICATION_CODE_MISMATCH` | 400 | 이메일 인증 코드가 틀림(MVP-A01). 본문 `remainingAttempts`에 남은 횟수를 담는다 |
 | `AUTH_VERIFICATION_CODE_EXPIRED` | 410 | 이메일 인증 코드가 만료됐거나, 5번 틀렸거나, 새 코드를 보내 무효거나, 이미 확인함(MVP-A01) |
 | `AUTH_VERIFICATION_PROOF_EXPIRED` | 410 | 가입에 낸 이메일 인증 증표가 없거나, 만료됐거나, 이미 썼거나, 새 코드 발송으로 무효(MVP-A01). 이유를 구분하지 않는다 |
+| `AUTH_PASSWORD_RESET_EXPIRED` | 410 | 비밀번호 재설정 링크가 없거나, 30분이 지났거나, 이미 썼거나, 새 요청으로 무효(MVP-A04). 이유를 구분하지 않는다 |
 | `AUTH_KAKAO_SIGNUP_EXPIRED` | 410 | 카카오 가입용 쿠키가 없거나 만료됐거나, 다른 카카오 인증으로 바뀜(MVP-A01). FE는 로그인 화면으로 보내 카카오 로그인부터 다시 하게 한다 |
 | `RISK_PROFILE_QUESTION_VERSION_CHANGED` | 409 | 제출의 문항 버전이 지금 문항 버전과 다름. 다시 테스트하도록 안내한다(MVP-T04 보충) |
 | `RISK_PROFILE_ATTEMPT_CONFLICT` | 409 | 같은 시도 ID로 다른 답이 오거나 다른 제출자(다른 회원, 회원↔비회원)가 보냄. 첫 결과를 돌려주지 않는다(MVP-T04 보충) |
