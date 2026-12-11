@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.*;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -268,6 +269,38 @@ class PasswordResetFlowTest {
 			assertThat(mailSender.resetLinks()).hasSize(1);
 		} finally {
 			new JdbcTemplate(dataSource).update("DELETE FROM member WHERE id = ?", memberId);
+		}
+	}
+
+	@Test
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	@DisplayName("교체 메일 발송에 실패하면 이전 미사용 링크와 원래 만료 시각을 유지하고 즉시 재요청할 수 있다")
+	void failedReplacementKeepsPreviousLinkUntilOriginalExpiry() {
+		String email = "replacement-fail@example.com";
+		long memberId = insertEmailMember("교체메일실패", email);
+		JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+		try {
+			service.request(email);
+			String oldToken = mailSender.lastResetToken();
+			LocalDateTime originalExpiry = jdbc.queryForObject(
+				"SELECT expires_at FROM password_reset_token WHERE member_id = ?", LocalDateTime.class, memberId);
+			clock.advance(Duration.ofMinutes(1));
+			mailSender.failNext(true);
+			service.request(email);
+			assertThat(jdbc.queryForObject(
+				"SELECT expires_at FROM password_reset_token WHERE member_id = ?", LocalDateTime.class, memberId))
+				.isEqualTo(originalExpiry);
+			service.reset(oldToken, NEW_PASSWORD);
+			assertThat(loginService.login(email, NEW_PASSWORD).accessToken()).isNotBlank();
+			mailSender.failNext(false);
+			service.request(email);
+			assertThat(mailSender.resetLinks()).hasSize(2);
+			assertThat(resetFails(oldToken, OLD_PASSWORD)).isEqualTo(AuthErrorCode.AUTH_PASSWORD_RESET_EXPIRED);
+			service.reset(mailSender.lastResetToken(), OLD_PASSWORD);
+		} finally {
+			mailSender.failNext(false);
+			jdbc.update("DELETE FROM login_failure WHERE email = ?", email);
+			jdbc.update("DELETE FROM member WHERE id = ?", memberId);
 		}
 	}
 
