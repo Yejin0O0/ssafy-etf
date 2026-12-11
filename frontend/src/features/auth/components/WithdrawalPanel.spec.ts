@@ -233,6 +233,14 @@ describe('카카오 계정 탈퇴 (#139)', () => {
     finish({ status: 204 })
     await flushPromises()
   })
+  it('다른 탭이 먼저 탈퇴시켜 MEMBER_NOT_FOUND면 탈퇴된 것으로 정리한다', async () => {
+    vi.spyOn(http, 'delete').mockRejectedValue(new ApiError(404, 'MEMBER_NOT_FOUND', []))
+    await open('KAKAO')
+    await confirm()
+    expect(useAuthStore().isLoggedIn).toBe(false)
+    expect(wrapper.emitted('withdrawn')).toHaveLength(1)
+    expect(document.querySelector('[role="alert"]')).toBeNull()
+  })
   it('실패하면 다시 시도할 수 있다', async () => {
     const request = vi
       .spyOn(http, 'delete')

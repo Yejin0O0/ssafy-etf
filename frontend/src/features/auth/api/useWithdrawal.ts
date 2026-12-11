@@ -89,6 +89,13 @@ export function useWithdrawal(onWithdrawn: () => void, onSessionChanged: () => v
             })
           } catch (cause) {
             if (cause instanceof NetworkError) mayHaveWithdrawn = true
+            // 다른 탭의 탈퇴가 먼저 끝나 회원이 이미 없다. 이 계정은 탈퇴됐다
+            if (cause instanceof ApiError && cause.code === 'MEMBER_NOT_FOUND') {
+              mayHaveWithdrawn = true
+              assertCurrent()
+              finishWithdrawal()
+              return
+            }
             throw cause
           }
           mayHaveWithdrawn = true
