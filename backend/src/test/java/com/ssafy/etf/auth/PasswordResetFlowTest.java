@@ -4,6 +4,10 @@ import static org.assertj.core.api.Assertions.*;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import javax.sql.DataSource;
 
@@ -65,6 +69,46 @@ class PasswordResetFlowTest {
 	void setUp() {
 		mailSender.resetLinks().clear();
 		mailSender.failNext(false);
+	}
+
+	@Test
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	@DisplayName("같은 링크를 별도 트랜잭션에서 동시에 재설정하면 하나만 성공한다")
+	void onlyOneConcurrentResetSucceeds() throws Exception {
+		long memberId = insertEmailMember("동시재설정", "concurrent-reset@example.com");
+		try (var executor = Executors.newFixedThreadPool(2)) {
+			service.request("concurrent-reset@example.com");
+			String token = mailSender.lastResetToken();
+			var ready = new CountDownLatch(2);
+			var start = new CountDownLatch(1);
+			var passwords = Arrays.asList("first-password1", "second-password2");
+			var attempts = passwords.stream().map(password -> executor.submit(() -> {
+				ready.countDown();
+				if (!start.await(5, TimeUnit.SECONDS)) {
+					throw new IllegalStateException("동시 재설정 시작을 기다리지 못했습니다.");
+				}
+				try {
+					service.reset(token, password);
+					return (ErrorCode)null;
+				} catch (BusinessException ex) {
+					return ex.getErrorCode();
+				}
+			})).toList();
+			assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+			start.countDown();
+			var first = attempts.get(0).get(10, TimeUnit.SECONDS);
+			var second = attempts.get(1).get(10, TimeUnit.SECONDS);
+			assertThat(Arrays.asList(first, second))
+				.containsExactlyInAnyOrder(null, AuthErrorCode.AUTH_PASSWORD_RESET_EXPIRED);
+			String winner = first == null ? passwords.get(0) : passwords.get(1);
+			String loser = first == null ? passwords.get(1) : passwords.get(0);
+			assertThat(loginService.login("concurrent-reset@example.com", winner).accessToken()).isNotBlank();
+			assertThat(loginFails("concurrent-reset@example.com", loser)).isEqualTo(AuthErrorCode.AUTH_LOGIN_FAILED);
+		} finally {
+			JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+			jdbc.update("DELETE FROM login_failure WHERE email = ?", "concurrent-reset@example.com");
+			jdbc.update("DELETE FROM member WHERE id = ?", memberId);
+		}
 	}
 
 	@Test

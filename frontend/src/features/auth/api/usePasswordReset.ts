@@ -22,8 +22,11 @@ export function useResetPassword() {
       await resetPassword(token, newPassword)
       return { version, revision }
     },
-    onSuccess: ({ version, revision }) => {
-      if (auth.localSessionVersion !== version || getAuthSessionRevision() !== revision) return
+    onSuccess: async ({ version, revision }) => {
+      if (auth.localSessionVersion !== version || getAuthSessionRevision() !== revision) {
+        await auth.revalidateAfterPasswordReset()
+        return
+      }
       auth.logout()
     },
   })

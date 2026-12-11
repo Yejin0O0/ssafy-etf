@@ -74,9 +74,61 @@ describe('PasswordResetForm (MVP-A04)', () => {
     await wrapper.find('form').trigger('submit')
     await flushPromises()
     auth.setAccessToken('new-login')
+    vi.mocked(refreshAccessToken).mockResolvedValue({ accessToken: 'new-login' })
     finish()
     await flushPromises()
     expect(auth.accessToken).toBe('new-login')
+    expect(wrapper.emitted('reset')).toHaveLength(1)
+  })
+
+  it('요청 중 시작된 로그인도 서버가 폐기했다면 메모리를 정리하고 완료를 안내한다', async () => {
+    let finish!: () => void
+    vi.mocked(resetPassword).mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve
+        }),
+    )
+    const auth = useAuthStore()
+    mountForm('reset-token')
+    await fill('newpassword2')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    auth.setAccessToken('revoked-login')
+    vi.mocked(refreshAccessToken).mockRejectedValue(new ApiError(401, 'AUTH_REFRESH_INVALID', []))
+    finish()
+    await flushPromises()
+    expect(auth.isLoggedIn).toBe(false)
+    expect(wrapper.emitted('reset')).toHaveLength(1)
+  })
+
+  it('재검증을 기다리는 동안 시작된 더 새 로그인은 실패 응답으로 지우지 않는다', async () => {
+    let finishReset!: () => void
+    let failRefresh!: (error: unknown) => void
+    vi.mocked(resetPassword).mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          finishReset = resolve
+        }),
+    )
+    vi.mocked(refreshAccessToken).mockImplementation(
+      () =>
+        new Promise((_, reject) => {
+          failRefresh = reject
+        }),
+    )
+    const auth = useAuthStore()
+    mountForm('reset-token')
+    await fill('newpassword2')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    auth.setAccessToken('revoked-login')
+    finishReset()
+    await flushPromises()
+    auth.setAccessToken('latest-login')
+    failRefresh(new ApiError(401, 'AUTH_REFRESH_INVALID', []))
+    await flushPromises()
+    expect(auth.accessToken).toBe('latest-login')
     expect(wrapper.emitted('reset')).toHaveLength(1)
   })
 
