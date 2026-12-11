@@ -8,7 +8,11 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
+import com.ssafy.etf.global.exception.BusinessException;
+import com.ssafy.etf.global.exception.CommonErrorCode;
 import com.ssafy.etf.riskprofile.RiskProfileMemberResult;
 import com.ssafy.etf.riskprofile.RiskProfileQuestions;
 import com.ssafy.etf.riskprofile.RiskProfileResultService;
@@ -43,6 +47,46 @@ class RecommendationRiskProfileServiceTest {
 
 		assertThat(service.forMember(1L)).contains(
 			new RecommendationRiskProfile("D", "T", "G", "3년+", "상관없음", 1));
+	}
+
+	@ParameterizedTest(name = "{0} · {1} → 위험 한도 {2}")
+	@CsvSource({
+		"S-M-I, 3년+, 2", "D-M-G, 1~3년, 3", "D-T-I, 1년 안, 4", "D-M-I, 3년+, 1", "S-T-G, 1년 안, 4"})
+	@DisplayName("비회원이 보낸 유형·투자 기간·관심 분야로 위험 한도를 서버에서 계산한다")
+	void guestRiskLimitCalculatedByServer(String profileType, String investmentPeriod, int riskLimit) {
+		String[] sides = profileType.split("-");
+
+		assertThat(service.forGuest(profileType, investmentPeriod, "AI·기술")).contains(
+			new RecommendationRiskProfile(sides[0], sides[1], sides[2], investmentPeriod, "AI·기술", riskLimit));
+	}
+
+	@ParameterizedTest(name = "{0} · {1} · {2}")
+	@CsvSource(value = {
+		"S-M-I, 1~3년, null", "S-M-I, null, 반도체", "null, 1~3년, 반도체", "null, null, 반도체"}, nullValues = "null")
+	@DisplayName("비회원이 세 값 중 일부만 보내면 요청 오류다")
+	void guestMissingValueIsInvalid(String profileType, String investmentPeriod, String interestTopic) {
+		assertThatThrownBy(() -> service.forGuest(profileType, investmentPeriod, interestTopic))
+			.isInstanceOfSatisfying(BusinessException.class,
+				ex -> assertThat(ex.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT));
+	}
+
+	@ParameterizedTest(name = "{0} · {1} · {2}")
+	@CsvSource({
+		"X-M-I, 1~3년, 반도체", "S-M, 1~3년, 반도체", "S-M-I-G, 1~3년, 반도체", "M-S-I, 1~3년, 반도체",
+		"s-m-i, 1~3년, 반도체", "S-M-I, 6개월 안, 반도체", "S-M-I, 1~3년, 바이오", "S-M-I, '', 반도체"})
+	@DisplayName("비회원이 허용되지 않은 유형·투자 기간·관심 분야를 보내면 요청 오류다")
+	void guestDisallowedValueIsInvalid(String profileType, String investmentPeriod, String interestTopic) {
+		assertThatThrownBy(() -> service.forGuest(profileType, investmentPeriod, interestTopic))
+			.isInstanceOfSatisfying(BusinessException.class,
+				ex -> assertThat(ex.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT));
+	}
+
+	@Test
+	@DisplayName("비회원 결과는 서버의 임시 결과를 읽지 않아, 임시 결과가 24시간 뒤 만료돼도 탭의 결과로 추천한다")
+	void guestDoesNotReadStoredGuestResult() {
+		assertThat(service.forGuest("S-T-G", "1~3년", "2차전지")).isPresent();
+
+		verifyNoInteractions(riskProfileResultService);
 	}
 
 	private RiskProfileMemberResult memberResult(String profileType, String investmentPeriod, String interestTopic,

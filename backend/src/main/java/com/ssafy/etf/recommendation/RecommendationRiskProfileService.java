@@ -35,6 +35,17 @@ public class RecommendationRiskProfileService {
 			.map(RecommendationRiskProfileService::toProfile);
 	}
 
+	/**
+	 * 비회원이 추천 요청에 실어 보낸 탭의 결과를 검증하고 위험 한도를 계산한다. 서버의 임시 결과를 읽지 않으므로 임시 결과가 만료돼도
+	 * 쓸 수 있다. 입력은 저장하지 않는다.
+	 *
+	 * @throws com.ssafy.etf.global.exception.BusinessException 값이 빠졌거나 허용되지 않은 값이면 {@code INVALID_INPUT}
+	 */
+	public Optional<RecommendationRiskProfile> forGuest(String profileType, String investmentPeriod,
+		String interestTopic) {
+		return Optional.of(toProfile(questions.verifyGuestResult(profileType, investmentPeriod, interestTopic)));
+	}
+
 	private static RecommendationRiskProfile toProfile(RiskProfileScore score) {
 		String[] sides = score.profileType().split("-");
 		return new RecommendationRiskProfile(sides[0], sides[1], sides[2], score.investmentPeriod(),
