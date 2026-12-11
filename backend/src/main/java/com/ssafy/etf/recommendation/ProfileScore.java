@@ -1,9 +1,12 @@
 package com.ssafy.etf.recommendation;
 
+import java.math.BigDecimal;
+import java.math.MathContext;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import com.ssafy.etf.datacollect.DistributionFrequency;
 
@@ -19,7 +22,8 @@ public record ProfileScore(int matchedConditions, int conditions) {
 	static final String ANY_INTEREST_TOPIC = "상관없음";
 
 	private static final int S_MIN_RISK_LEVEL = 4;
-	private static final String TOTAL_RETURN_MARK = "TR";
+	/** 앞뒤가 영문자가 아닌 TR. INDUSTRIALS·STRATEGY 안의 TR은 걸리지 않는다 */
+	private static final Pattern TOTAL_RETURN_MARK = Pattern.compile("(?<![A-Za-z])TR(?![A-Za-z])");
 	private static final Set<DistributionFrequency> INCOME = Set.of(DistributionFrequency.MONTHLY,
 		DistributionFrequency.QUARTERLY);
 	private static final Set<DistributionFrequency> GROWTH = Set.of(DistributionFrequency.SEMI_ANNUAL,
@@ -31,9 +35,12 @@ public record ProfileScore(int matchedConditions, int conditions) {
 		}
 	}
 
-	/** 0~1 점수 */
-	public double value() {
-		return (double)matchedConditions / conditions;
+	/**
+	 * 0~1 점수. 2/3처럼 나누어떨어지지 않는 값은 {@link MathContext#DECIMAL64}(유효숫자 16자리, HALF_EVEN)로 나타낸다. 화면별 최종 반올림(소수
+	 * 넷째 자리 HALF_UP)은 추천 점수 단계에서 한다.
+	 */
+	public BigDecimal value() {
+		return BigDecimal.valueOf(matchedConditions).divide(BigDecimal.valueOf(conditions), MathContext.DECIMAL64);
 	}
 
 	/**
@@ -77,13 +84,13 @@ public record ProfileScore(int matchedConditions, int conditions) {
 	}
 
 	/**
-	 * I는 분배 주기 월·분기, G는 TR형(상품명에 'TR') 또는 반기·연·없음과 일치한다. 판단 불가와 정보 미확인({@code null})은 둘 다 불충족이다.
+	 * I는 분배 주기 월·분기, G는 TR형(상품명에 앞뒤가 영문자가 아닌 'TR') 또는 반기·연·없음과 일치한다. 판단 불가와 정보 미확인({@code null})은 둘 다 불충족이다.
 	 */
 	static boolean matchesPayout(String payout, DistributionFrequency frequency, String etfName) {
 		if ("I".equals(payout)) {
 			return frequency != null && INCOME.contains(frequency);
 		}
-		boolean totalReturn = etfName != null && etfName.contains(TOTAL_RETURN_MARK);
+		boolean totalReturn = etfName != null && TOTAL_RETURN_MARK.matcher(etfName).find();
 		return totalReturn || frequency != null && GROWTH.contains(frequency);
 	}
 

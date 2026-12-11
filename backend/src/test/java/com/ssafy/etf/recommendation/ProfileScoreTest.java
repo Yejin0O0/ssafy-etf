@@ -2,6 +2,8 @@ package com.ssafy.etf.recommendation;
 
 import static org.assertj.core.api.Assertions.*;
 
+import java.math.BigDecimal;
+import java.math.MathContext;
 import java.util.List;
 import java.util.Optional;
 
@@ -56,6 +58,20 @@ class ProfileScoreTest {
 		assertThat(ProfileScore.matchesPayout("G", frequency, "KODEX 200TR")).isTrue();
 	}
 
+	@ParameterizedTest(name = "{0}")
+	@CsvSource({"KODEX 미국S&P500 INDUSTRIALS", "TIGER 미국STRATEGY", "ACE TRUST", "KODEX 200 ETR"})
+	@DisplayName("영문 단어 안의 TR은 TR형이 아니다")
+	void payoutGIgnoresTrInsideEnglishWord(String etfName) {
+		assertThat(ProfileScore.matchesPayout("G", DistributionFrequency.MONTHLY, etfName)).isFalse();
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@CsvSource({"KODEX 200TR", "TIGER 200 TR", "KODEX 미국S&P500TR(H)", "KOSEF 200TR액티브"})
+	@DisplayName("앞뒤가 영문자가 아닌 TR은 TR형이다")
+	void payoutGMatchesStandaloneTr(String etfName) {
+		assertThat(ProfileScore.matchesPayout("G", DistributionFrequency.MONTHLY, etfName)).isTrue();
+	}
+
 	@Test
 	@DisplayName("관심 분야는 테마 중 하나와 글자까지 같을 때만 일치한다")
 	void interestTopicMatchesSameTheme() {
@@ -70,7 +86,7 @@ class ProfileScoreTest {
 		ProfileScoreEtf etf = new ProfileScoreEtf("TIGER 반도체", 2, false, List.of("반도체"),
 			DistributionFrequency.UNDETERMINED);
 
-		assertThat(ProfileScore.calculate(profile("S", "M", "I", "반도체", 3), etf).value()).isEqualTo(0.25);
+		assertThat(ProfileScore.calculate(profile("S", "M", "I", "반도체", 3), etf).value()).isEqualByComparingTo("0.25");
 	}
 
 	@Test
@@ -90,7 +106,7 @@ class ProfileScoreTest {
 		ProfileScore score = ProfileScore.calculate(profile("S", "M", "I", "상관없음", 3), etf);
 
 		assertThat(score).isEqualTo(new ProfileScore(2, 3));
-		assertThat(score.value()).isEqualTo(2.0 / 3);
+		assertThat(score.value()).isEqualTo(BigDecimal.TWO.divide(BigDecimal.valueOf(3), MathContext.DECIMAL64));
 	}
 
 	@Test
@@ -102,7 +118,7 @@ class ProfileScoreTest {
 		ProfileScore score = ProfileScore.calculate(profile("D", "T", "G", "반도체", 1), etf);
 
 		assertThat(score).isEqualTo(new ProfileScore(3, 4));
-		assertThat(score.value()).isEqualTo(0.75);
+		assertThat(score.value()).isEqualByComparingTo("0.75");
 	}
 
 	@Test
@@ -110,10 +126,11 @@ class ProfileScoreTest {
 	void scoreRangesFromZeroToOne() {
 		ProfileScoreEtf etf = new ProfileScoreEtf("KODEX 200", 6, true, List.of(), DistributionFrequency.MONTHLY);
 
-		assertThat(ProfileScore.calculate(profile("S", "M", "I", "상관없음", 3), etf).value()).isEqualTo(1.0);
+		assertThat(ProfileScore.calculate(profile("S", "M", "I", "상관없음", 3), etf).value())
+			.isEqualByComparingTo(BigDecimal.ONE);
 		assertThat(ProfileScore.calculate(profile("S", "T", "G", "반도체", 3),
 			new ProfileScoreEtf("KODEX 레버리지", 1, false, List.of(), DistributionFrequency.MONTHLY)).value())
-			.isEqualTo(0.0);
+			.isEqualByComparingTo(BigDecimal.ZERO);
 	}
 
 	@Test
