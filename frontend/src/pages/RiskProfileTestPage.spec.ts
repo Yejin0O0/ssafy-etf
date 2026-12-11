@@ -453,14 +453,14 @@ describe('제출 예외', () => {
   it('탭에 결과를 남기지 못해도 결과 화면으로 간다', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     // jsdom의 sessionStorage는 속성 대입을 저장 값으로 받아 spyOn이 먹지 않는다. 통째로 바꾼다
-    const setItem = vi.fn(() => {
+    const setItem = vi.fn<(key: string, value: string) => void>(() => {
       throw new DOMException('가득 참', 'QuotaExceededError')
     })
     vi.stubGlobal('sessionStorage', {
       getItem: () => null,
       setItem,
-      removeItem: vi.fn(),
-      clear: vi.fn(),
+      removeItem: vi.fn<(key: string) => void>(),
+      clear: vi.fn<() => void>(),
     })
     vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
     vi.spyOn(http, 'post').mockResolvedValue({ data: GUEST_RESULT })
