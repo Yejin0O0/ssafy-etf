@@ -57,6 +57,7 @@ const axes = computed(() =>
       },
     ]
   }),
+)
 
 const axesWithPicks = computed(() => axes.value.filter((axis) => axis.pick))
 </script>
