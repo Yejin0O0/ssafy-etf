@@ -1,6 +1,7 @@
 package com.ssafy.etf.riskprofile;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -22,4 +23,11 @@ public interface RiskProfileEventMapper {
 	boolean existsResponseLog(String attemptId);
 
 	boolean existsEtf(String etfTicker);
+
+	/** 시각 범위 [start, end)의 시작·결과 도달·공유 화면 조회를 종류·진입 경로·유입 채널로 센다 */
+	List<RiskProfileEventCount> countMetricEvents(
+		@Param("start")
+		LocalDateTime start,
+		@Param("end")
+		LocalDateTime end);
 }
