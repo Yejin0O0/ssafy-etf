@@ -114,6 +114,16 @@ class GmsEmbeddingClientTest {
 	}
 
 	@Test
+	@DisplayName("모든 성분이 0인 벡터는 코사인 유사도에 쓸 수 없으므로 예외를 던진다")
+	void throwsWhenVectorIsAllZero() {
+		GMS.respondWith("{\"object\":\"list\",\"data\":[{\"embedding\":[0.0,0.0,0.0]}]}");
+
+		assertThatThrownBy(() -> client(API_KEY, GMS.url()).embed("더미전자"))
+			.isInstanceOf(EmbeddingFailedException.class)
+			.hasMessageContaining("쓸 수 없는 벡터");
+	}
+
+	@Test
 	@DisplayName("API에 연결하지 못하면 예외를 던진다")
 	void throwsWhenUnreachable() {
 		assertThatThrownBy(() -> client(API_KEY, "http://127.0.0.1:1/v1").embed("더미전자"))

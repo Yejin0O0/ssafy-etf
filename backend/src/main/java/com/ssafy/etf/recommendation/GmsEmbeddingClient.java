@@ -77,6 +77,9 @@ public class GmsEmbeddingClient implements EmbeddingClient {
 			throw new EmbeddingFailedException(
 				"임베딩 차원이 다르다 expected=" + dimensions + ", actual=" + first.embedding().length);
 		}
+		if (!isUsable(first.embedding())) {
+			throw new EmbeddingFailedException("코사인 유사도에 쓸 수 없는 벡터다(모든 성분이 0이거나 유한하지 않은 값)");
+		}
 		return first.embedding();
 	}
 
@@ -104,6 +107,18 @@ public class GmsEmbeddingClient implements EmbeddingClient {
 			return null;
 		}
 		return "GMS_BASE_URL은 HTTPS 주소여야 한다";
+	}
+
+	/** 모든 성분이 유한하고, 0이 아닌 성분이 하나 이상 있어야 코사인 유사도를 계산할 수 있다 */
+	private static boolean isUsable(float[] vector) {
+		boolean nonZero = false;
+		for (float value : vector) {
+			if (!Float.isFinite(value)) {
+				return false;
+			}
+			nonZero |= value != 0f;
+		}
+		return nonZero;
 	}
 
 	private static boolean isBlank(String value) {
