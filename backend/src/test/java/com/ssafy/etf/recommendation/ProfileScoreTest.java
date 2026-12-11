@@ -115,6 +115,38 @@ class ProfileScoreTest {
 			.isEqualTo(0.0);
 	}
 
+	@Test
+	@DisplayName("위험 수준이 비어 있으면 S와 D 모두 불충족이다")
+	void missingRiskLevelFailsSwing() {
+		assertThat(ProfileScore.matchesSwing("S", null)).isFalse();
+		assertThat(ProfileScore.matchesSwing("D", null)).isFalse();
+	}
+
+	@Test
+	@DisplayName("시장대표 여부가 미확인이면 M 불충족, 테마가 비어 있으면 T와 관심 분야 모두 불충족이다")
+	void missingClassificationFailsBasketAndInterestTopic() {
+		assertThat(ProfileScore.matchesBasket("M", null, List.of())).isFalse();
+		assertThat(ProfileScore.matchesBasket("T", true, null)).isFalse();
+		assertThat(ProfileScore.matchesInterestTopic("반도체", null)).isFalse();
+	}
+
+	@Test
+	@DisplayName("분배 주기가 정보 미확인이면 I와 G 모두 불충족이고, TR형이면 G는 충족한다")
+	void missingDistributionFrequencyFailsPayout() {
+		assertThat(ProfileScore.matchesPayout("I", null, "KODEX 200")).isFalse();
+		assertThat(ProfileScore.matchesPayout("G", null, "KODEX 200")).isFalse();
+		assertThat(ProfileScore.matchesPayout("G", null, "KODEX 200TR")).isTrue();
+		assertThat(ProfileScore.matchesPayout("G", null, null)).isFalse();
+	}
+
+	@Test
+	@DisplayName("ETF 데이터가 모두 비어 있으면 성향 점수는 0이다")
+	void allMissingScoresZero() {
+		ProfileScoreEtf etf = new ProfileScoreEtf(null, null, null, null, null);
+
+		assertThat(ProfileScore.calculate(profile("D", "T", "G", "반도체", 1), etf)).isEqualTo(new ProfileScore(0, 4));
+	}
+
 	private static RecommendationRiskProfile profile(String swing, String basket, String payout,
 		String interestTopic, int riskLimit) {
 		return new RecommendationRiskProfile(swing, basket, payout, "1~3년", interestTopic, riskLimit);

@@ -18,6 +18,7 @@ public record ProfileScore(int matchedConditions, int conditions) {
 	static final String ANY_INTEREST_TOPIC = "상관없음";
 
 	private static final int S_MIN_RISK_LEVEL = 4;
+	private static final String TOTAL_RETURN_MARK = "TR";
 	private static final Set<DistributionFrequency> INCOME = Set.of(DistributionFrequency.MONTHLY,
 		DistributionFrequency.QUARTERLY);
 	private static final Set<DistributionFrequency> GROWTH = Set.of(DistributionFrequency.SEMI_ANNUAL,
@@ -43,29 +44,35 @@ public record ProfileScore(int matchedConditions, int conditions) {
 		return new ProfileScore(matched, results.size());
 	}
 
-	/** S는 위험 수준 4~6단계, D는 1~6단계(전체)와 일치한다 */
+	/** S는 위험 수준 4~6단계, D는 1~6단계(전체)와 일치한다. 위험 수준이 비어 있으면 둘 다 불충족이다 */
 	static boolean matchesSwing(String swing, Integer riskLevel) {
+		if (riskLevel == null) {
+			return false;
+		}
 		return "D".equals(swing) || riskLevel >= S_MIN_RISK_LEVEL;
 	}
 
-	/** M은 시장대표 여부가 참, T는 테마가 하나 이상 있으면 일치한다 */
+	/** M은 시장대표 여부가 참, T는 테마가 하나 이상 있으면 일치한다. 미확인은 불충족이다 */
 	static boolean matchesBasket(String basket, Boolean isMarketRepresentative, List<String> themes) {
 		if ("M".equals(basket)) {
-			return isMarketRepresentative;
+			return Boolean.TRUE.equals(isMarketRepresentative);
 		}
-		return !themes.isEmpty();
+		return themes != null && !themes.isEmpty();
 	}
 
-	/** I는 분배 주기 월·분기, G는 TR형(상품명에 'TR') 또는 반기·연·없음과 일치한다 */
+	/**
+	 * I는 분배 주기 월·분기, G는 TR형(상품명에 'TR') 또는 반기·연·없음과 일치한다. 판단 불가와 정보 미확인({@code null})은 둘 다 불충족이다.
+	 */
 	static boolean matchesPayout(String payout, DistributionFrequency frequency, String etfName) {
 		if ("I".equals(payout)) {
-			return INCOME.contains(frequency);
+			return frequency != null && INCOME.contains(frequency);
 		}
-		return etfName.contains("TR") || GROWTH.contains(frequency);
+		boolean totalReturn = etfName != null && etfName.contains(TOTAL_RETURN_MARK);
+		return totalReturn || frequency != null && GROWTH.contains(frequency);
 	}
 
-	/** 테마 중 하나가 관심 분야와 글자까지 같으면 일치한다 */
+	/** 테마 중 하나가 관심 분야와 글자까지 같으면 일치한다. 테마가 비어 있으면 불충족이다 */
 	static boolean matchesInterestTopic(String interestTopic, List<String> themes) {
-		return themes.contains(interestTopic);
+		return themes != null && themes.contains(interestTopic);
 	}
 }
