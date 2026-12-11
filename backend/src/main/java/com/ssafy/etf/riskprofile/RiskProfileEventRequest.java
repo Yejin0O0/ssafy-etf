@@ -8,7 +8,6 @@ import com.ssafy.etf.global.exception.CommonErrorCode;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
-import jakarta.validation.constraints.Size;
 
 /**
  * 지표 이벤트 기록 요청 (MVP-T11). 종류마다 쓰는 값만 받아 남기고, 쓰지 않는 값은 버린다.
@@ -20,7 +19,7 @@ public record RiskProfileEventRequest(
 	@Schema(nullable = true, description = ATTEMPT, example = EXAMPLE) @Pattern(regexp = UUID) String attemptId,
 	@Schema(nullable = true, description = "진입 경로. test_start에 필수", allowableValues = {"home",
 		"share"}) @Pattern(regexp = "home|share") String entryPath,
-	@Schema(nullable = true, description = CHANNEL, example = "share") @Size(max = 20) String channel,
+	@Schema(nullable = true, description = CHANNEL, example = "share") String channel,
 	@Schema(nullable = true, description = SHARE_CHANNEL, allowableValues = {"share",
 		"copy"}) @Pattern(regexp = "share|copy") String shareChannel,
 	@Schema(nullable = true, description = CODE, example = "000000") @Pattern(regexp = TICKER) String etfTicker) {

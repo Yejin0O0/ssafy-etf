@@ -1,5 +1,6 @@
 package com.ssafy.etf.riskprofile;
 
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.BDDMockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -14,9 +15,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-import com.ssafy.etf.auth.AuthErrorCode;
 import com.ssafy.etf.auth.LoginTokenService;
-import com.ssafy.etf.global.exception.BusinessException;
 import com.ssafy.etf.support.ApiSliceTest;
 
 /**
@@ -71,7 +70,7 @@ class RiskProfileEventControllerTest {
 	}
 
 	@Test
-	@DisplayName("유입 채널이 share·copy가 아니면 없음으로 남겨 공유 화면 조회가 전체 집계에 들어간다")
+	@DisplayName("유입 채널이 share·copy가 아니면 길이와 상관없이 없음으로 남겨 공유 화면 조회가 전체 집계에 들어간다")
 	void unknownChannelIsNone() throws Exception {
 		mvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON)
 			.content("{\"eventType\":\"share_view\",\"channel\":\"kakao\"}"))
@@ -80,26 +79,30 @@ class RiskProfileEventControllerTest {
 			{"eventType":"test_start","attemptId":"%s","entryPath":"share","channel":"x"}""".formatted(ATTEMPT_ID)))
 			.andExpect(status().isNoContent());
 
-		then(riskProfileEventService).should().record(RiskProfileEvent.shareView(null));
+		mvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON)
+			.content("{\"eventType\":\"share_view\",\"channel\":\"%s\"}".formatted("a".repeat(500))))
+			.andExpect(status().isNoContent());
+
+		then(riskProfileEventService).should(times(2)).record(RiskProfileEvent.shareView(null));
 		then(riskProfileEventService).should().record(RiskProfileEvent.testStart(ATTEMPT_ID, "share", null));
 	}
 
 	@Test
-	@DisplayName("만료 토큰이 붙어 와도 회원을 보지 않으므로 그대로 남긴다")
+	@DisplayName("토큰이 붙어 와도 확인하지 않으므로, 인증 확인이 실패하는 상황에서도 그대로 남긴다")
 	void ignoresToken() throws Exception {
-		given(loginTokenService.authenticate("expired"))
-			.willThrow(new BusinessException(AuthErrorCode.AUTH_TOKEN_EXPIRED, "만료"));
+		given(loginTokenService.authenticate(anyString())).willThrow(new IllegalStateException("인증 저장소 오류"));
 
-		mvc.perform(post(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer expired")
+		mvc.perform(post(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer any")
 			.contentType(MediaType.APPLICATION_JSON).content("{\"eventType\":\"share_view\",\"channel\":\"share\"}"))
 			.andExpect(status().isNoContent());
 
+		then(loginTokenService).shouldHaveNoInteractions();
 		then(riskProfileEventService).should().record(RiskProfileEvent.shareView("share"));
 	}
 
 	@Test
-	@DisplayName("모르는 종류, 종류별 필수값 빠짐, UUID가 아닌 시도 ID, 정해진 값이 아닌 진입 경로·공유 방식·종목코드, 너무 긴 유입 채널은 "
-		+ "400 INVALID_INPUT이다")
+	@DisplayName("모르는 종류, 종류별 필수값 빠짐, UUID가 아닌 시도 ID, 정해진 값이 아닌 진입 경로·공유 방식·종목코드는 400 "
+		+ "INVALID_INPUT이다")
 	void rejectsInvalidFields() throws Exception {
 		for (String invalid : List.of("{}", "{\"eventType\":\"page_view\"}",
 			"{\"eventType\":\"test_start\",\"entryPath\":\"home\"}",
@@ -109,7 +112,6 @@ class RiskProfileEventControllerTest {
 			"{\"eventType\":\"candidate_click\"}",
 			"{\"eventType\":\"result_reached\",\"attemptId\":\"not-a-uuid\"}",
 			"{\"eventType\":\"test_start\",\"attemptId\":\"%s\",\"entryPath\":\"kakao\"}".formatted(ATTEMPT_ID),
-			"{\"eventType\":\"share_view\",\"channel\":\"%s\"}".formatted("a".repeat(21)),
 			"{\"eventType\":\"share_click\",\"shareChannel\":\"kakao\"}",
 			"{\"eventType\":\"candidate_click\",\"etfTicker\":\"12345\"}")) {
 			mvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content(invalid))

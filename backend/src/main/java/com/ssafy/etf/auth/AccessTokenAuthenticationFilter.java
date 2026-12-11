@@ -6,6 +6,7 @@ import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -29,6 +30,7 @@ class AccessTokenAuthenticationFilter extends OncePerRequestFilter {
 
 	static final String AUTH_ERROR_ATTRIBUTE = AccessTokenAuthenticationFilter.class.getName() + ".AUTH_ERROR";
 	private static final String BEARER_PREFIX = "Bearer ";
+	private static final String RISK_PROFILE_EVENT_PATH = "/api/v1/risk-profiles/events";
 
 	private static final Logger log = LoggerFactory.getLogger(AccessTokenAuthenticationFilter.class);
 
@@ -38,6 +40,15 @@ class AccessTokenAuthenticationFilter extends OncePerRequestFilter {
 	AccessTokenAuthenticationFilter(LoginTokenService loginTokenService, ProblemResponseWriter problemWriter) {
 		this.loginTokenService = loginTokenService;
 		this.problemWriter = problemWriter;
+	}
+
+	/**
+	 * 지표 이벤트 기록은 회원을 남기지 않으므로 토큰을 확인하지 않는다. 인증 확인 오류로 이벤트를 잃지 않는다 (MVP-T11)
+	 */
+	@Override
+	protected boolean shouldNotFilter(HttpServletRequest request) {
+		return HttpMethod.POST.matches(request.getMethod())
+			&& RISK_PROFILE_EVENT_PATH.equals(request.getRequestURI().substring(request.getContextPath().length()));
 	}
 
 	@Override
