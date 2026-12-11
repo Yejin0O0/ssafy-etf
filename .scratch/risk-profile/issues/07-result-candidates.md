@@ -57,3 +57,4 @@ _blocked_by: [04, "etf-recommendation/02", "etf-recommendation/03", "etf-recomme
 ## Comments
 
 - 2026-12-10: 04에서 뺀 후보 3개를 따로 뗐다.
+- 2026-12-11: 화면은 목업 「ETF 탐색 홈 · 미니멀」 결과 화면의 해당 영역을 따른다. #128 결과 화면에 자리만 비워 두었다([남은 차이](../result-mockup-follow-ups.md)).
