@@ -6,7 +6,9 @@ import java.nio.ByteOrder;
 /** 임베딩 벡터 저장 형식. {@code etf_embedding.vector}는 float32 배열(little-endian)이다 (V5 마이그레이션). */
 public final class EtfEmbeddingVector {
 
-	private EtfEmbeddingVector() {}
+	private EtfEmbeddingVector() {
+		// 인스턴스를 만들지 않는다
+	}
 
 	public static byte[] toBytes(float[] vector) {
 		ByteBuffer buffer = ByteBuffer.allocate(vector.length * Float.BYTES).order(ByteOrder.LITTLE_ENDIAN);

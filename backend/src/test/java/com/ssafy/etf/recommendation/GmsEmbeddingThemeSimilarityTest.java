@@ -52,14 +52,14 @@ class GmsEmbeddingThemeSimilarityTest {
 		return EtfEmbeddingText.compose(indexName, List.of(holdingNames)).orElseThrow();
 	}
 
-	private static double cosine(float[] a, float[] b) {
+	private static double cosine(float[] left, float[] right) {
 		double dot = 0;
 		double normA = 0;
 		double normB = 0;
-		for (int i = 0; i < a.length; i++) {
-			dot += a[i] * b[i];
-			normA += a[i] * a[i];
-			normB += b[i] * b[i];
+		for (int i = 0; i < left.length; i++) {
+			dot += left[i] * right[i];
+			normA += left[i] * left[i];
+			normB += right[i] * right[i];
 		}
 		return dot / (Math.sqrt(normA) * Math.sqrt(normB));
 	}
