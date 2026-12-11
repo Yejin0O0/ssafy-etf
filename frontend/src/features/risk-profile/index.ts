@@ -2,10 +2,20 @@ export { clearGuestResult, readGuestResult, saveGuestResult } from './guestResul
 export { clearMemberResult, readMemberResult, rememberMemberResult } from './memberResultMemory'
 export {
   findProfileTypeContent,
+  periodTag,
   RESULT_DISCLAIMER,
+  topicTag,
   type ProfileTypeContent,
 } from './profileTypeContent'
 export { AXIS_LABELS } from './axisLabels'
+export { readSubmitEntry, type SubmitEntry } from './submitRequest'
+export {
+  buildSharePath,
+  readSharedResult,
+  toChannel,
+  type ShareChannel,
+  type SharedResult,
+} from './shareLink'
 export type {
   GuestRiskProfileResult,
   RiskProfileAxis,
