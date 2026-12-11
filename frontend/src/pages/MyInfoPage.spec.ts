@@ -3,7 +3,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { http, ApiError } from '@/shared/api'
+import { http, ApiError, NetworkError } from '@/shared/api'
 import { useAuthStore } from '@/features/auth'
 import MyInfoPage from './MyInfoPage.vue'
 let wrapper: VueWrapper
@@ -215,4 +215,34 @@ it('탈퇴 중 재발급이 AUTH_REFRESH_INVALID로 실패하면 로그아웃하
   expect(wrapper.text()).not.toContain('탈퇴가 완료됐어요')
   expect(wrapper.text()).not.toContain('test@example.com')
   expect(queries.getQueriesData({ queryKey: ['my-info'] })).toHaveLength(0)
+})
+it('탈퇴 응답이 타임아웃됐는데 다시 조회가 AUTH_TOKEN_INVALID면 내 정보를 지우고 탈퇴 완료를 보여준다', async () => {
+  useAuthStore().setAccessToken('access')
+  vi.spyOn(http, 'get')
+    .mockResolvedValueOnce({ data: EMAIL_MEMBER })
+    .mockRejectedValue(new ApiError(401, 'AUTH_TOKEN_INVALID', []))
+  vi.spyOn(http, 'delete').mockRejectedValue(new NetworkError('timeout'))
+  await render()
+  await withdraw()
+  expect(useAuthStore().isLoggedIn).toBe(false)
+  expect(wrapper.text()).toContain('탈퇴가 완료됐어요')
+  expect(wrapper.text()).not.toContain('test@example.com')
+  expect(queries.getQueriesData({ queryKey: ['my-info'] })).toHaveLength(0)
+})
+it('탈퇴 응답이 타임아웃됐고 내 정보가 그대로 조회되면 로그인과 내 정보를 유지하고 다시 탈퇴할 수 있다', async () => {
+  useAuthStore().setAccessToken('access')
+  const get = vi.spyOn(http, 'get').mockResolvedValue({ data: EMAIL_MEMBER })
+  const remove = vi.spyOn(http, 'delete').mockRejectedValueOnce(new NetworkError('timeout'))
+  await render()
+  await withdraw()
+  expect(get).toHaveBeenCalledTimes(2)
+  expect(useAuthStore().isLoggedIn).toBe(true)
+  expect(wrapper.text()).toContain('test@example.com')
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain(
+    '탈퇴를 완료하지 못했어요',
+  )
+  remove.mockResolvedValue({ status: 204 })
+  await withdraw()
+  expect(remove).toHaveBeenCalledTimes(2)
+  expect(wrapper.text()).toContain('탈퇴가 완료됐어요')
 })

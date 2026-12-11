@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
-import { ApiError, http } from '@/shared/api'
+import { ApiError, configureAuth, http, NetworkError } from '@/shared/api'
 import WithdrawalPanel from './WithdrawalPanel.vue'
 import { useAuthStore } from '../stores/useAuthStore'
 
@@ -13,7 +13,10 @@ beforeEach(() => {
   useAuthStore().setAccessToken('access')
   queries = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
 })
+const adapter = http.defaults.adapter
 afterEach(() => {
+  configureAuth(null)
+  http.defaults.adapter = adapter
   wrapper?.unmount()
   queries.clear()
   document.body.innerHTML = ''
@@ -209,4 +212,81 @@ it('재발급이 실패하기 전에 계정이 바뀌면 새 계정과 캐시를
   expect(auth.accessToken).toBe('new-account')
   expect(queries.getQueryData(['new-private'])).toBe('new data')
   expect(wrapper.emitted('withdrawn')).toBeUndefined()
+})
+
+describe('탈퇴 응답을 받지 못하면 내 정보를 다시 조회해 상태를 맞춘다', () => {
+  it('다시 조회가 MEMBER_NOT_FOUND면 탈퇴된 것으로 정리한다', async () => {
+    vi.spyOn(http, 'delete').mockRejectedValue(new NetworkError('timeout'))
+    vi.spyOn(http, 'get').mockRejectedValue(new ApiError(404, 'MEMBER_NOT_FOUND', []))
+    queries.setQueryData(['private'], { nickname: '이전회원' })
+    await open()
+    await submit()
+    expect(useAuthStore().isLoggedIn).toBe(false)
+    expect(queries.getQueryData(['private'])).toBeUndefined()
+    expect(wrapper.emitted('withdrawn')).toHaveLength(1)
+  })
+  it('공통 인증 처리가 AUTH_TOKEN_INVALID로 이 탭을 먼저 정리해도 탈퇴된 것으로 정리한다', async () => {
+    const auth = useAuthStore()
+    configureAuth({
+      getAccessToken: () => auth.accessToken,
+      getGeneration: () => auth.generation,
+      refresh: () => auth.refresh(),
+      onAuthFailure: () => auth.clearAfterAuthFailure(),
+    })
+    http.defaults.adapter = async (config) => {
+      if (config.method === 'delete') throw { config, code: 'ECONNABORTED' }
+      throw { config, response: { status: 401, data: { code: 'AUTH_TOKEN_INVALID' } } }
+    }
+    await open()
+    await submit()
+    expect(auth.isLoggedIn).toBe(false)
+    expect(wrapper.emitted('withdrawn')).toHaveLength(1)
+  })
+  it('다시 조회 중 재발급이 AUTH_REFRESH_INVALID로 실패하면 탈퇴 완료 없이 로그아웃한다', async () => {
+    vi.spyOn(http, 'delete').mockRejectedValue(new NetworkError('offline'))
+    vi.spyOn(http, 'get').mockRejectedValue(new ApiError(401, 'AUTH_REFRESH_INVALID', []))
+    await open()
+    await submit()
+    expect(useAuthStore().isLoggedIn).toBe(false)
+    expect(wrapper.emitted('withdrawn')).toBeUndefined()
+  })
+  it('내 정보가 그대로 조회되면 로그인을 유지하고 조회한 내 정보를 캐시에 둔다', async () => {
+    const auth = useAuthStore()
+    vi.spyOn(http, 'delete').mockRejectedValue(new NetworkError('timeout'))
+    vi.spyOn(http, 'get').mockResolvedValue({ data: { nickname: '새닉네임' } })
+    await open()
+    await submit()
+    expect(auth.isLoggedIn).toBe(true)
+    expect(queries.getQueryData(['my-info', auth.generation])).toEqual({ nickname: '새닉네임' })
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain(
+      '탈퇴를 완료하지 못했어요',
+    )
+    expect(wrapper.emitted('withdrawn')).toBeUndefined()
+  })
+  it('다시 조회도 네트워크 오류면 로그인을 유지하고 오류를 안내한다', async () => {
+    vi.spyOn(http, 'delete').mockRejectedValue(new NetworkError('timeout'))
+    const get = vi.spyOn(http, 'get').mockRejectedValue(new NetworkError('offline'))
+    await open()
+    await submit()
+    expect(get).toHaveBeenCalledWith('/api/v1/members/me', expect.anything())
+    expect(useAuthStore().isLoggedIn).toBe(true)
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain(
+      '탈퇴를 완료하지 못했어요',
+    )
+    expect(wrapper.emitted('withdrawn')).toBeUndefined()
+  })
+  it('다시 조회 중 계정이 바뀌면 새 계정과 캐시를 보존한다', async () => {
+    const auth = useAuthStore()
+    vi.spyOn(http, 'delete').mockRejectedValue(new NetworkError('timeout'))
+    vi.spyOn(http, 'get').mockImplementation(async () => {
+      auth.setAccessToken('new-account')
+      queries.setQueryData(['new-private'], 'new data')
+      throw new ApiError(401, 'AUTH_TOKEN_INVALID', [])
+    })
+    await open()
+    await submit()
+    expect(auth.accessToken).toBe('new-account')
+    expect(queries.getQueryData(['new-private'])).toBe('new data')
+    expect(wrapper.emitted('withdrawn')).toBeUndefined()
+  })
 })
