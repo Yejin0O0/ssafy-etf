@@ -55,9 +55,10 @@ const shown = computed(() => {
 
 // 볼 결과가 없으면(탭에 결과가 없거나, 계정에 결과가 없거나, 보는 중에 로그인 상태가 바뀌면) 시작 화면으로 보낸다.
 // 계정 결과 없음(RISK_PROFILE_RESULT_NOT_FOUND)은 오류가 아니라서 안내 없이 보낸다
-const hasNothing = computed(() =>
-  source.value === 'account' ? isNoResult(account.error.value) : guestResult.value === null,
-)
+const hasNothing = computed(() => {
+  if (auth.isFollowingSession) return false
+  return source.value === 'account' ? isNoResult(account.error.value) : guestResult.value === null
+})
 watch(
   hasNothing,
   (value) => {
@@ -97,7 +98,11 @@ const headerAccount = computed(() =>
       :message="getErrorMessage(accountFailure)"
       @retry="account.refetch()"
     />
-    <div v-else-if="source === 'account'" data-testid="result-loading" class="mt-10 grid gap-4">
+    <div
+      v-else-if="source === 'account' || auth.isFollowingSession"
+      data-testid="result-loading"
+      class="mt-10 grid gap-4"
+    >
       <BaseSkeleton shape="block" class="h-10 w-2/3" />
       <BaseSkeleton shape="block" class="h-40" />
     </div>
