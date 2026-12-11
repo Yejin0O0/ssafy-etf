@@ -69,6 +69,40 @@ class GmsEmbeddingClientTest {
 	}
 
 	@Test
+	@DisplayName("응답의 첫 항목이 null이면 예외를 던진다")
+	void throwsWhenFirstItemIsNull() {
+		GMS.respondWith("{\"object\":\"list\",\"data\":[null]}");
+
+		assertThatThrownBy(() -> client(API_KEY, GMS.url()).embed("더미전자"))
+			.isInstanceOf(EmbeddingFailedException.class)
+			.hasMessageContaining("벡터가 없다");
+	}
+
+	@Test
+	@DisplayName("응답에 벡터가 없으면 예외를 던진다")
+	void throwsWhenVectorMissing() {
+		GMS.respondWith("{\"object\":\"list\",\"data\":[{}]}");
+
+		assertThatThrownBy(() -> client(API_KEY, GMS.url()).embed("더미전자"))
+			.isInstanceOf(EmbeddingFailedException.class)
+			.hasMessageContaining("벡터가 없다");
+	}
+
+	@Test
+	@DisplayName("HTTPS가 아닌 외부 주소에는 API 키를 보내지 않고 예외를 던진다. 같은 PC(localhost) 주소만 HTTP를 허용한다")
+	void refusesPlainHttpToRemoteHost() {
+		assertThatThrownBy(() -> client(API_KEY, "http://embedding.example.com/v1").embed("더미전자"))
+			.isInstanceOf(EmbeddingFailedException.class)
+			.hasMessageContaining("HTTPS")
+			.message().doesNotContain("embedding.example.com");
+		assertThatThrownBy(() -> client(API_KEY, "ftp://localhost/v1").embed("더미전자"))
+			.isInstanceOf(EmbeddingFailedException.class)
+			.hasMessageContaining("HTTPS");
+		assertThatThrownBy(() -> client(API_KEY, "not a url").embed("더미전자"))
+			.isInstanceOf(EmbeddingFailedException.class);
+	}
+
+	@Test
 	@DisplayName("API에 연결하지 못하면 예외를 던진다")
 	void throwsWhenUnreachable() {
 		assertThatThrownBy(() -> client(API_KEY, "http://127.0.0.1:1/v1").embed("더미전자"))
@@ -114,6 +148,7 @@ class GmsEmbeddingClientTest {
 		private final HttpServer server;
 		private final List<Request> requests = new ArrayList<>();
 		private int status = 200;
+		private String body;
 
 		record Request(String path, String authorization, String body) {
 		}
@@ -128,7 +163,7 @@ class GmsEmbeddingClientTest {
 				requests.add(new Request(exchange.getRequestURI().getPath(),
 					exchange.getRequestHeaders().getFirst("Authorization"),
 					new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
-				respond(exchange, status, status == 200
+				respond(exchange, status, body != null ? body : status == 200
 					? "{\"object\":\"list\",\"data\":[{\"object\":\"embedding\",\"index\":0,"
 						+ "\"embedding\":[0.25,-0.5,1.0]}],\"model\":\"text-embedding-3-small\"}"
 					: "{\"error\":{\"message\":\"fail\"}}");
@@ -144,12 +179,17 @@ class GmsEmbeddingClientTest {
 			return requests;
 		}
 
+		void respondWith(String json) {
+			body = json;
+		}
+
 		void fail() {
 			status = 500;
 		}
 
 		void reset() {
 			requests.clear();
+			body = null;
 			status = 200;
 		}
 

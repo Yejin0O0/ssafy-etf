@@ -1,8 +1,11 @@
 package com.ssafy.etf.recommendation;
 
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.List;
+import java.util.Set;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -20,10 +23,13 @@ import org.springframework.web.client.RestClientResponseException;
 public class GmsEmbeddingClient implements EmbeddingClient {
 	private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
 	private static final Duration READ_TIMEOUT = Duration.ofSeconds(30);
+	/** HTTP를 허용하는 같은 PC 주소. 테스트의 가짜 서버용이다. 그 밖의 주소에는 HTTPS로만 키를 보낸다 */
+	private static final Set<String> LOOPBACK_HOSTS = Set.of("localhost", "127.0.0.1", "[::1]");
 
 	private final String model;
 	private final String apiKey;
 	private final String embeddingsUri;
+	private final String addressProblem;
 	private final RestClient restClient;
 
 	public GmsEmbeddingClient(EtfEmbeddingProperties properties) {
@@ -31,6 +37,7 @@ public class GmsEmbeddingClient implements EmbeddingClient {
 		this.apiKey = properties.apiKey();
 		this.embeddingsUri = isBlank(properties.baseUrl()) ? null
 			: properties.baseUrl().strip().replaceAll("/+$", "") + "/embeddings";
+		this.addressProblem = embeddingsUri == null ? "GMS_BASE_URL 미설정" : checkAddress(embeddingsUri);
 		JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
 			HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build());
 		factory.setReadTimeout(READ_TIMEOUT);
@@ -39,8 +46,8 @@ public class GmsEmbeddingClient implements EmbeddingClient {
 
 	@Override
 	public float[] embed(String text) {
-		if (embeddingsUri == null) {
-			throw new EmbeddingFailedException("GMS_BASE_URL 미설정");
+		if (addressProblem != null) {
+			throw new EmbeddingFailedException(addressProblem);
 		}
 		if (isBlank(apiKey)) {
 			throw new EmbeddingFailedException("GMS_API_KEY 미설정");
@@ -59,16 +66,38 @@ public class GmsEmbeddingClient implements EmbeddingClient {
 		} catch (RestClientException ex) {
 			throw new EmbeddingFailedException("임베딩 API 호출 실패 cause=" + ex.getClass().getSimpleName(), ex);
 		}
-		if (result == null || result.data() == null || result.data().isEmpty()
-			|| result.data().getFirst().embedding() == null || result.data().getFirst().embedding().length == 0) {
+		Item first = result == null || result.data() == null || result.data().isEmpty() ? null
+			: result.data().getFirst();
+		if (first == null || first.embedding() == null || first.embedding().length == 0) {
 			throw new EmbeddingFailedException("임베딩 API 응답에 벡터가 없다");
 		}
-		return result.data().getFirst().embedding();
+		return first.embedding();
 	}
 
 	@Override
 	public String model() {
 		return model;
+	}
+
+	/**
+	 * API 키를 실어 보내도 되는 주소인지 본다. 문제가 없으면 null. 메시지에 주소를 넣지 않는다.
+	 */
+	private static String checkAddress(String uri) {
+		URI parsed;
+		try {
+			parsed = new URI(uri);
+		} catch (URISyntaxException ex) {
+			return "GMS_BASE_URL 형식 오류";
+		}
+		String scheme = parsed.getScheme() == null ? "" : parsed.getScheme().toLowerCase();
+		String host = parsed.getHost() == null ? "" : parsed.getHost().toLowerCase();
+		if (host.isEmpty()) {
+			return "GMS_BASE_URL 형식 오류";
+		}
+		if (scheme.equals("https") || (scheme.equals("http") && LOOPBACK_HOSTS.contains(host))) {
+			return null;
+		}
+		return "GMS_BASE_URL은 HTTPS 주소여야 한다";
 	}
 
 	private static boolean isBlank(String value) {
