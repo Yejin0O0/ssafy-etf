@@ -15,9 +15,19 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 @Configuration(proxyBeanMethods = false)
 public class PasswordEncoderConfig {
 
+	/** BCryptPasswordEncoder 기본 비용과 같다. 기존 해시({@code $2a$10$})와 같은 비용이다. */
+	private static final int DEFAULT_STRENGTH = 10;
+
 	@Bean
 	PasswordEncoder passwordEncoder() {
-		return new Utf8LimitedPasswordEncoder(new BCryptPasswordEncoder());
+		return bcrypt(DEFAULT_STRENGTH);
+	}
+
+	/**
+	 * 운영과 같은 72바이트 처리를 쓰되 BCrypt 비용만 고른다. 테스트가 비용을 낮출 때 쓴다.
+	 */
+	public static PasswordEncoder bcrypt(int strength) {
+		return new Utf8LimitedPasswordEncoder(new BCryptPasswordEncoder(strength));
 	}
 
 	/** 72바이트에서 잘라 비교하는 BCrypt 동작을 막는다. 해시 형식은 BCrypt와 같다. */
