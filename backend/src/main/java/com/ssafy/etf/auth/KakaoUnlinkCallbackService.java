@@ -51,15 +51,19 @@ public class KakaoUnlinkCallbackService {
 			log.warn("카카오 연결 끊기 알림에 회원번호가 없어 처리하지 않았다");
 			return;
 		}
+		// 처리 전에 받았다는 기록을 남긴다. 커밋 전에 서버가 멈추면 이 줄만 남아, '처리했다'가 없는 수신을 미완료로 찾는다
+		log.info("카카오 연결 끊기 알림을 받았다. kakaoUserId={}, receivedAt={}", kakaoUserId, receivedAt);
 		boolean deleted;
 		try {
 			deleted = deletion.deleteKakaoMember(kakaoUserId, receivedAt);
 		} catch (RuntimeException ex) {
-			// 카카오는 이 알림을 다시 보내지 않는다. 사람이 찾아 지울 수 있게 회원번호를 남긴다(인증 설계 04)
-			log.error("카카오 연결 끊기 알림의 삭제에 실패했다. 사람이 확인해 지워야 한다. kakaoUserId={}", kakaoUserId, ex);
+			// 카카오는 이 알림을 다시 보내지 않는다. 사람이 찾아 지울 수 있게 회원번호와 받은 시각을 남긴다.
+			// 받은 시각 뒤에 연결된(다시 가입한) 계정은 지우면 안 된다(인증 설계 04)
+			log.error("카카오 연결 끊기 알림의 삭제에 실패했다. 사람이 확인해 지워야 한다. kakaoUserId={}, receivedAt={}", kakaoUserId,
+				receivedAt, ex);
 			throw ex;
 		}
-		log.info("카카오 연결 끊기 알림을 처리했다. kakaoUserId={}, deleted={}", kakaoUserId, deleted);
+		log.info("카카오 연결 끊기 알림을 처리했다. kakaoUserId={}, receivedAt={}, deleted={}", kakaoUserId, receivedAt, deleted);
 	}
 
 	private boolean fromKakao(String authorization) {

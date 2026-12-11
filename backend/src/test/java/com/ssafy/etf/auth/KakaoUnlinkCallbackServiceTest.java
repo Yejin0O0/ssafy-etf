@@ -35,15 +35,19 @@ class KakaoUnlinkCallbackServiceTest {
 
 	@Test
 	@ExtendWith(OutputCaptureExtension.class)
-	@DisplayName("삭제가 실패하면 사람이 찾아 지울 수 있게 카카오 회원번호를 ERROR로 남기고 예외를 그대로 던진다. 인증 헤더는 남기지 않는다")
+	@DisplayName("삭제가 실패하면 사람이 찾아 지울 수 있게 카카오 회원번호와 받은 시각을 ERROR로 남기고 예외를 그대로 던진다. 인증 헤더는 남기지 않는다")
 	void recordsKakaoUserIdWhenDeletionFails(CapturedOutput output) {
 		var failure = new DataAccessResourceFailureException("db down");
 		given(deletion.deleteKakaoMember(eq("7400901"), any())).willThrow(failure);
-		var service = new KakaoUnlinkCallbackService(properties("test-admin-key"), deletion, Clock.systemUTC());
+		Instant receivedAt = Instant.parse("2026-12-11T00:00:00Z");
+		var service = new KakaoUnlinkCallbackService(properties("test-admin-key"), deletion,
+			Clock.fixed(receivedAt, ZoneOffset.UTC));
 
 		assertThatThrownBy(() -> service.handle("KakaoAK test-admin-key", "7400901")).isSameAs(failure);
 
-		assertThat(output).contains("ERROR").contains("kakaoUserId=7400901").doesNotContain("test-admin-key");
+		// 받은 시각이 있어야 사람이 지울 때도 그 뒤에 다시 가입한 계정을 건드리지 않는다
+		assertThat(output).contains("ERROR").contains("kakaoUserId=7400901, receivedAt=2026-12-11T00:00:00Z")
+			.doesNotContain("test-admin-key");
 	}
 
 	@Test
@@ -56,6 +60,24 @@ class KakaoUnlinkCallbackServiceTest {
 		service.handle("KakaoAK test-admin-key", "7400901");
 
 		then(deletion).should().deleteKakaoMember("7400901", receivedAt);
+	}
+
+	@Test
+	@ExtendWith(OutputCaptureExtension.class)
+	@DisplayName("삭제 전에 받은 기록을 남겨, 처리 중 서버가 멈춰도 처리 기록이 없는 수신으로 미완료 알림을 찾을 수 있다")
+	void recordsReceiptBeforeDeletion(CapturedOutput output) {
+		Instant receivedAt = Instant.parse("2026-12-11T00:00:00Z");
+		given(deletion.deleteKakaoMember(eq("7400901"), any())).willAnswer(invocation -> {
+			assertThat(output).contains("알림을 받았다. kakaoUserId=7400901, receivedAt=2026-12-11T00:00:00Z")
+				.doesNotContain("알림을 처리했다");
+			return true;
+		});
+		var service = new KakaoUnlinkCallbackService(properties("test-admin-key"), deletion,
+			Clock.fixed(receivedAt, ZoneOffset.UTC));
+
+		service.handle("KakaoAK test-admin-key", "7400901");
+
+		assertThat(output).contains("알림을 처리했다. kakaoUserId=7400901, receivedAt=2026-12-11T00:00:00Z, deleted=true");
 	}
 
 	private static KakaoProperties properties(String adminKey) {
