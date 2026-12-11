@@ -1,12 +1,12 @@
 import './assets/main.css'
 
-import { createApp, watch } from 'vue'
+import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import { VueQueryPlugin } from '@tanstack/vue-query'
 
 import App from './App.vue'
 import router from './router'
-import { configureAuth, createQueryClient } from './shared/api'
+import { configureAuth, createQueryClient, syncQueriesWithAuth } from './shared/api'
 import { useAuthStore } from './features/auth'
 
 const app = createApp(App)
@@ -29,14 +29,8 @@ configureAuth({
 void authStore.restore()
 app.use(router)
 const queryClient = createQueryClient()
-watch(
-  () => authStore.generation,
-  () => {
-    void queryClient.cancelQueries()
-    queryClient.clear()
-  },
-  { flush: 'sync' },
-)
+// 인증 세대가 바뀌면 이전 인증의 조회를 지우고, 화면이 보고 있는 조회는 새 인증으로 다시 부른다
+syncQueriesWithAuth(queryClient, () => authStore.generation)
 app.use(VueQueryPlugin, { queryClient })
 
 app.mount('#app')

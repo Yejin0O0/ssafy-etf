@@ -1,7 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { computed, defineComponent, h, ref } from 'vue'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { useQuery, VueQueryPlugin, type QueryClient } from '@tanstack/vue-query'
 
 import { ApiError, NetworkError } from './errors'
-import { createQueryClient } from './queryClient'
+import { createQueryClient, syncQueriesWithAuth } from './queryClient'
 import { createAuthCanceledError } from './client'
 
 function retry(error: Error, failureCount = 0) {
@@ -22,5 +25,155 @@ describe('createQueryClient 재시도', () => {
     expect(retry(new ApiError(500, 'INTERNAL_ERROR', []))).toBe(true)
     expect(retry(new NetworkError('offline'))).toBe(true)
     expect(retry(new NetworkError('offline'), 1)).toBe(false)
+  })
+})
+
+type Deferred = { resolve: (value: string) => void; reject: (error: unknown) => void }
+
+let client: QueryClient
+let generation: ReturnType<typeof ref<number>>
+let stop: () => void
+let wrapper: VueWrapper | undefined
+
+describe('syncQueriesWithAuth', () => {
+  beforeEach(() => {
+    client = createQueryClient()
+    generation = ref(0)
+    stop = syncQueriesWithAuth(client, () => generation.value!)
+  })
+  afterEach(() => {
+    wrapper?.unmount()
+    wrapper = undefined
+    stop()
+    client.clear()
+  })
+
+  /** 요청마다 응답 시점을 테스트가 정하는 조회 함수 */
+  function deferredFetcher() {
+    const calls: Deferred[] = []
+    const fn = vi.fn(
+      () =>
+        new Promise<string>((resolve, reject) => {
+          calls.push({ resolve, reject })
+        }),
+    )
+    return { fn, calls }
+  }
+
+  function mountQuery(setup: () => { data: { value: string | undefined } }) {
+    wrapper = mount(
+      defineComponent({
+        setup() {
+          const { data } = setup()
+          return () => h('p', data.value ?? '불러오는 중')
+        },
+      }),
+      { global: { plugins: [[VueQueryPlugin, { queryClient: client }]] } },
+    )
+    return wrapper
+  }
+
+  it('첫 조회 중에 인증 세대가 바뀌면 화면이 관찰 중인 조회를 다시 불러와 표시한다', async () => {
+    const posts = deferredFetcher()
+    const view = mountQuery(() =>
+      useQuery({ queryKey: ['community', 'posts', 0], queryFn: posts.fn }),
+    )
+    await flushPromises()
+    expect(posts.fn).toHaveBeenCalledTimes(1)
+
+    generation.value!++ // 로그아웃
+    await flushPromises()
+
+    expect(posts.fn).toHaveBeenCalledTimes(2)
+    posts.calls[1]!.resolve('테스트 글 목록')
+    await flushPromises()
+    expect(view.text()).toBe('테스트 글 목록')
+  })
+
+  it('인증 세대가 바뀌면 화면이 관찰하지 않는 조회의 캐시를 지운다', async () => {
+    client.setQueryData(['my-info', 0], '이전 회원')
+
+    generation.value!++
+    await flushPromises()
+
+    expect(client.getQueryData(['my-info', 0])).toBeUndefined()
+    expect(client.getQueryCache().find({ queryKey: ['my-info', 0] })).toBeUndefined()
+  })
+
+  it('키에 인증 세대가 들어간 조회는 이전 키를 다시 부르지 않고, 로그아웃으로 꺼진 조회는 요청하지 않는다', async () => {
+    const loggedIn = ref(true)
+    const myInfo = vi.fn(async () => `회원${generation.value}`)
+    mountQuery(() =>
+      useQuery({
+        queryKey: computed(() => ['my-info', generation.value]),
+        queryFn: myInfo,
+        enabled: computed(() => loggedIn.value),
+      }),
+    )
+    await flushPromises()
+    expect(myInfo).toHaveBeenCalledTimes(1)
+
+    // 로그아웃: 세대가 먼저 바뀌고 같은 동기 흐름에서 로그인 상태가 꺼진다
+    generation.value!++
+    loggedIn.value = false
+    await flushPromises()
+
+    expect(myInfo).toHaveBeenCalledTimes(1)
+    expect(client.getQueryData(['my-info', 0])).toBeUndefined()
+  })
+
+  it('화면이 관찰 중인 조회는 이전 계정 데이터를 지운 뒤 새로 불러온다', async () => {
+    const posts = deferredFetcher()
+    const view = mountQuery(() =>
+      useQuery({ queryKey: ['community', 'posts', 0], queryFn: posts.fn }),
+    )
+    await flushPromises()
+    posts.calls[0]!.resolve('A 계정으로 본 목록')
+    await flushPromises()
+    expect(view.text()).toBe('A 계정으로 본 목록')
+
+    generation.value!++ // B 계정으로 전환
+    await flushPromises()
+
+    expect(client.getQueryData(['community', 'posts', 0])).toBeUndefined()
+    expect(view.text()).toBe('불러오는 중')
+    expect(posts.fn).toHaveBeenCalledTimes(2)
+    posts.calls[1]!.resolve('B 계정으로 본 목록')
+    await flushPromises()
+    expect(view.text()).toBe('B 계정으로 본 목록')
+  })
+
+  it('인증 세대가 바뀌기 전에 시작한 요청이 늦게 끝나도 화면·캐시에 반영하지 않는다', async () => {
+    const posts = deferredFetcher()
+    const view = mountQuery(() =>
+      useQuery({ queryKey: ['community', 'posts', 0], queryFn: posts.fn }),
+    )
+    await flushPromises()
+
+    generation.value!++
+    await flushPromises()
+    posts.calls[1]!.resolve('새 세대 목록')
+    await flushPromises()
+    posts.calls[0]!.resolve('이전 세대 목록')
+    await flushPromises()
+
+    expect(view.text()).toBe('새 세대 목록')
+    expect(client.getQueryData(['community', 'posts', 0])).toBe('새 세대 목록')
+  })
+
+  it('이전 세대 요청이 새 요청보다 먼저 끝나도 반영하지 않는다', async () => {
+    const posts = deferredFetcher()
+    const view = mountQuery(() =>
+      useQuery({ queryKey: ['community', 'posts', 0], queryFn: posts.fn }),
+    )
+    await flushPromises()
+
+    generation.value!++
+    await flushPromises()
+    posts.calls[0]!.resolve('이전 세대 목록')
+    await flushPromises()
+
+    expect(view.text()).toBe('불러오는 중')
+    expect(client.getQueryData(['community', 'posts', 0])).toBeUndefined()
   })
 })
