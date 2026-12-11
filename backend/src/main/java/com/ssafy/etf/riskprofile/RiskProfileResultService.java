@@ -30,6 +30,9 @@ public class RiskProfileResultService {
 	/** 재전송으로 결과를 복구할 수 있는 기간 (MVP-T04 보충) */
 	static final Duration RECOVERY_PERIOD = Duration.ofHours(24);
 
+	/** 비회원 임시 결과를 두는 기간 (MVP-T12 보충) */
+	private static final Duration GUEST_RESULT_RETENTION = Duration.ofHours(24);
+
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
 	private final RiskProfileQuestions questions;
@@ -106,6 +109,16 @@ public class RiskProfileResultService {
 			questions.restore(row.profileType(), row.investmentPeriod(), row.interestTopic(), row.questionVersion()),
 			row.questionVersion(), row.questionVersion() != questions.questionVersion(), row.completedAt(),
 			row.version()));
+	}
+
+	/**
+	 * 하루 한 번 정리 (MVP-T12, ERD 3-1). 이전하지 않은 임시 결과는 만든 지, 이전한 임시 결과는 이전한 지 24시간이 지나면 지운다.
+	 * 응답 로그는 지우지 않는다(MVP-T10).
+	 */
+	@Transactional
+	public void cleanUpGuestResults() {
+		riskProfileResultMapper.deleteGuestResultsBefore(
+			LocalDateTime.ofInstant(clock.instant().minus(GUEST_RESULT_RETENTION), ZoneOffset.UTC));
 	}
 
 	private RiskProfileSubmitResult resend(RiskProfileResponseLogRow log, Long memberId,

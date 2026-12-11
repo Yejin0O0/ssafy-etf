@@ -33,6 +33,11 @@
 			#{questionVersion}, #{completedAt}, #{completedAt})
 	</insert>
 
+	<delete id="deleteGuestResultsBefore">
+		DELETE FROM risk_profile_guest_result
+		WHERE (claimed_at IS NULL AND created_at &lt;= #{cutoff}) OR claimed_at &lt;= #{cutoff}
+	</delete>
+
 	<select id="findMemberResult" resultType="com.ssafy.etf.riskprofile.RiskProfileMemberResultRow">
 		SELECT profile_type, investment_period, interest_topic, question_version, completed_at, version
 		FROM risk_profile_result WHERE member_id = #{memberId}
