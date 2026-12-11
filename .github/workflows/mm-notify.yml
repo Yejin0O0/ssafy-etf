@@ -17,8 +17,8 @@ jobs:
       - name: Send to Mattermost
         env:
           WEBHOOK_URL: ${{ secrets.MM_WEBHOOK_URL }}
-          # {"깃헙아이디":"MM아이디", ...}  (Settings > Secrets and variables > Actions > Variables)
-          USER_MAP: ${{ vars.MM_USER_MAP }}
+          # {"깃헙아이디":"MM아이디", ...}  (Settings > Secrets and variables > Actions > Secrets)
+          USER_MAP: ${{ secrets.MM_USER_MAP }}
           EVENT: ${{ github.event_name }}
           REPO: ${{ github.repository }}
         run: |
