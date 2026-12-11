@@ -19,7 +19,7 @@ spring:
       mail.smtp.auth: true
       mail.smtp.starttls.enable: true
       mail.smtp.starttls.required: true
-      # 발송은 트랜잭션 안에서 한다. 세 시간 제한을 더해도 FE 요청 시간 제한(10초)보다 짧게 둔다
+      # 인증 코드 메일은 요청 안에서 보낸다(재설정 링크 메일은 authMailExecutor에서 보낸다). 세 시간 제한을 더해도 FE 요청 시간 제한(10초)보다 짧게 둔다
       mail.smtp.connectiontimeout: 3000
       mail.smtp.timeout: 3000
       mail.smtp.writetimeout: 3000

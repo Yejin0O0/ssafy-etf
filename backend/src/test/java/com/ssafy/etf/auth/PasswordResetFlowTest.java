@@ -1,6 +1,7 @@
 package com.ssafy.etf.auth;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -67,11 +68,106 @@ class PasswordResetFlowTest {
 	private MutableClock clock;
 	@Autowired
 	private DataSource dataSource;
+	@Autowired
+	private SwitchableTaskExecutor mailExecutor;
 
 	@BeforeEach
 	void setUp() {
 		mailSender.resetLinks().clear();
 		mailSender.failNext(false);
+		mailSender.releaseResetLinks();
+		mailExecutor.runSynchronously();
+	}
+
+	@Test
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	@DisplayName("가입한 이메일도 재설정 메일 발송 완료를 기다리지 않고 요청이 끝나며, 링크 기록은 먼저 커밋된다")
+	void requestDoesNotWaitForSlowMail() throws Exception {
+		String email = "slow-mail@example.com";
+		long memberId = insertEmailMember("느린메일", email);
+		JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+		try {
+			mailSender.holdResetLinks();
+			mailExecutor.runAsync();
+
+			assertTimeoutPreemptively(Duration.ofSeconds(2), () -> service.request(email));
+			assertThat(mailSender.resetLinks()).isEmpty();
+			assertThat(countLinks(jdbc, memberId)).isEqualTo(1);
+
+			mailSender.releaseResetLinks();
+			mailExecutor.awaitSubmitted();
+			assertThat(mailSender.resetLinks()).singleElement()
+				.satisfies(sent -> assertThat(sent.to()).isEqualTo(email));
+		} finally {
+			mailSender.releaseResetLinks();
+			mailExecutor.awaitSubmitted();
+			jdbc.update("DELETE FROM member WHERE id = ?", memberId);
+		}
+	}
+
+	@Test
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	@DisplayName("새 링크 메일을 보내는 동안 이전 링크는 그대로 쓸 수 있고, 발송에 성공한 뒤에만 AUTH_PASSWORD_RESET_EXPIRED다")
+	void previousLinkStaysUntilNewMailSucceeds() throws Exception {
+		String email = "replace-later@example.com";
+		long memberId = insertEmailMember("교체대기", email);
+		JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+		try {
+			service.request(email);
+			String oldToken = mailSender.lastResetToken();
+			clock.advance(Duration.ofMinutes(1));
+			mailSender.holdResetLinks();
+			mailExecutor.runAsync();
+
+			service.request(email);
+			assertThat(jdbc.queryForObject(
+				"SELECT COUNT(*) FROM password_reset_token WHERE token_hash = ? AND used_at IS NULL", Integer.class,
+				SecretHash.of(oldToken))).isEqualTo(1);
+
+			mailSender.releaseResetLinks();
+			mailExecutor.awaitSubmitted();
+			assertThat(mailSender.resetLinks()).hasSize(2);
+			assertThat(resetFails(oldToken, NEW_PASSWORD)).isEqualTo(AuthErrorCode.AUTH_PASSWORD_RESET_EXPIRED);
+			service.reset(mailSender.lastResetToken(), NEW_PASSWORD);
+		} finally {
+			mailSender.releaseResetLinks();
+			mailExecutor.awaitSubmitted();
+			jdbc.update("DELETE FROM login_failure WHERE email = ?", email);
+			jdbc.update("DELETE FROM member WHERE id = ?", memberId);
+		}
+	}
+
+	@Test
+	@DisplayName("발송 대기열이 가득 차 넘기지 못해도 예외 없이 끝나고, 기록이 남지 않아 바로 다시 요청할 수 있다")
+	void leavesNoRecordWhenMailQueueRejects() {
+		long memberId = insertEmailMember("대기열거절", EMAIL);
+		mailExecutor.rejectNext();
+
+		assertThatCode(() -> service.request(EMAIL)).doesNotThrowAnyException();
+		assertThat(countLinks(new JdbcTemplate(dataSource), memberId)).isZero();
+
+		service.request(EMAIL);
+		assertThat(mailSender.resetLinks()).hasSize(1);
+	}
+
+	@Test
+	@DisplayName("가입하지 않은 이메일, 카카오 회원, 1분 안의 재요청, 메일 발송 실패, 대기열 거절 모두 예외 없이 똑같이 끝난다")
+	void endsTheSameWayForEveryCase() {
+		insertEmailMember("투자자1", EMAIL);
+		long kakaoMember = insertMember("카카오");
+		memberMapper.insertSocialAccount(kakaoMember, SocialProvider.KAKAO, "1234567890", START);
+		service.request(EMAIL);
+
+		assertThatCode(() -> service.request("nobody@example.com")).doesNotThrowAnyException();
+		assertThatCode(() -> service.request("kakao@example.com")).doesNotThrowAnyException();
+		assertThatCode(() -> service.request(EMAIL)).doesNotThrowAnyException();
+		clock.advance(Duration.ofMinutes(1));
+		mailSender.failNext(true);
+		assertThatCode(() -> service.request(EMAIL)).doesNotThrowAnyException();
+		mailSender.failNext(false);
+		mailExecutor.rejectNext();
+		assertThatCode(() -> service.request(EMAIL)).doesNotThrowAnyException();
+		assertThat(mailSender.resetLinks()).hasSize(1);
 	}
 
 	@Test
@@ -266,18 +362,24 @@ class PasswordResetFlowTest {
 	@Test
 	@Transactional(propagation = Propagation.NOT_SUPPORTED)
 	@DisplayName("메일을 보내지 못해도 예외 없이 끝나고, 기록이 남지 않아 바로 다시 요청할 수 있다")
-	void leavesNoRecordWhenMailFails() {
+	void leavesNoRecordWhenMailFails() throws Exception {
 		String email = "mail-fail@example.com";
 		long memberId = insertEmailMember("메일실패", email);
+		JdbcTemplate jdbc = new JdbcTemplate(dataSource);
 		try {
 			mailSender.failNext(true);
+			mailExecutor.runAsync();
 			assertThatCode(() -> service.request(email)).doesNotThrowAnyException();
+			mailExecutor.awaitSubmitted();
+			assertThat(countLinks(jdbc, memberId)).isZero();
 
 			mailSender.failNext(false);
 			service.request(email);
+			mailExecutor.awaitSubmitted();
 			assertThat(mailSender.resetLinks()).hasSize(1);
 		} finally {
-			new JdbcTemplate(dataSource).update("DELETE FROM member WHERE id = ?", memberId);
+			mailExecutor.awaitSubmitted();
+			jdbc.update("DELETE FROM member WHERE id = ?", memberId);
 		}
 	}
 
@@ -330,6 +432,11 @@ class PasswordResetFlowTest {
 		assertThat(jdbc.queryForObject(countByMember, Integer.class, freshMember)).isEqualTo(1);
 	}
 
+	private static int countLinks(JdbcTemplate jdbc, long memberId) {
+		return jdbc.queryForObject("SELECT COUNT(*) FROM password_reset_token WHERE member_id = ?", Integer.class,
+			memberId);
+	}
+
 	private ErrorCode resetFails(String token, String password) {
 		return catchThrowableOfType(BusinessException.class, () -> service.reset(token, password)).getErrorCode();
 	}
@@ -363,6 +470,11 @@ class PasswordResetFlowTest {
 		@Bean
 		FakeAuthMailSender mailSender() {
 			return new FakeAuthMailSender();
+		}
+
+		@Bean(AuthMailConfig.EXECUTOR)
+		SwitchableTaskExecutor authMailExecutor() {
+			return new SwitchableTaskExecutor();
 		}
 
 		/** 테스트를 빠르게 하려고 BCrypt 비용만 낮춘다 */

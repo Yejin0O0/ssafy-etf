@@ -6,7 +6,10 @@ import static org.mockito.BDDMockito.*;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.mail.MailAuthenticationException;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.SimpleMailMessage;
@@ -14,6 +17,7 @@ import org.springframework.mail.javamail.JavaMailSender;
 
 import com.ssafy.etf.member.Email;
 
+@ExtendWith(OutputCaptureExtension.class)
 class SmtpAuthMailSenderTest {
 
 	private final JavaMailSender javaMailSender = mock(JavaMailSender.class);
@@ -66,5 +70,20 @@ class SmtpAuthMailSenderTest {
 	@DisplayName("로그용 받는 사람은 첫 글자와 도메인만 남긴다")
 	void masksRecipient() {
 		assertThat(SmtpAuthMailSender.mask(Email.of("user@example.com"))).isEqualTo("u***@example.com");
+	}
+
+	@Test
+	@DisplayName("재설정 메일 로그에는 가린 받는 사람, 메일 종류, 성공 여부만 남고 링크는 남지 않는다")
+	void logsResetMailWithoutLink(CapturedOutput output) {
+		String link = "http://localhost:5173/password/reset?token=secret-token";
+		sender.sendPasswordResetLink(Email.of("user@example.com"), link);
+		willThrow(new MailSendException("user@example.com down")).given(javaMailSender)
+			.send(any(SimpleMailMessage.class));
+		catchThrowable(() -> sender.sendPasswordResetLink(Email.of("user@example.com"), link));
+
+		assertThat(output).contains("메일 발송 성공 type=password-reset to=u***@example.com")
+			.contains("메일 발송 실패 type=password-reset to=u***@example.com")
+			.doesNotContain("secret-token")
+			.doesNotContain("user@example.com");
 	}
 }
