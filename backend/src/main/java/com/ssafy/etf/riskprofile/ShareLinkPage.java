@@ -32,16 +32,19 @@ class ShareLinkPage {
 	/** 유형 코드가 모르는 값이면 서비스 기본 OG에 시작 화면으로 넘긴다 */
 	String render(String code, String period, String topic, String ref) {
 		return types.find(code)
-			.map(type -> page(titleOf(type.name()), imageOf(type), sharedScreen(code, period, topic, ref)))
-			.orElseGet(() -> page(DEFAULT_TITLE, DEFAULT_IMAGE, START));
+			.map(type -> {
+				String suffix = code + allowedQuery(period, topic, ref);
+				return page(titleOf(type.name()), imageOf(type), "/share/" + suffix, "/test/shared/" + suffix);
+			})
+			.orElseGet(() -> page(DEFAULT_TITLE, DEFAULT_IMAGE, START, START));
 	}
 
-	private static String sharedScreen(String code, String period, String topic, String ref) {
+	private static String allowedQuery(String period, String topic, String ref) {
 		StringJoiner query = new StringJoiner("&", "?", "").setEmptyValue("");
 		addIfKnown(query, "period", period, PERIODS);
 		addIfKnown(query, "topic", topic, TOPICS);
 		addIfKnown(query, "ref", ref, REFS);
-		return "/test/shared/" + code + query;
+		return query.toString();
 	}
 
 	private static void addIfKnown(StringJoiner query, String name, String value, Set<String> known) {
@@ -61,11 +64,11 @@ class ShareLinkPage {
 		return "나는 " + name + (hasFinal ? "이래!" : "래!");
 	}
 
-	private String page(String title, String imagePath, String target) {
+	private String page(String title, String imagePath, String canonicalPath, String target) {
 		String safeTitle = HtmlUtils.htmlEscape(title);
 		String description = HtmlUtils.htmlEscape(DESCRIPTION);
 		String image = HtmlUtils.htmlEscape(baseUrl + imagePath);
-		String url = HtmlUtils.htmlEscape(baseUrl + target);
+		String url = HtmlUtils.htmlEscape(baseUrl + canonicalPath);
 		String go = HtmlUtils.htmlEscape(target);
 		return """
 			<!DOCTYPE html>

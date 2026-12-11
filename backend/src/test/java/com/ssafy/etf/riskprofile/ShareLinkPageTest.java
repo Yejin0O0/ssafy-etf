@@ -26,6 +26,20 @@ class ShareLinkPageTest {
 	}
 
 	@Test
+	@DisplayName("OG 주소는 허용 쿼리만 담은 공유 링크이고 브라우저는 공유 화면으로 이동한다")
+	void separatesCanonicalUrlFromBrowserTarget() {
+		RiskProfileTypes types = new RiskProfileTypes(
+			Map.of("S-M-I", new RiskProfileTypes.Type("차곡차곡 수집가", null)));
+
+		String html = new ShareLinkPage(types, BASE).render("S-M-I", "lt1y", "unknown", "share");
+		String suffix = "S-M-I?period=lt1y&amp;ref=share";
+
+		assertThat(html).contains("<meta property=\"og:url\" content=\"" + BASE + "/share/" + suffix + "\">")
+			.contains("<meta http-equiv=\"refresh\" content=\"0;url=/test/shared/" + suffix + "\">")
+			.doesNotContain("unknown");
+	}
+
+	@Test
 	@DisplayName("HTML에 넣는 이름과 주소의 꺾쇠·따옴표·앰퍼샌드는 이스케이프한다")
 	void escapesEveryValue() {
 		RiskProfileTypes types = new RiskProfileTypes(
