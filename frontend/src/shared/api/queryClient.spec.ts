@@ -51,7 +51,7 @@ describe('syncQueriesWithAuth', () => {
   /** 요청마다 응답 시점을 테스트가 정하는 조회 함수 */
   function deferredFetcher() {
     const calls: Deferred[] = []
-    const fn = vi.fn(
+    const fn = vi.fn<() => Promise<string>>(
       () =>
         new Promise<string>((resolve, reject) => {
           calls.push({ resolve, reject })
@@ -102,7 +102,7 @@ describe('syncQueriesWithAuth', () => {
 
   it('키에 인증 세대가 들어간 조회는 이전 키를 다시 부르지 않고, 로그아웃으로 꺼진 조회는 요청하지 않는다', async () => {
     const loggedIn = ref(true)
-    const myInfo = vi.fn(async () => `회원${generation.value}`)
+    const myInfo = vi.fn<() => Promise<string>>(async () => `회원${generation.value}`)
     mountQuery(() =>
       useQuery({
         queryKey: computed(() => ['my-info', generation.value]),
