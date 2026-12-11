@@ -33,6 +33,7 @@ import com.ssafy.etf.global.config.PasswordEncoderConfig;
 import com.ssafy.etf.global.exception.BusinessException;
 import com.ssafy.etf.global.exception.CommonErrorCode;
 import com.ssafy.etf.global.exception.ErrorCode;
+import com.ssafy.etf.member.MemberDeletion;
 import com.ssafy.etf.member.MemberErrorCode;
 import com.ssafy.etf.member.MemberMapper;
 import com.ssafy.etf.member.MemberRole;
@@ -46,7 +47,9 @@ import com.ssafy.etf.support.MutableClock;
  * 비밀번호 찾기의 재설정 메일과 재설정을 실제 테이블로 확인한다 (MVP-A04, Issue #115).
  */
 @DbTest
-@Import({PasswordResetService.class, LoginService.class, MemberWithdrawalService.class, LoginTokenService.class,
+@Import({PasswordResetService.class, LoginService.class, MemberWithdrawalService.class, MemberDeletion.class,
+	KakaoUnlinkClient.class,
+	LoginTokenService.class,
 	AccessTokenProvider.class,
 	MyBatisRefreshTokenStore.class, PasswordResetFlowTest.Config.class})
 class PasswordResetFlowTest {
@@ -552,7 +555,7 @@ class PasswordResetFlowTest {
 	}
 
 	@TestConfiguration(proxyBeanMethods = false)
-	@EnableConfigurationProperties({JwtProperties.class, PasswordResetProperties.class})
+	@EnableConfigurationProperties({JwtProperties.class, PasswordResetProperties.class, KakaoProperties.class})
 	static class Config {
 
 		@Bean
