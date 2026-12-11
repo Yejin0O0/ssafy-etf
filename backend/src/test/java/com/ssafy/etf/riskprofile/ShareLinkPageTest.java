@@ -1,0 +1,51 @@
+package com.ssafy.etf.riskprofile;
+
+import static org.assertj.core.api.Assertions.*;
+
+import java.util.Map;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * 공유 링크 HTML (MVP-T09). 유형 이미지가 정해지지 않은 유형은 기본 OG 이미지를 쓴다.
+ */
+class ShareLinkPageTest {
+
+	private static final String BASE = "https://example.test";
+
+	@Test
+	@DisplayName("유형 이미지가 없으면 기본 OG 이미지를 쓴다")
+	void defaultOgImageWhenTypeImageMissing() {
+		RiskProfileTypes types = new RiskProfileTypes(
+			Map.of("S-M-I", new RiskProfileTypes.Type("차곡차곡 수집가", null)));
+
+		String html = new ShareLinkPage(types, BASE).render("S-M-I", null, null, null);
+
+		assertThat(html).contains("<meta property=\"og:image\" content=\"" + BASE + "/og/default.png\">");
+	}
+
+	@Test
+	@DisplayName("HTML에 넣는 이름과 주소의 꺾쇠·따옴표·앰퍼샌드는 이스케이프한다")
+	void escapesEveryValue() {
+		RiskProfileTypes types = new RiskProfileTypes(
+			Map.of("S-M-I", new RiskProfileTypes.Type("<b>\"&수집가", "/og/a\"><script>.png")));
+
+		String html = new ShareLinkPage(types, "http://x/\"><script>").render("S-M-I", null, null, null);
+
+		assertThat(html).doesNotContain("<b>").doesNotContain("<script>").doesNotContain("\"&");
+		assertThat(html).contains("&lt;b&gt;&quot;&amp;수집가");
+	}
+
+	@Test
+	@DisplayName("받침이 있는 이름은 '이래!', 없는 이름은 '래!'를 붙인다")
+	void titleFollowsFinalConsonant() {
+		RiskProfileTypes types = new RiskProfileTypes(Map.of(
+			"S-T-I", new RiskProfileTypes.Type("꼼꼼한 단골", null),
+			"S-M-I", new RiskProfileTypes.Type("차곡차곡 수집가", null)));
+		ShareLinkPage page = new ShareLinkPage(types, BASE);
+
+		assertThat(page.render("S-T-I", null, null, null)).contains("content=\"나는 꼼꼼한 단골이래!\"");
+		assertThat(page.render("S-M-I", null, null, null)).contains("content=\"나는 차곡차곡 수집가래!\"");
+	}
+}
