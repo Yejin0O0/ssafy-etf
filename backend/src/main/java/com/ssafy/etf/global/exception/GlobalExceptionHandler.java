@@ -44,7 +44,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	private static final URI BLANK_TYPE = URI.create("about:blank");
 
 	private static final Set<String> REQUIRED_CONSTRAINTS = Set.of("NotNull", "NotBlank", "NotEmpty");
-	private static final Set<String> LENGTH_CONSTRAINTS = Set.of("Size", "Length");
+	private static final Set<String> LENGTH_CONSTRAINTS = Set.of("Size", "Length", "MaxCodePoints");
 	private static final Set<String> RANGE_CONSTRAINTS = Set.of("Min", "Max", "DecimalMin", "DecimalMax", "Positive",
 		"PositiveOrZero", "Negative", "NegativeOrZero", "Range", "Digits");
 

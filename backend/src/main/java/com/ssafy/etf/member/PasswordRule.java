@@ -9,7 +9,8 @@ import java.util.regex.Pattern;
 public final class PasswordRule {
 
 	static final int MIN_LENGTH = 8;
-	static final int MAX_LENGTH = 64;
+	/** 탈퇴 요청 등 다른 요청의 비밀번호 상한도 이 값을 코드 포인트 기준으로 쓴다. */
+	public static final int MAX_LENGTH = 64;
 	private static final Pattern LETTER = Pattern.compile("[A-Za-z]");
 	private static final Pattern DIGIT = Pattern.compile("[0-9]");
 
