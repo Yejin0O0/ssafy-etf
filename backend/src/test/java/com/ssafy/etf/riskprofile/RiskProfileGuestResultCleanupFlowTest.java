@@ -116,6 +116,23 @@ class RiskProfileGuestResultCleanupFlowTest {
 			Integer.class, resultId)).isEqualTo(1);
 	}
 
+	@Test
+	@DisplayName("만료된 임시 결과가 한 번에 지우는 양보다 많아도 모두 지우고, 만료 안 된 결과는 남는다")
+	void deletesExpiredGuestResultsInBatches() {
+		List<String> unclaimed = List.of(submitGuest(), submitGuest(), submitGuest());
+		List<String> claimed = List.of(submitGuest(), submitGuest(), submitGuest());
+		long memberId = insertMember("투자자1");
+		claimed.forEach(resultId -> claim(resultId, memberId));
+		clock.advance(Duration.ofHours(25));
+		String fresh = submitGuest();
+
+		riskProfileResultService.cleanUpGuestResults(2);
+
+		assertThat(unclaimed).noneMatch(this::guestResultExists);
+		assertThat(claimed).noneMatch(this::guestResultExists);
+		assertThat(guestResultExists(fresh)).isTrue();
+	}
+
 	private String submitGuest() {
 		List<RiskProfileAnswer> answers = RiskProfileScoringTest
 			.answers(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1).entrySet().stream()

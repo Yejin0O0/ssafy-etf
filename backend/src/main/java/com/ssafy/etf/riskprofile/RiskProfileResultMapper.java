@@ -67,6 +67,25 @@ public interface RiskProfileResultMapper {
 		@Param("completedAt")
 		LocalDateTime completedAt);
 
-	/** 이전하지 않았고 기준 시각까지 만든 임시 결과와, 기준 시각까지 이전한 임시 결과를 지운다 */
-	void deleteGuestResultsBefore(LocalDateTime cutoff);
+	/**
+	 * 이전하지 않았고 기준 시각까지 만든 임시 결과를 {@code limit}건까지 지운다.
+	 *
+	 * @return 지운 행 수
+	 */
+	int deleteUnclaimedGuestResultsBefore(
+		@Param("cutoff")
+		LocalDateTime cutoff,
+		@Param("limit")
+		int limit);
+
+	/**
+	 * 기준 시각까지 이전한 임시 결과를 {@code limit}건까지 지운다.
+	 *
+	 * @return 지운 행 수
+	 */
+	int deleteClaimedGuestResultsBefore(
+		@Param("cutoff")
+		LocalDateTime cutoff,
+		@Param("limit")
+		int limit);
 }

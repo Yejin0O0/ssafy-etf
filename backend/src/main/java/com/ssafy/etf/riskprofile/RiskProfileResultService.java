@@ -33,6 +33,9 @@ public class RiskProfileResultService {
 	/** 비회원 임시 결과를 두는 기간 (MVP-T12 보충) */
 	private static final Duration GUEST_RESULT_RETENTION = Duration.ofHours(24);
 
+	/** 정리 DELETE 한 번에 지우는 최대 행 수 */
+	private static final int GUEST_RESULT_CLEANUP_BATCH_SIZE = 1000;
+
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
 	private final RiskProfileQuestions questions;
@@ -115,10 +118,22 @@ public class RiskProfileResultService {
 	 * 하루 한 번 정리 (MVP-T12, ERD 3-1). 이전하지 않은 임시 결과는 만든 지, 이전한 임시 결과는 이전한 지 24시간이 지나면 지운다.
 	 * 응답 로그는 지우지 않는다(MVP-T10).
 	 */
-	@Transactional
 	public void cleanUpGuestResults() {
-		riskProfileResultMapper.deleteGuestResultsBefore(
-			LocalDateTime.ofInstant(clock.instant().minus(GUEST_RESULT_RETENTION), ZoneOffset.UTC));
+		cleanUpGuestResults(GUEST_RESULT_CLEANUP_BATCH_SIZE);
+	}
+
+	/**
+	 * 한 트랜잭션으로 묶지 않고 {@code batchSize}건씩 나눠 지운다. DELETE 하나가 끝날 때마다 잠금이 풀려 그 사이 비회원 제출이
+	 * 기다리지 않는다.
+	 */
+	void cleanUpGuestResults(int batchSize) {
+		LocalDateTime cutoff = LocalDateTime.ofInstant(clock.instant().minus(GUEST_RESULT_RETENTION), ZoneOffset.UTC);
+		while (riskProfileResultMapper.deleteUnclaimedGuestResultsBefore(cutoff, batchSize) == batchSize) {
+			// 남은 만료 행이 있을 수 있다
+		}
+		while (riskProfileResultMapper.deleteClaimedGuestResultsBefore(cutoff, batchSize) == batchSize) {
+			// 남은 만료 행이 있을 수 있다
+		}
 	}
 
 	private RiskProfileSubmitResult resend(RiskProfileResponseLogRow log, Long memberId,

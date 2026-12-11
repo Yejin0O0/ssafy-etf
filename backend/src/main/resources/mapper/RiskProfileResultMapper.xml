@@ -33,9 +33,17 @@
 			#{questionVersion}, #{completedAt}, #{completedAt})
 	</insert>
 
-	<delete id="deleteGuestResultsBefore">
+	<!-- 두 조건 모두 idx_risk_profile_guest_result_claimed_created로 범위만 읽는다 -->
+	<delete id="deleteUnclaimedGuestResultsBefore">
 		DELETE FROM risk_profile_guest_result
-		WHERE (claimed_at IS NULL AND created_at &lt;= #{cutoff}) OR claimed_at &lt;= #{cutoff}
+		WHERE claimed_at IS NULL AND created_at &lt;= #{cutoff}
+		LIMIT #{limit}
+	</delete>
+
+	<delete id="deleteClaimedGuestResultsBefore">
+		DELETE FROM risk_profile_guest_result
+		WHERE claimed_at &lt;= #{cutoff}
+		LIMIT #{limit}
 	</delete>
 
 	<select id="findMemberResult" resultType="com.ssafy.etf.riskprofile.RiskProfileMemberResultRow">
