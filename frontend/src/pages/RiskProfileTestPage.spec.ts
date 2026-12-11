@@ -4,12 +4,14 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createMemoryHistory, createRouter, RouterView, type Router } from 'vue-router'
-import { ApiError, createAuthCanceledError, http, NetworkError } from '@/shared/api'
+import { useAuthStore } from '@/features/auth'
 import {
   readGuestResult,
   saveGuestResult,
   type GuestRiskProfileResult,
+  type RiskProfileResultSubmitRequest,
 } from '@/features/risk-profile'
+import { ApiError, createAuthCanceledError, http, NetworkError } from '@/shared/api'
 import RiskProfileTestPage from './RiskProfileTestPage.vue'
 
 // 받은 순서가 문항 ID 순서와 다르게 섞여 온다 (MVP-T02)
@@ -249,12 +251,7 @@ const RESULT = {
 const GUEST_RESULT = { ...RESULT, resultId: '00000000-0000-4000-8000-0000000000aa' }
 const MEMBER_RESULT = { ...RESULT, resultId: null }
 
-type SubmitBody = {
-  attemptId: string
-  questionVersion: number
-  answers: unknown[]
-  entryPath: string
-}
+type SubmitBody = RiskProfileResultSubmitRequest
 const bodies = (post: { mock: { calls: unknown[][] } }) =>
   post.mock.calls.map((c) => c[1] as SubmitBody)
 
@@ -477,5 +474,44 @@ describe('제출 예외', () => {
     await clickStart()
 
     expect(wrapper.get('[data-testid="test-start"]').text()).toContain('문항을 불러오지 못했어요')
+  })
+})
+
+describe('제출과 화면 이탈·로그인 복원', () => {
+  it('제출을 기다리는 중 화면을 떠나면 늦게 온 결과가 탭의 새 결과를 덮어쓰지 않는다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    let respond!: (value: unknown) => void
+    vi.spyOn(http, 'post').mockReturnValue(new Promise((resolve) => (respond = resolve)))
+    await mountPage()
+    await runTest()
+
+    await router.push('/other')
+    await flushPromises()
+    const newer: GuestRiskProfileResult = {
+      ...(GUEST_RESULT as GuestRiskProfileResult),
+      resultId: '00000000-0000-4000-8000-00000000000b',
+    }
+    saveGuestResult(newer)
+    respond({ data: GUEST_RESULT })
+    await flushPromises()
+
+    expect(readGuestResult()?.resultId).toBe(newer.resultId)
+    expect(router.currentRoute.value.path).toBe('/other')
+  })
+
+  it('로그인 복원이 끝난 뒤에 제출한다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    const post = vi.spyOn(http, 'post').mockResolvedValue({ data: MEMBER_RESULT })
+    let restored!: () => void
+    vi.spyOn(useAuthStore(), 'whenRestored').mockReturnValue(
+      new Promise<void>((resolve) => (restored = resolve)),
+    )
+    await mountPage()
+    await runTest()
+    expect(post).not.toHaveBeenCalled()
+
+    restored()
+    await flushPromises()
+    expect(post).toHaveBeenCalledTimes(1)
   })
 })

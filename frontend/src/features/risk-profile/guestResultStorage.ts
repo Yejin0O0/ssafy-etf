@@ -4,7 +4,9 @@ import type { GuestRiskProfileResult } from './types'
 // 결과 페이지(MVP-T05), 로그인 뒤 저장 선택(MVP-T12), 비회원 AI 추천 카드가 이 모듈을 읽는다
 const STORAGE_KEY = 'riskProfile.guestResult'
 
+// 이전 결과를 먼저 지운다. 새 결과를 쓰지 못해도 이전 결과가 방금 결과처럼 읽히지 않는다
 export function saveGuestResult(result: GuestRiskProfileResult) {
+  sessionStorage.removeItem(STORAGE_KEY)
   sessionStorage.setItem(STORAGE_KEY, JSON.stringify(result))
 }
 

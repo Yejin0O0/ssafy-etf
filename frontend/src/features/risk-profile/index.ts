@@ -1,5 +1,9 @@
 export { clearGuestResult, readGuestResult, saveGuestResult } from './guestResultStorage'
-export type { GuestRiskProfileResult, RiskProfileResult } from './types'
+export type {
+  GuestRiskProfileResult,
+  RiskProfileResult,
+  RiskProfileResultSubmitRequest,
+} from './types'
 export { useRiskProfileTest } from './composables/useRiskProfileTest'
 export { default as RiskProfileTestStart } from './components/RiskProfileTestStart.vue'
 export { default as RiskProfileQuestionScreen } from './components/RiskProfileQuestionScreen.vue'

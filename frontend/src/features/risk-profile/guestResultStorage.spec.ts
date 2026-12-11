@@ -56,4 +56,26 @@ describe('비회원 결과 보관 (ADR 0018)', () => {
     expect(() => clearGuestResult()).not.toThrow()
     vi.unstubAllGlobals()
   })
+
+  it('새 결과를 저장하지 못하면 이전 결과도 읽히지 않는다', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const store = new Map<string, string>()
+    let full = false
+    vi.stubGlobal('sessionStorage', {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        if (full) throw new DOMException('가득 참', 'QuotaExceededError')
+        store.set(key, value)
+      },
+      removeItem: (key: string) => store.delete(key),
+    })
+    saveGuestResult(result)
+    full = true
+
+    expect(() =>
+      saveGuestResult({ ...result, resultId: '00000000-0000-4000-8000-00000000000b' }),
+    ).toThrow('가득 참')
+    expect(readGuestResult()).toBeNull()
+    vi.unstubAllGlobals()
+  })
 })

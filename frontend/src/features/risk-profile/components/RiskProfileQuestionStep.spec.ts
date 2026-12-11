@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { nextTick } from 'vue'
 import { mount } from '@vue/test-utils'
 import RiskProfileQuestionStep from './RiskProfileQuestionStep.vue'
 import { questionIllustration } from './questionIllustrations'
@@ -22,5 +23,19 @@ describe('RiskProfileQuestionStep 문항 그림', () => {
     const w = mount(RiskProfileQuestionStep, { props: { ...props, question: question('q99') } })
     expect(w.find('[data-testid="question-illustration"]').exists()).toBe(false)
     expect(w.get('[data-testid="question-text"]').text()).toBe('테스트 문항 q99')
+  })
+})
+
+describe('RiskProfileQuestionStep 문항 전환', () => {
+  it('문항이 바뀌면 새 질문 제목으로 포커스를 옮긴다', async () => {
+    const w = mount(RiskProfileQuestionStep, {
+      props: { ...props, question: question('q01') },
+      attachTo: document.body,
+    })
+    await w.setProps({ question: question('q02'), number: 2 })
+    await nextTick()
+
+    expect(document.activeElement).toBe(w.get('[data-testid="question-text"]').element)
+    w.unmount()
   })
 })

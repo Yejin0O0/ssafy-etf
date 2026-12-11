@@ -1,4 +1,5 @@
-import { computed, ref } from 'vue'
+import { computed, onScopeDispose, ref } from 'vue'
+import { useAuthStore } from '@/features/auth'
 import { ApiError, getErrorMessage, isRequestCanceled, NetworkError } from '@/shared/api'
 import { useRiskProfileQuestions } from '../api/useRiskProfileQuestions'
 import { useSubmitRiskProfileResult } from '../api/useSubmitRiskProfileResult'
@@ -65,6 +66,11 @@ export function useRiskProfileTest() {
   )
 
   const submission = useSubmitRiskProfileResult()
+  const auth = useAuthStore()
+
+  // 화면을 떠나면 시도를 버린다. 그 뒤에 온 응답은 탭 상태에 반영하지 않는다
+  let disposed = false
+  onScopeDispose(() => (disposed = true))
 
   const submitFailure = ref<SubmitFailure | null>(null)
 
@@ -124,12 +130,17 @@ export function useRiskProfileTest() {
     if (!body) return null
     submitFailure.value = null
     isSending.value = true
+    const isCurrent = () => !disposed && attemptId.value === body.attemptId
     try {
+      // 로그인을 복원하는 중에 보내면 회원인데도 비회원 결과로 기록된다. 복원이 끝난 뒤 보낸다
+      await auth.whenRestored()
+      if (!isCurrent()) return null
       const result = await submission.mutateAsync(body)
+      if (!isCurrent()) return null
       if (result.resultId) keepGuestResult({ ...result, resultId: result.resultId })
       return result
     } catch (error) {
-      submitFailure.value = toSubmitFailure(error)
+      if (isCurrent()) submitFailure.value = toSubmitFailure(error)
       return null
     } finally {
       isSending.value = false

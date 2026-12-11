@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import peekLine from '@/assets/characters/peek-line.webp'
 import type { RiskProfileQuestion } from '../types'
@@ -20,6 +20,15 @@ defineEmits<{ choose: [optionId: string]; back: []; submit: [] }>()
 const progressText = computed(() => `${String(props.number).padStart(2, '0')} / ${props.total}`)
 const progressWidth = computed(() => `${(props.number / props.total) * 100}%`)
 const illustration = computed(() => questionIllustration(props.question.questionId))
+// 답을 고르면 선택지 버튼이 바뀌어 포커스를 잃는다. 새 질문 제목으로 옮겨 스크린 리더가 읽게 한다
+const heading = ref<HTMLHeadingElement | null>(null)
+watch(
+  () => props.question.questionId,
+  async () => {
+    await nextTick()
+    heading.value?.focus()
+  },
+)
 const optionColumns = computed(() =>
   props.question.options.length === 3 ? 'desktop:grid-cols-3' : 'desktop:grid-cols-2',
 )
@@ -43,8 +52,10 @@ const optionColumns = computed(() =>
     class="grid items-center gap-4 border-b-2 border-line pt-6 pb-5 desktop:grid-cols-2 desktop:gap-10 desktop:pt-9 desktop:pb-7"
   >
     <h2
+      ref="heading"
       data-testid="question-text"
-      class="text-24 leading-snug font-extrabold tracking-tighter text-ink desktop:text-30"
+      tabindex="-1"
+      class="outline-none text-24 leading-snug font-extrabold tracking-tighter text-ink desktop:text-30"
     >
       {{ question.text }}
     </h2>
