@@ -57,7 +57,8 @@ const axes = computed(() =>
       },
     ]
   }),
-)
+
+const axesWithPicks = computed(() => axes.value.filter((axis) => axis.pick))
 </script>
 
 <template>
@@ -99,7 +100,7 @@ const axes = computed(() =>
         </p>
         <ul class="mt-6 flex flex-wrap gap-2.5" aria-label="세 가지 기준에서 고른 쪽">
           <li
-            v-for="(axis, i) in axes"
+            v-for="(axis, i) in axesWithPicks"
             :key="axis.key"
             data-testid="result-pick"
             :class="[
