@@ -5,6 +5,7 @@ export {
   type ProfileTypeContent,
 } from './profileTypeContent'
 export { AXIS_LABELS } from './axisLabels'
+export { rememberMemberSubmission, takeMemberSubmission } from './memberSubmissionMemory'
 export { pickResultSource, type ResultSource } from './resultSource'
 export { isNoResult, useMyRiskProfileResult } from './api/useMyRiskProfileResult'
 export type {

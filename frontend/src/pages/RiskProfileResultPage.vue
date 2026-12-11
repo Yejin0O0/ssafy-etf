@@ -6,6 +6,7 @@ import {
   isNoResult,
   pickResultSource,
   readGuestResult,
+  takeMemberSubmission,
   RiskProfileQuestionScreen,
   RiskProfileResultView,
   useMyRiskProfileResult,
@@ -34,7 +35,22 @@ const source = computed(() =>
   }),
 )
 
-const account = useMyRiskProfileResult(computed(() => source.value === 'account'))
+const submissionGeneration = auth.generation
+const submitted =
+  route.query.view === 'account' && route.query.submitted === '1'
+    ? takeMemberSubmission(submissionGeneration)
+    : null
+const submittedResult = computed(() =>
+  auth.isLoggedIn &&
+  auth.generation === submissionGeneration &&
+  route.query.view === 'account' &&
+  route.query.submitted === '1'
+    ? submitted
+    : null,
+)
+const account = useMyRiskProfileResult(
+  computed(() => source.value === 'account' && submittedResult.value === null),
+)
 // 다른 탭이나 방금 제출로 계정 결과가 바뀌었을 수 있다. 이 화면에서 새로 읽기에 성공한 값만 보여 준다.
 // 다시 읽기에 실패하면 캐시에 남은 예전 결과를 방금 결과처럼 보여 주지 않는다
 const accountResult = computed(() =>
@@ -49,6 +65,7 @@ const shown = computed(() => {
   if (source.value !== 'account') {
     return guestResult.value ? { result: guestResult.value, questionVersionChanged: false } : null
   }
+  if (submittedResult.value) return { result: submittedResult.value, questionVersionChanged: false }
   const result = accountResult.value
   return result ? { result, questionVersionChanged: result.questionVersionChanged } : null
 })
@@ -56,7 +73,7 @@ const shown = computed(() => {
 // 볼 결과가 없으면(탭에 결과가 없거나, 계정에 결과가 없거나, 보는 중에 로그인 상태가 바뀌면) 시작 화면으로 보낸다.
 // 계정 결과 없음(RISK_PROFILE_RESULT_NOT_FOUND)은 오류가 아니라서 안내 없이 보낸다
 const hasNothing = computed(() => {
-  if (auth.isFollowingSession) return false
+  if (auth.isFollowingSession || submittedResult.value) return false
   return source.value === 'account' ? isNoResult(account.error.value) : guestResult.value === null
 })
 watch(

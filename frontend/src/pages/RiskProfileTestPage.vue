@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { useAuthStore } from '@/features/auth'
 import AppLayout from '@/shared/components/AppLayout.vue'
 import {
+  rememberMemberSubmission,
+  takeMemberSubmission,
   RiskProfileQuestionScreen,
   RiskProfileQuestionStep,
   RiskProfileSubmitFailure,
@@ -17,21 +20,38 @@ import {
 const NAV = [{ to: '/community', label: '커뮤니티' }]
 const router = useRouter()
 const test = useRiskProfileTest()
+const auth = useAuthStore()
 
 // 받은 결과. 로딩 화면이 세 기준을 보여 준 뒤 결과 화면으로 간다
 const received = ref<RiskProfileResult | null>(null)
+let receivedGeneration = auth.generation
 
 async function submit() {
-  received.value = await test.submit()
+  const result = await test.submit()
+  receivedGeneration = auth.generation
+  received.value = result
 }
 
-// 비회원은 탭에 둔 결과를, 회원은 방금 덮어쓴 계정 결과를 본다 (routes.md /test/result)
+// 비회원은 탭 결과를, 회원은 같은 로그인에서 받은 제출 응답을 본다 (MVP-T04)
 async function showResult() {
   const result = received.value
   if (!result) return
+  const carrySubmission =
+    !result.resultId && auth.isLoggedIn && auth.generation === receivedGeneration
+  if (carrySubmission) rememberMemberSubmission(result, receivedGeneration)
   const failure = await router
-    .push(result.resultId ? '/test/result' : { path: '/test/result', query: { view: 'account' } })
+    .push(
+      result.resultId
+        ? '/test/result'
+        : {
+            path: '/test/result',
+            query: { view: 'account', ...(carrySubmission ? { submitted: '1' } : {}) },
+          },
+    )
     .catch((error: unknown) => error)
+  if (carrySubmission && (failure || router.currentRoute.value.path !== '/test/result')) {
+    takeMemberSubmission(receivedGeneration)
+  }
   // 이동하지 못하면 로딩을 걷어 마지막 문항으로 돌아간다. 다시 보내면 같은 결과가 온다
   if (failure) {
     console.error(failure)

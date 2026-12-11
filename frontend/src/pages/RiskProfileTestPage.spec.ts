@@ -7,6 +7,7 @@ import { createMemoryHistory, createRouter, RouterView, type Router } from 'vue-
 import { useAuthStore } from '@/features/auth'
 import {
   clearGuestResult,
+  takeMemberSubmission,
   readGuestResult,
   saveGuestResult,
   type GuestRiskProfileResult,
@@ -62,6 +63,7 @@ afterEach(() => {
   queries.clear()
   vi.unstubAllGlobals()
   clearGuestResult()
+  takeMemberSubmission(useAuthStore().generation)
   sessionStorage.clear()
   vi.restoreAllMocks()
 })
@@ -380,34 +382,54 @@ describe('제출 (MVP-T04 보충)', () => {
     expect(readGuestResult()).toEqual(GUEST_RESULT)
   })
 
-  it('회원이 제출에 성공하면 /test/result?view=account로 가고, 탭에 둔 비회원 결과는 건드리지 않는다', async () => {
+  it('회원 제출은 완료 화면으로 가고 탭의 비회원 결과는 유지한다', async () => {
+    useAuthStore().setAccessToken('test-access')
     saveGuestResult(GUEST_RESULT as GuestRiskProfileResult)
     vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
     vi.spyOn(http, 'post').mockResolvedValue({ data: MEMBER_RESULT })
     await mountPage()
     await runTest()
 
-    expect(router.currentRoute.value.fullPath).toBe('/test/result?view=account')
+    expect(router.currentRoute.value.fullPath).toBe('/test/result?view=account&submitted=1')
     expect(readGuestResult()).toEqual(GUEST_RESULT)
   })
 })
 
 describe('결과 페이지로 이어서 (MVP-T05)', () => {
-  it('로그인한 회원이 제출하면 결과 페이지에 계정에 덮어쓴 결과가 나오고, 탭에 비회원 결과가 생기지 않는다', async () => {
+  it('같은 시도의 재전송 결과를 완료 화면에 표시하고, 다시 보기에서는 최신 결과를 읽는다', async () => {
     useAuthStore().setAccessToken('test-access')
-    // 제출 전에는 예전 계정 결과가 있었다. 결과 페이지는 예전 결과가 아니라 다시 읽은 계정 결과를 보여 준다
-    let saved: unknown = { ...MEMBER_RESULT, profileType: 'D-T-G', questionVersionChanged: false }
+    let saved = { ...MEMBER_RESULT, questionVersionChanged: false }
     serveGets(async () => saved)
-    vi.spyOn(http, 'post').mockImplementation(async () => {
-      saved = { ...MEMBER_RESULT, questionVersionChanged: false }
-      return { data: MEMBER_RESULT }
-    })
+    const post = vi
+      .spyOn(http, 'post')
+      .mockRejectedValueOnce(new NetworkError('timeout'))
+      .mockResolvedValueOnce({ data: MEMBER_RESULT })
     await mountPage(RiskProfileResultPage)
     await runTest()
 
-    expect(router.currentRoute.value.fullPath).toBe('/test/result?view=account')
+    // 시도 A 응답이 유실된 사이 다른 탭에서 시도 B를 저장했다.
+    saved = { ...saved, profileType: 'D-T-G' }
+    await buttonByText('다시 보내기')!.trigger('click')
+    await flushPromises()
+
+    const [first, second] = bodies(post)
+    expect(second).toEqual(first)
+    expect(router.currentRoute.value.fullPath).toBe('/test/result?view=account&submitted=1')
     expect(wrapper.get('[data-testid="result-type-name"]').text()).toBe('차곡차곡 수집가')
     expect(readGuestResult()).toBeNull()
+
+    await router.push('/test')
+    await flushPromises()
+    await wrapper.get('a[href="/test/result?view=account"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/test/result?view=account')
+    expect(wrapper.get('[data-testid="result-type-name"]').text()).toBe('느긋한 탐험가')
+
+    // 메모리에 제출 응답이 없는 상태로 완료 URL을 다시 열어도 최신 결과를 읽는다.
+    await router.push('/test')
+    await router.push('/test/result?view=account&submitted=1')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="result-type-name"]').text()).toBe('느긋한 탐험가')
   })
 
   it('결과 페이지에서 [다시 하기]를 누르면 시작 화면으로 가고, 다음 제출은 새 시도 ID다', async () => {
