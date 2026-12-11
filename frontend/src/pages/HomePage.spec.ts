@@ -110,6 +110,35 @@ describe('HomePage (MVP-H01)', () => {
     await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/etfs'))
   })
 
+  it('헤더에 ETF 목록 화면과 같은 ETF 검색창이 있다 (MVP-S01)', async () => {
+    const w = await mountPage()
+    expect(w.get('header input[role="combobox"]').attributes('aria-label')).toBe('ETF 검색')
+  })
+
+  it('검색창에 글자가 있는 채로 Enter를 누르면 검색어를 붙여 ETF 목록 화면으로 간다 (MVP-S01)', async () => {
+    const list = {
+      items: [],
+      baseDate: null,
+      page: { number: 0, size: 5, hasNext: false, totalCount: 0 },
+    }
+    vi.spyOn(http, 'get').mockImplementation(async (url) => ({
+      data: url === '/api/v1/etfs' ? list : SET,
+    }))
+    const w = await mountPage()
+    const input = w.get('header input[role="combobox"]')
+    await input.setValue('반도체')
+    await input.trigger('keydown', { key: 'Enter' })
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/etfs'))
+    expect(router.currentRoute.value.query).toEqual({ q: '반도체' })
+  })
+
+  it('검색창이 빈칸이면 Enter를 눌러도 그대로다 (MVP-S01)', async () => {
+    const w = await mountPage()
+    await w.get('header input[role="combobox"]').trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/')
+  })
+
   it('서브 버튼 투자 스타일 알아보기를 누르면 /test로 간다', async () => {
     const w = await mountPage()
     const link = w.findAll('a').find((a) => a.text() === '투자 스타일 알아보기')

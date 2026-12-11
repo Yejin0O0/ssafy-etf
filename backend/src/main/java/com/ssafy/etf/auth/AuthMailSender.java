@@ -13,4 +13,11 @@ public interface AuthMailSender {
 	 * @throws MailDeliveryException 보내지 못했을 때
 	 */
 	void sendVerificationCode(Email to, String code);
+
+	/**
+	 * 비밀번호 재설정 링크를 보낸다 (MVP-A04).
+	 *
+	 * @throws MailDeliveryException 보내지 못했을 때
+	 */
+	void sendPasswordResetLink(Email to, String link);
 }

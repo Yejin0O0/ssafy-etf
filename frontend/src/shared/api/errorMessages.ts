@@ -27,6 +27,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   AUTH_VERIFICATION_CODE_MISMATCH: '코드가 맞지 않아요',
   AUTH_VERIFICATION_CODE_EXPIRED: '코드를 다시 받아 주세요',
   AUTH_VERIFICATION_PROOF_EXPIRED: '이메일 인증을 다시 해 주세요',
+  // 비밀번호 찾기 (MVP-A04). 만료·사용됨·무효를 구분하지 않고, 재설정 화면이 비밀번호 찾기 버튼을 함께 보여준다
+  AUTH_PASSWORD_RESET_EXPIRED: '링크가 만료됐어요. 다시 요청해 주세요',
   // 이메일 로그인 (MVP-A02). 로그인 화면이 입력 아래에 보여준다. 가입 여부를 드러내지 않게 실패 문구는 하나다
   AUTH_LOGIN_FAILED: '이메일 또는 비밀번호가 맞지 않아요',
   AUTH_LOGIN_LOCKED: '로그인 시도가 많아요. 10분 뒤 다시 시도해 주세요',

@@ -68,7 +68,6 @@ async function submit() {
           label="현재 비밀번호"
           type="password"
           autocomplete="current-password"
-          maxlength="64"
           :disabled="pending"
           :error="error"
         />

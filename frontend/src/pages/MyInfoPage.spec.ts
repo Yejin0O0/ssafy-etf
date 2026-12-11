@@ -8,6 +8,16 @@ import { useAuthStore } from '@/features/auth'
 import MyInfoPage from './MyInfoPage.vue'
 let wrapper: VueWrapper
 let queries: QueryClient
+let router: ReturnType<typeof createRouter>
+const EMAIL_MEMBER = {
+  memberId: 7,
+  nickname: '테스트회원',
+  loginType: 'EMAIL',
+  email: 'test@example.com',
+  followerCount: 3,
+  followingCount: 2,
+}
+const KAKAO_MEMBER = { ...EMAIL_MEMBER, loginType: 'KAKAO', email: null }
 beforeEach(() => {
   setActivePinia(createPinia())
   queries = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -18,9 +28,17 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 async function render() {
-  const router = createRouter({
+  const Blank = { template: '<div />' }
+  router = createRouter({
     history: createMemoryHistory(),
-    routes: [{ path: '/me', component: MyInfoPage }],
+    routes: [
+      { path: '/', component: Blank },
+      { path: '/community', component: Blank },
+      { path: '/members/:memberId', component: Blank },
+      { path: '/members/:memberId/followers', component: Blank },
+      { path: '/members/:memberId/following', component: Blank },
+      { path: '/me', component: MyInfoPage },
+    ],
   })
   await router.push('/me')
   wrapper = mount(MyInfoPage, {
@@ -28,26 +46,97 @@ async function render() {
   })
   await flushPromises()
 }
-it('비회원은 개인정보 없이 로그인 복귀 링크를 보여준다', async () => {
-  const get = vi.spyOn(http, 'get')
-  await render()
-  expect(wrapper.text()).toContain('로그인이 필요해요')
-  expect(wrapper.find('a[href="/login?returnTo=/me"]').exists()).toBe(true)
-  expect(get).not.toHaveBeenCalled()
-})
-it('이메일 회원의 정보와 탈퇴 진입점을 보여준다', async () => {
+it('이메일 회원에게 닉네임, 로그인 방식, 이메일과 탈퇴 진입점을 보여준다', async () => {
   useAuthStore().setAccessToken('access')
-  vi.spyOn(http, 'get').mockResolvedValue({
-    data: { nickname: '테스트회원', loginType: 'EMAIL', email: 'test@example.com' },
+  vi.spyOn(http, 'get').mockResolvedValue({ data: EMAIL_MEMBER })
+  await render()
+  const info = wrapper.get('[aria-label="회원 정보"]')
+  expect(info.text()).toContain('테스트회원')
+  expect(info.text()).toContain('로그인 방식')
+  expect(info.text()).toContain('이메일')
+  expect(info.text()).toContain('test@example.com')
+  expect(wrapper.text()).toContain('탈퇴 안내 확인')
+})
+it('카카오 회원에게 닉네임과 로그인 방식을 보여주고 이메일 줄은 두지 않는다', async () => {
+  useAuthStore().setAccessToken('access')
+  vi.spyOn(http, 'get').mockResolvedValue({ data: KAKAO_MEMBER })
+  await render()
+  const info = wrapper.get('[aria-label="회원 정보"]')
+  expect(info.text()).toContain('테스트회원')
+  expect(info.text()).toContain('카카오')
+  expect(info.findAll('dt').map((dt) => dt.text())).not.toContain('이메일')
+})
+it('내 팔로워·팔로잉 수를 보여주고 각 목록으로 이어 준다', async () => {
+  useAuthStore().setAccessToken('access')
+  vi.spyOn(http, 'get').mockResolvedValue({ data: EMAIL_MEMBER })
+  await render()
+  const followers = wrapper.get('a[href="/members/7/followers"]')
+  const following = wrapper.get('a[href="/members/7/following"]')
+  expect(followers.text()).toContain('팔로워')
+  expect(followers.text()).toContain('3')
+  expect(following.text()).toContain('팔로잉')
+  expect(following.text()).toContain('2')
+})
+it('내 회원 페이지 보기로 내 회원 페이지에 간다', async () => {
+  useAuthStore().setAccessToken('access')
+  vi.spyOn(http, 'get').mockResolvedValue({ data: EMAIL_MEMBER })
+  await render()
+  expect(wrapper.get('a[href="/members/7"]').text()).toContain('내 회원 페이지 보기')
+})
+it('로그아웃을 누르면 서버 로그아웃을 부르고 비회원이 되어 메인 화면으로 간다', async () => {
+  useAuthStore().setAccessToken('access')
+  vi.spyOn(http, 'get').mockResolvedValue({ data: EMAIL_MEMBER })
+  const post = vi.spyOn(http, 'post').mockResolvedValue({ status: 204 })
+  await render()
+  await wrapper
+    .findAll('button')
+    .find((button) => button.text() === '로그아웃')!
+    .trigger('click')
+  await flushPromises()
+  expect(post).toHaveBeenCalledWith('/api/v1/auth/logout', undefined, { skipAuthRefresh: true })
+  expect(useAuthStore().isLoggedIn).toBe(false)
+  expect(router.currentRoute.value.path).toBe('/')
+})
+it('로그아웃하고 메인 화면으로 가는 동안 로그인 안내를 띄우지 않는다', async () => {
+  useAuthStore().setAccessToken('access')
+  vi.spyOn(http, 'get').mockResolvedValue({ data: EMAIL_MEMBER })
+  vi.spyOn(http, 'post').mockResolvedValue({ status: 204 })
+  await render()
+  vi.spyOn(router, 'push').mockReturnValue(new Promise(() => {}))
+  await wrapper
+    .findAll('button')
+    .find((button) => button.text() === '로그아웃')!
+    .trigger('click')
+  await flushPromises()
+  expect(useAuthStore().isLoggedIn).toBe(false)
+  expect(wrapper.text()).not.toContain('로그인이 필요해요')
+})
+it('로그아웃 중 세션이 바뀌어 이동 없이 끝나고 비회원으로 남으면 로그인 안내와 복귀 링크를 보여준다', async () => {
+  const auth = useAuthStore()
+  auth.setAccessToken('access')
+  vi.spyOn(http, 'get').mockResolvedValue({ data: EMAIL_MEMBER })
+  // 서버 로그아웃 응답 전에 다른 로그인이 들어와 useLogout이 이 로그인을 건드리지 않고 끝난다
+  vi.spyOn(http, 'post').mockImplementation(async () => {
+    auth.setAccessToken('other')
+    return { status: 204 }
   })
   await render()
-  expect(wrapper.text()).toContain('test@example.com')
-  expect(wrapper.text()).toContain('탈퇴 안내 확인')
+  await wrapper
+    .findAll('button')
+    .find((button) => button.text() === '로그아웃')!
+    .trigger('click')
+  await flushPromises()
+  // 이어진 재발급이 실패해 이 탭은 비회원이 된다
+  auth.clearAfterAuthFailure()
+  await flushPromises()
+  expect(router.currentRoute.value.path).toBe('/me')
+  expect(wrapper.text()).toContain('로그인이 필요해요')
+  expect(wrapper.find('a[href="/login?returnTo=%2Fme"]').exists()).toBe(true)
 })
 it('카카오 회원에게 이메일 탈퇴 버튼을 보여주지 않는다', async () => {
   useAuthStore().setAccessToken('access')
   vi.spyOn(http, 'get').mockResolvedValue({
-    data: { nickname: '테스트회원', loginType: 'KAKAO', email: null },
+    data: KAKAO_MEMBER,
   })
   await render()
   expect(wrapper.text()).toContain('카카오 계정 탈퇴는 준비 중')
@@ -60,11 +149,22 @@ it('조회 실패 시 재시도를 제공한다', async () => {
   expect(wrapper.text()).toContain('내 정보를 불러오지 못했어요')
   expect(wrapper.text()).toContain('다시 시도')
 })
+it('내 정보 조회가 실패해도 로그아웃할 수 있다', async () => {
+  useAuthStore().setAccessToken('access')
+  vi.spyOn(http, 'get').mockRejectedValue(new ApiError(503, 'UNKNOWN', []))
+  const post = vi.spyOn(http, 'post').mockResolvedValue({ status: 204 })
+  await render()
+  await wrapper
+    .findAll('button')
+    .find((button) => button.text() === '로그아웃')!
+    .trigger('click')
+  await flushPromises()
+  expect(post).toHaveBeenCalledWith('/api/v1/auth/logout', undefined, { skipAuthRefresh: true })
+  expect(router.currentRoute.value.path).toBe('/')
+})
 it('탈퇴 성공 후 개인정보를 숨기고 완료 화면을 유지한다', async () => {
   useAuthStore().setAccessToken('access')
-  vi.spyOn(http, 'get').mockResolvedValue({
-    data: { nickname: '테스트회원', loginType: 'EMAIL', email: 'test@example.com' },
-  })
+  vi.spyOn(http, 'get').mockResolvedValue({ data: EMAIL_MEMBER })
   vi.spyOn(http, 'delete').mockResolvedValue({ status: 204 })
   await render()
   await wrapper

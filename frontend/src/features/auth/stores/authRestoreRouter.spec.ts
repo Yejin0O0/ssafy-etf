@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import router from '@/router'
+import { ApiError } from '@/shared/api'
 import { useAuthStore } from './useAuthStore'
 import { refreshAccessToken } from '../api/authApi'
 import { onAuthSessionChange } from '../api/authSession'
@@ -81,4 +82,23 @@ describe('복원 중 라우터 가드', () => {
       expect(router.currentRoute.value.fullPath).toBe(path)
     },
   )
+  it('새로고침 뒤 복원이 비회원으로 끝나면 /me는 로그인 화면으로 가고 돌아갈 곳을 /me로 둔다', async () => {
+    setActivePinia(createPinia())
+    vi.mocked(onAuthSessionChange).mockImplementation(() => () => {})
+    let fail!: (error: unknown) => void
+    vi.mocked(refreshAccessToken).mockImplementation(
+      () =>
+        new Promise((_, reject) => {
+          fail = reject
+        }),
+    )
+    const auth = useAuthStore()
+    void auth.restore()
+    const navigation = router.push('/me')
+    await new Promise((resolve) => setTimeout(resolve))
+    fail(new ApiError(401, 'UNAUTHORIZED', []))
+    await navigation
+    expect(router.currentRoute.value.path).toBe('/login')
+    expect(router.currentRoute.value.query.returnTo).toBe('/me')
+  })
 })

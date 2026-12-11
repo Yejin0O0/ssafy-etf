@@ -53,7 +53,7 @@ describe('getSignupFormErrors', () => {
       password: 'abc1234',
       passwordConfirm: 'abc1234',
     })
-    expect(errors.password).toBe('8~64자, 영문과 숫자를 함께 넣어 주세요')
+    expect(errors.password).toBe('8~64자(UTF-8 72바이트 이하), 영문과 숫자를 함께 넣어 주세요')
     expect(errors.canSubmit).toBe(false)
   })
 
@@ -91,4 +91,11 @@ describe('getSignupFormErrors', () => {
     expect(getSignupFormErrors({ ...ready, verificationProof: null }).canSubmit).toBe(false)
     expect(getSignupFormErrors({ ...ready, isNicknameAvailable: false }).canSubmit).toBe(false)
   })
+})
+
+it('UTF-8 72바이트의 한글과 이모지는 허용하고 73바이트부터 거절한다', () => {
+  expect(isValidPassword('a1b' + '가'.repeat(23), 'user@example.com')).toBe(true)
+  expect(isValidPassword('a1bc' + '가'.repeat(23), 'user@example.com')).toBe(false)
+  expect(isValidPassword('a1bc' + '😀'.repeat(17), 'user@example.com')).toBe(true)
+  expect(isValidPassword('a1bcd' + '😀'.repeat(17), 'user@example.com')).toBe(false)
 })

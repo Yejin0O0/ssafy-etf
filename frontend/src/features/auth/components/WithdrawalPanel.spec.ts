@@ -62,6 +62,27 @@ describe('WithdrawalPanel', () => {
     expect(queries.getQueryData(['private'])).toBeUndefined()
     expect(wrapper.emitted('withdrawn')).toHaveLength(1)
   })
+  it('가입 규칙 최대 길이인 64코드 포인트 비밀번호를 자르지 않고 보낸다', async () => {
+    vi.spyOn(http, 'delete').mockResolvedValue({ status: 204 })
+    const password = 'a1' + 'b'.repeat(60) + '😀😀'
+    expect([...password]).toHaveLength(64)
+    expect(password.length).toBe(66)
+    await open()
+    const input = document.querySelector('input')!
+    // 64코드 포인트는 UTF-16으로 최대 128단위이므로 모든 조합을 입력할 수 있어야 한다
+    expect(input.maxLength === -1 || input.maxLength >= 128).toBe(true)
+    input.value = password
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await flushPromises()
+    document
+      .querySelector('form')!
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await flushPromises()
+    expect(http.delete).toHaveBeenCalledWith('/api/v1/members/me', {
+      data: { password },
+      skipAuthRefresh: true,
+    })
+  })
   it('비밀번호가 아닌 사유의 400은 비밀번호 오류로 안내하지 않는다', async () => {
     vi.spyOn(http, 'delete').mockRejectedValue(
       new ApiError(400, 'MEMBER_WITHDRAWAL_NOT_EMAIL_ACCOUNT', []),

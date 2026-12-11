@@ -12,12 +12,13 @@ function isSameAsEmail(password: string, email: string): boolean {
   return normalizeEmail(password) === normalizeEmail(email)
 }
 
-/** 8~64자, 영문과 숫자 각각 1자 이상(특수문자 선택), 이메일과 다른 비밀번호 */
+/** 8~64자(UTF-8 72바이트 이하), 영문과 숫자 각각 1자 이상(특수문자 선택), 이메일과 다른 비밀번호 */
 export function isValidPassword(password: string, email: string): boolean {
   const length = [...password].length
   return (
     length >= PASSWORD_MIN_LENGTH &&
     length <= PASSWORD_MAX_LENGTH &&
+    new TextEncoder().encode(password).length <= 72 &&
     /[A-Za-z]/.test(password) &&
     /[0-9]/.test(password) &&
     !isSameAsEmail(password, email)
@@ -49,7 +50,7 @@ export function getSignupFormErrors(form: SignupForm): SignupFormErrors {
   if (form.password && !isValidPassword(form.password, form.email)) {
     errors.password = isSameAsEmail(form.password, form.email)
       ? '이메일과 다른 비밀번호를 써 주세요'
-      : '8~64자, 영문과 숫자를 함께 넣어 주세요'
+      : '8~64자(UTF-8 72바이트 이하), 영문과 숫자를 함께 넣어 주세요'
   }
   if (form.passwordConfirm && form.passwordConfirm !== form.password) {
     errors.passwordConfirm = '비밀번호가 같지 않아요'

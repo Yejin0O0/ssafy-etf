@@ -11,9 +11,13 @@ export type SearchSuggestion = {
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue'
 
+import { findSearchMatch, isBlankSearch } from '@/shared/format'
+
 import BaseBadge from './BaseBadge.vue'
 
 const MAX = 5
+/** 서버 검색어 한도와 같다 (MVP-S01 보충: 검색어 길이와 정규화) */
+const MAX_LENGTH = 50
 
 const props = withDefaults(
   defineProps<{
@@ -22,35 +26,48 @@ const props = withDefaults(
     placeholder?: string
     label?: string
     isLoading?: boolean
+    /** 조회에 실패했다. 드롭다운을 보여주지 않는다 (MVP-S01 보충) */
+    isError?: boolean
+    /** 후보가 5개를 넘는다. 이때만 '검색 결과 전체 보기'를 둔다 */
+    hasMore?: boolean
   }>(),
-  { placeholder: 'ETF 이름이나 종목코드', label: 'ETF 검색', isLoading: false },
+  {
+    placeholder: 'ETF 이름이나 종목코드',
+    label: 'ETF 검색',
+    isLoading: false,
+    isError: false,
+    hasMore: false,
+  },
 )
 
 const emit = defineEmits<{
   /** 후보를 골랐을 때 (상세 화면으로 이동) */
   select: [item: SearchSuggestion]
-  /** Enter·전체 보기 (검색 중 목록으로 이동). 빈 검색어('')면 검색을 풀고 전체 목록으로 돌아간다 */
+  /** Enter·전체 보기 (검색 중 목록으로 이동). 빈칸이면 보내지 않는다. 검색 해제는 ✕로만 한다 (MVP-S02) */
   submit: [query: string]
+  /** 드롭다운을 조회할 검색어. 한글 조합 중에는 보내지 않고 조합이 끝나면 보낸다 */
+  term: [query: string]
 }>()
 
 const query = defineModel<string>({ required: true })
 const id = useId()
 const isOpen = ref(false)
 const active = ref(-1)
+const composing = ref(false)
 
 const shown = computed(() => props.suggestions.slice(0, MAX))
-const isExpanded = computed(() => isOpen.value && query.value.trim() !== '')
+const isExpanded = computed(() => isOpen.value && !isBlankSearch(query.value) && !props.isError)
 
 watch([query, () => props.suggestions], () => (active.value = -1))
 
+// 서버와 같은 정규화로 비교해 공백·대소문자·전각이 달라도 강조한다
 function split(text: string) {
-  const q = query.value.trim()
-  const i = q ? text.toLowerCase().indexOf(q.toLowerCase()) : -1
-  if (i < 0) return { before: text, hit: '', after: '' }
+  const match = findSearchMatch(text, query.value)
+  if (!match) return { before: text, hit: '', after: '' }
   return {
-    before: text.slice(0, i),
-    hit: text.slice(i, i + q.length),
-    after: text.slice(i + q.length),
+    before: text.slice(0, match.start),
+    hit: text.slice(match.start, match.end),
+    after: text.slice(match.end),
   }
 }
 
@@ -60,14 +77,26 @@ function pick(item: SearchSuggestion) {
 }
 
 function submit() {
+  if (isBlankSearch(query.value)) return
   isOpen.value = false
   emit('submit', query.value.trim())
 }
 
-// v-model은 한글 조합이 끝나야 값을 바꾼다. 조합 중에도 후보가 따라오도록 input 이벤트로 직접 받는다.
+// v-model은 한글 조합이 끝나야 값을 바꾼다. 칸의 글자가 조합 중에도 지워지지 않도록 input 이벤트로 직접 받고,
+// 조회할 검색어(term)는 조합이 끝났을 때만 보낸다 (MVP-S01)
+// query.value는 부모가 v-model 값을 바꿔야 새 값이 되므로, 이벤트의 값을 그대로 보낸다
 function onInput(e: Event) {
-  query.value = (e.target as HTMLInputElement).value
+  const value = (e.target as HTMLInputElement).value
+  query.value = value
   isOpen.value = true
+  if (!composing.value && !(e as InputEvent).isComposing) emit('term', value)
+}
+
+function onCompositionEnd(e: CompositionEvent) {
+  composing.value = false
+  const value = (e.target as HTMLInputElement).value
+  query.value = value
+  emit('term', value)
 }
 
 function onKeydown(e: KeyboardEvent) {
@@ -107,6 +136,7 @@ function onKeydown(e: KeyboardEvent) {
         type="search"
         role="combobox"
         autocomplete="off"
+        :maxlength="MAX_LENGTH"
         :aria-label="label"
         :aria-expanded="isExpanded"
         :aria-controls="`${id}-list`"
@@ -115,6 +145,8 @@ function onKeydown(e: KeyboardEvent) {
         class="min-w-0 flex-1 bg-transparent text-16 font-semibold text-ink outline-none placeholder:font-medium placeholder:text-ink-faint [&::-webkit-search-cancel-button]:hidden"
         @focus="isOpen = true"
         @input="onInput"
+        @compositionstart="composing = true"
+        @compositionend="onCompositionEnd"
         @blur="isOpen = false"
         @keydown="onKeydown"
       />
@@ -152,11 +184,12 @@ function onKeydown(e: KeyboardEvent) {
           <small class="flex-none font-mono text-13 text-ink-mute">{{ item.code }}</small>
         </li>
       </ul>
-      <p v-if="!isLoading && shown.length === 0" class="px-3 py-2.5 text-14 text-ink-sub">
-        일치하는 ETF가 없어요
-      </p>
+      <div v-if="!isLoading && shown.length === 0" class="px-3 py-2.5">
+        <p class="text-14 font-semibold text-ink-sub">검색 결과가 없어요</p>
+        <p class="mt-0.5 text-13 text-ink-mute">종목명이나 종목코드 6자리로 찾아보세요</p>
+      </div>
       <p v-if="isLoading" class="px-3 py-2.5 text-14 text-ink-mute">찾는 중…</p>
-      <div class="mt-1 border-t border-line-soft pt-1">
+      <div v-if="hasMore && !isLoading" class="mt-1 border-t border-line-soft pt-1">
         <button
           type="button"
           data-see-all

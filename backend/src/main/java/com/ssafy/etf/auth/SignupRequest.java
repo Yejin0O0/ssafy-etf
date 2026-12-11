@@ -10,7 +10,7 @@ import jakarta.validation.constraints.NotNull;
  */
 public record SignupRequest(
 	@Schema(description = "이메일 인증 코드 확인에서 받은 인증 증표") String verificationProof,
-	@Schema(description = "8~64자, 영문과 숫자 각각 1자 이상, 특수문자 선택. 이메일과 같으면 안 된다") @NotNull String password,
+	@Schema(description = "8~64자(UTF-8 72바이트 이하), 영문과 숫자 각각 1자 이상, 특수문자 선택. 이메일과 다르게") @NotNull String password,
 	@Schema(description = "2~10자 한글·영문·숫자", example = "투자자1") @NotNull String nickname,
 	@Schema(description = "이용약관 동의(필수)") @NotNull @AssertTrue Boolean agreedToTerms,
 	@Schema(description = "개인정보 수집·이용 동의(필수)") @NotNull @AssertTrue Boolean agreedToPrivacy,

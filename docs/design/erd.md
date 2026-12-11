@@ -70,7 +70,7 @@ erDiagram
 | --- | --- | --- |
 | `email_verification` | `email`(PK, 정규화한 값), `code_hash`, `previous_code_hash`(NULL 허용), `fail_count`, `sent_at`, `expires_at`, `verified_at`(NULL 허용), `proof_hash`(NULL 허용), `proof_expires_at`(NULL 허용), `proof_used_at`(NULL 허용) | 이메일마다 한 행. 다시 보내면 행을 덮어써 이전 코드가 바로 무효가 되고 `fail_count`도 0부터 센다. 바로 전 코드는 `previous_code_hash`에 남겨, 이전 메일의 코드를 넣으면 틀림(400)이 아니라 무효(410)로 답한다. 코드 10분, 재발송은 `sent_at`에서 1분 뒤부터, 5번 틀리면 무효. 맞으면 가입용 증표를 만든다(`proof_hash`, 30분). 가입이 성공한 트랜잭션에서 `proof_used_at`을 적고, 가입 요청의 이메일은 이 행의 `email`을 쓴다. 다시 보내면 증표 칼럼도 비워 이전 증표가 무효가 된다([auth.md](auth.md) 이메일 인증 증표) |
 | `login_failure` | `email`(PK, 정규화한 값), `fail_count`, `locked_until`(NULL 허용), `last_failed_at` | 회원과 잇지 않는다(가입하지 않은 이메일도 같게 센다, 가입 여부를 드러내지 않음). 5번 연속 실패하면 `locked_until` = 지금 + 10분. 로그인에 성공하거나 비밀번호를 재설정하면 행을 지운다 |
-| `password_reset_token` | `id`, `member_id`(FK → member), `token_hash`, `expires_at`, `used_at`(NULL 허용), `created_at` | `token_hash` UNIQUE. 30분 유효·1회용. 새로 요청하면 그 회원의 이전 행을 지워 이전 링크를 무효로 만든다. 재요청 1분 간격은 `created_at`으로 본다. 탈퇴하면 함께 지운다(`ON DELETE CASCADE`) |
+| `password_reset_token` | `id`, `member_id`(FK → member), `token_hash`, `expires_at`, `used_at`(NULL 허용), `created_at` | `token_hash` UNIQUE. 30분 유효·1회용. 새 링크 메일 발송에 성공하면 그 회원의 이전 행을 지워 이전 링크를 무효로 만든다. 발송 실패 시 이전 행 삭제와 새 행 저장을 롤백해 이전 미사용 링크와 원래 만료 시각을 유지한다. 재요청 1분 간격은 `created_at`으로 본다. 이메일 계정이 없는 이메일은 행을 만들지 않는다. 탈퇴하면 함께 지운다(`ON DELETE CASCADE`) |
 
 - 코드·증표·재설정 링크는 원문 대신 해시를 저장한다(`refresh_token`과 같다).
 - 하루 한 번 정리한다. 만료된 지 하루가 지난 `email_verification`·`password_reset_token` 행과, 잠금이 풀리고 마지막 실패에서 하루가 지난 `login_failure` 행을 지운다.

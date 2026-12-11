@@ -195,7 +195,7 @@ async function onSubmit() {
         type="password"
         autocomplete="new-password"
         :error="errors.password"
-        hint="8~64자, 영문과 숫자를 함께 넣어 주세요. 특수문자는 넣어도 돼요"
+        hint="8~64자(UTF-8 72바이트 이하), 영문과 숫자를 함께 넣어 주세요. 특수문자는 넣어도 돼요"
       />
       <BaseInput
         v-model="form.passwordConfirm"

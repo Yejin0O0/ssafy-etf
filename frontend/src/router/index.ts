@@ -1,8 +1,9 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
-import { useAuthStore } from '@/features/auth'
+import { authPagePath, useAuthStore } from '@/features/auth'
 import { trackHistoryRestore } from '@/shared/composables/useHistoryRestore'
 
+import { isFollowingTab } from './memberOnly'
 import { scrollBehavior } from './scrollBehavior'
 
 const router = createRouter({
@@ -34,10 +35,13 @@ const router = createRouter({
       component: () => import('@/pages/RiskProfileResultPage.vue'),
     },
     {
+      // 회원 전용. 비회원이면 이 주소를 돌아갈 곳으로 두고 로그인 화면으로 보낸다 (MVP-A05, 화면 주소 표).
+      // requiresAuth는 로그인 화면 닫기가 비회원을 이 화면으로 되돌려 보내지 않게 하는 표시다
       path: '/me',
       name: 'my-info',
-      meta: { waitForAuth: true },
+      meta: { waitForAuth: true, requiresAuth: true },
       component: () => import('@/pages/MyInfoPage.vue'),
+      beforeEnter: (to) => (useAuthStore().isLoggedIn ? true : authPagePath('/login', to.fullPath)),
     },
     {
       path: '/login',
@@ -63,6 +67,18 @@ const router = createRouter({
       meta: { waitForAuth: true },
       component: () => import('@/pages/SignupPage.vue'),
       beforeEnter: () => (useAuthStore().isLoggedIn ? '/etfs' : true),
+    },
+    {
+      // 비밀번호 찾기·재설정은 공개 화면이다 (MVP-A04, 화면 주소 표)
+      path: '/password/forgot',
+      name: 'password-forgot',
+      component: () => import('@/pages/PasswordForgotPage.vue'),
+    },
+    {
+      // 메일 링크로 연다(?token=…). 재설정 뒤 /login으로 간다
+      path: '/password/reset',
+      name: 'password-reset',
+      component: () => import('@/pages/PasswordResetPage.vue'),
     },
     {
       // 카카오 로그인 뒤 Access를 받는 화면 (인증 설계 04)
@@ -108,8 +124,7 @@ const router = createRouter({
 
 // 새로고침 뒤 로그인 복원이 끝나야 비회원 화면 가드(/login 등)와 회원 화면이 로그인 여부를 판단한다 (MVP-A02)
 router.beforeEach((to) => {
-  const followingTab = to.name === 'community' && to.query.tab === 'following'
-  if (to.meta.waitForAuth || followingTab) return useAuthStore().whenRestored()
+  if (to.meta.waitForAuth || isFollowingTab(to)) return useAuthStore().whenRestored()
 })
 
 // 뒤로·앞으로가기로 온 화면인지 기록한다. 일반 목록이 스냅샷 복원과 목록 갱신을 가른다 (MVP-L01·L02·L06·L08 공통)

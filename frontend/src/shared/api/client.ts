@@ -11,6 +11,8 @@ declare module 'axios' {
   interface AxiosRequestConfig {
     /** 세션 잠금 안에서는 자동 재발급 대신 호출자가 잠금 밖에서 재발급한다. */
     skipAuthRefresh?: boolean
+    /** 로그인과 독립적인 일회용 링크 요청의 완료를 세대 변경 뒤에도 전달한다. */
+    authIndependent?: boolean
     /** 성공한 인증 쿠키 응답의 Access가 세대 검증으로 폐기돼도 쿠키 변경 표식은 기록한다. */
     onStaleAuthSuccess?: () => void
   }
@@ -49,7 +51,7 @@ export function isRequestCanceled(error: unknown) {
 }
 
 function assertCurrentAuth(config: AuthRequestConfig | undefined) {
-  if (config?._authGeneration === undefined) return
+  if (config?.authIndependent || config?._authGeneration === undefined) return
   if (config._authContext !== authContext || config._authGeneration !== auth?.getGeneration()) {
     throw createAuthCanceledError()
   }
@@ -60,7 +62,7 @@ http.interceptors.request.use((config: AuthRequestConfig) => {
   config._authContext = authContext
   config._authGeneration = auth?.getGeneration()
   const token = auth?.getAccessToken()
-  if (token) config.headers.Authorization = `Bearer ${token}`
+  if (token && !config.authIndependent) config.headers.Authorization = `Bearer ${token}`
   else if (!config._retried) config.headers.delete('Authorization')
   return config
 })

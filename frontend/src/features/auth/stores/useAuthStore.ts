@@ -148,17 +148,33 @@ export const useAuthStore = defineStore('auth', () => {
     assertCurrentGeneration()
     if (!data.accessToken) throw new ApiError(502, 'UNKNOWN', [])
     if (responseRevision !== getAuthSessionRevision()) throw createAuthCanceledError()
-    // 다른 로그인에서 얻은 Access로 바뀌면 이전 회원의 조회도 무효화한다. 같은 로그인 재발급은 세대를 유지한다.
-    if (sessionRevision.value !== responseRevision) generation.value++
-    sessionRevision.value = responseRevision
     const previous =
       memberBeforeChange === undefined ? memberIdOf(accessToken.value) : memberBeforeChange
+    const current = memberIdOf(data.accessToken)
+    const switched = previous !== null && current !== null && previous !== current
+    // 다른 로그인이나 다른 회원의 Access로 바뀌면 이전 회원의 요청 결과·조회를 무효화한다.
+    // 세션 표식이 아직 그대로여도 회원이 다르면 이전 계정의 요청을 새 토큰으로 다시 보내지 않는다 (#58).
+    // 같은 로그인의 같은 회원 재발급은 세대를 유지한다.
+    if (sessionRevision.value !== responseRevision || switched) generation.value++
+    sessionRevision.value = responseRevision
     memberBeforeChange = undefined
     accessToken.value = data.accessToken
-    const current = memberIdOf(data.accessToken)
-    if (previous && current && previous !== current)
-      for (const notify of accountSwitchListeners) notify()
+    if (switched) for (const notify of accountSwitchListeners) notify()
     return data.accessToken
+  }
+
+  /** 재설정 요청 중 시작된 로그인이 서버 폐기 이후에도 유효한지 확인한다. */
+  async function revalidateAfterPasswordReset() {
+    const version = localSessionVersion.value
+    const revision = getAuthSessionRevision()
+    try {
+      await refresh()
+    } catch (error) {
+      logUnexpected(error)
+      if (localSessionVersion.value !== version || getAuthSessionRevision() !== revision) return
+      // 서버가 거절한 로그인만 이 탭에서 정리한다. 일시적인 통신 실패로 새 로그인을 끝내지 않는다.
+      if (error instanceof ApiError && error.status === 401) clearAfterAuthFailure()
+    }
   }
 
   // 자동 인증 실패는 이 탭의 메모리만 정리한다. 공유 쿠키의 복원은 막지 않는다.
@@ -191,5 +207,6 @@ export const useAuthStore = defineStore('auth', () => {
     onAccountSwitch,
     logout,
     clearAfterAuthFailure,
+    revalidateAfterPasswordReset,
   }
 })

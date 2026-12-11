@@ -18,6 +18,7 @@ spring:
     properties:
       mail.smtp.auth: true
       mail.smtp.starttls.enable: true
+      mail.smtp.starttls.required: true
       # 발송은 트랜잭션 안에서 한다. 세 시간 제한을 더해도 FE 요청 시간 제한(10초)보다 짧게 둔다
       mail.smtp.connectiontimeout: 3000
       mail.smtp.timeout: 3000
@@ -30,6 +31,9 @@ mybatis:
     map-underscore-to-camel-case: true
 
 auth:
+  # 비밀번호 재설정 메일의 링크 주소 (MVP-A04). 브라우저가 여는 FE 주소를 쓴다
+  password-reset:
+    link-base-url: ${PASSWORD_RESET_LINK_BASE_URL:http://localhost:5173}
   # 카카오 로그인 (인증 설계 04). 키는 환경변수로만 넣는다. 비워 두면 서버는 뜨지만 카카오 로그인은 되지 않는다
   kakao:
     client-id: ${KAKAO_CLIENT_ID:}

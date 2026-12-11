@@ -5,41 +5,73 @@ import {
   ETF_LIST_DEFAULT_SORT,
   EtfList,
   EtfListSortPicker,
+  EtfSearchBox,
+  EtfSearchStatus,
+  etfListDefaultSort,
   parseEtfListSort,
   useEtfList,
   type EtfListSort,
 } from '@/features/etf'
 import AppLayout from '@/shared/components/AppLayout.vue'
-import { useHistoryEntryKey, useHistoryRestore } from '@/shared/composables/useHistoryRestore'
+import { isBlankSearch } from '@/shared/format'
+import {
+  useCurrentHistoryEntryKey,
+  useHistoryRestore,
+  useHistoryRestoreReader,
+} from '@/shared/composables/useHistoryRestore'
 
 const NAV = [{ to: '/community', label: '커뮤니티' }]
 const route = useRoute()
 const router = useRouter()
 
-// 고른 정렬은 URL 쿼리로 유지해 상세에서 돌아와도 같다 (MVP-L08, 화면 주소 /etfs?sort=…).
-// 기본 정렬이면 쿼리를 빼고, 정렬을 바꿀 때마다 기록을 쌓지 않도록 replace한다
+// 검색어가 있으면 일반 목록을 그 검색어로 좁힌다 (검색 중 목록, MVP-S02).
+// 정규화해서 비는 검색어(공백뿐)는 서버도 검색어 없음으로 보므로 검색 중으로 보지 않는다 (MVP-S01 보충)
+const q = computed(() => {
+  const value = route.query.q
+  return typeof value === 'string' && !isBlankSearch(value) ? value : undefined
+})
+const searching = computed(() => q.value !== undefined)
+
+// 고른 정렬은 URL 쿼리로 유지해 상세에서 돌아와도 같다 (MVP-L08·S02, 화면 주소 /etfs?q=…&sort=…).
+// 기본 정렬(검색 중이면 관련도순)이면 쿼리를 빼고, 정렬을 바꿀 때마다 기록을 쌓지 않도록 replace한다.
+// 새 검색은 검색창이 정렬 쿼리를 빼서 관련도순으로 시작한다
 const sort = computed<EtfListSort>({
-  get: () => parseEtfListSort(route.query.sort),
+  get: () => parseEtfListSort(route.query.sort, { searching: searching.value }),
   set: (next) => {
-    const query = { ...route.query, sort: next === ETF_LIST_DEFAULT_SORT ? undefined : next }
-    router.replace({ query })
+    const isDefault = next === etfListDefaultSort(searching.value)
+    router.replace({ query: { ...route.query, sort: isDefault ? undefined : next } })
   },
 })
-// 뒤로·앞으로가기면 불러온 목록을 그대로 쓰고, 그 밖에 들어오면 첫 페이지부터 다시 조회한다
+
+// 검색 해제는 목록 갱신이라 기록을 하나 쌓는다. 관련도순이었다면 순자산총액순으로 돌아가고,
+// 다른 정렬은 그대로 둔다 (MVP-S02). 순자산총액순은 기본 정렬이라 쿼리에서 뺀다
+function clearSearch() {
+  const kept =
+    sort.value === 'relevance' || sort.value === ETF_LIST_DEFAULT_SORT ? undefined : sort.value
+  router.push({ query: { ...route.query, q: undefined, sort: kept } })
+}
+
+// 뒤로·앞으로가기면 불러온 목록을 그대로 쓰고, 그 밖에 들어오면 첫 페이지부터 다시 조회한다.
+// 검색은 같은 화면에서 기록을 하나 쌓으므로, 목록이 기억하는 기록 식별자도 주소를 따라간다
 const list = useEtfList(sort, {
   restore: useHistoryRestore(),
-  historyEntryKey: useHistoryEntryKey(),
+  isRestoring: useHistoryRestoreReader(),
+  historyEntryKey: useCurrentHistoryEntryKey(),
+  q,
 })
 </script>
 
 <template>
   <AppLayout :nav="NAV" tone="page">
+    <template #search><EtfSearchBox /></template>
     <h1 class="mb-4 text-24 font-black text-ink">ETF 목록</h1>
-    <EtfListSortPicker v-model="sort" />
+    <EtfSearchStatus v-if="q" :q="q" :total-count="list.totalCount.value" @clear="clearSearch" />
+    <EtfListSortPicker v-model="sort" :searching="searching" />
     <EtfList
       :items="list.items.value"
       :base-date="list.baseDate.value"
       :sort="sort"
+      :searching="searching"
       :is-pending="list.isPending.value"
       :is-error="list.isError.value"
       :has-next-page="list.hasNextPage.value"

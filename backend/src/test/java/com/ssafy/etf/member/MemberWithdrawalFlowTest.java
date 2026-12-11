@@ -86,6 +86,20 @@ class MemberWithdrawalFlowTest {
 	}
 
 	@Test
+	@DisplayName("가입 규칙의 최대 길이인 64코드 포인트 비밀번호로 가입한 회원은 탈퇴할 수 있다")
+	void withdrawsMemberWithSixtyFourCodePointPassword() {
+		String ascii = "a1" + "b".repeat(62);
+		String emoji = "a1" + "b".repeat(61) + "😀";
+		assertThat(emoji.length()).isEqualTo(65);
+		String[][] cases = {{"ascii64@example.com", ascii, "아스키회원"}, {"emoji64@example.com", emoji, "이모지회원"}};
+		for (String[] given : cases) {
+			long id = members.createEmailMember(new NewEmailMember(given[0], given[1], given[2], "v1"));
+			withdrawal.withdraw(id, given[1]);
+			assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM member WHERE id = ?", Integer.class, id)).isZero();
+		}
+	}
+
+	@Test
 	@DisplayName("틀린 비밀번호와 카카오 계정은 삭제하지 않는다")
 	void wrongPasswordAndKakaoAccountArePreserved() {
 		long id = members.createEmailMember(new NewEmailMember("keep@example.com", "secret123", "보존회원", "v1"));
