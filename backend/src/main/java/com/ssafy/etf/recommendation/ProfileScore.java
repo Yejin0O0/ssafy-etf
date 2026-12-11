@@ -1,0 +1,66 @@
+package com.ssafy.etf.recommendation;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+
+import com.ssafy.etf.datacollect.DistributionFrequency;
+
+/**
+ * 성향 점수 (MVP-L03). 투자 성향 테스트 결과의 일치 조건 중 ETF가 충족한 비율이다. 중간값이라 반올림하지 않고 분자·분모를 그대로 둔다.
+ *
+ * @param matchedConditions 충족한 조건 수
+ * @param conditions 해당하는 조건 수
+ */
+public record ProfileScore(int matchedConditions, int conditions) {
+
+	private static final int S_MIN_RISK_LEVEL = 4;
+	private static final Set<DistributionFrequency> INCOME = Set.of(DistributionFrequency.MONTHLY,
+		DistributionFrequency.QUARTERLY);
+	private static final Set<DistributionFrequency> GROWTH = Set.of(DistributionFrequency.SEMI_ANNUAL,
+		DistributionFrequency.ANNUAL, DistributionFrequency.NONE);
+
+	/** 0~1 점수 */
+	public double value() {
+		return (double)matchedConditions / conditions;
+	}
+
+	/**
+	 * 투자 기간과 위험 한도는 쓰지 않는다(위험 한도는 카드 안전 필터, 기간은 위험 한도에 반영돼 있다).
+	 */
+	public static ProfileScore calculate(RecommendationRiskProfile profile, ProfileScoreEtf etf) {
+		List<Boolean> results = new ArrayList<>();
+		results.add(matchesSwing(profile.swing(), etf.riskLevel()));
+		results.add(matchesBasket(profile.basket(), etf.isMarketRepresentative(), etf.themes()));
+		results.add(matchesPayout(profile.payout(), etf.distributionFrequency(), etf.etfName()));
+		results.add(matchesInterestTopic(profile.interestTopic(), etf.themes()));
+		int matched = (int)results.stream().filter(Boolean::booleanValue).count();
+		return new ProfileScore(matched, results.size());
+	}
+
+	/** S는 위험 수준 4~6단계, D는 1~6단계(전체)와 일치한다 */
+	static boolean matchesSwing(String swing, Integer riskLevel) {
+		return "D".equals(swing) || riskLevel >= S_MIN_RISK_LEVEL;
+	}
+
+	/** M은 시장대표 여부가 참, T는 테마가 하나 이상 있으면 일치한다 */
+	static boolean matchesBasket(String basket, Boolean isMarketRepresentative, List<String> themes) {
+		if ("M".equals(basket)) {
+			return isMarketRepresentative;
+		}
+		return !themes.isEmpty();
+	}
+
+	/** I는 분배 주기 월·분기, G는 TR형(상품명에 'TR') 또는 반기·연·없음과 일치한다 */
+	static boolean matchesPayout(String payout, DistributionFrequency frequency, String etfName) {
+		if ("I".equals(payout)) {
+			return INCOME.contains(frequency);
+		}
+		return etfName.contains("TR") || GROWTH.contains(frequency);
+	}
+
+	/** 테마 중 하나가 관심 분야와 글자까지 같으면 일치한다 */
+	static boolean matchesInterestTopic(String interestTopic, List<String> themes) {
+		return themes.contains(interestTopic);
+	}
+}

@@ -1,0 +1,88 @@
+package com.ssafy.etf.recommendation;
+
+import static org.assertj.core.api.Assertions.*;
+
+import java.util.List;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+
+import com.ssafy.etf.datacollect.DistributionFrequency;
+
+/**
+ * 성향 점수 (MVP-L03, Issue #155).
+ */
+class ProfileScoreTest {
+
+	@ParameterizedTest(name = "{0}, 위험 수준 {1} → {2}")
+	@CsvSource({"S, 1, false", "S, 2, false", "S, 3, false", "S, 4, true", "S, 5, true", "S, 6, true", "D, 1, true",
+		"D, 2, true", "D, 3, true", "D, 4, true", "D, 5, true", "D, 6, true"})
+	@DisplayName("흔들림 축은 S가 위험 수준 4~6단계, D가 1~6단계와 일치한다")
+	void swingMatchesRiskLevel(String swing, int riskLevel, boolean expected) {
+		assertThat(ProfileScore.matchesSwing(swing, riskLevel)).isEqualTo(expected);
+	}
+
+	@ParameterizedTest(name = "시장대표 여부 {0} → {1}")
+	@CsvSource({"true, true", "false, false"})
+	@DisplayName("담는 방식 M은 시장대표 여부가 참인 ETF와 일치한다")
+	void basketMMatchesMarketRepresentative(boolean isMarketRepresentative, boolean expected) {
+		assertThat(ProfileScore.matchesBasket("M", isMarketRepresentative, List.of())).isEqualTo(expected);
+	}
+
+	@Test
+	@DisplayName("담는 방식 T는 테마가 하나 이상 있는 ETF와 일치한다")
+	void basketTMatchesThemes() {
+		assertThat(ProfileScore.matchesBasket("T", true, List.of("반도체"))).isTrue();
+		assertThat(ProfileScore.matchesBasket("T", true, List.of())).isFalse();
+	}
+
+	@ParameterizedTest(name = "{0}, {1} → {2}")
+	@CsvSource({"I, MONTHLY, true", "I, QUARTERLY, true", "I, SEMI_ANNUAL, false", "I, ANNUAL, false",
+		"I, NONE, false", "I, UNDETERMINED, false", "G, MONTHLY, false", "G, QUARTERLY, false", "G, SEMI_ANNUAL, true",
+		"G, ANNUAL, true", "G, NONE, true", "G, UNDETERMINED, false"})
+	@DisplayName("받는 방식 I는 분배 주기 월·분기, G는 반기·연·없음과 일치하고 판단 불가는 둘 다 불일치다")
+	void payoutMatchesDistributionFrequency(String payout, DistributionFrequency frequency, boolean expected) {
+		assertThat(ProfileScore.matchesPayout(payout, frequency, "KODEX 200")).isEqualTo(expected);
+	}
+
+	@ParameterizedTest(name = "분배 주기 {0}")
+	@EnumSource(DistributionFrequency.class)
+	@DisplayName("상품명에 TR이 있는 ETF는 분배 주기와 상관없이 받는 방식 G와 일치한다")
+	void payoutGMatchesTotalReturnName(DistributionFrequency frequency) {
+		assertThat(ProfileScore.matchesPayout("G", frequency, "KODEX 200TR")).isTrue();
+	}
+
+	@Test
+	@DisplayName("관심 분야는 테마 중 하나와 글자까지 같을 때만 일치한다")
+	void interestTopicMatchesSameTheme() {
+		assertThat(ProfileScore.matchesInterestTopic("반도체", List.of("AI·기술", "반도체"))).isTrue();
+		assertThat(ProfileScore.matchesInterestTopic("AI·기술", List.of("AI"))).isFalse();
+		assertThat(ProfileScore.matchesInterestTopic("2차전지", List.of())).isFalse();
+	}
+
+	@Test
+	@DisplayName("관심 분야 일치는 담는 방식과 무관하게 반영된다")
+	void interestTopicCountsForBasketM() {
+		ProfileScoreEtf etf = new ProfileScoreEtf("TIGER 반도체", 2, false, List.of("반도체"),
+			DistributionFrequency.UNDETERMINED);
+
+		assertThat(ProfileScore.calculate(profile("S", "M", "I", "반도체", 3), etf).value()).isEqualTo(0.25);
+	}
+
+	@Test
+	@DisplayName("투자 기간과 위험 한도는 성향 점수에 쓰지 않는다")
+	void periodAndRiskLimitDoNotChangeScore() {
+		ProfileScoreEtf etf = new ProfileScoreEtf("KODEX 200", 2, true, List.of(), DistributionFrequency.QUARTERLY);
+
+		assertThat(ProfileScore.calculate(new RecommendationRiskProfile("D", "M", "I", "1년 안", "상관없음", 6), etf))
+			.isEqualTo(ProfileScore.calculate(new RecommendationRiskProfile("D", "M", "I", "3년+", "상관없음", 1), etf));
+	}
+
+	private static RecommendationRiskProfile profile(String swing, String basket, String payout,
+		String interestTopic, int riskLimit) {
+		return new RecommendationRiskProfile(swing, basket, payout, "1~3년", interestTopic, riskLimit);
+	}
+}
