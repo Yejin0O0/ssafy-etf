@@ -6,8 +6,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import javax.sql.DataSource;
@@ -77,13 +79,15 @@ class PasswordResetFlowTest {
 	@DisplayName("같은 링크를 별도 트랜잭션에서 동시에 재설정하면 하나만 성공한다")
 	void onlyOneConcurrentResetSucceeds() throws Exception {
 		long memberId = insertEmailMember("동시재설정", "concurrent-reset@example.com");
-		try (var executor = Executors.newFixedThreadPool(2)) {
+		var executor = Executors.newFixedThreadPool(2);
+		List<Future<ErrorCode>> attempts = List.of();
+		try {
 			service.request("concurrent-reset@example.com");
 			String token = mailSender.lastResetToken();
 			var ready = new CountDownLatch(2);
 			var start = new CountDownLatch(1);
 			var passwords = Arrays.asList("first-password1", "second-password2");
-			var attempts = passwords.stream().map(password -> executor.submit(() -> {
+			attempts = passwords.stream().map(password -> executor.submit(() -> {
 				ready.countDown();
 				if (!start.await(5, TimeUnit.SECONDS)) {
 					throw new IllegalStateException("동시 재설정 시작을 기다리지 못했습니다.");
@@ -106,9 +110,14 @@ class PasswordResetFlowTest {
 			assertThat(loginService.login("concurrent-reset@example.com", winner).accessToken()).isNotBlank();
 			assertThat(loginFails("concurrent-reset@example.com", loser)).isEqualTo(AuthErrorCode.AUTH_LOGIN_FAILED);
 		} finally {
-			JdbcTemplate jdbc = new JdbcTemplate(dataSource);
-			jdbc.update("DELETE FROM login_failure WHERE email = ?", "concurrent-reset@example.com");
-			jdbc.update("DELETE FROM member WHERE id = ?", memberId);
+			// 시간 초과로 끝나도 작업을 끊고 제한된 시간만 기다린다. 작업이 아직 DB를 바꿀 수 있으면 정리하지 않는다.
+			attempts.forEach(attempt -> attempt.cancel(true));
+			executor.shutdownNow();
+			if (executor.awaitTermination(10, TimeUnit.SECONDS)) {
+				JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+				jdbc.update("DELETE FROM login_failure WHERE email = ?", "concurrent-reset@example.com");
+				jdbc.update("DELETE FROM member WHERE id = ?", memberId);
+			}
 		}
 	}
 
@@ -310,15 +319,15 @@ class PasswordResetFlowTest {
 		long oldMember = insertEmailMember("투자자1", EMAIL);
 		service.request(EMAIL);
 		clock.advance(Duration.ofMinutes(30).plusDays(1));
-		insertEmailMember("투자자2", "fresh@example.com");
+		long freshMember = insertEmailMember("투자자2", "fresh@example.com");
 		service.request("fresh@example.com");
 
 		service.cleanUp();
 
 		JdbcTemplate jdbc = new JdbcTemplate(dataSource);
-		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM password_reset_token WHERE member_id = ?",
-			Integer.class, oldMember)).isZero();
-		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM password_reset_token", Integer.class)).isEqualTo(1);
+		String countByMember = "SELECT COUNT(*) FROM password_reset_token WHERE member_id = ?";
+		assertThat(jdbc.queryForObject(countByMember, Integer.class, oldMember)).isZero();
+		assertThat(jdbc.queryForObject(countByMember, Integer.class, freshMember)).isEqualTo(1);
 	}
 
 	private ErrorCode resetFails(String token, String password) {
