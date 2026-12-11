@@ -14,6 +14,11 @@ import { getAuthSessionRevision, withAuthSessionLock } from './authSession'
 
 const myInfoKey = (generation: number) => ['my-info', generation]
 
+/** 재발급할 수 없게 끝난 로그인이다(인증 설계 오류 코드 표의 '로그아웃'). 다시 로그인해야 한다 */
+const isRefreshEnded = (error: unknown) =>
+  error instanceof ApiError &&
+  (error.code === 'AUTH_REFRESH_INVALID' || error.code === 'AUTH_REFRESH_REUSED')
+
 async function fetchMyInfo(signal?: AbortSignal, skipAuthRefresh = false) {
   const { data } = await http.get<components['schemas']['MyInfoResponse']>(
     apiPath('get', '/api/v1/members/me'),
@@ -118,8 +123,8 @@ export function useWithdrawal(onWithdrawn: () => void) {
           return true
         }
         // AUTH_TOKEN_INVALID는 다른 기기의 비밀번호 재설정 등으로 로그인 묶음만 끝나도 온다.
-        // AUTH_REFRESH_INVALID는 재발급할 수 없는 로그인이다. 둘 다 탈퇴 완료로 보지 않고 다시 로그인하게 한다
-        if (failure.code === 'AUTH_TOKEN_INVALID' || failure.code === 'AUTH_REFRESH_INVALID') {
+        // AUTH_REFRESH_INVALID·AUTH_REFRESH_REUSED는 재발급할 수 없는 로그인이다. 모두 탈퇴 완료로 보지 않고 다시 로그인하게 한다
+        if (failure.code === 'AUTH_TOKEN_INVALID' || isRefreshEnded(failure)) {
           await endLocalSession()
           throw failure
         }
@@ -146,8 +151,7 @@ export function useWithdrawal(onWithdrawn: () => void) {
         } catch (refreshError) {
           assertCurrent()
           // 재발급할 수 없는 로그인이다. 자동 재발급 실패처럼 Access가 남아 같은 실패를 반복하지 않게 이 탭을 정리한다
-          if (refreshError instanceof ApiError && refreshError.code === 'AUTH_REFRESH_INVALID')
-            await endLocalSession()
+          if (isRefreshEnded(refreshError)) await endLocalSession()
           throw refreshError
         }
         await removeOrConfirm()

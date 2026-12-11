@@ -212,6 +212,21 @@ it('재발급이 AUTH_REFRESH_INVALID로 실패하면 이 탭만 로그아웃하
   expect(logout).not.toHaveBeenCalled()
 })
 
+it('재발급이 AUTH_REFRESH_REUSED로 실패해도 이 탭만 로그아웃하고 캐시를 비운다', async () => {
+  const logout = vi.spyOn(useAuthStore(), 'logout')
+  vi.spyOn(useAuthStore(), 'refresh').mockRejectedValue(
+    new ApiError(401, 'AUTH_REFRESH_REUSED', []),
+  )
+  vi.spyOn(http, 'delete').mockRejectedValue(new ApiError(401, 'AUTH_TOKEN_EXPIRED', []))
+  queries.setQueryData(['private'], { nickname: '이전회원' })
+  await open()
+  await submit()
+  expect(useAuthStore().isLoggedIn).toBe(false)
+  expect(queries.getQueryData(['private'])).toBeUndefined()
+  expect(wrapper.emitted('withdrawn')).toBeUndefined()
+  expect(logout).not.toHaveBeenCalled()
+})
+
 it('재발급이 실패하기 전에 계정이 바뀌면 새 계정과 캐시를 보존한다', async () => {
   const auth = useAuthStore()
   vi.spyOn(auth, 'refresh').mockImplementation(async () => {
@@ -316,6 +331,19 @@ describe('탈퇴 응답을 받지 못하면 내 정보를 다시 조회해 상�
     await open()
     await submit()
     expect(useAuthStore().isLoggedIn).toBe(false)
+    expect(wrapper.emitted('withdrawn')).toBeUndefined()
+  })
+  it('다시 조회 중 재발급이 AUTH_REFRESH_REUSED로 실패해도 탈퇴 완료 없이 로그아웃한다', async () => {
+    vi.spyOn(http, 'delete').mockRejectedValue(new NetworkError('timeout'))
+    vi.spyOn(http, 'get').mockRejectedValue(new ApiError(401, 'AUTH_TOKEN_EXPIRED', []))
+    vi.spyOn(useAuthStore(), 'refresh').mockRejectedValue(
+      new ApiError(401, 'AUTH_REFRESH_REUSED', []),
+    )
+    queries.setQueryData(['private'], { nickname: '이전회원' })
+    await open()
+    await submit()
+    expect(useAuthStore().isLoggedIn).toBe(false)
+    expect(queries.getQueryData(['private'])).toBeUndefined()
     expect(wrapper.emitted('withdrawn')).toBeUndefined()
   })
   it('내 정보가 그대로 조회되면 로그인을 유지하고 조회한 내 정보를 캐시에 둔다', async () => {
