@@ -30,7 +30,10 @@ void authStore.restore()
 app.use(router)
 const queryClient = createQueryClient()
 // 인증 세대가 바뀌면 이전 인증의 조회를 지우고, 화면이 보고 있는 조회는 새 인증으로 다시 부른다
-syncQueriesWithAuth(queryClient, () => authStore.generation)
+syncQueriesWithAuth(queryClient, {
+  generation: () => authStore.generation,
+  isLoggedIn: () => authStore.isLoggedIn,
+})
 app.use(VueQueryPlugin, { queryClient })
 
 app.mount('#app')

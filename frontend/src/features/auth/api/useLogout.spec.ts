@@ -24,7 +24,11 @@ let login: ReturnType<typeof useLogin>
 // 앱(main.ts)처럼 인증 세대 감시를 켠다. 캐시 정리를 확인하는 테스트만 켠다
 let stopSync: (() => void) | undefined
 function syncWithAuth() {
-  stopSync = syncQueriesWithAuth(queries, () => useAuthStore().generation)
+  const auth = useAuthStore()
+  stopSync = syncQueriesWithAuth(queries, {
+    generation: () => auth.generation,
+    isLoggedIn: () => auth.isLoggedIn,
+  })
 }
 beforeEach(() => {
   vi.stubGlobal('BroadcastChannel', undefined)

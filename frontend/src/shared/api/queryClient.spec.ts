@@ -32,6 +32,7 @@ type Deferred = { resolve: (value: string) => void; reject: (error: unknown) => 
 
 let client: QueryClient
 let generation: ReturnType<typeof ref<number>>
+let loggedIn: ReturnType<typeof ref<boolean>>
 let stop: () => void
 let wrapper: VueWrapper | undefined
 
@@ -39,7 +40,11 @@ describe('syncQueriesWithAuth', () => {
   beforeEach(() => {
     client = createQueryClient()
     generation = ref(0)
-    stop = syncQueriesWithAuth(client, () => generation.value!)
+    loggedIn = ref(false)
+    stop = syncQueriesWithAuth(client, {
+      generation: () => generation.value!,
+      isLoggedIn: () => loggedIn.value!,
+    })
   })
   afterEach(() => {
     wrapper?.unmount()
@@ -101,13 +106,13 @@ describe('syncQueriesWithAuth', () => {
   })
 
   it('키에 인증 세대가 들어간 조회는 이전 키를 다시 부르지 않고, 로그아웃으로 꺼진 조회는 요청하지 않는다', async () => {
-    const loggedIn = ref(true)
+    loggedIn.value = true
     const myInfo = vi.fn<() => Promise<string>>(async () => `회원${generation.value}`)
     mountQuery(() =>
       useQuery({
         queryKey: computed(() => ['my-info', generation.value]),
         queryFn: myInfo,
-        enabled: computed(() => loggedIn.value),
+        enabled: computed(() => loggedIn.value!),
       }),
     )
     await flushPromises()
@@ -175,5 +180,50 @@ describe('syncQueriesWithAuth', () => {
 
     expect(view.text()).toBe('불러오는 중')
     expect(client.getQueryData(['community', 'posts', 0])).toBeUndefined()
+  })
+
+  it('인증 세대가 그대로인 채 비회원에서 로그인으로 바뀌면 화면이 보는 조회를 새 인증으로 다시 부른다', async () => {
+    const posts = deferredFetcher()
+    const view = mountQuery(() => useQuery({ queryKey: ['etf', 'list'], queryFn: posts.fn }))
+    await flushPromises()
+    posts.calls[0]!.resolve('비회원 기준 목록')
+    await flushPromises()
+
+    // 다른 탭 알림이나 시작 복원의 재발급이 같은 로그인을 되찾으면 세대는 그대로다
+    loggedIn.value = true
+    await flushPromises()
+
+    expect(posts.fn).toHaveBeenCalledTimes(2)
+    posts.calls[1]!.resolve('회원 기준 목록')
+    await flushPromises()
+    expect(view.text()).toBe('회원 기준 목록')
+  })
+
+  it('로그인할 때 세대와 로그인 상태가 함께 바뀌어도 한 번만 다시 부른다', async () => {
+    const posts = deferredFetcher()
+    mountQuery(() => useQuery({ queryKey: ['etf', 'list'], queryFn: posts.fn }))
+    await flushPromises()
+    posts.calls[0]!.resolve('비회원 기준 목록')
+    await flushPromises()
+
+    generation.value!++
+    loggedIn.value = true
+    await flushPromises()
+
+    expect(posts.fn).toHaveBeenCalledTimes(2)
+  })
+
+  it('같은 로그인에서 로그아웃 상태로 바뀌는 것만으로는 다시 부르지 않는다', async () => {
+    loggedIn.value = true
+    const posts = deferredFetcher()
+    mountQuery(() => useQuery({ queryKey: ['etf', 'list'], queryFn: posts.fn }))
+    await flushPromises()
+    posts.calls[0]!.resolve('회원 기준 목록')
+    await flushPromises()
+
+    loggedIn.value = false
+    await flushPromises()
+
+    expect(posts.fn).toHaveBeenCalledTimes(1)
   })
 })
