@@ -24,6 +24,7 @@ export type {
   RiskProfileResultSubmitRequest,
 } from './types'
 export { recordRiskProfileEvent } from './api/riskProfileEvents'
+export { dropResultReached, handOffResultReached, reportResultReached } from './resultReached'
 export { useRiskProfileTest } from './composables/useRiskProfileTest'
 export { default as RiskProfileTestStart } from './components/RiskProfileTestStart.vue'
 export { default as RiskProfileQuestionScreen } from './components/RiskProfileQuestionScreen.vue'

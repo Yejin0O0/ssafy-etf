@@ -621,6 +621,20 @@ describe('지표 이벤트 (MVP-T11)', () => {
     ])
   })
 
+  it('회원 결과로 가는 사이 로그아웃되어 결과 없이 시작 화면으로 돌아가면 결과 도달을 남기지 않는다', async () => {
+    useAuthStore().setAccessToken('test-access')
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    vi.spyOn(http, 'post').mockResolvedValue({ data: MEMBER_RESULT })
+    await mountPage(RiskProfileResultPage)
+    router.beforeEach((to) => {
+      if (to.path === '/test/result') useAuthStore().logout()
+    })
+    await runTest()
+
+    expect(router.currentRoute.value.path).toBe('/test')
+    expect(recorded().filter((e) => e.eventType === 'result_reached')).toEqual([])
+  })
+
   it('결과 화면으로 이동하지 못하면 결과 도달을 남기지 않는다', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })

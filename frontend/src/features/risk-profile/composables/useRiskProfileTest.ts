@@ -108,11 +108,6 @@ export function useRiskProfileTest(readEntry?: () => SubmitEntry) {
     void recordRiskProfileEvent({ eventType: 'test_start', attemptId: id, entryPath: 'home' })
   }
 
-  /** 제출한 이 시도의 결과 화면이 실제로 떴을 때 부른다. 새로고침·다시 보기는 이 화면을 거치지 않아 세지 않는다 (MVP-T11 보충) */
-  function reportResultReached(id: string) {
-    void recordRiskProfileEvent({ eventType: 'result_reached', attemptId: id })
-  }
-
   // [다시 하기]: 이 시도를 버리고 시작 화면으로 간다
   function restart() {
     attemptId.value = null
@@ -162,7 +157,6 @@ export function useRiskProfileTest(readEntry?: () => SubmitEntry) {
 
   return {
     attemptId,
-    reportResultReached,
     submit,
     restart,
     submitFailure,
