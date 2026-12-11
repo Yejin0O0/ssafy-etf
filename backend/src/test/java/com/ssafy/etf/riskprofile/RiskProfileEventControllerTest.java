@@ -1,0 +1,107 @@
+package com.ssafy.etf.riskprofile;
+
+import static org.mockito.BDDMockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import java.util.List;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import com.ssafy.etf.auth.AuthErrorCode;
+import com.ssafy.etf.auth.LoginTokenService;
+import com.ssafy.etf.global.exception.BusinessException;
+import com.ssafy.etf.support.ApiSliceTest;
+
+/**
+ * 지표 이벤트 기록 API의 요청 검증·인증·응답 모양 (MVP-T11).
+ */
+@ApiSliceTest(RiskProfileEventController.class)
+class RiskProfileEventControllerTest {
+
+	private static final String PATH = "/api/v1/risk-profiles/events";
+	private static final String ATTEMPT_ID = "6f1c2a4e-8b7d-4c3a-9e2f-1a2b3c4d5e6f";
+
+	@Autowired
+	private MockMvc mvc;
+	@MockitoBean
+	private RiskProfileEventService riskProfileEventService;
+	@Autowired
+	private LoginTokenService loginTokenService;
+
+	@Test
+	@DisplayName("토큰 없이 테스트 시작을 보내면 204이고 시도 ID·진입 경로·유입 채널을 넘긴다")
+	void recordsTestStart() throws Exception {
+		mvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content("""
+			{"eventType":"test_start","attemptId":"%s","entryPath":"share","channel":"copy"}""".formatted(ATTEMPT_ID)))
+			.andExpect(status().isNoContent());
+
+		then(riskProfileEventService).should().record(RiskProfileEvent.testStart(ATTEMPT_ID, "share", "copy"));
+	}
+
+	@Test
+	@DisplayName("종류마다 쓰지 않는 값은 버리고 남긴다")
+	void dropsValuesOfOtherEvents() throws Exception {
+		mvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content("""
+			{"eventType":"share_click","attemptId":"%s","entryPath":"home","shareChannel":"share",\
+			"etfTicker":"000001"}""".formatted(ATTEMPT_ID)))
+			.andExpect(status().isNoContent());
+
+		then(riskProfileEventService).should().record(RiskProfileEvent.shareClick("share"));
+	}
+
+	@Test
+	@DisplayName("결과 도달·공유 화면 조회·ETF 후보 클릭도 204로 남긴다")
+	void recordsOtherEvents() throws Exception {
+		for (String body : List.of("{\"eventType\":\"result_reached\",\"attemptId\":\"%s\"}".formatted(ATTEMPT_ID),
+			"{\"eventType\":\"share_view\"}", "{\"eventType\":\"candidate_click\",\"etfTicker\":\"0091P0\"}")) {
+			mvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content(body))
+				.andExpect(status().isNoContent());
+		}
+
+		then(riskProfileEventService).should().record(RiskProfileEvent.resultReached(ATTEMPT_ID));
+		then(riskProfileEventService).should().record(RiskProfileEvent.shareView(null));
+		then(riskProfileEventService).should().record(RiskProfileEvent.candidateClick("0091P0"));
+	}
+
+	@Test
+	@DisplayName("만료 토큰이 붙어 와도 회원을 보지 않으므로 그대로 남긴다")
+	void ignoresToken() throws Exception {
+		given(loginTokenService.authenticate("expired"))
+			.willThrow(new BusinessException(AuthErrorCode.AUTH_TOKEN_EXPIRED, "만료"));
+
+		mvc.perform(post(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer expired")
+			.contentType(MediaType.APPLICATION_JSON).content("{\"eventType\":\"share_view\",\"channel\":\"share\"}"))
+			.andExpect(status().isNoContent());
+
+		then(riskProfileEventService).should().record(RiskProfileEvent.shareView("share"));
+	}
+
+	@Test
+	@DisplayName("모르는 종류, 종류별 필수값 빠짐, UUID가 아닌 시도 ID, 정해진 값이 아닌 진입 경로·유입 채널·공유 방식·종목코드는 400 "
+		+ "INVALID_INPUT이다")
+	void rejectsInvalidFields() throws Exception {
+		for (String invalid : List.of("{}", "{\"eventType\":\"page_view\"}",
+			"{\"eventType\":\"test_start\",\"entryPath\":\"home\"}",
+			"{\"eventType\":\"test_start\",\"attemptId\":\"%s\"}".formatted(ATTEMPT_ID),
+			"{\"eventType\":\"result_reached\"}",
+			"{\"eventType\":\"share_click\"}",
+			"{\"eventType\":\"candidate_click\"}",
+			"{\"eventType\":\"result_reached\",\"attemptId\":\"not-a-uuid\"}",
+			"{\"eventType\":\"test_start\",\"attemptId\":\"%s\",\"entryPath\":\"kakao\"}".formatted(ATTEMPT_ID),
+			"{\"eventType\":\"share_view\",\"channel\":\"kakao\"}",
+			"{\"eventType\":\"share_click\",\"shareChannel\":\"kakao\"}",
+			"{\"eventType\":\"candidate_click\",\"etfTicker\":\"12345\"}")) {
+			mvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content(invalid))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+		}
+		then(riskProfileEventService).shouldHaveNoInteractions();
+	}
+}
