@@ -48,4 +48,4 @@ auth:
 etf:
   share:
     # 공유 링크 미리보기(OG)의 이미지·주소에 붙이는 FE 주소 (MVP-T09). 따로 주지 않으면 비밀번호 재설정 링크와 같은 FE 주소를 쓴다
-    base-url: ${SHARE_BASE_URL:${PASSWORD_RESET_LINK_BASE_URL:http://localhost:5173}}
+    base-url: ${SHARE_BASE_URL:${auth.password-reset.link-base-url}}
