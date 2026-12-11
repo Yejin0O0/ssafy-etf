@@ -20,8 +20,17 @@ public interface PasswordResetMapper {
 	/** 그 회원의 가장 최근 요청 시각. 없으면 {@code null} */
 	Instant findLatestCreatedAt(long memberId);
 
-	/** 그 회원의 증표를 모두 지운다. 새로 요청하면 이전 링크가 무효가 된다 */
-	void deleteByMember(long memberId);
+	/** 새 링크 메일 발송에 성공하면 그 회원의 이 링크보다 먼저 만든 링크를 지운다. 이전 링크가 무효가 된다 */
+	void deleteOthersCreatedBefore(
+		@Param("memberId")
+		long memberId,
+		@Param("tokenHash")
+		String tokenHash,
+		@Param("createdAt")
+		Instant createdAt);
+
+	/** 메일을 보내지 못한 링크 하나만 지운다 */
+	void deleteByTokenHash(String tokenHash);
 
 	void insert(
 		@Param("memberId")
@@ -39,9 +48,9 @@ public interface PasswordResetMapper {
 	/** 트랜잭션이 끝날 때까지 증표 행을 잠근다. 없거나 이메일 계정이 없으면 {@code null} */
 	PasswordResetToken findByTokenHashForUpdate(String tokenHash);
 
-	void markUsed(
-		@Param("id")
-		long id,
+	void invalidateIssuedTokens(
+		@Param("memberId")
+		long memberId,
 		@Param("usedAt")
 		Instant usedAt);
 
