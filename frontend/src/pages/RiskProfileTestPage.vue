@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import AppLayout from '@/shared/components/AppLayout.vue'
 import {
   RiskProfileQuestionScreen,
@@ -8,14 +8,17 @@ import {
   RiskProfileSubmitFailure,
   RiskProfileSubmitLoading,
   type RiskProfileResult,
+  readSubmitEntry,
   RiskProfileTestStart,
   useRiskProfileTest,
 } from '@/features/risk-profile'
 
-// 투자 스타일 테스트 (MVP-T01~T04). 화면을 떠나면 시도를 버린다
+// 투자 스타일 테스트 (MVP-T01~T04). 화면을 떠나면 시도를 버린다.
+// 공유 화면에서 온 시작(?entry=share&ref=…)은 진입 경로 share로 제출한다 (MVP-T09·T10)
 const NAV = [{ to: '/community', label: '커뮤니티' }]
+const route = useRoute()
 const router = useRouter()
-const test = useRiskProfileTest()
+const test = useRiskProfileTest(() => readSubmitEntry(route.query))
 
 // 받은 결과. 로딩 화면이 세 기준을 보여 준 뒤 결과 화면으로 간다
 const received = ref<RiskProfileResult | null>(null)

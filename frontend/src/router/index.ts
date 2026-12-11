@@ -35,6 +35,14 @@ const router = createRouter({
       component: () => import('@/pages/RiskProfileResultPage.vue'),
     },
     {
+      // 공유 화면 (MVP-T09). 공유 링크 /share/{code}는 BE가 OG 메타를 준 뒤 이 주소로 넘긴다.
+      // 유형 코드가 없으면 시작 화면이다
+      path: '/test/shared/:code',
+      name: 'risk-profile-shared',
+      component: () => import('@/pages/RiskProfileSharedPage.vue'),
+    },
+    { path: '/test/shared', redirect: '/test' },
+    {
       // 회원 전용. 비회원이면 이 주소를 돌아갈 곳으로 두고 로그인 화면으로 보낸다 (MVP-A05, 화면 주소 표).
       // requiresAuth는 로그인 화면 닫기가 비회원을 이 화면으로 되돌려 보내지 않게 하는 표시다
       path: '/me',

@@ -75,6 +75,14 @@ describe('홈 랜딩 라우트', () => {
     expect(router.currentRoute.value.name).toBe('risk-profile-test')
   })
 
+  it('/test/shared/S-M-I는 공유 화면이고, 유형 코드가 없는 /test/shared는 시작 화면으로 간다 (MVP-T09)', async () => {
+    await router.push('/test/shared/S-M-I?period=lt1y&topic=ai&ref=share')
+    expect(router.currentRoute.value.name).toBe('risk-profile-shared')
+
+    await router.push('/test/shared')
+    expect(router.currentRoute.value.name).toBe('risk-profile-test')
+  })
+
   it('/test/result는 없는 화면이 아니라 결과 자리 화면이다 (회원은 ?view=account)', async () => {
     await router.push('/test/result?view=account')
     expect(router.currentRoute.value.name).toBe('risk-profile-result')

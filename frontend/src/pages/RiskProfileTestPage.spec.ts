@@ -79,7 +79,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-async function mountPage(resultPage: Component = Blank) {
+async function mountPage(resultPage: Component = Blank, startPath = '/test') {
   router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -88,7 +88,7 @@ async function mountPage(resultPage: Component = Blank) {
       { path: '/:other(.*)*', component: Blank },
     ],
   })
-  await router.push('/test')
+  await router.push(startPath)
   wrapper = mount(defineComponent({ render: () => h(RouterView) }), {
     global: {
       plugins: [router, [VueQueryPlugin, { queryClient: queries }]],
@@ -300,6 +300,25 @@ describe('제출 (MVP-T04 보충)', () => {
       answers: ORDER.map((id) => ({ questionId: id, optionId: `${id}-1` })),
       entryPath: 'home',
     })
+  })
+
+  it('공유 화면에서 온 시작(?entry=share&ref=copy)은 진입 경로 share와 유입 채널 copy를 담는다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList(3) })
+    const post = vi.spyOn(http, 'post').mockResolvedValue({ data: GUEST_RESULT })
+    await mountPage(Blank, '/test?entry=share&ref=copy')
+    await runTest()
+
+    expect(bodies(post)[0]).toMatchObject({ entryPath: 'share', channel: 'copy' })
+  })
+
+  it('공유 화면에서 왔는데 ref가 모르는 값이면 진입 경로 share에 유입 채널은 없다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList(3) })
+    const post = vi.spyOn(http, 'post').mockResolvedValue({ data: GUEST_RESULT })
+    await mountPage(Blank, '/test?entry=share&ref=kakao')
+    await runTest()
+
+    expect(bodies(post)[0]!.entryPath).toBe('share')
+    expect(bodies(post)[0]).not.toHaveProperty('channel')
   })
 
   it('11문항에 모두 답하기 전에는 제출되지 않는다', async () => {

@@ -6,7 +6,7 @@ import { useRiskProfileQuestions } from '../api/useRiskProfileQuestions'
 import { useSubmitRiskProfileResult } from '../api/useSubmitRiskProfileResult'
 import { saveGuestResult } from '../guestResultStorage'
 import { rememberMemberResult } from '../memberResultMemory'
-import { buildSubmitRequest } from '../submitRequest'
+import { buildSubmitRequest, type SubmitEntry } from '../submitRequest'
 import type { GuestRiskProfileResult, RiskProfileResult } from '../types'
 
 export type TestStep = 'start' | 'loading' | 'question' | 'submitting' | 'submitFailed'
@@ -51,10 +51,12 @@ function keepGuestResult(result: GuestRiskProfileResult) {
 }
 
 /**
- * 투자 스타일 테스트 한 시도의 흐름 (MVP-T01~T04). 화면을 떠나면 상태를 버린다(이어하기 없음)
+ * 투자 스타일 테스트 한 시도의 흐름 (MVP-T01~T04). 화면을 떠나면 상태를 버린다(이어하기 없음).
+ * readEntry는 [시작하기]를 누를 때 이 시도의 진입 경로를 읽는다. 없으면 홈에서 온 시작이다
  */
-export function useRiskProfileTest() {
+export function useRiskProfileTest(readEntry?: () => SubmitEntry) {
   const attemptId = ref<string | null>(null)
+  let entry: SubmitEntry | undefined
   const questions = useRiskProfileQuestions(attemptId)
 
   const items = computed(() => questions.data.value?.items ?? [])
@@ -99,6 +101,7 @@ export function useRiskProfileTest() {
   function start() {
     const id = crypto.randomUUID()
     attemptId.value = id
+    entry = readEntry?.()
     index.value = 0
     answers.value = {}
     submitFailure.value = null
@@ -135,7 +138,7 @@ export function useRiskProfileTest() {
   async function submit(): Promise<RiskProfileResult | null> {
     const list = questions.data.value
     if (isSending.value || !attemptId.value || !list) return null
-    const body = buildSubmitRequest(attemptId.value, list, answers.value)
+    const body = buildSubmitRequest(attemptId.value, list, answers.value, entry)
     if (!body) return null
     submitFailure.value = null
     isSending.value = true

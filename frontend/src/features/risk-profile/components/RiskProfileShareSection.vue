@@ -1,0 +1,106 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import BaseButton from '@/shared/components/BaseButton.vue'
+import { useToast } from '@/shared/composables/useToast'
+import { findProfileTypeContent } from '../profileTypeContent'
+import { buildSharedScreenPath, buildSharePath, type ShareChannel } from '../shareLink'
+import type { RiskProfileResult } from '../types'
+
+// 결과 링크 공유 (MVP-T08). 목업 결과 화면의 '결과 공유하기' 영역과 오른쪽 아래 고정 [공유하기]다.
+// 이미지 공유(MVP-T07)는 09에서 이 영역에 더한다
+const props = defineProps<{ result: RiskProfileResult }>()
+const toast = useToast()
+
+const linkOf = (ref: ShareChannel) => window.location.origin + buildSharePath(props.result, ref)
+const copyUrl = computed(() => linkOf('copy'))
+const previewPath = computed(() => buildSharedScreenPath(props.result))
+
+// '나는 차곡차곡 수집가래!', '나는 꼼꼼한 단골이래!'처럼 받침에 따라 붙인다
+function shareTitle() {
+  const name = findProfileTypeContent(props.result.profileType)?.name ?? props.result.profileType
+  const last = name.charCodeAt(name.length - 1) - 0xac00
+  const hasFinal = last >= 0 && last < 11172 && last % 28 !== 0
+  return `나는 ${name}${hasFinal ? '이래' : '래'}!`
+}
+
+async function copyLink(message = '링크를 복사했어요') {
+  try {
+    await navigator.clipboard.writeText(linkOf('copy'))
+    toast.show(message)
+  } catch (error) {
+    console.error(error)
+    toast.show('복사가 막혀 있어요. 아래 주소를 직접 복사해주세요')
+  }
+}
+
+// 공유창을 열 수 있으면 공유창(ref=share), 아니면 링크 복사(ref=copy)다.
+// 사용자가 공유창을 닫으면(AbortError) 아무것도 하지 않는다
+async function shareLink() {
+  if (typeof navigator.share !== 'function') {
+    await copyLink('공유창을 열 수 없어서 링크를 대신 복사했어요')
+    return
+  }
+  try {
+    await navigator.share({ title: shareTitle(), url: linkOf('share') })
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') return
+    console.error(error)
+    await copyLink('공유창을 열 수 없어서 링크를 대신 복사했어요')
+  }
+}
+</script>
+
+<template>
+  <section aria-labelledby="result-share-title" class="mt-14 desktop:mt-22">
+    <h2
+      id="result-share-title"
+      class="text-20 font-extrabold tracking-tight text-ink desktop:text-24"
+    >
+      결과 공유하기
+    </h2>
+    <div class="mt-5 rounded-2xl bg-page p-5 desktop:p-6">
+      <p class="text-15 leading-relaxed text-ink-body desktop:text-16">
+        링크에는 유형 코드와 태그 두 개만 담겨요.<br />이름이나 답변은 담기지 않아요.
+      </p>
+      <span
+        data-testid="result-share-url"
+        class="mt-2.5 block font-mono text-13 break-all text-ink-sub select-all"
+        >{{ copyUrl }}</span
+      >
+      <RouterLink
+        :to="previewPath"
+        class="mt-2.5 inline-flex text-14 font-bold text-brand underline underline-offset-4"
+        >친구가 보는 화면 미리보기 →</RouterLink
+      >
+      <div class="mt-4.5 flex flex-wrap gap-2.5">
+        <BaseButton data-testid="result-share" variant="secondary" @click="shareLink"
+          >공유하기</BaseButton
+        >
+        <BaseButton data-testid="result-copy-link" variant="secondary" @click="copyLink()"
+          >링크 복사</BaseButton
+        >
+      </div>
+    </div>
+
+    <!-- 화면 고정 공유 자리 (목업 오른쪽 아래 [공유하기]). 결과 화면에서만 그린다 -->
+    <button
+      data-testid="result-share"
+      type="button"
+      aria-label="결과 공유하기"
+      class="fixed right-4 bottom-4 z-10 inline-flex h-13 items-center gap-2 rounded-full bg-ink px-5.5 text-16 font-semibold text-white shadow-pop hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-focus desktop:right-7 desktop:bottom-7"
+      @click="shareLink"
+    >
+      <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
+        <path
+          d="M10 13V3m-4 4 4-4 4 4M4 11v5h12v-5"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+      공유하기
+    </button>
+  </section>
+</template>
