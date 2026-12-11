@@ -89,6 +89,20 @@ class RecommendationRiskProfileServiceTest {
 		verifyNoInteractions(riskProfileResultService);
 	}
 
+	@Test
+	@DisplayName("저장된 결과가 없는 회원은 테스트 결과 없음이다")
+	void memberWithoutResultHasNoTestResult() {
+		given(riskProfileResultService.findMemberResult(1L)).willReturn(Optional.empty());
+
+		assertThat(service.forMember(1L)).isEmpty();
+	}
+
+	@Test
+	@DisplayName("세 값을 하나도 보내지 않은 비회원은 테스트 결과 없음이다")
+	void guestWithoutResultHasNoTestResult() {
+		assertThat(service.forGuest(null, null, null)).isEmpty();
+	}
+
 	private RiskProfileMemberResult memberResult(String profileType, String investmentPeriod, String interestTopic,
 		int questionVersion) {
 		return new RiskProfileMemberResult(questions.restore(profileType, investmentPeriod, interestTopic,

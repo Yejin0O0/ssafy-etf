@@ -39,10 +39,14 @@ public class RecommendationRiskProfileService {
 	 * 비회원이 추천 요청에 실어 보낸 탭의 결과를 검증하고 위험 한도를 계산한다. 서버의 임시 결과를 읽지 않으므로 임시 결과가 만료돼도
 	 * 쓸 수 있다. 입력은 저장하지 않는다.
 	 *
-	 * @throws com.ssafy.etf.global.exception.BusinessException 값이 빠졌거나 허용되지 않은 값이면 {@code INVALID_INPUT}
+	 * @return 세 값을 하나도 보내지 않았으면(탭에 결과가 없으면) 빈 값(테스트 결과 없음)
+	 * @throws com.ssafy.etf.global.exception.BusinessException 일부만 보냈거나 허용되지 않은 값이면 {@code INVALID_INPUT}
 	 */
 	public Optional<RecommendationRiskProfile> forGuest(String profileType, String investmentPeriod,
 		String interestTopic) {
+		if (profileType == null && investmentPeriod == null && interestTopic == null) {
+			return Optional.empty();
+		}
 		return Optional.of(toProfile(questions.verifyGuestResult(profileType, investmentPeriod, interestTopic)));
 	}
 
