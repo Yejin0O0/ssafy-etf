@@ -46,6 +46,21 @@ async function render() {
   })
   await flushPromises()
 }
+async function withdraw() {
+  await wrapper
+    .findAll('button')
+    .find((button) => button.text() === '탈퇴 안내 확인')!
+    .trigger('click')
+  await flushPromises()
+  const input = document.querySelector('input')!
+  input.value = 'secret123'
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  await flushPromises()
+  document
+    .querySelector('form')!
+    .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+  await flushPromises()
+}
 it('이메일 회원에게 닉네임, 로그인 방식, 이메일과 탈퇴 진입점을 보여준다', async () => {
   useAuthStore().setAccessToken('access')
   vi.spyOn(http, 'get').mockResolvedValue({ data: EMAIL_MEMBER })
@@ -183,4 +198,21 @@ it('탈퇴 성공 후 개인정보를 숨기고 완료 화면을 유지한다', 
   expect(wrapper.text()).toContain('탈퇴가 완료됐어요')
   expect(wrapper.text()).not.toContain('test@example.com')
   expect(useAuthStore().isLoggedIn).toBe(false)
+})
+it('탈퇴 중 재발급이 AUTH_REFRESH_INVALID로 실패하면 로그아웃하고 로그인 안내를 보여준다', async () => {
+  const auth = useAuthStore()
+  auth.setAccessToken('access')
+  vi.spyOn(http, 'get').mockResolvedValue({ data: EMAIL_MEMBER })
+  const remove = vi
+    .spyOn(http, 'delete')
+    .mockRejectedValue(new ApiError(401, 'AUTH_TOKEN_EXPIRED', []))
+  vi.spyOn(auth, 'refresh').mockRejectedValue(new ApiError(401, 'AUTH_REFRESH_INVALID', []))
+  await render()
+  await withdraw()
+  expect(remove).toHaveBeenCalledTimes(1)
+  expect(auth.isLoggedIn).toBe(false)
+  expect(wrapper.text()).toContain('로그인이 필요해요')
+  expect(wrapper.text()).not.toContain('탈퇴가 완료됐어요')
+  expect(wrapper.text()).not.toContain('test@example.com')
+  expect(queries.getQueriesData({ queryKey: ['my-info'] })).toHaveLength(0)
 })

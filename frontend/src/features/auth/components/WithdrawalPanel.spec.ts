@@ -180,4 +180,33 @@ it('만료 시 잠금을 놓고 재발급한 뒤 탈퇴를 한 번 다시 시도
   expect(refresh).toHaveBeenCalledTimes(1)
   expect(remove).toHaveBeenCalledTimes(2)
   expect(wrapper.emitted('withdrawn')).toHaveLength(1)
+  expect(useAuthStore().isLoggedIn).toBe(false)
+})
+
+it('재발급이 AUTH_REFRESH_INVALID로 실패하면 로그아웃하고 캐시를 비운다', async () => {
+  vi.spyOn(useAuthStore(), 'refresh').mockRejectedValue(
+    new ApiError(401, 'AUTH_REFRESH_INVALID', []),
+  )
+  vi.spyOn(http, 'delete').mockRejectedValue(new ApiError(401, 'AUTH_TOKEN_EXPIRED', []))
+  queries.setQueryData(['private'], { nickname: '이전회원' })
+  await open()
+  await submit()
+  expect(useAuthStore().isLoggedIn).toBe(false)
+  expect(queries.getQueryData(['private'])).toBeUndefined()
+  expect(wrapper.emitted('withdrawn')).toBeUndefined()
+})
+
+it('재발급이 실패하기 전에 계정이 바뀌면 새 계정과 캐시를 보존한다', async () => {
+  const auth = useAuthStore()
+  vi.spyOn(auth, 'refresh').mockImplementation(async () => {
+    auth.setAccessToken('new-account')
+    queries.setQueryData(['new-private'], 'new data')
+    throw new ApiError(401, 'AUTH_REFRESH_INVALID', [])
+  })
+  vi.spyOn(http, 'delete').mockRejectedValue(new ApiError(401, 'AUTH_TOKEN_EXPIRED', []))
+  await open()
+  await submit()
+  expect(auth.accessToken).toBe('new-account')
+  expect(queries.getQueryData(['new-private'])).toBe('new data')
+  expect(wrapper.emitted('withdrawn')).toBeUndefined()
 })
