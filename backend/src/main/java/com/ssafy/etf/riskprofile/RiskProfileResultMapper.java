@@ -50,6 +50,10 @@ public interface RiskProfileResultMapper {
 		@Param("completedAt")
 		LocalDateTime completedAt);
 
+	Optional<RiskProfileMemberResultRow> findMemberResult(long memberId);
+
+	boolean existsMember(long memberId);
+
 	/** 회원 결과를 넣거나 덮어쓰고 version을 올린다 */
 	void upsertMemberResult(
 		@Param("memberId")

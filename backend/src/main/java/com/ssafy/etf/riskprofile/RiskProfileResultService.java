@@ -8,6 +8,7 @@ import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.UUID;
 
@@ -16,11 +17,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.etf.global.exception.BusinessException;
+import com.ssafy.etf.member.MemberErrorCode;
 
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 투자성향 테스트 제출·채점 (MVP-T04, MVP-T10, MVP-T12 저장).
+ * 투자성향 테스트 제출·채점 (MVP-T04, MVP-T10, MVP-T12 저장)과 회원 결과 조회 (MVP-T06, MVP-T12).
  */
 @Service
 public class RiskProfileResultService {
@@ -76,6 +78,34 @@ public class RiskProfileResultService {
 				now);
 		}
 		return new RiskProfileSubmitResult(resultId, submission.questionVersion(), score);
+	}
+
+	/**
+	 * 회원 계정에 저장된 최신 결과를 읽는다. 결과 다시 보기와 결과 이전 선택창(MVP-T06, MVP-T12), 추천(MVP-L03)이 같이 쓴다.
+	 *
+	 * @throws BusinessException 회원이 없으면 {@code MEMBER_NOT_FOUND}, 결과가 없으면 {@code RISK_PROFILE_RESULT_NOT_FOUND}
+	 */
+	@Transactional(readOnly = true)
+	public RiskProfileMemberResult getMemberResult(long memberId) {
+		return findMemberResult(memberId).orElseThrow(() -> {
+			if (!riskProfileResultMapper.existsMember(memberId)) {
+				return new BusinessException(MemberErrorCode.MEMBER_NOT_FOUND, "회원이 없습니다.");
+			}
+			return new BusinessException(RiskProfileErrorCode.RISK_PROFILE_RESULT_NOT_FOUND, "저장된 테스트 결과가 없습니다.");
+		});
+	}
+
+	/**
+	 * 회원 계정에 저장된 최신 결과. 위험 한도와 근거 문장은 저장한 유형·투자 기간으로 다시 만든다.
+	 *
+	 * @return 테스트를 하지 않았거나 회원이 없으면 빈 값
+	 */
+	@Transactional(readOnly = true)
+	public Optional<RiskProfileMemberResult> findMemberResult(long memberId) {
+		return riskProfileResultMapper.findMemberResult(memberId).map(row -> new RiskProfileMemberResult(
+			questions.restore(row.profileType(), row.investmentPeriod(), row.interestTopic(), row.questionVersion()),
+			row.questionVersion(), row.questionVersion() != questions.questionVersion(), row.completedAt(),
+			row.version()));
 	}
 
 	private RiskProfileSubmitResult resend(RiskProfileResponseLogRow log, Long memberId,
