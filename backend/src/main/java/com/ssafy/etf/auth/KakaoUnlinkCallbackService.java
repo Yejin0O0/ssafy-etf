@@ -1,0 +1,59 @@
+package com.ssafy.etf.auth;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+
+import com.ssafy.etf.global.exception.BusinessException;
+import com.ssafy.etf.global.exception.CommonErrorCode;
+import com.ssafy.etf.member.MemberDeletion;
+
+/**
+ * 카카오 연결 끊기 알림(연결 해제 웹훅)을 처리한다 (MVP-A06, 인증 설계 04). 카카오는 {@code Authorization: KakaoAK <대표 어드민 키>}로
+ * 보낸다. 키가 맞을 때만 회원 탈퇴와 같은 국내 삭제를 하고, 카카오가 이미 연결을 끊었으므로 연결 끊기는 요청하지 않는다.
+ */
+@Service
+public class KakaoUnlinkCallbackService {
+	private static final Logger log = LoggerFactory.getLogger(KakaoUnlinkCallbackService.class);
+	private static final String PREFIX = "KakaoAK ";
+
+	private final byte[] expectedAuthorization;
+	private final MemberDeletion deletion;
+
+	public KakaoUnlinkCallbackService(KakaoProperties properties, MemberDeletion deletion) {
+		// 키를 비워 두면 어떤 요청도 카카오 알림으로 받지 않는다
+		this.expectedAuthorization = properties.adminKey().isBlank() ? null
+			: (PREFIX + properties.adminKey()).getBytes(StandardCharsets.UTF_8);
+		this.deletion = deletion;
+	}
+
+	/**
+	 * @param authorization 요청의 Authorization 헤더. 기록하지 않는다
+	 * @param kakaoUserId 알림의 {@code user_id}(카카오 회원번호)
+	 * @throws BusinessException 카카오가 보낸 요청이 아니면 {@code UNAUTHORIZED}. 이때는 아무것도 지우지 않는다
+	 */
+	public void handle(String authorization, String kakaoUserId) {
+		if (!fromKakao(authorization)) {
+			log.warn("카카오 연결 끊기 알림의 인증 헤더가 맞지 않아 거절했다");
+			throw new BusinessException(CommonErrorCode.UNAUTHORIZED, "카카오 연결 끊기 알림의 인증 정보가 올바르지 않습니다.");
+		}
+		if (kakaoUserId == null || kakaoUserId.isBlank()) {
+			// 카카오는 오류여도 200을 기대한다. 지울 대상이 없으므로 기록만 한다
+			log.warn("카카오 연결 끊기 알림에 회원번호가 없어 처리하지 않았다");
+			return;
+		}
+		boolean deleted = deletion.deleteKakaoMember(kakaoUserId);
+		log.info("카카오 연결 끊기 알림을 처리했다. kakaoUserId={}, deleted={}", kakaoUserId, deleted);
+	}
+
+	private boolean fromKakao(String authorization) {
+		if (expectedAuthorization == null || authorization == null) {
+			return false;
+		}
+		// 키를 한 글자씩 맞혀 보는 시간 차 공격을 막으려고 일정 시간 비교를 쓴다
+		return MessageDigest.isEqual(expectedAuthorization, authorization.getBytes(StandardCharsets.UTF_8));
+	}
+}
