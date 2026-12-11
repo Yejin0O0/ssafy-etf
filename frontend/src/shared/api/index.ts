@@ -9,4 +9,4 @@ export {
 export { DEFAULT_ERROR_MESSAGE, getErrorMessage } from './errorMessages'
 export type { ErrorMessageContext } from './errorMessages'
 export { apiPath, type ApiPath } from './paths'
-export { createQueryClient } from './queryClient'
+export { createQueryClient, syncQueriesWithAuth } from './queryClient'

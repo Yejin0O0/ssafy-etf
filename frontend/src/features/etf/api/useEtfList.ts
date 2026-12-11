@@ -45,7 +45,7 @@ export function useEtfList(
     }
   }
   // 조회가 만들어질 때의 기록 식별자. 같은 기록 안에서 주소만 바뀌어도(해시) 바꾸지 않는다
-  const meta = shallowRef({ historyEntryKey: toValue(historyEntryKey) })
+  const historyKey = shallowRef(toValue(historyEntryKey))
   // 정렬·검색어를 바꾸면 그 키로 전에 불러 둔 페이지를 버린다. 쿼리가 새 키를 보기 전에 지워야 해서 sync로 둔다.
   // 검색은 새 기록을 쌓으므로 새 키의 조회에는 지금 기록의 식별자를 남긴다
   watch(
@@ -57,13 +57,14 @@ export function useEtfList(
       const isSameEntry = !!entryKey && cached?.meta?.historyEntryKey === entryKey
       if (!(isRestoring?.() && isSameEntry))
         queryClient.removeQueries({ queryKey: key, exact: true })
-      meta.value = { historyEntryKey: entryKey }
+      historyKey.value = entryKey
     },
     { flush: 'sync' },
   )
   const query = useInfiniteQuery({
     queryKey,
-    meta,
+    // 같은 세대의 로그인 복원으로도 사용자가 보고 있던 기준일을 바꾸지 않는다.
+    meta: computed(() => ({ historyEntryKey: historyKey.value, refetchOnAuthRestore: false })),
     queryFn: async ({ pageParam, signal }) => {
       const page = await fetchEtfList(
         {
