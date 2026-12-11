@@ -4,7 +4,6 @@ import { ApiError, getErrorMessage, isRequestCanceled, NetworkError } from '@/sh
 import { useRiskProfileQuestions } from '../api/useRiskProfileQuestions'
 import { useSubmitRiskProfileResult } from '../api/useSubmitRiskProfileResult'
 import { saveGuestResult } from '../guestResultStorage'
-import { rememberMemberResult } from '../memberResultMemory'
 import { buildSubmitRequest } from '../submitRequest'
 import type { GuestRiskProfileResult, RiskProfileResult } from '../types'
 
@@ -138,8 +137,8 @@ export function useRiskProfileTest() {
       if (!isCurrent()) return null
       const result = await submission.mutateAsync(body)
       if (!isCurrent()) return null
+      // 회원 결과는 계정에 덮어써졌다. 결과 페이지가 계정 결과를 다시 읽는다 (MVP-T06)
       if (result.resultId) keepGuestResult({ ...result, resultId: result.resultId })
-      else rememberMemberResult(result, auth.generation)
       return result
     } catch (error) {
       if (isCurrent()) submitFailure.value = toSubmitFailure(error)

@@ -7,7 +7,6 @@ import { createMemoryHistory, createRouter, RouterView, type Router } from 'vue-
 import { useAuthStore } from '@/features/auth'
 import {
   clearGuestResult,
-  clearMemberResult,
   readGuestResult,
   saveGuestResult,
   type GuestRiskProfileResult,
@@ -64,7 +63,6 @@ afterEach(() => {
   vi.unstubAllGlobals()
   clearGuestResult()
   sessionStorage.clear()
-  clearMemberResult()
   vi.restoreAllMocks()
 })
 
@@ -96,6 +94,15 @@ async function clickStart() {
 }
 
 const questionText = () => wrapper.get('[data-testid="question-text"]').text()
+
+const MY_RESULT_PATH = '/api/v1/members/me/risk-profile-result'
+/** 문항 조회와 계정 결과 조회를 주소로 나눠 답한다 */
+function serveGets(myResult: () => Promise<unknown>) {
+  return vi.spyOn(http, 'get').mockImplementation(async (url) => {
+    if (url === MY_RESULT_PATH) return { data: await myResult() }
+    return { data: questionList() }
+  })
+}
 
 describe('투자 스타일 테스트 시작 (MVP-T01)', () => {
   it('비회원이 로그인 없이 /test에서 시작 화면을 보고 [시작하기]로 첫 문항에 간다', async () => {
@@ -355,10 +362,15 @@ describe('제출 (MVP-T04 보충)', () => {
 })
 
 describe('결과 페이지로 이어서 (MVP-T05)', () => {
-  it('로그인한 회원이 제출하면 결과 페이지에 방금 결과가 나오고, 탭에 비회원 결과가 생기지 않는다', async () => {
+  it('로그인한 회원이 제출하면 결과 페이지에 계정에 덮어쓴 결과가 나오고, 탭에 비회원 결과가 생기지 않는다', async () => {
     useAuthStore().setAccessToken('test-access')
-    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
-    vi.spyOn(http, 'post').mockResolvedValue({ data: MEMBER_RESULT })
+    // 제출 전에는 예전 계정 결과가 있었다. 결과 페이지는 예전 결과가 아니라 다시 읽은 계정 결과를 보여 준다
+    let saved: unknown = { ...MEMBER_RESULT, profileType: 'D-T-G', questionVersionChanged: false }
+    serveGets(async () => saved)
+    vi.spyOn(http, 'post').mockImplementation(async () => {
+      saved = { ...MEMBER_RESULT, questionVersionChanged: false }
+      return { data: MEMBER_RESULT }
+    })
     await mountPage(RiskProfileResultPage)
     await runTest()
 

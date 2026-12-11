@@ -82,6 +82,20 @@ describe('복원 중 라우터 가드', () => {
       expect(router.currentRoute.value.fullPath).toBe(path)
     },
   )
+  it.each(['/test/result', '/test/result?view=account'])(
+    '회원·비회원 결과를 고르는 %s는 복원을 기다린다 (MVP-T06)',
+    async (path) => {
+      setActivePinia(createPinia())
+      vi.mocked(onAuthSessionChange).mockImplementation(() => () => {})
+      vi.mocked(refreshAccessToken).mockResolvedValue({ accessToken: 'restored' })
+      const auth = useAuthStore()
+      void auth.restore()
+      const waiting = vi.spyOn(auth, 'whenRestored')
+      await router.push(path)
+      expect(waiting).toHaveBeenCalled()
+      waiting.mockRestore()
+    },
+  )
   it('새로고침 뒤 복원이 비회원으로 끝나면 /me는 로그인 화면으로 가고 돌아갈 곳을 /me로 둔다', async () => {
     setActivePinia(createPinia())
     vi.mocked(onAuthSessionChange).mockImplementation(() => () => {})

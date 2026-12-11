@@ -3,40 +3,68 @@ import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { authPagePath, useAuthStore } from '@/features/auth'
 import {
+  isNoResult,
+  pickResultSource,
   readGuestResult,
-  readMemberResult,
   RiskProfileQuestionScreen,
   RiskProfileResultView,
+  useMyRiskProfileResult,
 } from '@/features/risk-profile'
+import { getErrorMessage } from '@/shared/api'
+import BaseErrorState from '@/shared/components/BaseErrorState.vue'
+import BaseSkeleton from '@/shared/components/BaseSkeleton.vue'
 
-// 테스트 결과 페이지 (MVP-T05, routes.md /test/result). 문항 화면과 같은 틀을 쓴다(목업 결과 화면)
+// 테스트 결과 페이지 (MVP-T05·T06, routes.md /test/result). 문항 화면과 같은 틀을 쓴다(목업 결과 화면)
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 
-// view=account: 지금 로그인한 회원이 방금 받은 결과(메모리). 로그아웃·계정이 바뀌면 보여 주지 않는다.
-// 쿼리 없음: 같은 탭에 둔 비회원 결과. 회원 계정 결과 다시 보기는 MVP-T06에서 붙인다
-const result = computed(() => {
-  if (route.query.view === 'account') {
-    return auth.isLoggedIn ? readMemberResult(auth.generation) : null
-  }
-  return readGuestResult()
+// 진입마다 볼 결과를 고른다(MVP-T06 표). 회원의 계정 결과 선택은 주소의 view=account로 남는다
+const guestResult = computed(() => readGuestResult())
+const source = computed(() =>
+  pickResultSource({
+    isLoggedIn: auth.isLoggedIn,
+    view: route.query.view,
+    hasGuestResult: guestResult.value !== null,
+  }),
+)
+
+const account = useMyRiskProfileResult(computed(() => source.value === 'account'))
+// 다른 탭이나 방금 제출로 계정 결과가 바뀌었을 수 있다. 이 화면에서 새로 읽은 값만 보여 준다
+const accountResult = computed(() =>
+  account.isFetchedAfterMount.value ? (account.data.value ?? null) : null,
+)
+const accountFailure = computed(() => {
+  const error = account.error.value
+  return error && !isNoResult(error) ? error : null
 })
 
+const shown = computed(() => {
+  if (source.value !== 'account') {
+    return guestResult.value ? { result: guestResult.value, questionVersionChanged: false } : null
+  }
+  const result = accountResult.value
+  return result ? { result, questionVersionChanged: result.questionVersionChanged } : null
+})
+
+// 볼 결과가 없으면(탭에 결과가 없거나, 계정에 결과가 없거나, 보는 중에 로그인 상태가 바뀌면) 시작 화면으로 보낸다.
+// 계정 결과 없음(RISK_PROFILE_RESULT_NOT_FOUND)은 오류가 아니라서 안내 없이 보낸다
+const hasNothing = computed(() =>
+  source.value === 'account' ? isNoResult(account.error.value) : guestResult.value === null,
+)
+watch(
+  hasNothing,
+  (value) => {
+    if (value) void router.replace('/test')
+  },
+  { immediate: true },
+)
+
 // 목업처럼 헤더에 로그인 자리를 둔다. 로그인하면 이 결과 화면으로 돌아온다
-const account = computed(() =>
+const headerAccount = computed(() =>
   auth.isLoggedIn
     ? { to: '/me', label: '내 정보' }
     : { to: authPagePath('/login', route.fullPath), label: '로그인' },
-)
-
-// 볼 결과가 없으면(처음부터 없거나 보는 중에 로그인 상태가 바뀌면) 시작 화면으로 보낸다
-watch(
-  result,
-  (value) => {
-    if (!value) void router.replace('/test')
-  },
-  { immediate: true },
 )
 </script>
 
@@ -45,11 +73,27 @@ watch(
     <template #account>
       <RouterLink
         data-testid="header-account"
-        :to="account.to"
+        :to="headerAccount.to"
         class="text-14 font-bold text-ink-label hover:text-brand"
-        >{{ account.label }}</RouterLink
+        >{{ headerAccount.label }}</RouterLink
       >
     </template>
-    <RiskProfileResultView v-if="result" :result="result" />
+    <RiskProfileResultView
+      v-if="shown"
+      :result="shown.result"
+      :question-version-changed="shown.questionVersionChanged"
+      :unsaved="source === 'unsavedGuest'"
+    />
+    <BaseErrorState
+      v-else-if="accountFailure"
+      class="mt-10"
+      title="결과를 불러오지 못했어요"
+      :message="getErrorMessage(accountFailure)"
+      @retry="account.refetch()"
+    />
+    <div v-else-if="source === 'account'" data-testid="result-loading" class="mt-10 grid gap-4">
+      <BaseSkeleton shape="block" class="h-10 w-2/3" />
+      <BaseSkeleton shape="block" class="h-40" />
+    </div>
   </RiskProfileQuestionScreen>
 </template>

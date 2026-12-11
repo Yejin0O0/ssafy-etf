@@ -1,14 +1,16 @@
 export { clearGuestResult, readGuestResult, saveGuestResult } from './guestResultStorage'
-export { clearMemberResult, readMemberResult, rememberMemberResult } from './memberResultMemory'
 export {
   findProfileTypeContent,
   RESULT_DISCLAIMER,
   type ProfileTypeContent,
 } from './profileTypeContent'
 export { AXIS_LABELS } from './axisLabels'
+export { pickResultSource, type ResultSource } from './resultSource'
+export { isNoResult, useMyRiskProfileResult } from './api/useMyRiskProfileResult'
 export type {
   GuestRiskProfileResult,
   RiskProfileAxis,
+  RiskProfileMemberResult,
   RiskProfileResult,
   RiskProfileResultSubmitRequest,
 } from './types'

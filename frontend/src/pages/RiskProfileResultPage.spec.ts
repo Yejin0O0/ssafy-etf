@@ -2,17 +2,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createMemoryHistory, createRouter, RouterView, type Router } from 'vue-router'
 import { useAuthStore } from '@/features/auth'
 import {
   clearGuestResult,
-  clearMemberResult,
   findProfileTypeContent,
-  rememberMemberResult,
+  readGuestResult,
   saveGuestResult,
   type GuestRiskProfileResult,
-  type RiskProfileResult,
+  type RiskProfileMemberResult,
 } from '@/features/risk-profile'
+import { ApiError, http, NetworkError } from '@/shared/api'
 import RiskProfileResultPage from './RiskProfileResultPage.vue'
 
 // 한마디·설명이 정해진 유형을 흉내 내려고 콘텐츠 조회만 바꿀 수 있게 둔다. 기본은 실제 콘텐츠다
@@ -42,13 +43,22 @@ const GUEST_RESULT: GuestRiskProfileResult = {
     { axis: 'PAYOUT', side: 'G', reason: '테스트 받는 방식 근거' },
   ],
 }
-const MEMBER_RESULT: RiskProfileResult = {
-  ...GUEST_RESULT,
-  resultId: null,
+const MEMBER_RESULT: RiskProfileMemberResult = {
   profileType: 'S-M-I',
   investmentPeriod: '1년 안',
   interestTopic: 'AI·기술',
+  riskLimit: 4,
+  questionVersion: 3,
+  questionVersionChanged: false,
+  completedAt: '2026-01-01T09:00:00+09:00',
+  version: 1,
+  axes: [
+    { axis: 'SWING', side: 'S', reason: '테스트 계정 흔들림 근거' },
+    { axis: 'BASKET', side: 'M', reason: '테스트 계정 담는 방식 근거' },
+    { axis: 'PAYOUT', side: 'I', reason: '테스트 계정 받는 방식 근거' },
+  ],
 }
+const MY_RESULT_PATH = '/api/v1/members/me/risk-profile-result'
 
 const Start = defineComponent({
   render: () => h('p', { 'data-testid': 'test-start' }, '시작 화면'),
@@ -56,16 +66,19 @@ const Start = defineComponent({
 
 let wrapper: VueWrapper
 let router: Router
+let queries: QueryClient
 
 beforeEach(() => {
   setActivePinia(createPinia())
+  queries = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 })
 afterEach(async () => {
   wrapper?.unmount()
+  queries.clear()
+  vi.restoreAllMocks()
   // 비회원 결과는 탭 저장소와 페이지 메모리에 함께 남는다
   clearGuestResult()
   sessionStorage.clear()
-  clearMemberResult()
   const actual = await vi.importActual<typeof import('@/features/risk-profile/profileTypeContent')>(
     '@/features/risk-profile/profileTypeContent',
   )
@@ -83,13 +96,22 @@ async function mountAt(path: string, page = RiskProfileResultPage) {
   })
   await router.push(path)
   wrapper = mount(defineComponent({ render: () => h(RouterView) }), {
-    global: { plugins: [router] },
+    global: { plugins: [router, [VueQueryPlugin, { queryClient: queries }]] },
   })
   await flushPromises()
 }
 
 const text = (testId: string) => wrapper.get(`[data-testid="${testId}"]`).text()
 const exists = (testId: string) => wrapper.find(`[data-testid="${testId}"]`).exists()
+
+/** 계정 결과 조회 응답을 정한다. 부를 때마다 answer를 다시 부른다 */
+function serveMyResult(answer: () => Promise<unknown>) {
+  return vi.spyOn(http, 'get').mockImplementation(async (url) => {
+    if (url === MY_RESULT_PATH) return { data: await answer() }
+    throw new Error(`예상하지 못한 조회: ${String(url)}`)
+  })
+}
+const loginAsMember = () => useAuthStore().setAccessToken('test-access')
 
 describe('투자 스타일 테스트 결과 (MVP-T05)', () => {
   it('비회원 결과가 탭에 있으면 유형 이름과 태그 2개(투자 기간·관심 분야)를 보여 준다', async () => {
@@ -123,9 +145,8 @@ describe('투자 스타일 테스트 결과 (MVP-T05)', () => {
   })
 
   it('로그인한 회원이면 헤더에 내 정보 링크가 있다', async () => {
-    const auth = useAuthStore()
-    auth.setAccessToken('test-access')
-    rememberMemberResult(MEMBER_RESULT, auth.generation)
+    loginAsMember()
+    serveMyResult(async () => MEMBER_RESULT)
     await mountAt('/test/result?view=account')
 
     const account = wrapper.get('[data-testid="header-account"]')
@@ -278,57 +299,206 @@ describe('투자 스타일 테스트 결과 (MVP-T05)', () => {
   })
 })
 
-describe('회원 결과 (view=account)', () => {
-  it('로그인한 회원이 방금 받은 결과를 view=account에서 보여 준다', async () => {
-    const auth = useAuthStore()
-    auth.setAccessToken('test-access')
-    rememberMemberResult(MEMBER_RESULT, auth.generation)
+describe('회원 결과 다시 보기 (MVP-T06)', () => {
+  it('결과가 있는 회원이 view=account로 오면 계정 결과의 유형·태그·근거 문장이 나온다', async () => {
+    loginAsMember()
+    serveMyResult(async () => MEMBER_RESULT)
     await mountAt('/test/result?view=account')
 
     expect(text('result-type-name')).toBe('차곡차곡 수집가')
+    const tags = wrapper.findAll('[data-testid="result-tag"]').map((t) => t.text())
+    expect(tags).toHaveLength(2)
+    expect(tags[1]).toContain('AI')
+    expect(wrapper.findAll('[data-testid="result-reason"]').map((r) => r.text())).toEqual([
+      '테스트 계정 흔들림 근거',
+      '테스트 계정 담는 방식 근거',
+      '테스트 계정 받는 방식 근거',
+    ])
   })
 
-  it('탭에 비회원 결과가 있어도 view=account면 방금 받은 회원 결과를 보여 준다', async () => {
-    const auth = useAuthStore()
-    auth.setAccessToken('test-access')
-    saveGuestResult(GUEST_RESULT)
-    rememberMemberResult(MEMBER_RESULT, auth.generation)
-    await mountAt('/test/result?view=account')
+  it('탭에 비회원 결과가 없는 회원이 쿼리 없이 와도 계정 결과가 나온다', async () => {
+    loginAsMember()
+    serveMyResult(async () => MEMBER_RESULT)
+    await mountAt('/test/result')
 
     expect(text('result-type-name')).toBe('차곡차곡 수집가')
+    expect(exists('result-unsaved')).toBe(false)
   })
 
-  it('방금 받은 회원 결과가 없으면(새로고침 등) view=account도 시작 화면으로 간다', async () => {
-    useAuthStore().setAccessToken('test-access')
-    await mountAt('/test/result?view=account')
-
-    expect(router.currentRoute.value.fullPath).toBe('/test')
-  })
-
-  it('로그아웃한 뒤에는 남아 있던 회원 결과를 보여 주지 않고 시작 화면으로 간다', async () => {
+  it('방금 제출하지 않은 탭(다른 탭·다시 로그인)에서도 계정 결과 조회로 같은 결과가 나온다', async () => {
     const auth = useAuthStore()
-    auth.setAccessToken('test-access')
-    rememberMemberResult(MEMBER_RESULT, auth.generation)
+    auth.setAccessToken('first-access')
     auth.logout()
+    auth.setAccessToken('again-access')
+    const get = serveMyResult(async () => MEMBER_RESULT)
+    await mountAt('/test/result?view=account')
+
+    expect(get).toHaveBeenCalledWith(MY_RESULT_PATH, expect.anything())
+    expect(text('result-type-name')).toBe('차곡차곡 수집가')
+  })
+
+  it('저장된 문항 버전이 지금과 다르면 유형·설명·태그는 나오고 근거 자리에 다시 하기 안내가 나온다', async () => {
+    loginAsMember()
+    vi.mocked(findProfileTypeContent).mockReturnValue({
+      ...findProfileTypeContent('S-M-I')!,
+      tagline: '테스트 한마디',
+      description: '테스트 설명',
+    })
+    serveMyResult(async () => ({
+      ...MEMBER_RESULT,
+      questionVersion: 2,
+      questionVersionChanged: true,
+      axes: MEMBER_RESULT.axes.map((axis) => ({ ...axis, reason: null })),
+    }))
+    await mountAt('/test/result?view=account')
+
+    expect(text('result-type-name')).toBe('차곡차곡 수집가')
+    expect(text('result-tagline')).toBe('테스트 한마디')
+    expect(text('result-description')).toBe('테스트 설명')
+    expect(wrapper.findAll('[data-testid="result-tag"]')).toHaveLength(2)
+    expect(text('result-version-changed')).toContain('문항이 바뀌었어요, 다시 해볼래요?')
+    expect(exists('result-version-restart')).toBe(true)
+    expect(exists('result-reason')).toBe(false)
+    // [다시 하기]는 안내 상자 안에만 둔다. 아래 원래 자리 버튼은 숨긴다
+    expect(exists('result-restart')).toBe(false)
+  })
+
+  it('문항 버전 변경 안내의 [다시 하기]를 누르면 시작 화면으로 간다', async () => {
+    loginAsMember()
+    serveMyResult(async () => ({ ...MEMBER_RESULT, questionVersionChanged: true }))
+    await mountAt('/test/result?view=account')
+
+    await wrapper.get('[data-testid="result-version-restart"]').trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.fullPath).toBe('/test')
+  })
+
+  it('문항 버전이 같으면 다시 하기 안내가 없고 아래 [다시 하기]가 있다', async () => {
+    loginAsMember()
+    serveMyResult(async () => MEMBER_RESULT)
+    await mountAt('/test/result?view=account')
+
+    expect(exists('result-version-changed')).toBe(false)
+    expect(exists('result-restart')).toBe(true)
+  })
+
+  it('결과가 없는 회원(RISK_PROFILE_RESULT_NOT_FOUND)은 시작 화면으로 가고 오류 안내가 없다', async () => {
+    loginAsMember()
+    const logged = vi.spyOn(console, 'error')
+    serveMyResult(async () => {
+      throw new ApiError(404, 'RISK_PROFILE_RESULT_NOT_FOUND', [])
+    })
+    await mountAt('/test/result?view=account')
+
+    expect(router.currentRoute.value.fullPath).toBe('/test')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(logged).not.toHaveBeenCalled()
+  })
+
+  it('MEMBER_NOT_FOUND는 결과 없음으로 보내지 않고 오류 안내를 보인다', async () => {
+    loginAsMember()
+    serveMyResult(async () => {
+      throw new ApiError(404, 'MEMBER_NOT_FOUND', [])
+    })
+    await mountAt('/test/result?view=account')
+
+    expect(router.currentRoute.value.fullPath).toBe('/test/result?view=account')
+    expect(wrapper.get('[role="alert"]').text()).toContain('회원 정보를 찾을 수 없어요')
+    expect(exists('result-page')).toBe(false)
+  })
+
+  it('계정 결과를 읽지 못하면(네트워크 오류) 다시 시도 안내가 나오고 결과 화면은 비어 보이지 않는다', async () => {
+    loginAsMember()
+    let fail = true
+    serveMyResult(async () => {
+      if (fail) throw new NetworkError('offline')
+      return MEMBER_RESULT
+    })
+    await mountAt('/test/result?view=account')
+
+    expect(wrapper.get('[role="alert"]').text()).toContain('다시 시도')
+    expect(exists('result-page')).toBe(false)
+    expect(router.currentRoute.value.fullPath).toBe('/test/result?view=account')
+
+    fail = false
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('다시 시도'))!
+      .trigger('click')
+    await flushPromises()
+
+    expect(text('result-type-name')).toBe('차곡차곡 수집가')
+  })
+
+  it('계정 결과를 읽는 동안에는 빈 결과 화면을 보여 주지 않는다', async () => {
+    loginAsMember()
+    serveMyResult(() => new Promise(() => {}))
+    await mountAt('/test/result?view=account')
+
+    expect(exists('result-page')).toBe(false)
+    expect(exists('result-loading')).toBe(true)
+  })
+})
+
+describe('진입별 결과 (MVP-T06 표, MVP-T12 보충 5)', () => {
+  it('탭에 비회원 결과 A가 있는 회원이 새로 제출한 뒤 새로고침해도 새 계정 결과가 나오고 A는 남아 있다', async () => {
+    saveGuestResult(GUEST_RESULT)
+    loginAsMember()
+    serveMyResult(async () => MEMBER_RESULT)
+    await mountAt('/test/result?view=account')
+    wrapper.unmount()
+    await mountAt('/test/result?view=account')
+
+    expect(text('result-type-name')).toBe('차곡차곡 수집가')
+    expect(readGuestResult()).toEqual(GUEST_RESULT)
+  })
+
+  it('탭에 비회원 결과가 있는 회원이 view=account로 계정 결과를 연 뒤 새로고침해도 계정 결과이고 탭 결과는 남는다', async () => {
+    saveGuestResult(GUEST_RESULT)
+    loginAsMember()
+    serveMyResult(async () => MEMBER_RESULT)
+    await mountAt('/test/result?view=account')
+    expect(text('result-type-name')).toBe('차곡차곡 수집가')
+    wrapper.unmount()
+    await mountAt('/test/result?view=account')
+
+    expect(text('result-type-name')).toBe('차곡차곡 수집가')
+    expect(exists('result-unsaved')).toBe(false)
+    expect(readGuestResult()).toEqual(GUEST_RESULT)
+  })
+
+  it("회원이 쿼리 없이 오고 탭에 비회원 결과가 있으면 그 결과와 '계정에 저장되지 않은 결과예요'가 나온다", async () => {
+    saveGuestResult(GUEST_RESULT)
+    loginAsMember()
+    const get = serveMyResult(async () => MEMBER_RESULT)
+    await mountAt('/test/result')
+
+    expect(text('result-type-name')).toBe(findProfileTypeContent('D-T-G')!.name)
+    expect(text('result-unsaved')).toBe('계정에 저장되지 않은 결과예요')
+    expect(get).not.toHaveBeenCalled()
+  })
+
+  it('비회원은 view=account가 있어도 탭의 결과를 보고, 저장되지 않은 결과 표시는 없다', async () => {
+    saveGuestResult(GUEST_RESULT)
+    const get = vi.spyOn(http, 'get')
+    await mountAt('/test/result?view=account')
+
+    expect(text('result-type-name')).toBe(findProfileTypeContent('D-T-G')!.name)
+    expect(exists('result-unsaved')).toBe(false)
+    expect(get).not.toHaveBeenCalled()
+  })
+
+  it('비회원이 탭에 결과 없이 view=account로 오면 시작 화면으로 간다', async () => {
     await mountAt('/test/result?view=account')
 
     expect(router.currentRoute.value.fullPath).toBe('/test')
   })
 
-  it('같은 탭에서 다른 회원으로 로그인하면 이전 회원의 결과를 보여 주지 않고 시작 화면으로 간다', async () => {
-    const auth = useAuthStore()
-    auth.setAccessToken('first-member-access')
-    rememberMemberResult(MEMBER_RESULT, auth.generation)
-    auth.setAccessToken('second-member-access')
-    await mountAt('/test/result?view=account')
-
-    expect(router.currentRoute.value.fullPath).toBe('/test')
-  })
-
-  it('결과를 보는 중에 로그인 상태가 끝나면 결과를 걷고 시작 화면으로 간다', async () => {
+  it('계정 결과를 보는 중에 로그인 상태가 끝나고 탭에 결과가 없으면 시작 화면으로 간다', async () => {
     const auth = useAuthStore()
     auth.setAccessToken('test-access')
-    rememberMemberResult(MEMBER_RESULT, auth.generation)
+    serveMyResult(async () => MEMBER_RESULT)
     await mountAt('/test/result?view=account')
     expect(exists('result-type-name')).toBe(true)
 
@@ -336,5 +506,21 @@ describe('회원 결과 (view=account)', () => {
     await flushPromises()
 
     expect(router.currentRoute.value.fullPath).toBe('/test')
+  })
+
+  it('같은 탭에서 다른 회원으로 로그인하면 이전 회원의 결과를 다시 쓰지 않고 새로 읽는다', async () => {
+    const auth = useAuthStore()
+    auth.setAccessToken('first-member-access')
+    let current: RiskProfileMemberResult = MEMBER_RESULT
+    const get = serveMyResult(async () => current)
+    await mountAt('/test/result?view=account')
+    expect(text('result-type-name')).toBe('차곡차곡 수집가')
+
+    current = { ...MEMBER_RESULT, profileType: 'D-T-G' }
+    auth.setAccessToken('second-member-access')
+    await flushPromises()
+
+    expect(get).toHaveBeenCalledTimes(2)
+    expect(text('result-type-name')).toBe(findProfileTypeContent('D-T-G')!.name)
   })
 })
