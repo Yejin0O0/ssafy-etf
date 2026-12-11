@@ -3,7 +3,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { http, ApiError, NetworkError } from '@/shared/api'
+import { http, ApiError, configureAuth, NetworkError } from '@/shared/api'
 import { useAuthStore } from '@/features/auth'
 import MyInfoPage from './MyInfoPage.vue'
 let wrapper: VueWrapper
@@ -22,7 +22,10 @@ beforeEach(() => {
   setActivePinia(createPinia())
   queries = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 })
+const adapter = http.defaults.adapter
 afterEach(() => {
+  configureAuth(null)
+  http.defaults.adapter = adapter
   wrapper?.unmount()
   queries.clear()
   vi.restoreAllMocks()
@@ -216,18 +219,43 @@ it('탈퇴 중 재발급이 AUTH_REFRESH_INVALID로 실패하면 로그아웃하
   expect(wrapper.text()).not.toContain('test@example.com')
   expect(queries.getQueriesData({ queryKey: ['my-info'] })).toHaveLength(0)
 })
-it('탈퇴 응답이 타임아웃됐는데 다시 조회가 AUTH_TOKEN_INVALID면 내 정보를 지우고 탈퇴 완료를 보여준다', async () => {
+it('탈퇴 응답이 타임아웃됐는데 다시 조회가 AUTH_TOKEN_INVALID면 내 정보를 지우고 로그인 안내를 보여준다', async () => {
+  // 실제 공통 인증 처리가 조회 응답에서 먼저 로그인을 정리하는 순서로 확인한다
+  const auth = useAuthStore()
+  auth.setAccessToken('access')
+  configureAuth({
+    getAccessToken: () => auth.accessToken,
+    getGeneration: () => auth.generation,
+    refresh: () => auth.refresh(),
+    onAuthFailure: () => auth.clearAfterAuthFailure(),
+  })
+  let infoRequests = 0
+  http.defaults.adapter = async (config) => {
+    if (config.method === 'delete') throw { config, code: 'ECONNABORTED' }
+    if (infoRequests++ === 0)
+      return { data: EMAIL_MEMBER, status: 200, statusText: 'OK', headers: {}, config }
+    throw { config, response: { status: 401, data: { code: 'AUTH_TOKEN_INVALID' } } }
+  }
+  await render()
+  await withdraw()
+  expect(auth.isLoggedIn).toBe(false)
+  // 로그인 묶음만 끝난 경우와 구분할 수 없으므로 탈퇴 완료로 안내하지 않는다
+  expect(wrapper.text()).toContain('로그인이 필요해요')
+  expect(wrapper.text()).not.toContain('탈퇴가 완료됐어요')
+  expect(wrapper.text()).not.toContain('test@example.com')
+  expect(queries.getQueriesData({ queryKey: ['my-info'] })).toHaveLength(0)
+})
+it('탈퇴 응답이 타임아웃됐는데 다시 조회가 MEMBER_NOT_FOUND면 탈퇴 완료를 보여준다', async () => {
   useAuthStore().setAccessToken('access')
   vi.spyOn(http, 'get')
     .mockResolvedValueOnce({ data: EMAIL_MEMBER })
-    .mockRejectedValue(new ApiError(401, 'AUTH_TOKEN_INVALID', []))
+    .mockRejectedValue(new ApiError(404, 'MEMBER_NOT_FOUND', []))
   vi.spyOn(http, 'delete').mockRejectedValue(new NetworkError('timeout'))
   await render()
   await withdraw()
   expect(useAuthStore().isLoggedIn).toBe(false)
   expect(wrapper.text()).toContain('탈퇴가 완료됐어요')
   expect(wrapper.text()).not.toContain('test@example.com')
-  expect(queries.getQueriesData({ queryKey: ['my-info'] })).toHaveLength(0)
 })
 it('탈퇴 응답이 타임아웃됐고 내 정보가 그대로 조회되면 로그인과 내 정보를 유지하고 다시 탈퇴할 수 있다', async () => {
   useAuthStore().setAccessToken('access')

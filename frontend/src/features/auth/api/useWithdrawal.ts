@@ -14,10 +14,10 @@ import { getAuthSessionRevision, withAuthSessionLock } from './authSession'
 
 const myInfoKey = (generation: number) => ['my-info', generation]
 
-async function fetchMyInfo(signal?: AbortSignal) {
+async function fetchMyInfo(signal?: AbortSignal, skipAuthRefresh = false) {
   const { data } = await http.get<components['schemas']['MyInfoResponse']>(
     apiPath('get', '/api/v1/members/me'),
-    { signal },
+    { signal, skipAuthRefresh },
   )
   return data
 }
@@ -53,11 +53,21 @@ export function useWithdrawal(onWithdrawn: () => void) {
         )
           throw createAuthCanceledError()
       }
-      // 로그아웃(useLogout)의 이 탭 정리와 같다. 서버 로그인 묶음은 이미 없으므로 서버 로그아웃은 부르지 않는다
-      const endSession = async () => {
-        auth.logout()
+      const clearCache = async () => {
         await queries.cancelQueries()
         queries.clear()
+      }
+      // 탈퇴가 확인됐을 때만 쓴다. 서버 로그인 묶음은 이미 없으므로 서버 로그아웃은 부르지 않는다
+      const finishWithdrawal = async () => {
+        onWithdrawn()
+        auth.logout()
+        await clearCache()
+      }
+      // 로그인이 끝났지만 탈퇴됐는지는 모른다. 자동 인증 실패처럼 이 탭의 로그인만 정리하고
+      // 다른 탭의 로그인 복원은 막지 않는다. 세대가 이미 올라갔으면(공통 인증 처리) 다시 올리지 않는다
+      const endLocalSession = async () => {
+        if (generation === auth.generation) auth.clearAfterAuthFailure()
+        await clearCache()
       }
       const remove = () =>
         withAuthSessionLock(async () => {
@@ -67,17 +77,31 @@ export function useWithdrawal(onWithdrawn: () => void) {
             skipAuthRefresh: true,
           })
           assertCurrent()
-          onWithdrawn()
-          await endSession()
+          await finishWithdrawal()
         })
+      /**
+       * 자동 재발급을 거치지 않고 내 정보를 조회한다. Access가 만료됐으면 직접 한 번 재발급한다.
+       * 공통 자동 재발급은 일시적인 재발급 실패에도 이 탭을 로그아웃하므로 쓰지 않는다
+       */
+      const fetchMyInfoKeepingSession = async () => {
+        try {
+          return await fetchMyInfo(undefined, true)
+        } catch (cause) {
+          if (!(cause instanceof ApiError) || cause.code !== 'AUTH_TOKEN_EXPIRED') throw cause
+        }
+        await auth.refresh()
+        // 같은 로그인의 재발급은 세대를 바꾸지 않는다. 바뀌었으면 다른 계정이다
+        assertCurrent()
+        return fetchMyInfo(undefined, true)
+      }
       /** 응답을 받지 못해 결과를 모르면 내 정보를 다시 조회해 탈퇴됐는지 확인한다. 탈퇴됐으면 true */
       const confirmWithdrawn = async (): Promise<boolean> => {
         assertCurrent()
         let data: components['schemas']['MyInfoResponse'] | undefined
         let failure: unknown
         try {
-          // 자동 재발급이 잠금을 잡으므로 탈퇴 잠금 밖에서 조회한다
-          data = await fetchMyInfo()
+          // 재발급이 잠금을 잡으므로 탈퇴 잠금 밖에서 조회한다
+          data = await fetchMyInfoKeepingSession()
         } catch (error) {
           failure = error
         }
@@ -88,14 +112,15 @@ export function useWithdrawal(onWithdrawn: () => void) {
         }
         if (isRequestCanceled(failure)) throw failure
         if (!(failure instanceof ApiError)) return false
-        if (failure.code === 'AUTH_TOKEN_INVALID' || failure.code === 'MEMBER_NOT_FOUND') {
-          onWithdrawn()
-          await endSession()
+        // 회원이 없다는 응답만 탈퇴의 근거로 본다
+        if (failure.code === 'MEMBER_NOT_FOUND') {
+          await finishWithdrawal()
           return true
         }
-        // 조회 중 자동 재발급이 실패했다. 탈퇴 여부는 모르지만 로그인을 이어갈 수 없다
-        if (failure.code === 'AUTH_REFRESH_INVALID') {
-          await endSession()
+        // AUTH_TOKEN_INVALID는 다른 기기의 비밀번호 재설정 등으로 로그인 묶음만 끝나도 온다.
+        // AUTH_REFRESH_INVALID는 재발급할 수 없는 로그인이다. 둘 다 탈퇴 완료로 보지 않고 다시 로그인하게 한다
+        if (failure.code === 'AUTH_TOKEN_INVALID' || failure.code === 'AUTH_REFRESH_INVALID') {
+          await endLocalSession()
           throw failure
         }
         return false
@@ -120,9 +145,9 @@ export function useWithdrawal(onWithdrawn: () => void) {
           await auth.refresh()
         } catch (refreshError) {
           assertCurrent()
-          // 재발급할 수 없는 로그인이다. 자동 재발급 실패처럼 Access가 남아 같은 실패를 반복하지 않게 로그아웃한다
+          // 재발급할 수 없는 로그인이다. 자동 재발급 실패처럼 Access가 남아 같은 실패를 반복하지 않게 이 탭을 정리한다
           if (refreshError instanceof ApiError && refreshError.code === 'AUTH_REFRESH_INVALID')
-            await endSession()
+            await endLocalSession()
           throw refreshError
         }
         await removeOrConfirm()
