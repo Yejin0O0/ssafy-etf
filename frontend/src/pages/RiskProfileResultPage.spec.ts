@@ -238,7 +238,7 @@ describe('투자 스타일 테스트 결과 (MVP-T05)', () => {
     expect(text('result-type-name')).toBe('느긋한 탐험가')
   })
 
-  it.each(['UNKNOWN', 'toString'])('탭 저장소의 판정값이 %s여도 나머지 결과를 표시한다', async (side) => {
+  it.each(['UNKNOWN', 'toString'])('판정값이 %s여도 저장된 결과를 표시한다', async (side) => {
     sessionStorage.setItem(
       'riskProfile.guestResult',
       JSON.stringify({
