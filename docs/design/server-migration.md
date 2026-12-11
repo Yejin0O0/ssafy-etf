@@ -10,6 +10,7 @@
 | 항목 | 정한 내용 | 원본 |
 |---|---|---|
 | 접속 주소 | Nginx를 거쳐 `http://localhost`. 외부에 노출되지 않는다 | ADR 0007, [architecture.md](architecture.md) |
+| 공유 링크 미리보기 주소 | 시연용 백엔드 환경에 `SHARE_BASE_URL=http://localhost`를 설정한다. `/share/{code}` 응답의 `og:image`와 `og:url`이 시연 주소를 사용하는지 확인한다 | [architecture.md](architecture.md) |
 | 경로 | Nginx가 `/api`와 `/share/{code}`를 Spring Boot로 넘기고, 그 밖의 경로는 Vue `index.html`로 돌려준다 | [architecture.md](architecture.md) |
 | Refresh 쿠키 `Secure` | 그대로 둔다. Chrome·Edge·Firefox는 `http://localhost`를 보안 출처로 보아 `Secure` 쿠키를 저장한다. 시연 브라우저는 Chrome으로 고정한다 | [auth.md](auth.md) |
 | 카카오 로그인 리다이렉트 | `http://localhost/…`(시연)와 `http://localhost:5173/…`(로컬 개발)를 등록한다 | [auth.md](auth.md) |
