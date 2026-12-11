@@ -191,14 +191,14 @@ describe('카카오 계정 탈퇴 (#139)', () => {
     confirmButton().click()
     await flushPromises()
   }
-  it('비밀번호 없이 삭제 안내와 카카오 연결 끊기를 보여주고, 취소하면 요청하지 않는다', async () => {
+  it('비밀번호 없이 삭제와 카카오 연결 해제 요청을 안내하고, 취소하면 요청하지 않는다', async () => {
     const request = vi.spyOn(http, 'delete')
     await open('KAKAO')
     const text = document.body.textContent
     expect(text).toContain('투자 성향 테스트 결과')
     expect(text).toContain('관심 ETF')
     expect(text).toContain('글과 댓글은')
-    expect(text).toContain('카카오 계정과의 연결도 끊어요')
+    expect(text).toContain('카카오 계정과의 연결 해제를 요청해요')
     expect(document.querySelector('input')).toBeNull()
     expect(confirmButton().hasAttribute('disabled')).toBe(false)
     const cancel = [...document.querySelectorAll('button')].find((b) => b.textContent === '취소')!
