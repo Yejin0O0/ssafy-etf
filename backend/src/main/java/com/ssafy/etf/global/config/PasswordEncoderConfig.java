@@ -15,6 +15,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 @Configuration(proxyBeanMethods = false)
 public class PasswordEncoderConfig {
 
+	/** BCrypt가 비교하는 최대 길이(UTF-8 바이트). 가입·재설정 규칙({@code PasswordRule})도 이 값을 상한으로 쓴다. */
+	public static final int BCRYPT_MAX_BYTES = 72;
+
 	/** BCryptPasswordEncoder 기본 비용과 같다. 기존 해시({@code $2a$10$})와 같은 비용이다. */
 	private static final int DEFAULT_STRENGTH = 10;
 
@@ -32,8 +35,6 @@ public class PasswordEncoderConfig {
 
 	/** 72바이트에서 잘라 비교하는 BCrypt 동작을 막는다. 해시 형식은 BCrypt와 같다. */
 	private static final class Utf8LimitedPasswordEncoder implements PasswordEncoder {
-
-		private static final int MAX_UTF8_BYTES = 72;
 
 		private final PasswordEncoder delegate;
 
@@ -60,7 +61,7 @@ public class PasswordEncoderConfig {
 		}
 
 		private static boolean exceedsLimit(CharSequence rawPassword) {
-			return rawPassword.toString().getBytes(StandardCharsets.UTF_8).length > MAX_UTF8_BYTES;
+			return rawPassword.toString().getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_BYTES;
 		}
 	}
 }
