@@ -1,23 +1,40 @@
 <script setup lang="ts">
-import AppLayout from '@/shared/components/AppLayout.vue'
-import BaseButton from '@/shared/components/BaseButton.vue'
-import BaseEmptyState from '@/shared/components/BaseEmptyState.vue'
+import { computed, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useAuthStore } from '@/features/auth'
+import {
+  readGuestResult,
+  readMemberResult,
+  RiskProfileQuestionScreen,
+  RiskProfileResultView,
+} from '@/features/risk-profile'
 
-// 테스트 결과 자리 (MVP-T05 전까지). 제출 뒤 없는 화면으로 가지 않게 한다
-const NAV = [{ to: '/community', label: '커뮤니티' }]
+// 테스트 결과 페이지 (MVP-T05, routes.md /test/result). 문항 화면과 같은 틀을 쓴다(목업 결과 화면)
+const route = useRoute()
+const router = useRouter()
+const auth = useAuthStore()
+
+// view=account: 지금 로그인한 회원이 방금 받은 결과(메모리). 로그아웃·계정이 바뀌면 보여 주지 않는다.
+// 쿼리 없음: 같은 탭에 둔 비회원 결과. 회원 계정 결과 다시 보기는 MVP-T06에서 붙인다
+const result = computed(() => {
+  if (route.query.view === 'account') {
+    return auth.isLoggedIn ? readMemberResult(auth.generation) : null
+  }
+  return readGuestResult()
+})
+
+// 볼 결과가 없으면(처음부터 없거나 보는 중에 로그인 상태가 바뀌면) 시작 화면으로 보낸다
+watch(
+  result,
+  (value) => {
+    if (!value) void router.replace('/test')
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
-  <AppLayout :nav="NAV" fill>
-    <div data-testid="result-pending" class="mx-auto my-auto w-full max-w-md">
-      <BaseEmptyState
-        title="결과 화면을 준비 중이에요"
-        description="곧 내 투자 스타일과 ETF 후보를 보여 드릴게요."
-      >
-        <template #action>
-          <BaseButton to="/test">다시 하기</BaseButton>
-        </template>
-      </BaseEmptyState>
-    </div>
-  </AppLayout>
+  <RiskProfileQuestionScreen exit-label="홈으로">
+    <RiskProfileResultView v-if="result" :result="result" />
+  </RiskProfileQuestionScreen>
 </template>

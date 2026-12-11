@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// 문항·제출 화면의 틀. 목업처럼 사이트 헤더 없이 이름과 [나가기]만 둔다
+// 문항·제출·결과 화면의 틀. 목업처럼 사이트 헤더 없이 이름과 홈으로 가는 링크만 둔다
+withDefaults(defineProps<{ exitLabel?: string }>(), { exitLabel: '나가기' })
 </script>
 
 <template>
@@ -9,7 +10,7 @@
         <RouterLink to="/" class="text-18 text-ink desktop:text-20">
           <b class="font-extrabold">ssafy</b> ETF
         </RouterLink>
-        <RouterLink to="/" class="text-15 text-ink hover:text-brand">← 나가기</RouterLink>
+        <RouterLink to="/" class="text-15 text-ink hover:text-brand">← {{ exitLabel }}</RouterLink>
       </header>
       <slot />
     </div>

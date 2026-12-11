@@ -4,6 +4,7 @@ import { ApiError, getErrorMessage, isRequestCanceled, NetworkError } from '@/sh
 import { useRiskProfileQuestions } from '../api/useRiskProfileQuestions'
 import { useSubmitRiskProfileResult } from '../api/useSubmitRiskProfileResult'
 import { saveGuestResult } from '../guestResultStorage'
+import { rememberMemberResult } from '../memberResultMemory'
 import { buildSubmitRequest } from '../submitRequest'
 import type { GuestRiskProfileResult, RiskProfileResult } from '../types'
 
@@ -121,7 +122,7 @@ export function useRiskProfileTest() {
 
   /**
    * 11문항을 모두 답했을 때만 보낸다. 비회원 결과는 resultId와 함께 탭에 둔다 (ADR 0018).
-   * 회원 결과(resultId 없음)는 계정에 저장되므로 탭에 넣지 않는다
+   * 회원 결과(resultId 없음)는 계정에 저장되므로 탭에 넣지 않고, 결과 페이지로 메모리에만 넘긴다
    */
   async function submit(): Promise<RiskProfileResult | null> {
     const list = questions.data.value
@@ -138,6 +139,7 @@ export function useRiskProfileTest() {
       const result = await submission.mutateAsync(body)
       if (!isCurrent()) return null
       if (result.resultId) keepGuestResult({ ...result, resultId: result.resultId })
+      else rememberMemberResult(result, auth.generation)
       return result
     } catch (error) {
       if (isCurrent()) submitFailure.value = toSubmitFailure(error)
