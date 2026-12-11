@@ -49,7 +49,7 @@ class SimilarityScoreMapperTest {
 		interest(memberId, "E91001");
 
 		assertThat(interestEtfMapper.findTickers(memberId)).containsExactly("E91001");
-		EtfEmbeddingIndex index = new EtfEmbeddingIndex(embeddingMapper, MODEL);
+		EtfEmbeddingIndex index = new EtfEmbeddingIndex(embeddingMapper, MODEL, 2);
 		index.reload();
 		SimilarityScores result = new SimilarityScoreService(interestEtfMapper, index).calculate(memberId,
 			List.of("E91002"));

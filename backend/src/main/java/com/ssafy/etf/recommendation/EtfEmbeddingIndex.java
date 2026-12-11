@@ -13,7 +13,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * 저장된 ETF 임베딩을 메모리({@code Map<ticker, float[]>})에 올려 둔다 (ADR 0024). 서버가 뜰 때와 임베딩 생성 배치 뒤에 다시 읽는다. 지금 쓰는 모델의
- * 벡터만 읽고, 상장폐지 ETF의 마지막 임베딩도 읽는다. 벡터는 길이를 1로 맞춰 둔다.
+ * 벡터만 읽고, 상장폐지 ETF의 마지막 임베딩도 읽는다. 벡터는 길이를 1로 맞춰 둔다. 쓸 수 없는 벡터(길이 오류, 설정과 다른 차원, 영벡터, 비유한 값)는
+ * 경고를 남기고 빼서, 한 행 때문에 서버 시작이나 추천 요청이 실패하지 않게 한다. 빠진 ETF는 임베딩이 없는 ETF로 다룬다(MVP-L04).
  */
 @Component
 public class EtfEmbeddingIndex {
@@ -21,29 +22,57 @@ public class EtfEmbeddingIndex {
 
 	private final EtfEmbeddingMapper mapper;
 	private final String model;
+	private final int dimensions;
 	private volatile Map<String, float[]> vectors = Map.of();
 
 	public EtfEmbeddingIndex(EtfEmbeddingMapper mapper,
 		@Value("${etf.embedding.model:text-embedding-3-small}")
-		String model) {
+		String model,
+		@Value("${etf.embedding.dimensions:1536}")
+		int dimensions) {
 		this.mapper = mapper;
 		this.model = model;
+		this.dimensions = dimensions;
 	}
 
 	/** 통째로 바꿔 끼운다. 읽는 중인 요청은 바꾸기 전 묶음을 그대로 쓴다 */
 	@EventListener(ApplicationReadyEvent.class)
 	public void reload() {
 		Map<String, float[]> loaded = new HashMap<>();
+		int skipped = 0;
 		for (EtfEmbeddingVectorRow row : mapper.findVectors(model)) {
-			loaded.put(row.ticker(), normalize(EtfEmbeddingVector.fromBytes(row.vector())));
+			Optional<float[]> unit = usable(row);
+			if (unit.isPresent()) {
+				loaded.put(row.ticker(), unit.get());
+			} else {
+				skipped++;
+			}
 		}
 		vectors = Map.copyOf(loaded);
-		log.info("임베딩을 메모리에 올렸다. model={}, count={}", model, loaded.size());
+		log.info("임베딩을 메모리에 올렸다. model={}, count={}, skipped={}", model, loaded.size(), skipped);
 	}
 
-	/** 길이를 1로 맞춘 벡터. 없으면 빈 값이다(0으로 대체하지 않는다) */
-	public Optional<float[]> find(String ticker) {
+	/**
+	 * 길이를 1로 맞춘 벡터. 없으면 빈 값이다(0으로 대체하지 않는다). 메모리의 배열을 그대로 돌려주므로 읽기만 한다.
+	 */
+	Optional<float[]> find(String ticker) {
 		return Optional.ofNullable(vectors.get(ticker));
+	}
+
+	private Optional<float[]> usable(EtfEmbeddingVectorRow row) {
+		if (row.vector().length != dimensions * Float.BYTES) {
+			log.warn("임베딩 차원이 설정과 달라 뺀다. ticker={}, bytes={}, dimensions={}", row.ticker(), row.vector().length,
+				dimensions);
+			return Optional.empty();
+		}
+		float[] unit = normalize(EtfEmbeddingVector.fromBytes(row.vector()));
+		for (float value : unit) {
+			if (!Float.isFinite(value)) {
+				log.warn("영벡터이거나 유한하지 않은 값이 있어 임베딩을 뺀다. ticker={}", row.ticker());
+				return Optional.empty();
+			}
+		}
+		return Optional.of(unit);
 	}
 
 	/** 길이를 1로 맞춘 새 배열. 코사인 유사도를 내적으로 구하려고 미리 맞춘다 */

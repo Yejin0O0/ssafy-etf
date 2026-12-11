@@ -30,7 +30,7 @@ class SimilarityScoreServiceTest {
 		interestEtfMapper = mock(InterestEtfMapper.class);
 		embeddingMapper = mock(EtfEmbeddingMapper.class);
 		when(embeddingMapper.findVectors(MODEL)).thenReturn(stored);
-		index = new EtfEmbeddingIndex(embeddingMapper, MODEL);
+		index = new EtfEmbeddingIndex(embeddingMapper, MODEL, 2);
 		service = new SimilarityScoreService(interestEtfMapper, index);
 	}
 
