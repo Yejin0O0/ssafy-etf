@@ -17,7 +17,7 @@ class ShareLinkPage {
 
 	private static final String SITE = "ETF 시작 가이드";
 	private static final String DEFAULT_TITLE = "나는 어떤 투자 스타일일까? · " + SITE;
-	private static final String DESCRIPTION = "11문항 · 약 2분. 로그인 없이 내 투자 스타일을 알아봐요.";
+	private static final String DEFAULT_DESCRIPTION = "11문항 · 약 2분. 로그인 없이 내 투자 스타일을 알아봐요.";
 	private static final String DEFAULT_IMAGE = "/og/default.png";
 	private static final String START = "/test";
 
@@ -34,9 +34,10 @@ class ShareLinkPage {
 		return types.find(code)
 			.map(type -> {
 				String suffix = code + allowedQuery(period, topic, ref);
-				return page(titleOf(type.name()), imageOf(type), "/share/" + suffix, "/test/shared/" + suffix);
+				return page(titleOf(type.name()), type.name() + "의 투자 스타일을 확인해 보세요.",
+					imageOf(type), "/share/" + suffix, "/test/shared/" + suffix);
 			})
-			.orElseGet(() -> page(DEFAULT_TITLE, DEFAULT_IMAGE, START, START));
+			.orElseGet(() -> page(DEFAULT_TITLE, DEFAULT_DESCRIPTION, DEFAULT_IMAGE, START, START));
 	}
 
 	private static String allowedQuery(String period, String topic, String ref) {
@@ -64,9 +65,9 @@ class ShareLinkPage {
 		return "나는 " + name + (hasFinal ? "이래!" : "래!");
 	}
 
-	private String page(String title, String imagePath, String canonicalPath, String target) {
+	private String page(String title, String description, String imagePath, String canonicalPath, String target) {
 		String safeTitle = HtmlUtils.htmlEscape(title);
-		String description = HtmlUtils.htmlEscape(DESCRIPTION);
+		String safeDescription = HtmlUtils.htmlEscape(description);
 		String image = HtmlUtils.htmlEscape(baseUrl + imagePath);
 		String url = HtmlUtils.htmlEscape(baseUrl + canonicalPath);
 		String go = HtmlUtils.htmlEscape(target);
@@ -92,6 +93,6 @@ class ShareLinkPage {
 			<p><a href="%5$s">%1$s</a></p>
 			</body>
 			</html>
-			""".formatted(safeTitle, description, image, url, go, HtmlUtils.htmlEscape(SITE));
+			""".formatted(safeTitle, safeDescription, image, url, go, HtmlUtils.htmlEscape(SITE));
 	}
 }

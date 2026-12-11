@@ -35,9 +35,19 @@ class ShareLinkControllerTest {
 			.andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_HTML))
 			.andExpect(content().string(containsString(
 				"<meta property=\"og:title\" content=\"나는 차곡차곡 수집가래!\">")))
-			.andExpect(content().string(containsString("<meta property=\"og:description\" content=\"")))
+			.andExpect(content().string(containsString(
+				"<meta property=\"og:description\" content=\"차곡차곡 수집가의 투자 스타일을 확인해 보세요.\">")))
 			.andExpect(content().string(containsString(
 				"<meta property=\"og:image\" content=\"" + BASE + "/og/S-M-I.png\">")));
+	}
+
+	@Test
+	@DisplayName("다른 유효 유형은 해당 이름이 담긴 OG 설명을 준다")
+	void ogDescriptionForAnotherKnownType() throws Exception {
+		mockMvc.perform(get("/share/D-T-G"))
+			.andExpect(status().isOk())
+			.andExpect(content().string(containsString(
+				"<meta property=\"og:description\" content=\"느긋한 탐험가의 투자 스타일을 확인해 보세요.\">")));
 	}
 
 	@Test
@@ -68,6 +78,8 @@ class ShareLinkControllerTest {
 		mockMvc.perform(get("/share/X-Y-Z").param("period", "lt1y"))
 			.andExpect(status().isOk())
 			.andExpect(content().string(containsString("content=\"0;url=/test\"")))
+			.andExpect(content().string(containsString(
+				"<meta property=\"og:description\" content=\"11문항 · 약 2분. 로그인 없이 내 투자 스타일을 알아봐요.\">")))
 			.andExpect(content().string(containsString(
 				"<meta property=\"og:image\" content=\"" + BASE + "/og/default.png\">")))
 			.andExpect(content().string(not(containsString("X-Y-Z"))))
