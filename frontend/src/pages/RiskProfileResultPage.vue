@@ -20,7 +20,12 @@ const router = useRouter()
 const auth = useAuthStore()
 
 // 진입마다 볼 결과를 고른다(MVP-T06 표). 회원의 계정 결과 선택은 주소의 view=account로 남는다
-const guestResult = computed(() => readGuestResult())
+// 탭의 비회원 결과는 반응형 값이 아니라서, 주소나 로그인 상태가 바뀔 때마다 다시 읽는다
+const guestResult = computed(() => {
+  void route.fullPath
+  void auth.generation
+  return readGuestResult()
+})
 const source = computed(() =>
   pickResultSource({
     isLoggedIn: auth.isLoggedIn,
@@ -30,9 +35,10 @@ const source = computed(() =>
 )
 
 const account = useMyRiskProfileResult(computed(() => source.value === 'account'))
-// 다른 탭이나 방금 제출로 계정 결과가 바뀌었을 수 있다. 이 화면에서 새로 읽은 값만 보여 준다
+// 다른 탭이나 방금 제출로 계정 결과가 바뀌었을 수 있다. 이 화면에서 새로 읽기에 성공한 값만 보여 준다.
+// 다시 읽기에 실패하면 캐시에 남은 예전 결과를 방금 결과처럼 보여 주지 않는다
 const accountResult = computed(() =>
-  account.isFetchedAfterMount.value ? (account.data.value ?? null) : null,
+  account.isFetchedAfterMount.value && !account.isError.value ? (account.data.value ?? null) : null,
 )
 const accountFailure = computed(() => {
   const error = account.error.value

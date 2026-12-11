@@ -431,6 +431,22 @@ describe('회원 결과 다시 보기 (MVP-T06)', () => {
     expect(text('result-type-name')).toBe('차곡차곡 수집가')
   })
 
+  it('캐시에 예전 계정 결과가 있어도 다시 읽기에 실패하면 예전 결과를 방금 결과처럼 보여 주지 않는다', async () => {
+    loginAsMember()
+    // 시작 화면이 읽어 둔 예전 결과가 같은 키(riskProfileKeys.myResult)로 남아 있는 상황
+    queries.setQueryData(['risk-profile', 'my-result', useAuthStore().generation], {
+      ...MEMBER_RESULT,
+      profileType: 'D-T-G',
+    })
+    serveMyResult(async () => {
+      throw new ApiError(500, 'INTERNAL_ERROR', [])
+    })
+    await mountAt('/test/result?view=account')
+
+    expect(exists('result-page')).toBe(false)
+    expect(wrapper.get('[role="alert"]').text()).toContain('다시 시도')
+  })
+
   it('계정 결과를 읽는 동안에는 빈 결과 화면을 보여 주지 않는다', async () => {
     loginAsMember()
     serveMyResult(() => new Promise(() => {}))
@@ -477,6 +493,21 @@ describe('진입별 결과 (MVP-T06 표, MVP-T12 보충 5)', () => {
     expect(text('result-type-name')).toBe(findProfileTypeContent('D-T-G')!.name)
     expect(text('result-unsaved')).toBe('계정에 저장되지 않은 결과예요')
     expect(get).not.toHaveBeenCalled()
+  })
+
+  it('탭의 비회원 결과가 정리된 뒤 로그인 상태가 바뀌면 탭 결과 대신 계정 결과를 다시 고른다', async () => {
+    saveGuestResult(GUEST_RESULT)
+    loginAsMember()
+    serveMyResult(async () => MEMBER_RESULT)
+    await mountAt('/test/result')
+    expect(exists('result-unsaved')).toBe(true)
+
+    clearGuestResult()
+    useAuthStore().setAccessToken('renewed-access')
+    await flushPromises()
+
+    expect(text('result-type-name')).toBe('차곡차곡 수집가')
+    expect(exists('result-unsaved')).toBe(false)
   })
 
   it('비회원은 view=account가 있어도 탭의 결과를 보고, 저장되지 않은 결과 표시는 없다', async () => {
