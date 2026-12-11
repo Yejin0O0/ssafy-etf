@@ -10,6 +10,17 @@
         WHERE m.id = #{memberId}
         FOR UPDATE
     </select>
+    <!-- 카카오 연결 끊기 알림: 탈퇴(findAccountForUpdate)와 같은 회원 행만 잠근다. 잠금 순서를 맞춰 앱 안 탈퇴와 교착하지 않는다.
+         바깥 FOR UPDATE는 서브쿼리 행을 잠그지 않는다. 이미 지워진 회원이면 잠금 읽기가 빈 결과를 준다.
+         알림을 받은 뒤 연결된(다시 가입한) 계정은 고르지 않는다 -->
+    <select id="findKakaoMemberIdForUpdate" resultType="long">
+        SELECT m.id
+        FROM member m
+        WHERE m.id = (SELECT sa.member_id FROM social_account sa
+                      WHERE sa.provider = 'KAKAO' AND sa.provider_user_id = #{kakaoUserId}
+                        AND sa.created_at &lt;= #{linkedBefore})
+        FOR UPDATE
+    </select>
     <delete id="deleteEmailVerification">
         DELETE FROM email_verification WHERE email = #{email}
     </delete>

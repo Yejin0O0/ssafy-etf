@@ -41,7 +41,8 @@ auth:
     client-secret: ${KAKAO_CLIENT_SECRET:}
     # 카카오 앱에 등록한 Redirect URI와 글자까지 같아야 한다. 브라우저가 보는 FE 주소를 쓴다(/api는 BE로 넘어간다)
     redirect-uri: ${KAKAO_REDIRECT_URI:http://localhost:5173/api/v1/auth/login/oauth2/code/kakao}
-    # 카카오 회원 탈퇴 때 연결 끊기를 요청하는 어드민 키. 비우면 요청하지 않고 실패로 기록한다(우리 쪽 삭제는 완료)
+    # 카카오 대표 어드민 키. 탈퇴 때 연결 끊기를 요청하고, 연결 끊기 알림의 인증 헤더와 비교한다.
+    # 비우면 연결 끊기는 요청하지 않고 실패로 기록하며(우리 쪽 삭제는 완료), 연결 끊기 알림은 모두 401로 거절한다
     admin-key: ${KAKAO_ADMIN_KEY:}
   jwt:
     # Access 토큰 HS256 서명 키. 32바이트 이상. 환경변수로만 넣는다 (인증 설계 06 비밀 값 관리)
