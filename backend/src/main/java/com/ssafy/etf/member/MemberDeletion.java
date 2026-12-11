@@ -1,5 +1,6 @@
 package com.ssafy.etf.member;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -52,12 +53,14 @@ public class MemberDeletion {
 	/**
 	 * 카카오 연결 끊기 알림(auth/12)으로 카카오 계정을 지운다. 카카오가 이미 연결을 끊었으므로 연결 끊기는 요청하지 않는다.
 	 * 회원 행을 잠근 채 찾고 지워, 같은 회원의 앱 안 탈퇴·다른 알림과 겹쳐도 한 번만 지운다.
+	 * 알림을 받은 뒤에 연결된 카카오 계정은 연결을 끊은 뒤 다시 가입한 계정이라 지우지 않는다. 처리가 늦어져도 새 계정을 지우지 않게 한다.
 	 *
-	 * @return 지웠으면 true. 없는 회원번호(이미 탈퇴함, 두 번째 알림 포함)면 false
+	 * @param linkedBefore 알림을 받은 시각. 이 시각 이전에 연결된 카카오 계정만 지운다
+	 * @return 지웠으면 true. 없는 회원번호(이미 탈퇴함, 두 번째 알림 포함)이거나 알림 뒤에 다시 가입한 계정이면 false
 	 */
 	@Transactional
-	public boolean deleteKakaoMember(String kakaoUserId) {
-		Long memberId = mapper.findKakaoMemberIdForUpdate(kakaoUserId);
+	public boolean deleteKakaoMember(String kakaoUserId, Instant linkedBefore) {
+		Long memberId = mapper.findKakaoMemberIdForUpdate(kakaoUserId, linkedBefore);
 		if (memberId == null) {
 			return false;
 		}

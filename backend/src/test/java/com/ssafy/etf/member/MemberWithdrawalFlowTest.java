@@ -2,9 +2,13 @@ package com.ssafy.etf.member;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.BDDMockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.Instant;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -13,13 +17,20 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.etf.auth.AccessTokenProvider;
 import com.ssafy.etf.auth.JwtProperties;
+import com.ssafy.etf.auth.KakaoProperties;
+import com.ssafy.etf.auth.KakaoUnlinkCallbackController;
+import com.ssafy.etf.auth.KakaoUnlinkCallbackService;
 import com.ssafy.etf.auth.KakaoUnlinkClient;
 import com.ssafy.etf.auth.LoginTokenService;
 import com.ssafy.etf.auth.LoginTokens;
@@ -276,7 +287,7 @@ class MemberWithdrawalFlowTest {
 		jdbc.update("INSERT INTO risk_profile_result VALUES (?, 'SAFE', '1년 안', '반도체', JSON_OBJECT(), 1, "
 			+ "CURRENT_TIMESTAMP(6), 1)", id);
 
-		assertThat(deletion.deleteKakaoMember("7400911")).isTrue();
+		assertThat(deletion.deleteKakaoMember("7400911", Instant.now())).isTrue();
 
 		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM member WHERE id = ?", Integer.class, id)).isZero();
 		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM social_account WHERE member_id = ?", Integer.class, id))
@@ -305,9 +316,9 @@ class MemberWithdrawalFlowTest {
 		long id = members.createKakaoMember(new NewKakaoMember("7400913", "두번알림", "v1"));
 		long other = members.createKakaoMember(new NewKakaoMember("7400914", "남는회원", "v1"));
 
-		assertThat(deletion.deleteKakaoMember("7400913")).isTrue();
-		assertThat(deletion.deleteKakaoMember("7400913")).isFalse();
-		assertThat(deletion.deleteKakaoMember("9999999")).isFalse();
+		assertThat(deletion.deleteKakaoMember("7400913", Instant.now())).isTrue();
+		assertThat(deletion.deleteKakaoMember("7400913", Instant.now())).isFalse();
+		assertThat(deletion.deleteKakaoMember("9999999", Instant.now())).isFalse();
 
 		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM member WHERE id = ?", Integer.class, id)).isZero();
 		assertThat(members.getMyInfo(other).nickname()).isEqualTo("남는회원");
@@ -320,7 +331,53 @@ class MemberWithdrawalFlowTest {
 		long id = members.createKakaoMember(new NewKakaoMember("7400915", "먼저탈퇴", "v1"));
 		withdrawal.withdraw(id, null);
 
-		assertThat(deletion.deleteKakaoMember("7400915")).isFalse();
+		assertThat(deletion.deleteKakaoMember("7400915", Instant.now())).isFalse();
+	}
+
+	@Test
+	@DisplayName("알림을 받은 뒤 같은 카카오 계정으로 다시 가입한 회원은 늦게 처리된 알림으로 지우지 않는다")
+	void keepsMemberLinkedAfterNoticeWasReceived() {
+		Instant receivedAt = Instant.now();
+		long rejoined = members.createKakaoMember(new NewKakaoMember("7400916", "다시가입함", "v1"));
+		// 다시 가입한 시각을 알림 뒤로 분명히 둔다(같은 마이크로초 반올림을 피한다)
+		jdbc.update("UPDATE social_account SET created_at = ? WHERE member_id = ?",
+			Timestamp.from(receivedAt.plusSeconds(1)), rejoined);
+
+		assertThat(deletion.deleteKakaoMember("7400916", receivedAt)).isFalse();
+
+		assertThat(members.getMyInfo(rejoined).nickname()).isEqualTo("다시가입함");
+	}
+
+	@Test
+	@DisplayName("카카오 형식의 POST 알림을 보내면 실제 DB에서 그 카카오 계정과 투자 성향 결과·Refresh 토큰이 지워진다")
+	void deletesKakaoMemberFromKakaoFormatRequest() throws Exception {
+		long id = members.createKakaoMember(new NewKakaoMember("7400917", "요청탈퇴", "v1"));
+		long other = members.createKakaoMember(new NewKakaoMember("7400918", "요청유지", "v1"));
+		LoginTokens browser = tokens.issue(id, MemberRole.USER);
+		jdbc.update("INSERT INTO risk_profile_result VALUES (?, 'SAFE', '1년 안', '반도체', JSON_OBJECT(), 1, "
+			+ "CURRENT_TIMESTAMP(6), 1)", id);
+		// 보안 필터 통과와 헤더 확인은 KakaoUnlinkCallbackTest가 본다. 여기서는 요청 형식부터 실제 삭제까지 잇는다.
+		// 새 DB 컨텍스트를 만들지 않으려고(테스트 MySQL 동시 연결 한도) 이 클래스 안에서 컨트롤러를 직접 올린다
+		var properties = new KakaoProperties("", "", "", "", "", "", "test-admin-key", "");
+		MockMvc mvc = MockMvcBuilders.standaloneSetup(new KakaoUnlinkCallbackController(
+			new KakaoUnlinkCallbackService(properties, deletion, Clock.systemUTC()))).build();
+
+		mvc.perform(
+			post("/api/v1/auth/kakao/unlink-callback").header(HttpHeaders.AUTHORIZATION, "KakaoAK test-admin-key")
+				.contentType(MediaType.APPLICATION_FORM_URLENCODED)
+				.content("app_id=1234&user_id=7400917&referrer_type=UNLINK_FROM_APPS"))
+			.andExpect(status().isOk());
+
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM member WHERE id = ?", Integer.class, id)).isZero();
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM social_account WHERE member_id = ?", Integer.class, id))
+			.isZero();
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM risk_profile_result WHERE member_id = ?", Integer.class,
+			id)).isZero();
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM refresh_token WHERE member_id = ?", Integer.class, id))
+			.isZero();
+		assertThatThrownBy(() -> tokens.refresh(browser.refreshToken())).isInstanceOf(BusinessException.class);
+		assertThat(members.getMyInfo(other).nickname()).isEqualTo("요청유지");
+		then(kakaoUnlink).shouldHaveNoInteractions();
 	}
 
 	@TestConfiguration(proxyBeanMethods = false)

@@ -2,6 +2,8 @@ package com.ssafy.etf.auth;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Clock;
+import java.time.Instant;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,12 +24,14 @@ public class KakaoUnlinkCallbackService {
 
 	private final byte[] expectedAuthorization;
 	private final MemberDeletion deletion;
+	private final Clock clock;
 
-	public KakaoUnlinkCallbackService(KakaoProperties properties, MemberDeletion deletion) {
+	public KakaoUnlinkCallbackService(KakaoProperties properties, MemberDeletion deletion, Clock clock) {
 		// 키를 비워 두면 어떤 요청도 카카오 알림으로 받지 않는다
 		this.expectedAuthorization = properties.adminKey().isBlank() ? null
 			: (PREFIX + properties.adminKey()).getBytes(StandardCharsets.UTF_8);
 		this.deletion = deletion;
+		this.clock = clock;
 	}
 
 	/**
@@ -36,6 +40,8 @@ public class KakaoUnlinkCallbackService {
 	 * @throws BusinessException 카카오가 보낸 요청이 아니면 {@code UNAUTHORIZED}. 이때는 아무것도 지우지 않는다
 	 */
 	public void handle(String authorization, String kakaoUserId) {
+		// 알림을 받은 시각. 이보다 뒤에 연결된(다시 가입한) 카카오 계정은 이 알림의 대상이 아니다
+		Instant receivedAt = clock.instant();
 		if (!fromKakao(authorization)) {
 			log.warn("카카오 연결 끊기 알림의 인증 헤더가 맞지 않아 거절했다");
 			throw new BusinessException(CommonErrorCode.UNAUTHORIZED, "카카오 연결 끊기 알림의 인증 정보가 올바르지 않습니다.");
@@ -45,7 +51,14 @@ public class KakaoUnlinkCallbackService {
 			log.warn("카카오 연결 끊기 알림에 회원번호가 없어 처리하지 않았다");
 			return;
 		}
-		boolean deleted = deletion.deleteKakaoMember(kakaoUserId);
+		boolean deleted;
+		try {
+			deleted = deletion.deleteKakaoMember(kakaoUserId, receivedAt);
+		} catch (RuntimeException ex) {
+			// 카카오는 이 알림을 다시 보내지 않는다. 사람이 찾아 지울 수 있게 회원번호를 남긴다(인증 설계 04)
+			log.error("카카오 연결 끊기 알림의 삭제에 실패했다. 사람이 확인해 지워야 한다. kakaoUserId={}", kakaoUserId, ex);
+			throw ex;
+		}
 		log.info("카카오 연결 끊기 알림을 처리했다. kakaoUserId={}, deleted={}", kakaoUserId, deleted);
 	}
 

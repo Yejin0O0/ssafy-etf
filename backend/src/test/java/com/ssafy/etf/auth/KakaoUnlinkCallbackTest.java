@@ -16,6 +16,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
+import com.ssafy.etf.global.config.ClockConfig;
 import com.ssafy.etf.member.MemberDeletion;
 import com.ssafy.etf.member.MemberRole;
 import com.ssafy.etf.support.ApiSliceTest;
@@ -25,7 +26,7 @@ import com.ssafy.etf.support.ApiSliceTest;
  * 국내 삭제 자체는 MemberWithdrawalFlowTest가 실제 DB로 확인한다. 실제 카카오 수신은 서버 이전 때 확인한다.
  */
 @ApiSliceTest(KakaoUnlinkCallbackController.class)
-@Import(KakaoUnlinkCallbackService.class)
+@Import({KakaoUnlinkCallbackService.class, ClockConfig.class})
 @EnableConfigurationProperties(KakaoProperties.class)
 @TestPropertySource(properties = "auth.kakao.admin-key=test-admin-key")
 class KakaoUnlinkCallbackTest {
@@ -42,10 +43,10 @@ class KakaoUnlinkCallbackTest {
 	@Test
 	@DisplayName("카카오가 POST form으로 보낸 알림은 200이고 그 회원번호의 카카오 계정을 지운다")
 	void deletesKakaoMemberOnPostNotice() throws Exception {
-		given(deletion.deleteKakaoMember("7400901")).willReturn(true);
+		given(deletion.deleteKakaoMember(eq("7400901"), any())).willReturn(true);
 		mvc.perform(kakaoNotice(post(CALLBACK)).header(HttpHeaders.AUTHORIZATION, KAKAO_AUTHORIZATION))
 			.andExpect(status().isOk());
-		then(deletion).should().deleteKakaoMember("7400901");
+		then(deletion).should().deleteKakaoMember(eq("7400901"), any());
 	}
 
 	@Test
@@ -54,18 +55,18 @@ class KakaoUnlinkCallbackTest {
 		mvc.perform(get(CALLBACK).queryParam("app_id", "1234").queryParam("user_id", "7400901")
 			.queryParam("referrer_type", "UNLINK_FROM_APPS").header(HttpHeaders.AUTHORIZATION, KAKAO_AUTHORIZATION))
 			.andExpect(status().isOk());
-		then(deletion).should().deleteKakaoMember("7400901");
+		then(deletion).should().deleteKakaoMember(eq("7400901"), any());
 	}
 
 	@Test
 	@DisplayName("같은 알림을 두 번 받거나 없는 회원번호여도 200이다")
 	void answersOkForRepeatedOrUnknownNotice() throws Exception {
-		given(deletion.deleteKakaoMember(anyString())).willReturn(false);
+		given(deletion.deleteKakaoMember(anyString(), any())).willReturn(false);
 		for (int i = 0; i < 2; i++) {
 			mvc.perform(kakaoNotice(post(CALLBACK)).header(HttpHeaders.AUTHORIZATION, KAKAO_AUTHORIZATION))
 				.andExpect(status().isOk());
 		}
-		then(deletion).should(times(2)).deleteKakaoMember("7400901");
+		then(deletion).should(times(2)).deleteKakaoMember(eq("7400901"), any());
 	}
 
 	@Test
