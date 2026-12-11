@@ -84,7 +84,8 @@ public record ProfileScore(int matchedConditions, int conditions) {
 	}
 
 	/**
-	 * I는 분배 주기 월·분기, G는 TR형(상품명에 앞뒤가 영문자가 아닌 'TR') 또는 반기·연·없음과 일치한다. 판단 불가와 정보 미확인({@code null})은 둘 다 불충족이다.
+	 * I는 분배 주기 월·분기, G는 TR형(상품명에 앞뒤가 영문자가 아닌 'TR') 또는 반기·연·없음과 일치한다. TR형은 분배금을 재투자하므로 분배 주기와
+	 * 상관없이 G와 일치한다. TR형이 아니면 판단 불가와 정보 미확인({@code null})은 I·G 모두 불충족이다.
 	 */
 	static boolean matchesPayout(String payout, DistributionFrequency frequency, String etfName) {
 		if ("I".equals(payout)) {
