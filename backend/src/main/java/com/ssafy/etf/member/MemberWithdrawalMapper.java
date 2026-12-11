@@ -4,7 +4,7 @@ import org.apache.ibatis.annotations.Mapper;
 
 @Mapper
 public interface MemberWithdrawalMapper {
-	WithdrawalAccount findEmailAccountForUpdate(long memberId);
+	WithdrawalAccount findAccountForUpdate(long memberId);
 
 	void deleteEmailVerification(String email);
 

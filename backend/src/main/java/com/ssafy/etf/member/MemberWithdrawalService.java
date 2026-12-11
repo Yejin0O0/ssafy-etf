@@ -1,35 +1,27 @@
 package com.ssafy.etf.member;
 
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-import com.ssafy.etf.global.exception.BusinessException;
+import com.ssafy.etf.auth.KakaoUnlinkClient;
 
-/** 이메일 계정 탈퇴. 카카오 unlink와 아직 없는 개인 데이터 저장소 연동은 후속 작업이다. */
+/**
+ * 회원 탈퇴 (MVP-A06). 국내 삭제를 커밋한 뒤 카카오 계정이면 카카오에 연결 끊기를 요청한다.
+ * 연결 끊기 실패는 국내 삭제를 되돌리지 않는다. 트랜잭션 밖에서 불러야 외부 요청이 커밋 뒤에 나간다.
+ */
 @Service
 public class MemberWithdrawalService {
-	private final MemberWithdrawalMapper mapper;
-	private final PasswordEncoder passwordEncoder;
+	private final MemberDeletion deletion;
+	private final KakaoUnlinkClient kakaoUnlink;
 
-	public MemberWithdrawalService(MemberWithdrawalMapper mapper, PasswordEncoder passwordEncoder) {
-		this.mapper = mapper;
-		this.passwordEncoder = passwordEncoder;
+	public MemberWithdrawalService(MemberDeletion deletion, KakaoUnlinkClient kakaoUnlink) {
+		this.deletion = deletion;
+		this.kakaoUnlink = kakaoUnlink;
 	}
 
-	@Transactional
+	/**
+	 * @param password 이메일 계정의 현재 비밀번호. 카카오 계정은 보지 않는다
+	 */
 	public void withdraw(long memberId, String password) {
-		WithdrawalAccount account = mapper.findEmailAccountForUpdate(memberId);
-		if (account == null) {
-			throw new BusinessException(MemberErrorCode.MEMBER_WITHDRAWAL_NOT_EMAIL_ACCOUNT,
-				"탈퇴할 이메일 계정을 확인할 수 없습니다.");
-		}
-		// 형식 검증(누락·길이)은 컨트롤러의 Bean Validation이 INVALID_INPUT으로 먼저 거절한다.
-		if (password == null || !passwordEncoder.matches(password, account.passwordHash())) {
-			throw new BusinessException(MemberErrorCode.MEMBER_WITHDRAWAL_PASSWORD_MISMATCH, "비밀번호가 맞지 않습니다.");
-		}
-		mapper.deleteEmailVerification(account.email());
-		mapper.deleteLoginFailure(account.email());
-		mapper.deleteMember(memberId);
+		deletion.withdraw(memberId, password).ifPresent(kakaoUserId -> kakaoUnlink.unlink(memberId, kakaoUserId));
 	}
 }

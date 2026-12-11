@@ -13,20 +13,23 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.etf.auth.AccessTokenProvider;
 import com.ssafy.etf.auth.JwtProperties;
+import com.ssafy.etf.auth.KakaoUnlinkClient;
 import com.ssafy.etf.auth.LoginTokenService;
 import com.ssafy.etf.auth.LoginTokens;
 import com.ssafy.etf.auth.MyBatisRefreshTokenStore;
 import com.ssafy.etf.global.config.PasswordEncoderConfig;
 import com.ssafy.etf.global.exception.BusinessException;
+import com.ssafy.etf.global.exception.CommonErrorCode;
 import com.ssafy.etf.support.DbTest;
 
 @DbTest
-@Import({MemberWithdrawalService.class, MemberService.class, LoginTokenService.class,
+@Import({MemberWithdrawalService.class, MemberDeletion.class, MemberService.class, LoginTokenService.class,
 	AccessTokenProvider.class, MyBatisRefreshTokenStore.class, PasswordEncoderConfig.class,
 	MemberWithdrawalFlowTest.Config.class})
 class MemberWithdrawalFlowTest {
@@ -38,6 +41,8 @@ class MemberWithdrawalFlowTest {
 	private LoginTokenService tokens;
 	@Autowired
 	private JdbcTemplate jdbc;
+	@MockitoBean
+	private KakaoUnlinkClient kakaoUnlink;
 
 	@Test
 	@DisplayName("탈퇴하면 양방향 팔로우와 토큰을 삭제하고 글·댓글과 다른 회원을 보존한다")
@@ -129,14 +134,40 @@ class MemberWithdrawalFlowTest {
 	}
 
 	@Test
-	@DisplayName("틀린 비밀번호와 카카오 계정은 삭제하지 않는다")
-	void wrongPasswordAndKakaoAccountArePreserved() {
+	@DisplayName("틀린 비밀번호와 비밀번호 누락은 이메일 계정을 삭제하지 않는다")
+	void wrongOrMissingPasswordPreservesEmailAccount() {
 		long id = members.createEmailMember(new NewEmailMember("keep@example.com", "secret123", "보존회원", "v1"));
-		long kakao = members.createKakaoMember(new NewKakaoMember("test-kakao", "카카오회원", "v1"));
+		LoginTokens browser = tokens.issue(id, MemberRole.USER);
 		assertThatThrownBy(() -> withdrawal.withdraw(id, "wrong123")).isInstanceOf(BusinessException.class);
-		assertThatThrownBy(() -> withdrawal.withdraw(kakao, "secret123")).isInstanceOf(BusinessException.class);
+		BusinessException missing = catchThrowableOfType(BusinessException.class, () -> withdrawal.withdraw(id, null));
+		assertThat(missing.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT);
 		assertThat(members.getMyInfo(id).email()).isEqualTo("keep@example.com");
-		assertThat(members.getMyInfo(kakao).loginType()).isEqualTo(LoginType.KAKAO);
+		assertThat(tokens.authenticate(browser.accessToken()).memberId()).isEqualTo(id);
+	}
+
+	@Test
+	@DisplayName("탈퇴하면 투자 성향 결과와 결과 이전 기록을 지우고 응답 로그는 사용자 ID만 비워 남긴다")
+	void deletesRiskProfileResultsAndAnonymizesResponseLog() {
+		long id = members.createEmailMember(new NewEmailMember("risk@example.com", "secret123", "성향회원", "v1"));
+		jdbc.update("INSERT INTO risk_profile_result VALUES (?, 'SAFE', '1년 안', '반도체', JSON_OBJECT(), 1, "
+			+ "CURRENT_TIMESTAMP(6), 1)", id);
+		jdbc.update("INSERT INTO risk_profile_guest_result VALUES ('11111111-1111-1111-1111-111111111111', 'SAFE', "
+			+ "'1년 안', '반도체', JSON_OBJECT(), 1, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6), ?, "
+			+ "CURRENT_TIMESTAMP(6))", id);
+		jdbc.update("INSERT INTO risk_profile_response_log (attempt_id, member_id, answers, profile_type, "
+			+ "investment_period, interest_topic, risk_limit, question_version, entry_path, created_at) "
+			+ "VALUES ('22222222-2222-2222-2222-222222222222', ?, JSON_OBJECT(), 'SAFE', '1년 안', '반도체', 2, 1, "
+			+ "'HOME', CURRENT_TIMESTAMP(6))", id);
+
+		withdrawal.withdraw(id, "secret123");
+
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM risk_profile_result WHERE member_id = ?", Integer.class,
+			id)).isZero();
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM risk_profile_guest_result "
+			+ "WHERE result_id = '11111111-1111-1111-1111-111111111111'", Integer.class)).isZero();
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM risk_profile_response_log "
+			+ "WHERE attempt_id = '22222222-2222-2222-2222-222222222222' AND member_id IS NULL "
+			+ "AND profile_type = 'SAFE'", Integer.class)).isEqualTo(1);
 	}
 
 	@Test
