@@ -17,8 +17,7 @@ public final class EtfEmbeddingText {
 	/** 임베딩에 쓰는 구성종목명 최대 개수 */
 	static final int MAX_HOLDINGS = 10;
 
-	private EtfEmbeddingText() {
-	}
+	private EtfEmbeddingText() {}
 
 	/**
 	 * 기초지수명 다음에 구성종목명을 받은 순서대로 놓고 줄바꿈으로 잇는다. 이름은 앞뒤 공백을 지우고, 빈 이름은 뺀다.

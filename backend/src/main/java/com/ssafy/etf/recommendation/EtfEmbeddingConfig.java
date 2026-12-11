@@ -6,5 +6,4 @@ import org.springframework.context.annotation.Configuration;
 /** 임베딩 API 설정을 읽는다 (ADR 0024). */
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(EtfEmbeddingProperties.class)
-public class EtfEmbeddingConfig {
-}
+public class EtfEmbeddingConfig {}
