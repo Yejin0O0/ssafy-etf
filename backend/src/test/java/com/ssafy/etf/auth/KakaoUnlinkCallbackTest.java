@@ -86,13 +86,14 @@ class KakaoUnlinkCallbackTest {
 	@Test
 	@DisplayName("헤더가 맞아도 회원번호가 없으면 아무것도 지우지 않고 200이다")
 	void ignoresNoticeWithoutUserId() throws Exception {
-		mvc.perform(post(CALLBACK).contentType(MediaType.APPLICATION_FORM_URLENCODED).param("app_id", "1234")
+		mvc.perform(post(CALLBACK).contentType(MediaType.APPLICATION_FORM_URLENCODED).content("app_id=1234")
 			.header(HttpHeaders.AUTHORIZATION, KAKAO_AUTHORIZATION)).andExpect(status().isOk());
 		then(deletion).shouldHaveNoInteractions();
 	}
 
+	/** 카카오가 POST로 보낼 때처럼 값을 form 본문에 담는다 */
 	private static MockHttpServletRequestBuilder kakaoNotice(MockHttpServletRequestBuilder request) {
-		return request.contentType(MediaType.APPLICATION_FORM_URLENCODED).param("app_id", "1234")
-			.param("user_id", "7400901").param("referrer_type", "UNLINK_FROM_APPS");
+		return request.contentType(MediaType.APPLICATION_FORM_URLENCODED)
+			.content("app_id=1234&user_id=7400901&referrer_type=UNLINK_FROM_APPS");
 	}
 }
