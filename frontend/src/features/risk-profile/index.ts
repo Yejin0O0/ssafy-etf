@@ -6,6 +6,13 @@ export {
   type ProfileTypeContent,
 } from './profileTypeContent'
 export { AXIS_LABELS } from './axisLabels'
+export {
+  buildSharePath,
+  readSharedResult,
+  toChannel,
+  type ShareChannel,
+  type SharedResult,
+} from './shareLink'
 export type {
   GuestRiskProfileResult,
   RiskProfileAxis,
