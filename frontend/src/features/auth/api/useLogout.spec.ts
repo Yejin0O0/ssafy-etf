@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent } from 'vue'
+import { defineComponent, h } from 'vue'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
-import { ApiError, http } from '@/shared/api'
+import { QueryClient, useQuery, VueQueryPlugin } from '@tanstack/vue-query'
+import { ApiError, http, syncQueriesWithAuth } from '@/shared/api'
 import { useAuthStore } from '../stores/useAuthStore'
 import {
   getAuthSessionRevision,
@@ -21,6 +21,11 @@ let wrapper: VueWrapper
 let queries: QueryClient
 let logout: ReturnType<typeof useLogout>
 let login: ReturnType<typeof useLogin>
+// 앱(main.ts)처럼 인증 세대 감시를 켠다. 캐시 정리를 확인하는 테스트만 켠다
+let stopSync: (() => void) | undefined
+function syncWithAuth() {
+  stopSync = syncQueriesWithAuth(queries, () => useAuthStore().generation)
+}
 beforeEach(() => {
   vi.stubGlobal('BroadcastChannel', undefined)
   const storage = new Map<string, string>()
@@ -46,6 +51,8 @@ beforeEach(() => {
   )
 })
 afterEach(() => {
+  stopSync?.()
+  stopSync = undefined
   useAuthStore().$dispose()
   wrapper.unmount()
   queries.clear()
@@ -56,6 +63,7 @@ afterEach(() => {
 
 describe('useLogout', () => {
   it('로그아웃 API를 재발급 없이 부르고, 회원 상태를 지운 뒤 메인 화면으로 간다', async () => {
+    syncWithAuth()
     const post = vi.spyOn(http, 'post').mockResolvedValue({ status: 204 })
     const auth = useAuthStore()
     const generation = auth.generation
@@ -71,6 +79,7 @@ describe('useLogout', () => {
   })
 
   it('서버 로그아웃이 실패해도 브라우저는 비회원 상태가 되고 메인 화면으로 간다', async () => {
+    syncWithAuth()
     vi.spyOn(http, 'post').mockRejectedValue(new ApiError(0, 'NETWORK_ERROR', []))
     const auth = useAuthStore()
 
@@ -306,23 +315,35 @@ describe('useLogout', () => {
     expect(push).not.toHaveBeenCalled()
   })
 
-  it('조회 취소를 기다리는 동안 새 로그인으로 바뀌면 새 캐시와 화면을 지킨다', async () => {
+  it('같은 화면에 남아 있는 공개 조회는 로그아웃 뒤 다시 불러와 표시한다', async () => {
+    syncWithAuth()
     vi.spyOn(http, 'post').mockResolvedValue({ status: 204 })
-    let finishCancel!: () => void
-    vi.spyOn(queries, 'cancelQueries').mockImplementation(
-      () =>
-        new Promise<void>((resolve) => {
-          finishCancel = resolve
-        }),
+    const responses: ((value: string) => void)[] = []
+    const home = mount(
+      defineComponent({
+        setup() {
+          const { data } = useQuery({
+            queryKey: ['etf', 'home-index'],
+            queryFn: () => new Promise<string>((resolve) => responses.push(resolve)),
+          })
+          return () => h('p', data.value ?? '불러오는 중')
+        },
+      }),
+      { global: { plugins: [[VueQueryPlugin, { queryClient: queries }]] } },
     )
-    const pending = logout.mutateAsync()
     await flushPromises()
-    useAuthStore().setAccessToken('new-account')
-    queries.setQueryData(['my-info', 2], { nickname: '새회원' })
-    finishCancel()
-    await pending
-    expect(queries.getQueryData(['my-info', 2])).toEqual({ nickname: '새회원' })
-    expect(push).not.toHaveBeenCalled()
+    responses[0]!('테스트ETF 지수 1')
+    await flushPromises()
+    expect(home.text()).toBe('테스트ETF 지수 1')
+
+    // 홈에서 로그아웃하면 같은 주소로 이동해 화면이 그대로 남는다. 다시 부른 조회는 로그아웃이 끝난 뒤 응답한다
+    await logout.mutateAsync()
+    await flushPromises()
+    responses.at(-1)!('테스트ETF 지수 2')
+    await flushPromises()
+
+    expect(home.text()).toBe('테스트ETF 지수 2')
+    home.unmount()
   })
 
   it('두 번 로그아웃해도 오류가 없다', async () => {
