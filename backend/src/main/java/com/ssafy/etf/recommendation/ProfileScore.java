@@ -14,6 +14,9 @@ import com.ssafy.etf.datacollect.DistributionFrequency;
  */
 public record ProfileScore(int matchedConditions, int conditions) {
 
+	/** 관심 분야에서 조건이 되지 않는 값 */
+	static final String ANY_INTEREST_TOPIC = "상관없음";
+
 	private static final int S_MIN_RISK_LEVEL = 4;
 	private static final Set<DistributionFrequency> INCOME = Set.of(DistributionFrequency.MONTHLY,
 		DistributionFrequency.QUARTERLY);
@@ -26,14 +29,16 @@ public record ProfileScore(int matchedConditions, int conditions) {
 	}
 
 	/**
-	 * 투자 기간과 위험 한도는 쓰지 않는다(위험 한도는 카드 안전 필터, 기간은 위험 한도에 반영돼 있다).
+	 * 조건은 흔들림·담는 방식·받는 방식 세 개이고, 관심 분야가 '상관없음'이 아니면 하나 더한다. 투자 기간과 위험 한도는 쓰지 않는다(위험 한도는 카드 안전 필터, 기간은 위험 한도에 반영돼 있다).
 	 */
 	public static ProfileScore calculate(RecommendationRiskProfile profile, ProfileScoreEtf etf) {
 		List<Boolean> results = new ArrayList<>();
 		results.add(matchesSwing(profile.swing(), etf.riskLevel()));
 		results.add(matchesBasket(profile.basket(), etf.isMarketRepresentative(), etf.themes()));
 		results.add(matchesPayout(profile.payout(), etf.distributionFrequency(), etf.etfName()));
-		results.add(matchesInterestTopic(profile.interestTopic(), etf.themes()));
+		if (!ANY_INTEREST_TOPIC.equals(profile.interestTopic())) {
+			results.add(matchesInterestTopic(profile.interestTopic(), etf.themes()));
+		}
 		int matched = (int)results.stream().filter(Boolean::booleanValue).count();
 		return new ProfileScore(matched, results.size());
 	}

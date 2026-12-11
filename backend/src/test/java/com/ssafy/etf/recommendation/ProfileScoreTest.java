@@ -81,6 +81,40 @@ class ProfileScoreTest {
 			.isEqualTo(ProfileScore.calculate(new RecommendationRiskProfile("D", "M", "I", "3년+", "상관없음", 1), etf));
 	}
 
+	@Test
+	@DisplayName("관심 분야가 상관없음이면 조건 세 개 중 충족한 비율이다")
+	void normalizesOverThreeConditions() {
+		ProfileScoreEtf etf = new ProfileScoreEtf("KODEX 200", 5, true, List.of(), DistributionFrequency.ANNUAL);
+
+		ProfileScore score = ProfileScore.calculate(profile("S", "M", "I", "상관없음", 3), etf);
+
+		assertThat(score).isEqualTo(new ProfileScore(2, 3));
+		assertThat(score.value()).isEqualTo(2.0 / 3);
+	}
+
+	@Test
+	@DisplayName("관심 분야가 있으면 조건 네 개 중 충족한 비율이다")
+	void normalizesOverFourConditions() {
+		ProfileScoreEtf etf = new ProfileScoreEtf("TIGER 반도체", 1, false, List.of("반도체"),
+			DistributionFrequency.QUARTERLY);
+
+		ProfileScore score = ProfileScore.calculate(profile("D", "T", "G", "반도체", 1), etf);
+
+		assertThat(score).isEqualTo(new ProfileScore(3, 4));
+		assertThat(score.value()).isEqualTo(0.75);
+	}
+
+	@Test
+	@DisplayName("모두 충족하면 1, 하나도 충족하지 않으면 0이다")
+	void scoreRangesFromZeroToOne() {
+		ProfileScoreEtf etf = new ProfileScoreEtf("KODEX 200", 6, true, List.of(), DistributionFrequency.MONTHLY);
+
+		assertThat(ProfileScore.calculate(profile("S", "M", "I", "상관없음", 3), etf).value()).isEqualTo(1.0);
+		assertThat(ProfileScore.calculate(profile("S", "T", "G", "반도체", 3),
+			new ProfileScoreEtf("KODEX 레버리지", 1, false, List.of(), DistributionFrequency.MONTHLY)).value())
+			.isEqualTo(0.0);
+	}
+
 	private static RecommendationRiskProfile profile(String swing, String basket, String payout,
 		String interestTopic, int riskLimit) {
 		return new RecommendationRiskProfile(swing, basket, payout, "1~3년", interestTopic, riskLimit);
