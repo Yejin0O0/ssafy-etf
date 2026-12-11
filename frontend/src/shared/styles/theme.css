@@ -137,6 +137,40 @@
     }
   }
 
+  /* 투자 스타일 결과 화면 등장(한 번). 그림 → 라벨 → 메모 칩 순서로 붙는다(목업 결과 화면) */
+  --animate-result-paper: result-paper 0.6s cubic-bezier(0.22, 0.8, 0.24, 1) both;
+  --animate-result-art: result-art 0.9s cubic-bezier(0.25, 1.4, 0.45, 1) 0.15s both;
+  --animate-result-tape: result-tape 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) 0.75s both;
+  --animate-result-chip: result-chip 0.45s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+
+  @keyframes result-paper {
+    from {
+      opacity: 0;
+      transform: scale(0.9) rotate(3deg);
+    }
+  }
+
+  @keyframes result-art {
+    from {
+      opacity: 0;
+      transform: scale(0.55) rotate(-8deg);
+    }
+  }
+
+  @keyframes result-tape {
+    from {
+      opacity: 0;
+      transform: rotate(-10deg) scale(1.4);
+    }
+  }
+
+  @keyframes result-chip {
+    from {
+      opacity: 0;
+      transform: scale(1.35);
+    }
+  }
+
   /* 화면 구간: 900px 이하가 모바일 */
   --breakpoint-desktop: 56.3125rem;
 }

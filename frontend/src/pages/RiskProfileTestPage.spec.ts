@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, h, watch } from 'vue'
+import { type Component, defineComponent, h, watch } from 'vue'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
@@ -7,12 +7,14 @@ import { createMemoryHistory, createRouter, RouterView, type Router } from 'vue-
 import { useAuthStore } from '@/features/auth'
 import {
   clearGuestResult,
+  clearMemberResult,
   readGuestResult,
   saveGuestResult,
   type GuestRiskProfileResult,
   type RiskProfileResultSubmitRequest,
 } from '@/features/risk-profile'
 import { ApiError, createAuthCanceledError, http, NetworkError } from '@/shared/api'
+import RiskProfileResultPage from './RiskProfileResultPage.vue'
 import RiskProfileTestPage from './RiskProfileTestPage.vue'
 
 // 받은 순서가 문항 ID 순서와 다르게 섞여 온다 (MVP-T02)
@@ -62,15 +64,16 @@ afterEach(() => {
   vi.unstubAllGlobals()
   clearGuestResult()
   sessionStorage.clear()
+  clearMemberResult()
   vi.restoreAllMocks()
 })
 
-async function mountPage() {
+async function mountPage(resultPage: Component = Blank) {
   router = createRouter({
     history: createMemoryHistory(),
     routes: [
       { path: '/test', component: RiskProfileTestPage },
-      { path: '/test/result', component: Blank },
+      { path: '/test/result', component: resultPage },
       { path: '/:other(.*)*', component: Blank },
     ],
   })
@@ -348,6 +351,35 @@ describe('제출 (MVP-T04 보충)', () => {
 
     expect(router.currentRoute.value.fullPath).toBe('/test/result?view=account')
     expect(readGuestResult()).toEqual(GUEST_RESULT)
+  })
+})
+
+describe('결과 페이지로 이어서 (MVP-T05)', () => {
+  it('로그인한 회원이 제출하면 결과 페이지에 방금 결과가 나오고, 탭에 비회원 결과가 생기지 않는다', async () => {
+    useAuthStore().setAccessToken('test-access')
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    vi.spyOn(http, 'post').mockResolvedValue({ data: MEMBER_RESULT })
+    await mountPage(RiskProfileResultPage)
+    await runTest()
+
+    expect(router.currentRoute.value.fullPath).toBe('/test/result?view=account')
+    expect(wrapper.get('[data-testid="result-type-name"]').text()).toBe('차곡차곡 수집가')
+    expect(readGuestResult()).toBeNull()
+  })
+
+  it('결과 페이지에서 [다시 하기]를 누르면 시작 화면으로 가고, 다음 제출은 새 시도 ID다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    const post = vi.spyOn(http, 'post').mockResolvedValue({ data: GUEST_RESULT })
+    await mountPage(RiskProfileResultPage)
+    await runTest()
+
+    await wrapper.get('[data-testid="result-restart"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="test-start"]').exists()).toBe(true)
+    await runTest()
+
+    const [first, second] = bodies(post)
+    expect(second!.attemptId).not.toBe(first!.attemptId)
   })
 })
 
