@@ -242,6 +242,22 @@ describe('탈퇴 응답을 받지 못하면 내 정보를 다시 조회해 상�
     expect(auth.isLoggedIn).toBe(false)
     expect(wrapper.emitted('withdrawn')).toHaveLength(1)
   })
+  it('재발급 뒤 다시 보낸 탈퇴 요청이 타임아웃돼도 다시 조회해 탈퇴된 것으로 정리한다', async () => {
+    const { withAuthSessionLock } = await import('../api/authSession')
+    vi.spyOn(useAuthStore(), 'refresh').mockImplementation(() =>
+      withAuthSessionLock(async () => 'refreshed'),
+    )
+    const remove = vi
+      .spyOn(http, 'delete')
+      .mockRejectedValueOnce(new ApiError(401, 'AUTH_TOKEN_EXPIRED', []))
+      .mockRejectedValue(new NetworkError('timeout'))
+    vi.spyOn(http, 'get').mockRejectedValue(new ApiError(401, 'AUTH_TOKEN_INVALID', []))
+    await open()
+    await submit()
+    expect(remove).toHaveBeenCalledTimes(2)
+    expect(useAuthStore().isLoggedIn).toBe(false)
+    expect(wrapper.emitted('withdrawn')).toHaveLength(1)
+  })
   it('다시 조회 중 재발급이 AUTH_REFRESH_INVALID로 실패하면 탈퇴 완료 없이 로그아웃한다', async () => {
     vi.spyOn(http, 'delete').mockRejectedValue(new NetworkError('offline'))
     vi.spyOn(http, 'get').mockRejectedValue(new ApiError(401, 'AUTH_REFRESH_INVALID', []))
