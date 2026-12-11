@@ -6,6 +6,7 @@ import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createMemoryHistory, createRouter, RouterView, type Router } from 'vue-router'
 import { useAuthStore } from '@/features/auth'
 import {
+  clearGuestResult,
   readGuestResult,
   saveGuestResult,
   type GuestRiskProfileResult,
@@ -59,6 +60,7 @@ afterEach(() => {
   wrapper?.unmount()
   queries.clear()
   vi.unstubAllGlobals()
+  clearGuestResult()
   sessionStorage.clear()
   vi.restoreAllMocks()
 })
@@ -447,7 +449,7 @@ describe('제출 예외', () => {
     expect(post).toHaveBeenCalledTimes(1)
   })
 
-  it('탭에 결과를 남기지 못해도 결과 화면으로 간다', async () => {
+  it('탭에 결과를 남기지 못해도 결과 화면으로 가고, 이 화면에서는 방금 결과를 읽을 수 있다', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     // jsdom의 sessionStorage는 속성 대입을 저장 값으로 받아 spyOn이 먹지 않는다. 통째로 바꾼다
     const setItem = vi.fn<(key: string, value: string) => void>(() => {
@@ -465,6 +467,7 @@ describe('제출 예외', () => {
     await runTest()
 
     expect(setItem).toHaveBeenCalled()
+    expect(readGuestResult()?.resultId).toBe(GUEST_RESULT.resultId)
     expect(router.currentRoute.value.fullPath).toBe('/test/result')
   })
 

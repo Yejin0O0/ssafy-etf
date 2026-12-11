@@ -16,7 +16,10 @@ const result: GuestRiskProfileResult = {
   ],
 }
 
-afterEach(() => sessionStorage.clear())
+afterEach(() => {
+  clearGuestResult()
+  sessionStorage.clear()
+})
 
 describe('비회원 결과 보관 (ADR 0018)', () => {
   it('저장한 결과와 resultId를 같은 탭에서 그대로 읽는다', () => {
@@ -57,7 +60,7 @@ describe('비회원 결과 보관 (ADR 0018)', () => {
     vi.unstubAllGlobals()
   })
 
-  it('새 결과를 저장하지 못하면 이전 결과도 읽히지 않는다', () => {
+  it('새 결과를 탭 저장소에 쓰지 못해도 이 화면에서는 이전 결과가 아닌 새 결과를 읽는다', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const store = new Map<string, string>()
     let full = false
@@ -72,10 +75,9 @@ describe('비회원 결과 보관 (ADR 0018)', () => {
     saveGuestResult(result)
     full = true
 
-    expect(() =>
-      saveGuestResult({ ...result, resultId: '00000000-0000-4000-8000-00000000000b' }),
-    ).toThrow('가득 참')
-    expect(readGuestResult()).toBeNull()
+    const newer = { ...result, resultId: '00000000-0000-4000-8000-00000000000b' }
+    expect(() => saveGuestResult(newer)).toThrow('가득 참')
+    expect(readGuestResult()).toEqual(newer)
     vi.unstubAllGlobals()
   })
 })

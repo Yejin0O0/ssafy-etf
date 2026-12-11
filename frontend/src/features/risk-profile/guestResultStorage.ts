@@ -4,13 +4,20 @@ import type { GuestRiskProfileResult } from './types'
 // 결과 페이지(MVP-T05), 로그인 뒤 저장 선택(MVP-T12), 비회원 AI 추천 카드가 이 모듈을 읽는다
 const STORAGE_KEY = 'riskProfile.guestResult'
 
-// 이전 결과를 먼저 지운다. 새 결과를 쓰지 못해도 이전 결과가 방금 결과처럼 읽히지 않는다
+// 이 페이지에서 마지막으로 저장한 결과. 탭 저장소에 쓰지 못해도(막힘·가득 참) 새로고침 전까지는
+// 결과 화면이 방금 결과를 읽는다. 새로고침하면 사라진다
+let latest: GuestRiskProfileResult | null = null
+
+// 탭 저장소의 이전 결과는 먼저 지운다. 새 결과를 쓰지 못한 채 새로고침해도 이전 결과가 방금 결과처럼 읽히지 않는다.
+// 쓰기에 실패하면 던진다
 export function saveGuestResult(result: GuestRiskProfileResult) {
+  latest = result
   sessionStorage.removeItem(STORAGE_KEY)
   sessionStorage.setItem(STORAGE_KEY, JSON.stringify(result))
 }
 
 export function readGuestResult(): GuestRiskProfileResult | null {
+  if (latest) return latest
   // 저장소가 막혔거나 값이 깨졌으면 결과가 없는 것으로 본다
   try {
     const raw = sessionStorage.getItem(STORAGE_KEY)
@@ -24,6 +31,7 @@ export function readGuestResult(): GuestRiskProfileResult | null {
 }
 
 export function clearGuestResult() {
+  latest = null
   try {
     sessionStorage.removeItem(STORAGE_KEY)
   } catch (error) {

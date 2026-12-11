@@ -39,7 +39,7 @@ function toSubmitFailure(error: unknown): SubmitFailure {
   return { action: 'restart', message: RESTART_MESSAGE }
 }
 
-// 탭에 남기지 못해도(저장소 막힘·가득 참) 결과 화면으로는 간다. 그 결과는 이 탭에서 다시 볼 수 없다
+// 탭 저장소에 남기지 못해도(막힘·가득 참) 결과 화면으로 간다. 결과 화면은 새로고침 전까지 방금 결과를 읽는다
 function keepGuestResult(result: GuestRiskProfileResult) {
   try {
     saveGuestResult(result)
