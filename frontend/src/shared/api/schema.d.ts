@@ -799,10 +799,10 @@ export interface components {
              */
             entryPath?: "home" | "share" | null;
             /**
-             * @description 유입 채널. 공유 링크의 ref이고 test_start·share_view에서 쓴다. 없거나 모르는 값이면 생략
-             * @enum {string|null}
+             * @description 유입 채널. 공유 링크의 ref(share·copy)를 그대로 보낸다. test_start·share_view에서 쓰고, 그 밖의 값은 없음으로 남긴다(공유 화면 조회는 전체 집계에만 든다)
+             * @example share
              */
-            channel?: "share" | "copy" | null;
+            channel?: string | null;
             /**
              * @description 공유 방식(공유창 share, 링크 복사 copy). share_click에 필수
              * @enum {string|null}
