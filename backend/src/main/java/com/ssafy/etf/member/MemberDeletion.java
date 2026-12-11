@@ -49,6 +49,22 @@ public class MemberDeletion {
 		return Optional.ofNullable(account.kakaoUserId());
 	}
 
+	/**
+	 * 카카오 연결 끊기 알림(auth/12)으로 카카오 계정을 지운다. 카카오가 이미 연결을 끊었으므로 연결 끊기는 요청하지 않는다.
+	 * 회원 행을 잠근 채 찾고 지워, 같은 회원의 앱 안 탈퇴·다른 알림과 겹쳐도 한 번만 지운다.
+	 *
+	 * @return 지웠으면 true. 없는 회원번호(이미 탈퇴함, 두 번째 알림 포함)면 false
+	 */
+	@Transactional
+	public boolean deleteKakaoMember(String kakaoUserId) {
+		Long memberId = mapper.findKakaoMemberIdForUpdate(kakaoUserId);
+		if (memberId == null) {
+			return false;
+		}
+		mapper.deleteMember(memberId);
+		return true;
+	}
+
 	private void verifyPassword(WithdrawalAccount account, String password) {
 		// 길이 상한은 컨트롤러의 Bean Validation이 INVALID_INPUT으로 먼저 거절한다
 		if (password == null || password.isBlank()) {

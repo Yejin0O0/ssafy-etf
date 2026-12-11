@@ -6,6 +6,8 @@ import org.apache.ibatis.annotations.Mapper;
 public interface MemberWithdrawalMapper {
 	WithdrawalAccount findAccountForUpdate(long memberId);
 
+	Long findKakaoMemberIdForUpdate(String kakaoUserId);
+
 	void deleteEmailVerification(String email);
 
 	void deleteLoginFailure(String email);

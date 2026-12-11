@@ -39,6 +39,8 @@ class MemberWithdrawalFlowTest {
 	@Autowired
 	private MemberWithdrawalService withdrawal;
 	@Autowired
+	private MemberDeletion deletion;
+	@Autowired
 	private LoginTokenService tokens;
 	@Autowired
 	private JdbcTemplate jdbc;
@@ -257,6 +259,68 @@ class MemberWithdrawalFlowTest {
 			jdbc.execute("DROP TABLE kakao_withdrawal_delete_blocker");
 			withdrawal.withdraw(id, null);
 		}
+	}
+
+	@Test
+	@DisplayName("카카오 연결 끊기 알림을 받으면 그 카카오 계정과 테스트 결과·관심 ETF·Refresh 토큰을 지우고 연결 끊기는 요청하지 않는다")
+	void deletesKakaoMemberOnUnlinkNotice() {
+		long id = members.createKakaoMember(new NewKakaoMember("7400911", "알림탈퇴", "v1"));
+		long other = members.createKakaoMember(new NewKakaoMember("7400912", "알림유지", "v1"));
+		LoginTokens browserA = tokens.issue(id, MemberRole.USER);
+		LoginTokens browserB = tokens.issue(id, MemberRole.USER);
+		LoginTokens otherBrowser = tokens.issue(other, MemberRole.USER);
+		jdbc.update("INSERT INTO etf (ticker, name, listing_status, created_at, updated_at) "
+			+ "VALUES ('A12345', '알림테스트ETF', 'LISTED', CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))");
+		jdbc.update("INSERT INTO interest_etf VALUES (?, 'A12345', CURRENT_TIMESTAMP(6)), "
+			+ "(?, 'A12345', CURRENT_TIMESTAMP(6))", id, other);
+		jdbc.update("INSERT INTO risk_profile_result VALUES (?, 'SAFE', '1년 안', '반도체', JSON_OBJECT(), 1, "
+			+ "CURRENT_TIMESTAMP(6), 1)", id);
+
+		assertThat(deletion.deleteKakaoMember("7400911")).isTrue();
+
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM member WHERE id = ?", Integer.class, id)).isZero();
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM social_account WHERE member_id = ?", Integer.class, id))
+			.isZero();
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM risk_profile_result WHERE member_id = ?", Integer.class,
+			id)).isZero();
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM interest_etf WHERE member_id = ?", Integer.class, id))
+			.isZero();
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM login_session WHERE member_id = ?", Integer.class, id))
+			.isZero();
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM refresh_token WHERE member_id = ?", Integer.class, id))
+			.isZero();
+		for (LoginTokens old : new LoginTokens[] {browserA, browserB}) {
+			assertThatThrownBy(() -> tokens.authenticate(old.accessToken())).isInstanceOf(BusinessException.class);
+			assertThatThrownBy(() -> tokens.refresh(old.refreshToken())).isInstanceOf(BusinessException.class);
+		}
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM interest_etf WHERE member_id = ?", Integer.class,
+			other)).isEqualTo(1);
+		assertThat(tokens.authenticate(otherBrowser.accessToken()).memberId()).isEqualTo(other);
+		then(kakaoUnlink).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("같은 연결 끊기 알림을 두 번 받거나 없는 회원번호면 오류 없이 아무것도 지우지 않는다")
+	void ignoresRepeatedOrUnknownUnlinkNotice() {
+		long id = members.createKakaoMember(new NewKakaoMember("7400913", "두번알림", "v1"));
+		long other = members.createKakaoMember(new NewKakaoMember("7400914", "남는회원", "v1"));
+
+		assertThat(deletion.deleteKakaoMember("7400913")).isTrue();
+		assertThat(deletion.deleteKakaoMember("7400913")).isFalse();
+		assertThat(deletion.deleteKakaoMember("9999999")).isFalse();
+
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM member WHERE id = ?", Integer.class, id)).isZero();
+		assertThat(members.getMyInfo(other).nickname()).isEqualTo("남는회원");
+		then(kakaoUnlink).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("앱 안에서 먼저 탈퇴한 카카오 회원의 연결 끊기 알림은 오류 없이 끝난다")
+	void ignoresUnlinkNoticeAfterInAppWithdrawal() {
+		long id = members.createKakaoMember(new NewKakaoMember("7400915", "먼저탈퇴", "v1"));
+		withdrawal.withdraw(id, null);
+
+		assertThat(deletion.deleteKakaoMember("7400915")).isFalse();
 	}
 
 	@TestConfiguration(proxyBeanMethods = false)
