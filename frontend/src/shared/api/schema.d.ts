@@ -466,7 +466,7 @@ export interface paths {
         post?: never;
         /**
          * 이메일 회원 탈퇴
-         * @description 현재 비밀번호를 확인해 계정과 구현된 연관 데이터를 삭제한다. 카카오 계정은 지원하지 않는다. 모든 로그인 토큰은 이후 인증 요청부터 거부된다.
+         * @description 현재 비밀번호를 확인해 계정과 구현된 연관 데이터를 삭제한다. 카카오 계정은 지원하지 않는다. 모든 로그인 토큰은 이후 인증 요청부터 거부된다. Refresh 쿠키는 만료시키지 않는다(다른 탭이 다른 계정으로 바꿨을 수 있다). 남은 쿠키의 재발급은 AUTH_REFRESH_INVALID다.
          */
         delete: operations["withdraw"];
         options?: never;
@@ -2227,7 +2227,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 삭제 완료. Refresh 쿠키 만료 */
+            /** @description 삭제 완료 */
             204: {
                 headers: {
                     [name: string]: unknown;

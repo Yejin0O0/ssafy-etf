@@ -1,6 +1,5 @@
 package com.ssafy.etf.auth;
 
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -27,9 +26,10 @@ public class WithdrawalController {
 	}
 
 	@Operation(summary = "이메일 회원 탈퇴", description = "현재 비밀번호를 확인해 계정과 구현된 연관 데이터를 삭제한다. "
-		+ "카카오 계정은 지원하지 않는다. 모든 로그인 토큰은 이후 인증 요청부터 거부된다.")
+		+ "카카오 계정은 지원하지 않는다. 모든 로그인 토큰은 이후 인증 요청부터 거부된다. "
+		+ "Refresh 쿠키는 만료시키지 않는다(다른 탭이 다른 계정으로 바꿨을 수 있다). 남은 쿠키의 재발급은 AUTH_REFRESH_INVALID다.")
 	@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
-	@ApiResponse(responseCode = "204", description = "삭제 완료. Refresh 쿠키 만료")
+	@ApiResponse(responseCode = "204", description = "삭제 완료")
 	@ApiResponse(responseCode = "400", description = "MEMBER_WITHDRAWAL_PASSWORD_MISMATCH(비밀번호 불일치), "
 		+ "MEMBER_WITHDRAWAL_NOT_EMAIL_ACCOUNT(이메일 계정 아님), INVALID_INPUT(비밀번호 누락·길이 초과), MALFORMED_REQUEST")
 	@ApiResponse(responseCode = "401", description = "UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID")
@@ -42,7 +42,8 @@ public class WithdrawalController {
 		@RequestBody
 		WithdrawalRequest request) {
 		service.withdraw(member.memberId(), request.password());
-		return ResponseEntity.noContent()
-			.header(HttpHeaders.SET_COOKIE, RefreshTokenCookie.expired().toString()).build();
+		// Refresh 쿠키(Path=/api/v1/auth)는 이 요청에 실리지 않아 누구의 쿠키인지 모른다.
+		// 다른 탭의 다른 계정 쿠키를 지우지 않게 만료시키지 않는다 (#132)
+		return ResponseEntity.noContent().build();
 	}
 }
