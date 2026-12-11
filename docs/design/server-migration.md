@@ -25,6 +25,9 @@
 - [ ] 도메인을 정하고 Nginx에 HTTPS 인증서를 붙인다.
 - [ ] 환경변수(카카오 리다이렉트, FE 주소, 비밀 값)를 서버 값으로 넣는다. 비밀 값은 [auth.md](auth.md) 06 '비밀 값 관리'를 따른다.
 
+- [ ] Nginx 설정을 만들 때 `/share/{code}`를 Spring Boot로 넘긴다([architecture.md](architecture.md)). 2026-12-11 현재 저장소에 Nginx·compose 설정이 없다(#134에서 확인).
+- [ ] 환경변수 `SHARE_BASE_URL`(공유 링크 미리보기의 FE 주소)을 서버 주소로 넣는다. 비우면 `PASSWORD_RESET_LINK_BASE_URL`을 쓴다.
+
 ### 접근 제한
 
 - [ ] 팀원·평가자만 접속하게 하는 방식을 정한다(예: IP 허용 목록, 팀 전용 VPN. Nginx 기본 인증은 JWT `Authorization` 헤더와 충돌해 제외했다, [ADR 0007](../adr/0007-single-server-docker-compose.md)). 데이터 제공처가 허용한 범위(지정된 인원에게 시연)를 넘지 않아야 한다([sources.md](../data/sources.md) 이용 범위).
@@ -50,4 +53,5 @@
 
 ## 변경 이력
 
+- 2026-12-11: Nginx `/share` 프록시와 `SHARE_BASE_URL` 확인 항목을 더했다(#134).
 - 2026-12-06: 작성. ADR 0007·auth·architecture·미결 목록 B에 흩어진 서버 이전 항목을 모았다.
