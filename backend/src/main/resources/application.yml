@@ -55,4 +55,6 @@ etf:
   embedding:
     base-url: ${GMS_BASE_URL:}
     model: ${EMBEDDING_MODEL:text-embedding-3-small}
+    # 모델이 돌려주는 벡터 차원. 모델을 바꾸면 함께 바꾼다
+    dimensions: ${EMBEDDING_DIMENSIONS:1536}
     api-key: ${GMS_API_KEY:}

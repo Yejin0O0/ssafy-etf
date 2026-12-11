@@ -8,14 +8,18 @@ import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
 /**
  * 같은 테마 ETF의 임베딩 유사도가 다른 테마보다 높은지 실제 모델로 확인한다 (MVP-L09 수용 기준, ADR 0024 "한국어 품질 확인").
  * <p>
- * 외부 API를 부르므로 기본 테스트(CI 포함)에서는 건너뛴다(BE 컨벤션 8절). 환경변수 {@code GMS_BASE_URL}과 {@code GMS_API_KEY}를 줄 때만 돈다.
- * 실행: {@code GMS_BASE_URL=... GMS_API_KEY=... ./mvnw test -Dtest=GmsEmbeddingThemeSimilarityTest}.
+ * 외부 API를 부르므로 기본 테스트(CI 포함)에서는 건너뛴다(BE 컨벤션 8절). 시스템 속성 {@code gms.live-test=true}로 실행을 고르고, 환경변수
+ * {@code GMS_BASE_URL}과 {@code GMS_API_KEY}를 줄 때만 돈다. 환경변수만 있어서는 돌지 않는다.
+ * 실행: {@code GMS_BASE_URL=... GMS_API_KEY=... ./mvnw test -Dtest=GmsEmbeddingThemeSimilarityTest -Dgms.live-test=true}.
+ * API 반환 값과 그로 계산한 유사도 값은 출력하지 않는다.
  * 입력은 공개된 지수명·종목명이고 수치는 넣지 않는다.
  */
+@EnabledIfSystemProperty(named = "gms.live-test", matches = "true")
 @EnabledIfEnvironmentVariable(named = "GMS_BASE_URL", matches = ".+")
 @EnabledIfEnvironmentVariable(named = "GMS_API_KEY", matches = ".+")
 class GmsEmbeddingThemeSimilarityTest {
@@ -35,6 +39,7 @@ class GmsEmbeddingThemeSimilarityTest {
 		EmbeddingClient client = new GmsEmbeddingClient(new EtfEmbeddingProperties(
 			System.getenv("GMS_BASE_URL"),
 			Optional.ofNullable(System.getenv("EMBEDDING_MODEL")).orElse("text-embedding-3-small"),
+			Optional.ofNullable(System.getenv("EMBEDDING_DIMENSIONS")).map(Integer::parseInt).orElse(1536),
 			System.getenv("GMS_API_KEY")));
 		float[] semiA = client.embed(SEMICONDUCTOR_A);
 		float[] semiB = client.embed(SEMICONDUCTOR_B);
@@ -44,8 +49,6 @@ class GmsEmbeddingThemeSimilarityTest {
 		double sameTheme = cosine(semiA, semiB);
 		double toBank = cosine(semiA, bank);
 		double toHealthcare = cosine(semiA, healthcare);
-		System.out.printf("코사인 유사도 반도체-반도체=%.4f, 반도체-은행=%.4f, 반도체-헬스케어=%.4f%n", sameTheme, toBank,
-			toHealthcare);
 
 		assertThat(sameTheme).isGreaterThan(toBank).isGreaterThan(toHealthcare);
 	}

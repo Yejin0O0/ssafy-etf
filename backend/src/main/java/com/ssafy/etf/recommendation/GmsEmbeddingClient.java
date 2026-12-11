@@ -27,6 +27,7 @@ public class GmsEmbeddingClient implements EmbeddingClient {
 	private static final Set<String> LOOPBACK_HOSTS = Set.of("localhost", "127.0.0.1", "[::1]");
 
 	private final String model;
+	private final int dimensions;
 	private final String apiKey;
 	private final String embeddingsUri;
 	private final String addressProblem;
@@ -34,6 +35,7 @@ public class GmsEmbeddingClient implements EmbeddingClient {
 
 	public GmsEmbeddingClient(EtfEmbeddingProperties properties) {
 		this.model = properties.model();
+		this.dimensions = properties.dimensions();
 		this.apiKey = properties.apiKey();
 		this.embeddingsUri = isBlank(properties.baseUrl()) ? null
 			: properties.baseUrl().strip().replaceAll("/+$", "") + "/embeddings";
@@ -70,6 +72,10 @@ public class GmsEmbeddingClient implements EmbeddingClient {
 			: result.data().getFirst();
 		if (first == null || first.embedding() == null || first.embedding().length == 0) {
 			throw new EmbeddingFailedException("임베딩 API 응답에 벡터가 없다");
+		}
+		if (first.embedding().length != dimensions) {
+			throw new EmbeddingFailedException(
+				"임베딩 차원이 다르다 expected=" + dimensions + ", actual=" + first.embedding().length);
 		}
 		return first.embedding();
 	}

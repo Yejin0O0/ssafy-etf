@@ -10,16 +10,18 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param baseUrl OpenAI 호환 API 주소. {@code /embeddings}를 붙여 부른다. HTTPS만 쓴다(같은 PC 주소만 HTTP 허용). 비어 있거나
  *        조건에 맞지 않으면 호출하지 않고 실패로 처리한다
  * @param model 임베딩 모델. 저장한 벡터에 함께 적는다
+ * @param dimensions 모델이 돌려주는 벡터 차원. 다르면 실패로 처리해 기존 임베딩을 덮어쓰지 않는다. 모델을 바꾸면 함께 바꾼다
  * @param apiKey API 키. 비어 있으면 호출하지 않고 실패로 처리한다
  */
 @ConfigurationProperties("etf.embedding")
 public record EtfEmbeddingProperties(
 	@DefaultValue("") String baseUrl,
 	@DefaultValue("text-embedding-3-small") String model,
+	@DefaultValue("1536") int dimensions,
 	@DefaultValue("") String apiKey) {
 
 	@Override
 	public String toString() {
-		return "EtfEmbeddingProperties[model=" + model + "]";
+		return "EtfEmbeddingProperties[model=" + model + ", dimensions=" + dimensions + "]";
 	}
 }

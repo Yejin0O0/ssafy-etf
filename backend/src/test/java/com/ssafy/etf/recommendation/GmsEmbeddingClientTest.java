@@ -34,7 +34,8 @@ class GmsEmbeddingClientTest {
 	}
 
 	private static GmsEmbeddingClient client(String apiKey, String baseUrl) {
-		return new GmsEmbeddingClient(new EtfEmbeddingProperties(baseUrl, "text-embedding-3-small", apiKey));
+		// 가짜 서버는 3차원 벡터를 돌려준다
+		return new GmsEmbeddingClient(new EtfEmbeddingProperties(baseUrl, "text-embedding-3-small", 3, apiKey));
 	}
 
 	@Test
@@ -103,6 +104,16 @@ class GmsEmbeddingClientTest {
 	}
 
 	@Test
+	@DisplayName("응답 벡터의 차원이 설정과 다르면 예외를 던진다. 잘못된 벡터로 기존 임베딩을 덮어쓰지 않게 한다")
+	void throwsWhenDimensionDiffers() {
+		GMS.respondWith("{\"object\":\"list\",\"data\":[{\"embedding\":[0.25,-0.5]}]}");
+
+		assertThatThrownBy(() -> client(API_KEY, GMS.url()).embed("더미전자"))
+			.isInstanceOf(EmbeddingFailedException.class)
+			.hasMessageContaining("expected=3", "actual=2");
+	}
+
+	@Test
 	@DisplayName("API에 연결하지 못하면 예외를 던진다")
 	void throwsWhenUnreachable() {
 		assertThatThrownBy(() -> client(API_KEY, "http://127.0.0.1:1/v1").embed("더미전자"))
@@ -133,7 +144,8 @@ class GmsEmbeddingClientTest {
 	@Test
 	@DisplayName("설정 문자열에 API 키와 API 주소가 나오지 않는다")
 	void propertiesToStringHidesApiKeyAndBaseUrl() {
-		assertThat(new EtfEmbeddingProperties(GMS.url(), "m", API_KEY).toString()).doesNotContain(API_KEY, GMS.url());
+		assertThat(new EtfEmbeddingProperties(GMS.url(), "m", 3, API_KEY).toString()).doesNotContain(API_KEY,
+			GMS.url());
 	}
 
 	@Test
