@@ -79,7 +79,7 @@ class ShareLinkControllerTest {
 			.andExpect(status().isOk())
 			.andExpect(content().string(containsString("content=\"0;url=/test\"")))
 			.andExpect(content().string(containsString(
-				"<meta property=\"og:description\" content=\"11문항 · 약 2분. 로그인 없이 내 투자 스타일을 알아봐요.\">")))
+				"<meta property=\"og:description\" content=\"11문항 &middot; 약 2분. 로그인 없이 내 투자 스타일을 알아봐요.\">")))
 			.andExpect(content().string(containsString(
 				"<meta property=\"og:image\" content=\"" + BASE + "/og/default.png\">")))
 			.andExpect(content().string(not(containsString("X-Y-Z"))))

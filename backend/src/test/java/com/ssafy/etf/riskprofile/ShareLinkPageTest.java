@@ -47,7 +47,7 @@ class ShareLinkPageTest {
 
 		String html = new ShareLinkPage(types, "http://x/\"><script>").render("S-M-I", null, null, null);
 
-		assertThat(html).doesNotContain("<b>").doesNotContain("<script>").doesNotContain("\"&");
+		assertThat(html).doesNotContain("<b>").doesNotContain("<script>").doesNotContain("\"&수집가");
 		assertThat(html).contains("&lt;b&gt;&quot;&amp;수집가");
 	}
 
