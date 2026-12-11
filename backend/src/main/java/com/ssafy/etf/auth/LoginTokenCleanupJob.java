@@ -1,13 +1,15 @@
 package com.ssafy.etf.auth;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
  * 하루 한 번 만료된 Refresh 토큰과 다 쓴 로그인 묶음(인증 설계 03), 오래된 로그인 실패 기록(ERD 1. 인증),
- * 만료된 이메일 인증 기록과 비밀번호 재설정 링크(ERD 2. 인증 보조)를 지운다.
+ * 만료된 이메일 인증 기록과 비밀번호 재설정 링크(ERD 2. 인증 보조)를 지운다. {@code etf.batch.enabled}가 false면 등록하지 않는다(BE 컨벤션 9절).
  */
 @Component
+@ConditionalOnProperty(name = "etf.batch.enabled", havingValue = "true", matchIfMissing = true)
 public class LoginTokenCleanupJob {
 
 	private final LoginTokenService loginTokenService;
