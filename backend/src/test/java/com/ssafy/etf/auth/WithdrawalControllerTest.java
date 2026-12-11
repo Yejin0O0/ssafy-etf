@@ -1,6 +1,5 @@
 package com.ssafy.etf.auth;
 
-import static org.hamcrest.Matchers.*;
 import static org.mockito.BDDMockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -27,15 +26,16 @@ class WithdrawalControllerTest {
 	private MemberWithdrawalService service;
 
 	@Test
-	@DisplayName("인증된 회원만 탈퇴시키고 같은 Path의 Refresh 쿠키를 만료시킨다")
-	void deletesOnlyAuthenticatedMemberAndExpiresCookie() throws Exception {
+	@DisplayName("인증된 회원만 탈퇴시키고 Refresh 쿠키는 건드리지 않는다")
+	void deletesOnlyAuthenticatedMemberWithoutTouchingRefreshCookie() throws Exception {
 		given(tokens.authenticate("access")).willReturn(new AuthenticatedMember(7L, MemberRole.USER, "family"));
+		// Refresh 쿠키(Path=/api/v1/auth)는 이 요청에 실리지 않아 누구의 쿠키인지 알 수 없다.
+		// 그사이 다른 탭이 다른 계정으로 로그인했을 수 있으므로 만료시키지 않는다 (#132).
+		// 탈퇴한 회원의 Refresh는 서버에서 지워져 재발급이 거부된다
 		mvc.perform(delete("/api/v1/members/me").header(HttpHeaders.AUTHORIZATION, "Bearer access")
 			.contentType("application/json").content("{\"password\":\"secret123\"}"))
 			.andExpect(status().isNoContent())
-			.andExpect(header().string(HttpHeaders.SET_COOKIE, allOf(containsString("Max-Age=0"),
-				containsString("Path=/api/v1/auth"), containsString("HttpOnly"), containsString("Secure"),
-				containsString("SameSite=Strict"))));
+			.andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
 		then(service).should().withdraw(7L, "secret123");
 	}
 

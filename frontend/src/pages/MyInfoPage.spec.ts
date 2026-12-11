@@ -3,12 +3,13 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { http, ApiError, configureAuth, NetworkError } from '@/shared/api'
+import { http, ApiError, configureAuth, NetworkError, syncQueriesWithAuth } from '@/shared/api'
 import { useAuthStore } from '@/features/auth'
 import MyInfoPage from './MyInfoPage.vue'
 let wrapper: VueWrapper
 let queries: QueryClient
 let router: ReturnType<typeof createRouter>
+let stopSync: () => void
 const EMAIL_MEMBER = {
   memberId: 7,
   nickname: '테스트회원',
@@ -21,9 +22,16 @@ const KAKAO_MEMBER = { ...EMAIL_MEMBER, loginType: 'KAKAO', email: null }
 beforeEach(() => {
   setActivePinia(createPinia())
   queries = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  // 앱(main.ts)처럼 인증 세대가 바뀌면 이전 인증의 캐시를 정리한다
+  const auth = useAuthStore()
+  stopSync = syncQueriesWithAuth(queries, {
+    generation: () => auth.generation,
+    isLoggedIn: () => auth.isLoggedIn,
+  })
 })
 const adapter = http.defaults.adapter
 afterEach(() => {
+  stopSync()
   configureAuth(null)
   http.defaults.adapter = adapter
   wrapper?.unmount()
@@ -217,7 +225,10 @@ it('탈퇴 중 재발급이 AUTH_REFRESH_INVALID로 실패하면 로그아웃하
   expect(wrapper.text()).toContain('로그인이 필요해요')
   expect(wrapper.text()).not.toContain('탈퇴가 완료됐어요')
   expect(wrapper.text()).not.toContain('test@example.com')
-  expect(queries.getQueriesData({ queryKey: ['my-info'] })).toHaveLength(0)
+  // 세대 감시가 화면이 보던 조회는 비우고(reset) 나머지는 지운다. 내 정보 데이터가 남지 않아야 한다
+  expect(
+    queries.getQueriesData({ queryKey: ['my-info'] }).map(([, data]) => data),
+  ).not.toContainEqual(expect.anything())
 })
 it('탈퇴 응답이 타임아웃됐는데 다시 조회가 AUTH_TOKEN_INVALID면 내 정보를 지우고 로그인 안내를 보여준다', async () => {
   // 실제 공통 인증 처리가 조회 응답에서 먼저 로그인을 정리하는 순서로 확인한다
@@ -243,7 +254,10 @@ it('탈퇴 응답이 타임아웃됐는데 다시 조회가 AUTH_TOKEN_INVALID�
   expect(wrapper.text()).toContain('로그인이 필요해요')
   expect(wrapper.text()).not.toContain('탈퇴가 완료됐어요')
   expect(wrapper.text()).not.toContain('test@example.com')
-  expect(queries.getQueriesData({ queryKey: ['my-info'] })).toHaveLength(0)
+  // 세대 감시가 화면이 보던 조회는 비우고(reset) 나머지는 지운다. 내 정보 데이터가 남지 않아야 한다
+  expect(
+    queries.getQueriesData({ queryKey: ['my-info'] }).map(([, data]) => data),
+  ).not.toContainEqual(expect.anything())
 })
 it('탈퇴 응답이 타임아웃됐는데 다시 조회가 MEMBER_NOT_FOUND면 탈퇴 완료를 보여준다', async () => {
   useAuthStore().setAccessToken('access')
