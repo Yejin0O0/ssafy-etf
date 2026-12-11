@@ -10,7 +10,12 @@ withDefaults(defineProps<{ exitLabel?: string }>(), { exitLabel: '나가기' })
         <RouterLink to="/" class="text-18 text-ink desktop:text-20">
           <b class="font-extrabold">ssafy</b> ETF
         </RouterLink>
-        <RouterLink to="/" class="text-15 text-ink hover:text-brand">← {{ exitLabel }}</RouterLink>
+        <div class="flex items-center gap-5">
+          <slot name="account" />
+          <RouterLink to="/" class="text-15 text-ink hover:text-brand"
+            >← {{ exitLabel }}</RouterLink
+          >
+        </div>
       </header>
       <slot />
     </div>

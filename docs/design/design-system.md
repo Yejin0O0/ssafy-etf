@@ -84,6 +84,7 @@
 - 간격은 Tailwind 기본(4px 단위)을 그대로 쓴다. 카드 안쪽 여백은 `p-5`(모바일 `p-4`), 섹션 사이는 `mt-9`를 기본으로 한다.
 - 움직임은 `ease-soft`와 `duration-200`·`duration-250`·`duration-400`만 쓴다. 기기에서 움직임 줄이기를 켜면 `motion-reduce:` 로 끈다.
 - 반복 움직임은 엿보는 캐릭터에만 쓴다. `animate-peek-idle`(평소 가끔 들썩이기)·`animate-peek-wave`(손 흔들기)를 `motion-safe:`와 함께 쓴다.
+- 투자 스타일 결과 화면의 등장 움직임은 `animate-result-paper`·`animate-result-art`·`animate-result-tape`·`animate-result-chip`을 `motion-safe:`와 함께 한 번만 쓴다. 목업의 튀어나오는 움직임이라 위 duration 규칙의 예외다.
 - 화면 구간은 `desktop:` 하나다. 900px 이하가 모바일이고, 클래스는 모바일 기준으로 쓴 뒤 `desktop:`에서 바꾼다.
 
 ### 지워진 기본값
@@ -310,6 +311,40 @@ rg '\[#[0-9a-fA-F]{3,8}\]|(text|rounded)-\[[0-9]' frontend/src
     }
     50% {
       transform: rotate(-2.5deg);
+    }
+  }
+
+  /* 투자 스타일 결과 화면 등장(한 번). 그림 → 라벨 → 메모 칩 순서로 붙는다(목업 결과 화면) */
+  --animate-result-paper: result-paper 0.6s cubic-bezier(0.22, 0.8, 0.24, 1) both;
+  --animate-result-art: result-art 0.9s cubic-bezier(0.25, 1.4, 0.45, 1) 0.15s both;
+  --animate-result-tape: result-tape 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) 0.75s both;
+  --animate-result-chip: result-chip 0.45s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+
+  @keyframes result-paper {
+    from {
+      opacity: 0;
+      transform: scale(0.9) rotate(3deg);
+    }
+  }
+
+  @keyframes result-art {
+    from {
+      opacity: 0;
+      transform: scale(0.55) rotate(-8deg);
+    }
+  }
+
+  @keyframes result-tape {
+    from {
+      opacity: 0;
+      transform: rotate(-10deg) scale(1.4);
+    }
+  }
+
+  @keyframes result-chip {
+    from {
+      opacity: 0;
+      transform: scale(1.35);
     }
   }
 

@@ -42,6 +42,22 @@ export function findProfileTypeContent(profileType: string): ProfileTypeContent 
   return PROFILE_TYPES.get(profileType) ?? null
 }
 
-// 결과 화면 맨 아래 고지 (테스트 콘텐츠 3-1절). 적합성·등급 표현을 쓰지 않는다(ADR 0019)
+// 결과 화면 맨 아래 고지 (테스트 콘텐츠 3-1절, 목업 문구). 적합성·등급 표현을 쓰지 않는다(ADR 0019)
 export const RESULT_DISCLAIMER =
-  '답을 바탕으로 나눈 투자 스타일이에요. 투자 권유가 아니니 최종 판단은 직접 해 주세요.'
+  '답변을 바탕으로 한 참고 결과예요. 실제 투자는 상품 정보를 직접 확인한 뒤 결정해주세요.'
+
+// 태그를 목업처럼 해시태그로 보여 준다. 서버가 주는 표시 이름(투자 기간·관심 분야)에서 만든다
+const PERIOD_TAGS: Record<string, string> = {
+  '1년 안': '#1년_안에_쓸_돈',
+  '1~3년': '#1~3년_투자',
+  '3년+': '#3년_이상_투자',
+}
+const hashtag = (text: string) => `#${text.trim().replace(/[\s·]+/g, '_')}`
+
+export function periodTag(investmentPeriod: string): string {
+  return PERIOD_TAGS[investmentPeriod] ?? hashtag(investmentPeriod)
+}
+
+export function topicTag(interestTopic: string): string {
+  return interestTopic === '상관없음' ? '#관심_분야_상관없음' : `${hashtag(interestTopic)}_관심`
+}

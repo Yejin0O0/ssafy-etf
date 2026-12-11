@@ -27,7 +27,7 @@ vi.mock('@/features/risk-profile/profileTypeContent', async (importOriginal) => 
 })
 
 const DISCLAIMER =
-  '답을 바탕으로 나눈 투자 스타일이에요. 투자 권유가 아니니 최종 판단은 직접 해 주세요.'
+  '답변을 바탕으로 한 참고 결과예요. 실제 투자는 상품 정보를 직접 확인한 뒤 결정해주세요.'
 
 const GUEST_RESULT: GuestRiskProfileResult = {
   resultId: '00000000-0000-4000-8000-0000000000aa',
@@ -78,6 +78,7 @@ async function mountAt(path: string) {
     routes: [
       { path: '/test', component: Start },
       { path: '/test/result', component: RiskProfileResultPage },
+      { path: '/:other(.*)*', component: Start },
     ],
   })
   await router.push(path)
@@ -97,7 +98,39 @@ describe('투자 스타일 테스트 결과 (MVP-T05)', () => {
 
     expect(text('result-type-name')).toBe('느긋한 탐험가')
     const tags = wrapper.findAll('[data-testid="result-tag"]').map((t) => t.text())
-    expect(tags).toEqual(['3년+', '반도체'])
+    expect(tags).toEqual(['#3년_이상_투자', '#반도체_관심'])
+  })
+
+  it.each([
+    ['1년 안', '상관없음', ['#1년_안에_쓸_돈', '#관심_분야_상관없음']],
+    ['1~3년', 'AI·기술', ['#1~3년_투자', '#AI_기술_관심']],
+    ['3년+', '2차전지', ['#3년_이상_투자', '#2차전지_관심']],
+  ])('태그는 목업처럼 해시태그로 보여 준다 (%s, %s)', async (period, topic, expected) => {
+    saveGuestResult({ ...GUEST_RESULT, investmentPeriod: period, interestTopic: topic })
+    await mountAt('/test/result')
+
+    const tags = wrapper.findAll('[data-testid="result-tag"]').map((t) => t.text())
+    expect(tags).toEqual(expected)
+  })
+
+  it('비회원이면 헤더에 로그인 링크가 있고, 로그인 뒤 이 결과 화면으로 돌아온다', async () => {
+    saveGuestResult(GUEST_RESULT)
+    await mountAt('/test/result')
+
+    const login = wrapper.get('[data-testid="header-account"]')
+    expect(login.text()).toBe('로그인')
+    expect(login.attributes('href')).toBe('/login?returnTo=%2Ftest%2Fresult')
+  })
+
+  it('로그인한 회원이면 헤더에 내 정보 링크가 있다', async () => {
+    const auth = useAuthStore()
+    auth.setAccessToken('test-access')
+    rememberMemberResult(MEMBER_RESULT, auth.generation)
+    await mountAt('/test/result?view=account')
+
+    const account = wrapper.get('[data-testid="header-account"]')
+    expect(account.text()).toBe('내 정보')
+    expect(account.attributes('href')).toBe('/me')
   })
 
   it('유형 그림과 번호 라벨(콘텐츠 3절 순서)이 나온다', async () => {

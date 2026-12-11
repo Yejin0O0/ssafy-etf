@@ -2,7 +2,12 @@
 import { computed } from 'vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import { AXIS_LABELS, SIDE_PICKS } from '../axisLabels'
-import { findProfileTypeContent, RESULT_DISCLAIMER } from '../profileTypeContent'
+import {
+  findProfileTypeContent,
+  periodTag,
+  RESULT_DISCLAIMER,
+  topicTag,
+} from '../profileTypeContent'
 import type { RiskProfileAxis, RiskProfileResult } from '../types'
 import { questionIllustration } from './questionIllustrations'
 
@@ -18,6 +23,8 @@ const AXIS_QUESTION: Record<RiskProfileAxis['axis'], string> = {
   PAYOUT: 'q09',
 }
 const PICK_TONE = ['bg-tape-peach -rotate-2', 'bg-tape-lime rotate-1', 'bg-tape-violet -rotate-1']
+// 메모 칩은 그림이 나온 뒤 하나씩 붙는다 (목업 결과 화면의 등장 순서)
+const PICK_DELAY = ['0.9s', '1.05s', '1.2s']
 // 찢은 종이 모양 (목업 결과 화면). 토큰으로 나타낼 수 없는 장식이라 style로 둔다
 const TORN_CHIP =
   'polygon(2% 6%,30% 0,70% 4%,98% 1%,100% 50%,97% 96%,60% 100%,25% 96%,1% 100%,0 46%)'
@@ -28,7 +35,10 @@ const TORN_PAPER =
 // 콘텐츠에 없는 유형 코드가 와도 화면이 비지 않게 코드를 이름 자리에 둔다
 const content = computed(() => findProfileTypeContent(props.result.profileType))
 const name = computed(() => content.value?.name ?? props.result.profileType)
-const tags = computed(() => [props.result.investmentPeriod, props.result.interestTopic])
+const tags = computed(() => [
+  periodTag(props.result.investmentPeriod),
+  topicTag(props.result.interestTopic),
+])
 
 // 세 기준을 흔들림-담는 방식-받는 방식 순서로 둔다. 응답 순서는 믿지 않는다
 const axes = computed(() =>
@@ -92,8 +102,11 @@ const axes = computed(() =>
             v-for="(axis, i) in axes"
             :key="axis.key"
             data-testid="result-pick"
-            :class="['flex flex-col gap-0.5 px-4.5 pt-2.5 pb-3 text-ink', PICK_TONE[i]]"
-            :style="{ clipPath: TORN_CHIP }"
+            :class="[
+              'flex flex-col gap-0.5 px-4.5 pt-2.5 pb-3 text-ink motion-safe:animate-result-chip',
+              PICK_TONE[i],
+            ]"
+            :style="{ clipPath: TORN_CHIP, animationDelay: PICK_DELAY[i] }"
           >
             <small class="text-12 font-semibold opacity-70">{{ axis.pick[0] }}</small>
             <b class="text-16 font-extrabold tracking-tight desktop:text-18">{{ axis.pick[1] }}</b>
@@ -118,7 +131,7 @@ const axes = computed(() =>
       >
         <span
           aria-hidden="true"
-          class="absolute inset-x-2 top-3 bottom-5 -z-10 bg-linear-160 from-tape-violet/40 to-brand-soft"
+          class="absolute inset-x-2 top-3 bottom-5 -z-10 bg-linear-160 from-tape-violet/40 to-brand-soft motion-safe:animate-result-paper"
           :style="{ clipPath: TORN_PAPER }"
         />
         <img
@@ -126,12 +139,12 @@ const axes = computed(() =>
           :alt="`${name} 캐릭터`"
           width="560"
           height="560"
-          class="block size-full object-contain drop-shadow-xl"
+          class="block size-full object-contain drop-shadow-xl motion-safe:animate-result-art"
         />
         <figcaption
           data-testid="result-art-label"
           :class="[
-            'absolute bottom-2 left-1/2 -translate-x-1/2 -rotate-1 px-5.5 pt-2 pb-2.5 text-18 font-extrabold whitespace-nowrap text-ink italic desktop:text-20',
+            'absolute bottom-2 left-1/2 -translate-x-1/2 -rotate-1 px-5.5 pt-2 pb-2.5 text-18 font-extrabold whitespace-nowrap text-ink italic motion-safe:animate-result-tape desktop:text-20',
             content.tape === 'violet' ? 'bg-tape-violet' : 'bg-tape-lime',
           ]"
           :style="{ clipPath: TORN_TAPE }"

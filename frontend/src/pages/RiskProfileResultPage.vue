@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useAuthStore } from '@/features/auth'
+import { authPagePath, useAuthStore } from '@/features/auth'
 import {
   readGuestResult,
   readMemberResult,
@@ -23,6 +23,13 @@ const result = computed(() => {
   return readGuestResult()
 })
 
+// 목업처럼 헤더에 로그인 자리를 둔다. 로그인하면 이 결과 화면으로 돌아온다
+const account = computed(() =>
+  auth.isLoggedIn
+    ? { to: '/me', label: '내 정보' }
+    : { to: authPagePath('/login', route.fullPath), label: '로그인' },
+)
+
 // 볼 결과가 없으면(처음부터 없거나 보는 중에 로그인 상태가 바뀌면) 시작 화면으로 보낸다
 watch(
   result,
@@ -35,6 +42,14 @@ watch(
 
 <template>
   <RiskProfileQuestionScreen exit-label="홈으로">
+    <template #account>
+      <RouterLink
+        data-testid="header-account"
+        :to="account.to"
+        class="text-14 font-bold text-ink-label hover:text-brand"
+        >{{ account.label }}</RouterLink
+      >
+    </template>
     <RiskProfileResultView v-if="result" :result="result" />
   </RiskProfileQuestionScreen>
 </template>
