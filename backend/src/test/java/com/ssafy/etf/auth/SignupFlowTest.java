@@ -2,6 +2,7 @@ package com.ssafy.etf.auth;
 
 import static org.assertj.core.api.Assertions.*;
 
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -21,11 +22,11 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.ssafy.etf.global.config.PasswordEncoderConfig;
 import com.ssafy.etf.global.exception.BusinessException;
 import com.ssafy.etf.global.exception.CommonErrorCode;
 import com.ssafy.etf.member.MemberErrorCode;
@@ -95,8 +96,25 @@ class SignupFlowTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"abc1234", "12345678", "abcdefgh", "USER@example.com"})
-	@DisplayName("비밀번호 규칙에 맞지 않거나 이메일과 같으면 INVALID_INPUT이고 가입하지 않는다")
+	@ValueSource(strings = {"a1b가가가가가가가가가가가가가가가가가가가가가가가", "a1bc😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+		"a1가가가가가가가가가가가가가가가가가😀bcdcccccccccccc"})
+	@DisplayName("영문·숫자에 한글·이모지를 섞은 UTF-8 72바이트 비밀번호로 가입하면 그 비밀번호로 로그인되고, 뒤에 글자를 더한 비밀번호는 AUTH_LOGIN_FAILED다")
+	void signsUpWithSeventyTwoBytePassword(String password) {
+		assertThat(password.getBytes(StandardCharsets.UTF_8)).hasSize(72);
+
+		signupService.signup(new EmailSignup(verify(EMAIL), password, "투자자1"));
+
+		assertThat(loginService.login(EMAIL, password).accessToken()).isNotBlank();
+		BusinessException longer = catchThrowableOfType(BusinessException.class,
+			() -> loginService.login(EMAIL, password + "c"));
+		assertThat(longer.getErrorCode()).isEqualTo(AuthErrorCode.AUTH_LOGIN_FAILED);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"abc1234", "12345678", "abcdefgh", "USER@example.com",
+		"a1bcd😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+		"a1bc" + "가가가가가가가가가가가가가가가가가가가가가가가"})
+	@DisplayName("비밀번호 규칙에 맞지 않거나(UTF-8 73바이트 포함) 이메일과 같으면 INVALID_INPUT이고 가입하지 않는다")
 	void rejectsInvalidPassword(String password) {
 		String proof = verify(EMAIL);
 
@@ -217,7 +235,7 @@ class SignupFlowTest {
 		/** 테스트를 빠르게 하려고 BCrypt 비용만 낮춘다 */
 		@Bean
 		PasswordEncoder passwordEncoder() {
-			return new BCryptPasswordEncoder(4);
+			return PasswordEncoderConfig.bcrypt(4);
 		}
 	}
 }

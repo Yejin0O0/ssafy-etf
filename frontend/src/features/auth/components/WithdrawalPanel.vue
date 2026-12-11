@@ -4,13 +4,19 @@ import BaseButton from '@/shared/components/BaseButton.vue'
 import BaseDialog from '@/shared/components/BaseDialog.vue'
 import BaseInput from '@/shared/components/BaseInput.vue'
 import { ApiError, getErrorMessage, isRequestCanceled } from '@/shared/api'
+import { useToast } from '@/shared/composables/useToast'
 import { useWithdrawal } from '../api/useWithdrawal'
 
 const emit = defineEmits<{ withdrawn: [] }>()
 const password = ref('')
 const open = ref(false)
 const error = ref('')
-const withdrawal = useWithdrawal(() => emit('withdrawn'))
+const toast = useToast()
+// 계정이 바뀌면 화면이 새 계정 목록으로 옮겨 가므로 패널 밖의 토스트로 안내한다
+const withdrawal = useWithdrawal(
+  () => emit('withdrawn'),
+  () => toast.show('로그인 상태가 바뀌어 탈퇴하지 않았어요. 탈퇴하려면 다시 확인해 주세요.'),
+)
 const pending = withdrawal.isPending
 const canSubmit = computed(() => password.value.trim().length > 0 && !pending.value)
 function setOpen(value: boolean) {

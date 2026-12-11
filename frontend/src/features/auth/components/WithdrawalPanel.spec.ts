@@ -2,25 +2,42 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
-import { ApiError, configureAuth, http, NetworkError } from '@/shared/api'
+import { ApiError, configureAuth, http, NetworkError, syncQueriesWithAuth } from '@/shared/api'
+import { useToast } from '@/shared/composables/useToast'
 import WithdrawalPanel from './WithdrawalPanel.vue'
 import { useAuthStore } from '../stores/useAuthStore'
 
 let wrapper: VueWrapper
 let queries: QueryClient
+let stopSync: () => void
 beforeEach(() => {
+  // 앞 테스트의 탈퇴(로그아웃)가 남긴 복원 차단 표식이 다음 테스트로 넘어가지 않게 한다
+  const storage = new Map<string, string>()
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => storage.set(key, value),
+  })
   setActivePinia(createPinia())
   useAuthStore().setAccessToken('access')
   queries = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
+  // 앱(main.ts)처럼 인증 세대가 바뀌면 캐시를 정리한다
+  const auth = useAuthStore()
+  stopSync = syncQueriesWithAuth(queries, {
+    generation: () => auth.generation,
+    isLoggedIn: () => auth.isLoggedIn,
+  })
 })
 const adapter = http.defaults.adapter
 afterEach(() => {
+  stopSync()
+  useToast().clear()
   configureAuth(null)
   http.defaults.adapter = adapter
   wrapper?.unmount()
   queries.clear()
   document.body.innerHTML = ''
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 async function open() {
   wrapper = mount(WithdrawalPanel, {
@@ -70,6 +87,7 @@ describe('WithdrawalPanel', () => {
     expect(http.delete).toHaveBeenCalledWith('/api/v1/members/me', {
       data: { password: 'secret123' },
       skipAuthRefresh: true,
+      onStaleAuthResponse: expect.any(Function),
     })
     expect(useAuthStore().isLoggedIn).toBe(false)
     expect(queries.getQueryData(['private'])).toBeUndefined()
@@ -94,6 +112,7 @@ describe('WithdrawalPanel', () => {
     expect(http.delete).toHaveBeenCalledWith('/api/v1/members/me', {
       data: { password },
       skipAuthRefresh: true,
+      onStaleAuthResponse: expect.any(Function),
     })
   })
   it('비밀번호가 아닌 사유의 400은 비밀번호 오류로 안내하지 않는다', async () => {
@@ -136,23 +155,97 @@ describe('WithdrawalPanel', () => {
     finish({ status: 204 })
     await flushPromises()
   })
-  it('요청 중 계정이 바뀌면 새 계정과 캐시를 보존한다', async () => {
-    let finish!: (value: object) => void
-    vi.spyOn(http, 'delete').mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve
-        }),
-    )
+  it.each(['204 응답', '타임아웃'])(
+    '탈퇴 요청을 보낸 뒤 계정이 바뀌면 %s 이후에도 새 계정과 캐시를 보존한다',
+    async (result) => {
+      useRealAuthInterceptor()
+      let finish!: () => void
+      http.defaults.adapter = (config) =>
+        new Promise((resolve, reject) => {
+          finish = () => {
+            if (result === '타임아웃') {
+              reject(Object.assign(new Error('timeout'), { code: 'ECONNABORTED', config }))
+            } else {
+              resolve({ status: 204, statusText: '', data: null, headers: {}, config })
+            }
+          }
+        })
+      await open()
+      await submit()
+      useAuthStore().setAccessToken('new-account')
+      queries.setQueryData(['new-private'], 'new data')
+      finish()
+      await flushPromises()
+      expect(useAuthStore().accessToken).toBe('new-account')
+      expect(queries.getQueryData(['new-private'])).toBe('new data')
+      expect(wrapper.emitted('withdrawn')).toBeUndefined()
+      expect(useToast().toasts.value).toHaveLength(0)
+    },
+  )
+})
+
+describe('탈퇴는 확인한 계정에만 적용한다 (#132)', () => {
+  // 회원 ID(sub)만 담은 Access 토큰 모양. 서명은 FE가 확인하지 않는다
+  function accessFor(memberId: number, suffix = '') {
+    const payload = btoa(JSON.stringify({ sub: String(memberId) })).replace(/=+$/, '')
+    return `header.${payload}.signature${suffix}`
+  }
+  /** 첫 탈퇴 요청은 Access 만료로 거절되고, 재발급은 공유 쿠키를 따라 refreshed를 준다 */
+  function setUp(refreshed: string) {
+    const auth = useAuthStore()
+    auth.setAccessToken(accessFor(1))
+    useRealAuthInterceptor()
+    // 탈퇴 요청이 받은 Authorization 헤더
+    const removals: unknown[] = []
+    http.defaults.adapter = async (config) => {
+      if (config.url === '/api/v1/auth/refresh')
+        return {
+          config,
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          data: { accessToken: refreshed },
+        }
+      removals.push(config.headers.Authorization)
+      if (config.headers.Authorization === `Bearer ${accessFor(1)}`)
+        throw { config, response: { status: 401, data: { code: 'AUTH_TOKEN_EXPIRED' } } }
+      return { config, status: 204, statusText: 'No Content', headers: {}, data: '' }
+    }
+    return { auth, removals }
+  }
+
+  it('다른 탭의 로그인으로 쿠키가 다른 계정이 되면 만료 후 재시도를 새 계정으로 보내지 않는다', async () => {
+    const { auth, removals } = setUp(accessFor(2))
+    const logout = vi.spyOn(auth, 'logout')
     await open()
     await submit()
-    useAuthStore().setAccessToken('new-account')
-    queries.setQueryData(['new-private'], 'new data')
-    finish({ status: 204 })
-    await flushPromises()
-    expect(useAuthStore().accessToken).toBe('new-account')
-    expect(queries.getQueryData(['new-private'])).toBe('new data')
+    expect(removals).toEqual([`Bearer ${accessFor(1)}`])
+    expect(auth.accessToken).toBe(accessFor(2))
+    expect(logout).not.toHaveBeenCalled()
     expect(wrapper.emitted('withdrawn')).toBeUndefined()
+  })
+
+  it('이때 탈퇴하지 않았다고 안내하고 새 계정의 캐시를 바꾸지 않는다', async () => {
+    const { auth } = setUp(accessFor(2))
+    // 계정 전환 뒤 새 계정 화면이 조회한 데이터
+    auth.onAccountSwitch(() => queries.setQueryData(['new-private'], 'new data'))
+    await open()
+    await submit()
+    expect(useToast().toasts.value.map((toast) => toast.message)).toEqual([
+      '로그인 상태가 바뀌어 탈퇴하지 않았어요. 탈퇴하려면 다시 확인해 주세요.',
+    ])
+    expect(queries.getQueryData(['new-private'])).toBe('new data')
+    expect(auth.isLoggedIn).toBe(true)
+  })
+
+  it('같은 계정의 Access만 만료되면 재발급한 Access로 한 번 다시 보내 탈퇴한다', async () => {
+    const { auth, removals } = setUp(accessFor(1, '-renewed'))
+    await open()
+    await submit()
+    expect(removals).toEqual([`Bearer ${accessFor(1)}`, `Bearer ${accessFor(1, '-renewed')}`])
+    expect(wrapper.emitted('withdrawn')).toHaveLength(1)
+    expect(auth.isLoggedIn).toBe(false)
+    expect(useToast().toasts.value).toHaveLength(0)
   })
 })
 
@@ -384,5 +477,6 @@ describe('탈퇴 응답을 받지 못하면 내 정보를 다시 조회해 상�
     expect(auth.accessToken).toBe('new-account')
     expect(queries.getQueryData(['new-private'])).toBe('new data')
     expect(wrapper.emitted('withdrawn')).toBeUndefined()
+    expect(useToast().toasts.value).toHaveLength(0)
   })
 })
