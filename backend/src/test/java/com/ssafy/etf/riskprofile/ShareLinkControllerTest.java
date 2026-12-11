@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.ssafy.etf.support.ApiSliceTest;
@@ -18,9 +19,10 @@ import com.ssafy.etf.support.ApiSliceTest;
  */
 @ApiSliceTest(ShareLinkController.class)
 @Import(RiskProfileConfig.class)
+@TestPropertySource(properties = "etf.share.base-url=" + ShareLinkControllerTest.BASE)
 class ShareLinkControllerTest {
 
-	private static final String BASE = "http://localhost:5173";
+	static final String BASE = "http://localhost:5173";
 
 	@Autowired
 	private MockMvc mockMvc;
