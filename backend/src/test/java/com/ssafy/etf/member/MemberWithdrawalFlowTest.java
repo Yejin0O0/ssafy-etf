@@ -2,6 +2,7 @@ package com.ssafy.etf.member;
 
 import static org.assertj.core.api.Assertions.*;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 
 import org.junit.jupiter.api.DisplayName;
@@ -12,8 +13,6 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,12 +21,14 @@ import com.ssafy.etf.auth.JwtProperties;
 import com.ssafy.etf.auth.LoginTokenService;
 import com.ssafy.etf.auth.LoginTokens;
 import com.ssafy.etf.auth.MyBatisRefreshTokenStore;
+import com.ssafy.etf.global.config.PasswordEncoderConfig;
 import com.ssafy.etf.global.exception.BusinessException;
 import com.ssafy.etf.support.DbTest;
 
 @DbTest
 @Import({MemberWithdrawalService.class, MemberService.class, LoginTokenService.class,
-	AccessTokenProvider.class, MyBatisRefreshTokenStore.class, MemberWithdrawalFlowTest.Config.class})
+	AccessTokenProvider.class, MyBatisRefreshTokenStore.class, PasswordEncoderConfig.class,
+	MemberWithdrawalFlowTest.Config.class})
 class MemberWithdrawalFlowTest {
 	@Autowired
 	private MemberService members;
@@ -100,6 +101,34 @@ class MemberWithdrawalFlowTest {
 	}
 
 	@Test
+	@DisplayName("영문·숫자에 한글·이모지를 섞은 UTF-8 72바이트 비밀번호로 가입한 회원은 그 비밀번호로 탈퇴할 수 있다")
+	void withdrawsMemberWithSeventyTwoBytePassword() {
+		String[][] cases = {{"mixed72@example.com", "a1" + "가".repeat(17) + "😀" + "bcd" + "c".repeat(12), "혼합72"},
+			{"hangul72@example.com", "a1b" + "가".repeat(23), "한글72"},
+			{"emoji72@example.com", "a1bc" + "😀".repeat(17), "이모지72"}};
+		for (String[] given : cases) {
+			assertThat(given[1].getBytes(StandardCharsets.UTF_8)).hasSize(72);
+			long id = members.createEmailMember(new NewEmailMember(given[0], given[1], given[2], "v1"));
+			withdrawal.withdraw(id, given[1]);
+			assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM member WHERE id = ?", Integer.class, id)).isZero();
+		}
+	}
+
+	@Test
+	@DisplayName("UTF-8 72바이트 비밀번호 뒤에 글자를 더한 비밀번호는 MEMBER_WITHDRAWAL_PASSWORD_MISMATCH이고 삭제하지 않는다")
+	void rejectsPasswordDifferingOnlyAfter72Bytes() {
+		String password = "a1b" + "가".repeat(23);
+		long id = members.createEmailMember(new NewEmailMember("keep72@example.com", password, "보존72", "v1"));
+
+		for (String longer : new String[] {password + "x", password + "😀"}) {
+			BusinessException ex = catchThrowableOfType(BusinessException.class,
+				() -> withdrawal.withdraw(id, longer));
+			assertThat(ex.getErrorCode()).isEqualTo(MemberErrorCode.MEMBER_WITHDRAWAL_PASSWORD_MISMATCH);
+		}
+		assertThat(members.getMyInfo(id).email()).isEqualTo("keep72@example.com");
+	}
+
+	@Test
 	@DisplayName("틀린 비밀번호와 카카오 계정은 삭제하지 않는다")
 	void wrongPasswordAndKakaoAccountArePreserved() {
 		long id = members.createEmailMember(new NewEmailMember("keep@example.com", "secret123", "보존회원", "v1"));
@@ -138,11 +167,6 @@ class MemberWithdrawalFlowTest {
 		@Bean
 		Clock clock() {
 			return Clock.systemUTC();
-		}
-
-		@Bean
-		PasswordEncoder passwordEncoder() {
-			return new BCryptPasswordEncoder();
 		}
 	}
 }

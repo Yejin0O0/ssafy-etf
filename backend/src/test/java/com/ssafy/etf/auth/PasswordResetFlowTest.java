@@ -2,6 +2,7 @@ package com.ssafy.etf.auth;
 
 import static org.assertj.core.api.Assertions.*;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -23,16 +24,18 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.ssafy.etf.global.config.PasswordEncoderConfig;
 import com.ssafy.etf.global.exception.BusinessException;
 import com.ssafy.etf.global.exception.CommonErrorCode;
 import com.ssafy.etf.global.exception.ErrorCode;
+import com.ssafy.etf.member.MemberErrorCode;
 import com.ssafy.etf.member.MemberMapper;
 import com.ssafy.etf.member.MemberRole;
+import com.ssafy.etf.member.MemberWithdrawalService;
 import com.ssafy.etf.member.NewMemberRow;
 import com.ssafy.etf.member.SocialProvider;
 import com.ssafy.etf.support.DbTest;
@@ -42,7 +45,8 @@ import com.ssafy.etf.support.MutableClock;
  * 비밀번호 찾기의 재설정 메일과 재설정을 실제 테이블로 확인한다 (MVP-A04, Issue #115).
  */
 @DbTest
-@Import({PasswordResetService.class, LoginService.class, LoginTokenService.class, AccessTokenProvider.class,
+@Import({PasswordResetService.class, LoginService.class, MemberWithdrawalService.class, LoginTokenService.class,
+	AccessTokenProvider.class,
 	MyBatisRefreshTokenStore.class, PasswordResetFlowTest.Config.class})
 class PasswordResetFlowTest {
 
@@ -55,6 +59,8 @@ class PasswordResetFlowTest {
 	private PasswordResetService service;
 	@Autowired
 	private LoginService loginService;
+	@Autowired
+	private MemberWithdrawalService withdrawal;
 	@Autowired
 	private LoginTokenService loginTokenService;
 	@Autowired
@@ -129,6 +135,25 @@ class PasswordResetFlowTest {
 		String password = "a1b" + "가".repeat(23);
 		service.reset(mailSender.lastResetToken(), password);
 		assertThat(loginService.login(EMAIL, password).accessToken()).isNotBlank();
+	}
+
+	@Test
+	@DisplayName("이모지를 섞은 UTF-8 72바이트 비밀번호로 재설정하면 뒤에 글자를 더한 비밀번호로는 로그인·탈퇴할 수 없고, 그 비밀번호로 탈퇴한다")
+	void resetsThenWithdrawsAtBcryptBoundary() {
+		long memberId = insertEmailMember("투자자1", EMAIL);
+		service.request(EMAIL);
+		String password = "a1bc" + "😀".repeat(17);
+		assertThat(password.getBytes(StandardCharsets.UTF_8)).hasSize(72);
+		service.reset(mailSender.lastResetToken(), password);
+
+		assertThat(loginFails(EMAIL, password + "x")).isEqualTo(AuthErrorCode.AUTH_LOGIN_FAILED);
+		assertThat(catchThrowableOfType(BusinessException.class,
+			() -> withdrawal.withdraw(memberId, password + "😀")).getErrorCode())
+			.isEqualTo(MemberErrorCode.MEMBER_WITHDRAWAL_PASSWORD_MISMATCH);
+		withdrawal.withdraw(memberId, password);
+
+		assertThat(new JdbcTemplate(dataSource).queryForObject("SELECT COUNT(*) FROM member WHERE id = ?",
+			Integer.class, memberId)).isZero();
 	}
 
 	@Test
@@ -368,7 +393,7 @@ class PasswordResetFlowTest {
 		/** 테스트를 빠르게 하려고 BCrypt 비용만 낮춘다 */
 		@Bean
 		PasswordEncoder passwordEncoder() {
-			return new BCryptPasswordEncoder(4);
+			return PasswordEncoderConfig.bcrypt(4);
 		}
 	}
 }

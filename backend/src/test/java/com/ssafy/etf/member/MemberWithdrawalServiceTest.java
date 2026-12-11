@@ -5,13 +5,14 @@ import static org.mockito.BDDMockito.*;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
+import com.ssafy.etf.global.config.PasswordEncoderConfig;
 import com.ssafy.etf.global.exception.BusinessException;
 
 class MemberWithdrawalServiceTest {
 	private final MemberWithdrawalMapper mapper = mock(MemberWithdrawalMapper.class);
-	private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
+	private final PasswordEncoder encoder = PasswordEncoderConfig.bcrypt(4);
 	private final MemberWithdrawalService service = new MemberWithdrawalService(mapper, encoder);
 
 	@Test
