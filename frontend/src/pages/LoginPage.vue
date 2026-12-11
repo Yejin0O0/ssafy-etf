@@ -6,6 +6,7 @@ import {
   afterLoginPath,
   allowedReturnPath,
   LoginForm,
+  loginNoticeMessage,
   storeReturnTo,
   takeReturnTo,
 } from '@/features/auth'
@@ -36,6 +37,9 @@ const kakaoFailedMessage = computed(() =>
     : '',
 )
 
+// 비밀번호 재설정 뒤 등 다른 화면이 넘긴 안내 (MVP-A04)
+const notice = computed(() => loginNoticeMessage(route.query.notice))
+
 // 비회원 투자 성향 결과 이전은 .scratch/auth/issues/07-guest-test-result-transfer.md에서 다룬다
 /** 보관한 돌아갈 곳을 지우고 `to`로 간다. 로그인 성공과 닫기가 갈 곳을 정해 넘긴다 */
 function leave(to: string) {
@@ -57,6 +61,7 @@ function close() {
         <h1 class="text-24 font-black tracking-tighter text-ink desktop:text-30">로그인</h1>
         <BaseButton variant="secondary" size="sm" @click="close">닫기</BaseButton>
       </div>
+      <p v-if="notice" role="status" class="text-13 font-semibold text-ink-label">{{ notice }}</p>
       <p v-if="kakaoFailedMessage" role="alert" class="text-13 font-semibold text-caution">
         {{ kakaoFailedMessage }}
       </p>

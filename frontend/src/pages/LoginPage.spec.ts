@@ -4,7 +4,7 @@ import LoginPage from './LoginPage.vue'
 
 const { replace, query } = vi.hoisted(() => ({
   replace: vi.fn<(to: unknown) => void>(),
-  query: {} as { returnTo?: string; error?: string },
+  query: {} as { returnTo?: string; error?: string; notice?: string },
 }))
 // 실제 라우트의 회원 화면 판단은 router/index.spec이 확인한다. 여기서는 /me와 커뮤니티 팔로잉 탭만 흉내 낸다
 const resolve = (to: string) => {
@@ -46,6 +46,18 @@ beforeEach(() => {
   replace.mockClear()
   delete query.returnTo
   delete query.error
+  delete query.notice
+})
+
+it('비밀번호를 재설정하고 오면 새 비밀번호로 로그인하라고 안내한다 (MVP-A04)', () => {
+  query.notice = 'password-reset'
+  expect(mountPage().find('[role="status"]').text()).toBe('새 비밀번호로 로그인해 주세요')
+})
+
+it('notice가 없거나 모르는 값이면 안내하지 않는다', () => {
+  expect(mountPage().find('[role="status"]').exists()).toBe(false)
+  query.notice = 'unknown'
+  expect(mountPage().find('[role="status"]').exists()).toBe(false)
 })
 
 it.each([

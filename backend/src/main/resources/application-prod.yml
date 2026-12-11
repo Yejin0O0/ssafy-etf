@@ -11,3 +11,8 @@ springdoc:
     enabled: false
   swagger-ui:
     enabled: false
+
+auth:
+  password-reset:
+    # 운영 메일에 개발용 localhost 링크를 보내지 않도록 반드시 배포 주소를 지정한다
+    link-base-url: ${PASSWORD_RESET_LINK_BASE_URL}

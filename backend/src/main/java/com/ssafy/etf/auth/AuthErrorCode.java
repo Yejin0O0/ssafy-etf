@@ -28,6 +28,8 @@ public enum AuthErrorCode implements ErrorCode {
 	AUTH_VERIFICATION_CODE_EXPIRED(HttpStatus.GONE),
 	/** 인증 증표가 없거나, 만료됐거나, 이미 썼거나, 새 코드 발송으로 무효. 이유를 구분하지 않는다 */
 	AUTH_VERIFICATION_PROOF_EXPIRED(HttpStatus.GONE),
+	/** 비밀번호 재설정 링크가 없거나, 30분이 지났거나, 이미 썼거나, 새 요청으로 무효. 이유를 구분하지 않는다 */
+	AUTH_PASSWORD_RESET_EXPIRED(HttpStatus.GONE),
 	/** 카카오 가입용 쿠키가 없거나 만료됨. 카카오 로그인부터 다시 한다 */
 	AUTH_KAKAO_SIGNUP_EXPIRED(HttpStatus.GONE),
 	/** 카카오 로그인 실패. 콜백에서는 로그인 화면 주소의 쿼리로, 로그인 마무리 요청에서는 본문으로 알린다 */

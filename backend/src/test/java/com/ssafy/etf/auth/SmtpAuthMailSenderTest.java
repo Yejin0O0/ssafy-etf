@@ -32,6 +32,17 @@ class SmtpAuthMailSenderTest {
 	}
 
 	@Test
+	@DisplayName("비밀번호 재설정 링크를 본문에 담아 받는 사람에게 보낸다")
+	void sendsResetLinkToRecipient() {
+		sender.sendPasswordResetLink(Email.of("user@example.com"), "http://localhost:5173/password/reset?token=abc");
+
+		ArgumentCaptor<SimpleMailMessage> message = ArgumentCaptor.forClass(SimpleMailMessage.class);
+		then(javaMailSender).should().send(message.capture());
+		assertThat(message.getValue().getTo()).containsExactly("user@example.com");
+		assertThat(message.getValue().getText()).contains("http://localhost:5173/password/reset?token=abc");
+	}
+
+	@Test
 	@DisplayName("SMTP가 실패하면 MailDeliveryException을 던진다")
 	void wrapsSmtpFailure() {
 		willThrow(new MailSendException("down")).given(javaMailSender).send(any(SimpleMailMessage.class));

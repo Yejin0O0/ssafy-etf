@@ -112,6 +112,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/password-resets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 비밀번호 재설정
+         * @description 링크의 증표로 비밀번호를 바꾼다. 그 계정의 모든 로그인 묶음을 끝내 기존 Access·Refresh를 거부하고, 로그인 잠금을 푼다. 로그인시키지 않는다.
+         */
+        post: operations["resetPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/password-reset-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 비밀번호 재설정 메일 요청
+         * @description 이메일 계정이 있으면 재설정 링크(30분, 1회용)를 메일로 보낸다. 새 링크 메일 발송에 성공하면 이전 링크는 무효다. 발송 실패 시 이전 미사용 링크는 원래 만료 시각까지 유지한다. 가입 여부를 드러내지 않도록 가입하지 않은 이메일, 카카오 회원, 1분 안의 재요청(메일을 보내지 않음), 메일 발송 실패도 같은 202로 답한다.
+         */
+        post: operations["requestPasswordReset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/logout": {
         parameters: {
             query?: never;
@@ -685,7 +725,7 @@ export interface components {
         SignupRequest: {
             /** @description 이메일 인증 코드 확인에서 받은 인증 증표 */
             verificationProof?: string;
-            /** @description 8~64자, 영문과 숫자 각각 1자 이상, 특수문자 선택. 이메일과 같으면 안 된다 */
+            /** @description 8~64자(UTF-8 72바이트 이하), 영문과 숫자 각각 1자 이상, 특수문자 선택. 이메일과 다르게 */
             password: string;
             /**
              * @description 2~10자 한글·영문·숫자
@@ -702,6 +742,19 @@ export interface components {
         AccessTokenResponse: {
             /** @description Access 토큰(JWT, 30분 유효) */
             accessToken?: string;
+        };
+        PasswordResetRequest: {
+            /** @description 재설정 메일 링크의 token 쿼리 값 */
+            token?: string;
+            /** @description 8~64자(UTF-8 72바이트 이하), 영문과 숫자 각각 1자 이상, 특수문자 선택. 이메일과 다르게 */
+            newPassword: string;
+        };
+        PasswordResetRequestRequest: {
+            /**
+             * Format: email
+             * @example user@example.com
+             */
+            email: string;
         };
         LoginRequest: {
             /** @example user@example.com */
@@ -1358,6 +1411,77 @@ export interface operations {
             };
             /** @description AUTH_REFRESH_INVALID, AUTH_REFRESH_RETRY, AUTH_REFRESH_REUSED */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    resetPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetRequest"];
+            };
+        };
+        responses: {
+            /** @description 바꿈 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description INVALID_INPUT(새 비밀번호가 규칙에 맞지 않음, 링크는 그대로 쓸 수 있음) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description AUTH_PASSWORD_RESET_EXPIRED(30분 지남, 이미 씀, 새 요청으로 무효, 없는 링크. 이유를 구분하지 않는다) */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    requestPasswordReset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetRequestRequest"];
+            };
+        };
+        responses: {
+            /** @description 받음(보냈는지는 알리지 않는다) */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description INVALID_INPUT(이메일 형식) */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

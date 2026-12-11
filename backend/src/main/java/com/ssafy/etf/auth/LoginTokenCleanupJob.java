@@ -5,7 +5,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * 하루 한 번 만료된 Refresh 토큰과 다 쓴 로그인 묶음(인증 설계 03), 오래된 로그인 실패 기록(ERD 1. 인증),
- * 만료된 이메일 인증 기록(ERD 2. 인증 보조)을 지운다.
+ * 만료된 이메일 인증 기록과 비밀번호 재설정 링크(ERD 2. 인증 보조)를 지운다.
  */
 @Component
 public class LoginTokenCleanupJob {
@@ -13,12 +13,14 @@ public class LoginTokenCleanupJob {
 	private final LoginTokenService loginTokenService;
 	private final LoginService loginService;
 	private final EmailVerificationService emailVerificationService;
+	private final PasswordResetService passwordResetService;
 
 	public LoginTokenCleanupJob(LoginTokenService loginTokenService, LoginService loginService,
-		EmailVerificationService emailVerificationService) {
+		EmailVerificationService emailVerificationService, PasswordResetService passwordResetService) {
 		this.loginTokenService = loginTokenService;
 		this.loginService = loginService;
 		this.emailVerificationService = emailVerificationService;
+		this.passwordResetService = passwordResetService;
 	}
 
 	@Scheduled(cron = "0 0 4 * * *", zone = "Asia/Seoul")
@@ -35,5 +37,10 @@ public class LoginTokenCleanupJob {
 	@Scheduled(cron = "0 20 4 * * *", zone = "Asia/Seoul")
 	public void cleanUpEmailVerifications() {
 		emailVerificationService.cleanUp();
+	}
+
+	@Scheduled(cron = "0 30 4 * * *", zone = "Asia/Seoul")
+	public void cleanUpPasswordResetTokens() {
+		passwordResetService.cleanUp();
 	}
 }

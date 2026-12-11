@@ -63,6 +63,18 @@ const router = createRouter({
       beforeEnter: () => (useAuthStore().isLoggedIn ? '/etfs' : true),
     },
     {
+      // 비밀번호 찾기·재설정은 공개 화면이다 (MVP-A04, 화면 주소 표)
+      path: '/password/forgot',
+      name: 'password-forgot',
+      component: () => import('@/pages/PasswordForgotPage.vue'),
+    },
+    {
+      // 메일 링크로 연다(?token=…). 재설정 뒤 /login으로 간다
+      path: '/password/reset',
+      name: 'password-reset',
+      component: () => import('@/pages/PasswordResetPage.vue'),
+    },
+    {
       // 카카오 로그인 뒤 Access를 받는 화면 (인증 설계 04)
       path: '/auth/callback',
       name: 'auth-callback',

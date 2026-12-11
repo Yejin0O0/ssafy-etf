@@ -163,6 +163,20 @@ export const useAuthStore = defineStore('auth', () => {
     return data.accessToken
   }
 
+  /** 재설정 요청 중 시작된 로그인이 서버 폐기 이후에도 유효한지 확인한다. */
+  async function revalidateAfterPasswordReset() {
+    const version = localSessionVersion.value
+    const revision = getAuthSessionRevision()
+    try {
+      await refresh()
+    } catch (error) {
+      logUnexpected(error)
+      if (localSessionVersion.value !== version || getAuthSessionRevision() !== revision) return
+      // 서버가 거절한 로그인만 이 탭에서 정리한다. 일시적인 통신 실패로 새 로그인을 끝내지 않는다.
+      if (error instanceof ApiError && error.status === 401) clearAfterAuthFailure()
+    }
+  }
+
   // 자동 인증 실패는 이 탭의 메모리만 정리한다. 공유 쿠키의 복원은 막지 않는다.
   function clearAfterAuthFailure() {
     if (memberBeforeChange === undefined) memberBeforeChange = memberIdOf(accessToken.value)
@@ -193,5 +207,6 @@ export const useAuthStore = defineStore('auth', () => {
     onAccountSwitch,
     logout,
     clearAfterAuthFailure,
+    revalidateAfterPasswordReset,
   }
 })
