@@ -158,6 +158,13 @@ class ProfileScoreTest {
 			.contains(new ProfileScore(3, 3));
 	}
 
+	@ParameterizedTest(name = "{0}/{1}")
+	@CsvSource({"0, 0", "-1, 3", "4, 3"})
+	@DisplayName("충족한 조건 수가 0~해당 조건 수를 벗어나면 성향 점수를 만들지 않는다")
+	void rejectsOutOfRangeCounts(int matchedConditions, int conditions) {
+		assertThatIllegalArgumentException().isThrownBy(() -> new ProfileScore(matchedConditions, conditions));
+	}
+
 	private static RecommendationRiskProfile profile(String swing, String basket, String payout,
 		String interestTopic, int riskLimit) {
 		return new RecommendationRiskProfile(swing, basket, payout, "1~3년", interestTopic, riskLimit);

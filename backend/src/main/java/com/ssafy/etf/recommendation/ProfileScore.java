@@ -25,6 +25,12 @@ public record ProfileScore(int matchedConditions, int conditions) {
 	private static final Set<DistributionFrequency> GROWTH = Set.of(DistributionFrequency.SEMI_ANNUAL,
 		DistributionFrequency.ANNUAL, DistributionFrequency.NONE);
 
+	public ProfileScore {
+		if (conditions <= 0 || matchedConditions < 0 || matchedConditions > conditions) {
+			throw new IllegalArgumentException("성향 점수 조건 수가 맞지 않는다: " + matchedConditions + "/" + conditions);
+		}
+	}
+
 	/** 0~1 점수 */
 	public double value() {
 		return (double)matchedConditions / conditions;
