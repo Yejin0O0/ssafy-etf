@@ -230,6 +230,46 @@ describe('다른 탭의 인증 변경 따라가기 (MVP-A02)', () => {
     expect(switched).not.toHaveBeenCalled()
   })
 
+  it('같은 계정의 Access를 재발급하면 인증 세대를 유지하고 계정 전환을 알리지 않는다 (#58)', async () => {
+    const store = useAuthStore()
+    store.setAccessToken(accessFor(1))
+    const switched = vi.fn<() => void>()
+    store.onAccountSwitch(switched)
+    vi.mocked(refreshAccessToken).mockResolvedValue({ accessToken: accessFor(1) + 'new' })
+    const generation = store.generation
+    await expect(store.refresh()).resolves.toBe(accessFor(1) + 'new')
+    expect(store.generation).toBe(generation)
+    expect(switched).not.toHaveBeenCalled()
+  })
+
+  it('알림 전에 재발급으로 다른 계정의 Access를 받으면 인증 세대를 한 번 올리고 계정 전환을 알린다 (#58)', async () => {
+    const store = useAuthStore()
+    store.setAccessToken(accessFor(1))
+    const switched = vi.fn<() => void>()
+    store.onAccountSwitch(switched)
+    vi.mocked(refreshAccessToken).mockResolvedValue({ accessToken: accessFor(2) })
+    const generation = store.generation
+    await store.refresh()
+    // 이전 계정에서 시작한 요청의 결과와 조회 캐시를 버리도록 세대를 바꾼다
+    expect(store.generation).toBe(generation + 1)
+    expect(store.accessToken).toBe(accessFor(2))
+    expect(switched).toHaveBeenCalledTimes(1)
+  })
+
+  it('세션 표식도 바뀐 다른 계정 재발급은 인증 세대를 한 번만 올린다 (#58)', async () => {
+    vi.mocked(getAuthSessionRevision).mockReturnValue('before')
+    const store = useAuthStore()
+    store.setAccessToken(accessFor(1))
+    vi.mocked(getAuthSessionRevision).mockReturnValue('after')
+    vi.mocked(refreshAccessToken).mockImplementation(async (onRevision) => {
+      onRevision?.('after')
+      return { accessToken: accessFor(2) }
+    })
+    const generation = store.generation
+    await store.refresh()
+    expect(store.generation).toBe(generation + 1)
+  })
+
   it('다른 탭 알림보다 일반 재발급이 먼저 끝나도 계정 전환을 한 번 알린다', async () => {
     const store = useAuthStore()
     store.setAccessToken(accessFor(1))

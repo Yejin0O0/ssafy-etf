@@ -148,16 +148,18 @@ export const useAuthStore = defineStore('auth', () => {
     assertCurrentGeneration()
     if (!data.accessToken) throw new ApiError(502, 'UNKNOWN', [])
     if (responseRevision !== getAuthSessionRevision()) throw createAuthCanceledError()
-    // 다른 로그인에서 얻은 Access로 바뀌면 이전 회원의 조회도 무효화한다. 같은 로그인 재발급은 세대를 유지한다.
-    if (sessionRevision.value !== responseRevision) generation.value++
-    sessionRevision.value = responseRevision
     const previous =
       memberBeforeChange === undefined ? memberIdOf(accessToken.value) : memberBeforeChange
+    const current = memberIdOf(data.accessToken)
+    const switched = previous !== null && current !== null && previous !== current
+    // 다른 로그인이나 다른 회원의 Access로 바뀌면 이전 회원의 요청 결과·조회를 무효화한다.
+    // 세션 표식이 아직 그대로여도 회원이 다르면 이전 계정의 요청을 새 토큰으로 다시 보내지 않는다 (#58).
+    // 같은 로그인의 같은 회원 재발급은 세대를 유지한다.
+    if (sessionRevision.value !== responseRevision || switched) generation.value++
+    sessionRevision.value = responseRevision
     memberBeforeChange = undefined
     accessToken.value = data.accessToken
-    const current = memberIdOf(data.accessToken)
-    if (previous && current && previous !== current)
-      for (const notify of accountSwitchListeners) notify()
+    if (switched) for (const notify of accountSwitchListeners) notify()
     return data.accessToken
   }
 
