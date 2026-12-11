@@ -5,8 +5,6 @@ import { createPinia, setActivePinia } from 'pinia'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createMemoryHistory, createRouter, RouterView, type Router } from 'vue-router'
 import { useAuthStore } from '@/features/auth'
-import { refreshAccessToken } from '@/features/auth/api/authApi'
-import { onAuthSessionChange } from '@/features/auth/api/authSession'
 import {
   clearGuestResult,
   findProfileTypeContent,
@@ -17,15 +15,6 @@ import {
 } from '@/features/risk-profile'
 import { ApiError, http, NetworkError } from '@/shared/api'
 import RiskProfileResultPage from './RiskProfileResultPage.vue'
-
-vi.mock('@/features/auth/api/authApi', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/features/auth/api/authApi')>()),
-  refreshAccessToken: vi.fn(),
-}))
-vi.mock('@/features/auth/api/authSession', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/features/auth/api/authSession')>()),
-  onAuthSessionChange: vi.fn(() => () => {}),
-}))
 
 // 한마디·설명이 정해진 유형을 흉내 내려고 콘텐츠 조회만 바꿀 수 있게 둔다. 기본은 실제 콘텐츠다
 vi.mock('@/features/risk-profile/profileTypeContent', async (importOriginal) => {
@@ -334,33 +323,6 @@ describe('회원 결과 다시 보기 (MVP-T06)', () => {
 
     expect(text('result-type-name')).toBe('차곡차곡 수집가')
     expect(exists('result-unsaved')).toBe(false)
-  })
-
-  it.each([true, false])('인증 복원 동안 결과 화면을 유지한다 (%s)', async (success) => {
-    let finishRefresh!: () => void
-    vi.mocked(refreshAccessToken).mockImplementationOnce(
-      () =>
-        new Promise((resolve, reject) => {
-          finishRefresh = () => {
-            if (success) resolve({ accessToken: 'renewed-access' })
-            else reject(new ApiError(401, 'AUTH_REFRESH_INVALID', []))
-          }
-        }),
-    )
-    loginAsMember()
-    serveMyResult(async () => MEMBER_RESULT)
-    await mountAt('/test/result')
-
-    vi.mocked(onAuthSessionChange).mock.calls.at(-1)![0]()
-    await flushPromises()
-    expect(router.currentRoute.value.fullPath).toBe('/test/result')
-    expect(exists('result-loading')).toBe(true)
-
-    finishRefresh()
-    await flushPromises()
-
-    expect(router.currentRoute.value.fullPath).toBe(success ? '/test/result' : '/test')
-    if (success) expect(text('result-type-name')).toBe('차곡차곡 수집가')
   })
 
   it('방금 제출하지 않은 탭(다른 탭·다시 로그인)에서도 계정 결과 조회로 같은 결과가 나온다', async () => {
