@@ -213,6 +213,50 @@ describe('syncQueriesWithAuth', () => {
     expect(posts.fn).toHaveBeenCalledTimes(2)
   })
 
+  it('같은 세대의 로그인 복원은 진행 중인 첫 비회원 조회를 교체한다', async () => {
+    const posts = deferredFetcher()
+    const key = ['community', 'post', 1]
+    const view = mountQuery(() => useQuery({ queryKey: key, queryFn: posts.fn }))
+    await flushPromises()
+
+    loggedIn.value = true
+    await flushPromises()
+
+    expect(posts.fn).toHaveBeenCalledTimes(2)
+    posts.calls[0]!.resolve('비회원 글 상세')
+    await flushPromises()
+    expect(view.text()).toBe('불러오는 중')
+
+    posts.calls[1]!.resolve('회원 글 상세')
+    await flushPromises()
+    expect(view.text()).toBe('회원 글 상세')
+    expect(client.getQueryData(key)).toBe('회원 글 상세')
+  })
+
+  it('같은 세대의 로그인 복원은 갱신을 제외한 스냅샷을 보존한다', async () => {
+    const list = deferredFetcher()
+    const view = mountQuery(() =>
+      useQuery({
+        queryKey: ['etf', 'list'],
+        queryFn: list.fn,
+        meta: { refetchOnAuthRestore: false },
+      }),
+    )
+    await flushPromises()
+    list.calls[0]!.resolve('기존 기준일의 ETF 목록')
+    await flushPromises()
+
+    loggedIn.value = true
+    await flushPromises()
+
+    expect(list.fn).toHaveBeenCalledTimes(1)
+    expect(view.text()).toBe('기존 기준일의 ETF 목록')
+
+    generation.value!++
+    await flushPromises()
+    expect(list.fn).toHaveBeenCalledTimes(2)
+  })
+
   it('같은 로그인에서 로그아웃 상태로 바뀌는 것만으로는 다시 부르지 않는다', async () => {
     loggedIn.value = true
     const posts = deferredFetcher()
