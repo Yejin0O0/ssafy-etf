@@ -26,7 +26,7 @@
 - [ ] 환경변수(카카오 리다이렉트, FE 주소, 비밀 값)를 서버 값으로 넣는다. 비밀 값은 [auth.md](auth.md) 06 '비밀 값 관리'를 따른다.
 
 - [ ] Nginx 설정을 만들 때 `/share/{code}`를 Spring Boot로 넘긴다([architecture.md](architecture.md)). 2026-12-11 현재 저장소에 Nginx·compose 설정이 없다(#134에서 확인).
-- [ ] 환경변수 `SHARE_BASE_URL`(공유 링크 미리보기의 FE 주소)을 서버 주소로 넣는다. 비우면 `PASSWORD_RESET_LINK_BASE_URL`을 쓴다.
+- [ ] 환경변수 `SHARE_BASE_URL`(공유 링크 미리보기의 FE 주소)을 서버 주소로 넣는다. 변수를 설정하지 않거나 `.env`의 해당 행을 주석 처리하면 비밀번호 재설정 링크에 적용된 `auth.password-reset.link-base-url` 값을 쓴다.
 
 ### 접근 제한
 
