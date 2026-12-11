@@ -50,7 +50,7 @@ class PasswordResetServiceTest {
 		var order = inOrder(mapper, login, tokens);
 		order.verify(mapper).findLocalAccountMemberIdForUpdate(stored.email());
 		order.verify(mapper).findByTokenHashForUpdate(SecretHash.of("token"));
-		order.verify(mapper).markUsed(1, START);
+		order.verify(mapper).invalidateIssuedTokens(2, START);
 		order.verify(login).unlock(any());
 		order.verify(tokens).revokeAllFamilies(2);
 	}
@@ -68,13 +68,14 @@ class PasswordResetServiceTest {
 		assertThatThrownBy(() -> service.reset("token", "newpassword2"))
 			.isInstanceOfSatisfying(BusinessException.class,
 				ex -> assertThat(ex.getErrorCode()).isEqualTo(AuthErrorCode.AUTH_PASSWORD_RESET_EXPIRED));
-		verify(mapper, never()).markUsed(anyLong(), any());
+		verify(mapper, never()).invalidateIssuedTokens(anyLong(), any());
 		verify(mapper, never()).updatePassword(anyLong(), anyString());
 	}
 
 	@Test
 	@DisplayName("재설정 메일을 보내면 그 회원의 이번 요청보다 먼저 만든 링크만 지운다")
 	void deletesOnlyEarlierLinksAfterMailSucceeds() {
+		stubUsableLink();
 		when(mapper.findLocalAccountMemberIdForUpdate("user@example.com")).thenReturn(2L);
 
 		service.request("user@example.com");
@@ -87,6 +88,7 @@ class PasswordResetServiceTest {
 	@Test
 	@DisplayName("재설정 메일을 보내지 못하면 이번 요청의 링크만 지우고 이전 링크는 건드리지 않는다")
 	void deletesOnlyThisLinkWhenMailFails(CapturedOutput output) {
+		stubUsableLink();
 		when(mapper.findLocalAccountMemberIdForUpdate("user@example.com")).thenReturn(2L);
 		willThrow(new MailDeliveryException("메일을 보내지 못했습니다. type=password-reset", null))
 			.given(mailSender).sendPasswordResetLink(any(), anyString());
@@ -118,6 +120,7 @@ class PasswordResetServiceTest {
 	@Test
 	@DisplayName("발송부가 예기치 않은 예외를 던져도 이번 요청의 링크만 지우고 링크는 로그에 남기지 않는다")
 	void deletesOnlyThisLinkWhenSenderThrowsUnexpectedly(CapturedOutput output) {
+		stubUsableLink();
 		when(mapper.findLocalAccountMemberIdForUpdate("user@example.com")).thenReturn(2L);
 		ArgumentCaptor<String> link = ArgumentCaptor.forClass(String.class);
 		willThrow(new IllegalStateException("user@example.com 실패"))
@@ -129,6 +132,11 @@ class PasswordResetServiceTest {
 		verify(mapper).deleteByTokenHash(tokenHash);
 		assertThat(output).doesNotContain(link.getValue());
 		assertNoSecretLogged(output);
+	}
+
+	private void stubUsableLink() {
+		when(mapper.findByTokenHash(anyString()))
+			.thenReturn(new PasswordResetToken(1, 2, "user@example.com", START.plusSeconds(30), null));
 	}
 
 	private String insertedTokenHash() {

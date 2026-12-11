@@ -104,6 +104,10 @@ public class PasswordResetService {
 	/** 발송 실행기에서 메일을 보내고 결과에 따라 이전 링크 또는 이번 링크를 지운다 */
 	private void deliver(Email email, String token, IssuedLink issued) {
 		try {
+			PasswordResetToken stored = passwordResetMapper.findByTokenHash(issued.tokenHash());
+			if (stored == null || !stored.isUsable(clock.instant())) {
+				return;
+			}
 			mailSender.sendPasswordResetLink(email, properties.linkFor(token));
 		} catch (MailDeliveryException ex) {
 			// 발송부가 가린 받는 사람과 함께 실패를 로그로 남겼다
@@ -160,7 +164,7 @@ public class PasswordResetService {
 		if (!PasswordRule.isValid(newPassword, email)) {
 			throw new BusinessException(CommonErrorCode.INVALID_INPUT, "비밀번호 규칙에 맞지 않습니다.");
 		}
-		passwordResetMapper.markUsed(stored.id(), now);
+		passwordResetMapper.invalidateIssuedTokens(stored.memberId(), now);
 		passwordResetMapper.updatePassword(stored.memberId(), passwordEncoder.encode(newPassword));
 		loginService.unlock(email);
 		loginTokenService.revokeAllFamilies(stored.memberId());

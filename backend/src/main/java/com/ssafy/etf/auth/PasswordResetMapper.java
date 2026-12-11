@@ -48,9 +48,9 @@ public interface PasswordResetMapper {
 	/** 트랜잭션이 끝날 때까지 증표 행을 잠근다. 없거나 이메일 계정이 없으면 {@code null} */
 	PasswordResetToken findByTokenHashForUpdate(String tokenHash);
 
-	void markUsed(
-		@Param("id")
-		long id,
+	void invalidateIssuedTokens(
+		@Param("memberId")
+		long memberId,
 		@Param("usedAt")
 		Instant usedAt);
 

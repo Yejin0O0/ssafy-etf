@@ -16,8 +16,9 @@ public class AuthMailConfig {
 	@Bean(EXECUTOR)
 	ThreadPoolTaskExecutor authMailExecutor() {
 		ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
-		executor.setCorePoolSize(2);
-		executor.setMaxPoolSize(2);
+		// 발송과 결과 정리를 같은 순서로 끝낸 뒤 다음 메일을 보낸다.
+		executor.setCorePoolSize(1);
+		executor.setMaxPoolSize(1);
 		executor.setQueueCapacity(100);
 		executor.setThreadNamePrefix("auth-mail-");
 		executor.setWaitForTasksToCompleteOnShutdown(true);

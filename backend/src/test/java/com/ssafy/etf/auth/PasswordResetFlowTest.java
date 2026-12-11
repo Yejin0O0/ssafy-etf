@@ -107,6 +107,74 @@ class PasswordResetFlowTest {
 
 	@Test
 	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	@DisplayName("첫 발송이 지연되면 다음 요청은 대기하고 마지막으로 발송된 링크를 사용할 수 있다")
+	void deliversReplacementAfterSlowFirstMail() throws Exception {
+		String email = "ordered-reset@example.com";
+		long memberId = insertEmailMember("발송순서", email);
+		JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+		try {
+			mailSender.holdResetLinks();
+			mailExecutor.runAsync();
+			service.request(email);
+			assertThat(mailSender.awaitResetLinkStarted()).isTrue();
+			String firstHash = jdbc.queryForObject(
+				"SELECT token_hash FROM password_reset_token WHERE member_id = ?", String.class, memberId);
+
+			clock.advance(Duration.ofMinutes(1));
+			service.request(email);
+			assertThat(mailExecutor.queuedTasks()).isEqualTo(1);
+
+			mailSender.releaseResetLinks();
+			mailExecutor.awaitSubmitted();
+			assertThat(mailSender.resetLinks()).hasSize(2);
+			String firstToken = mailSender.resetLinks().getFirst().token();
+			assertThat(SecretHash.of(firstToken)).isEqualTo(firstHash);
+			assertThat(resetFails(firstToken, NEW_PASSWORD)).isEqualTo(AuthErrorCode.AUTH_PASSWORD_RESET_EXPIRED);
+			service.reset(mailSender.lastResetToken(), NEW_PASSWORD);
+		} finally {
+			mailSender.releaseResetLinks();
+			mailExecutor.awaitSubmitted();
+			jdbc.update("DELETE FROM login_failure WHERE email = ?", email);
+			jdbc.update("DELETE FROM member WHERE id = ?", memberId);
+		}
+	}
+
+	@Test
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	@DisplayName("이전 링크로 재설정하면 발송 중인 새 링크도 무효가 된다")
+	void resetInvalidatesLinkAlreadyBeingIssued() throws Exception {
+		String email = "reset-during-mail@example.com";
+		long memberId = insertEmailMember("발송중재설정", email);
+		JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+		try {
+			service.request(email);
+			String firstToken = mailSender.lastResetToken();
+			clock.advance(Duration.ofMinutes(1));
+			mailSender.holdResetLinks();
+			mailExecutor.runAsync();
+			service.request(email);
+			assertThat(mailSender.awaitResetLinkStarted()).isTrue();
+
+			service.reset(firstToken, NEW_PASSWORD);
+			mailSender.releaseResetLinks();
+			mailExecutor.awaitSubmitted();
+
+			assertThat(jdbc.queryForObject(
+				"SELECT COUNT(*) FROM password_reset_token WHERE member_id = ? AND used_at IS NULL",
+				Integer.class, memberId)).isZero();
+			assertThat(mailSender.resetLinks()).hasSize(2);
+			assertThat(resetFails(mailSender.lastResetToken(), NEW_PASSWORD))
+				.isEqualTo(AuthErrorCode.AUTH_PASSWORD_RESET_EXPIRED);
+		} finally {
+			mailSender.releaseResetLinks();
+			mailExecutor.awaitSubmitted();
+			jdbc.update("DELETE FROM login_failure WHERE email = ?", email);
+			jdbc.update("DELETE FROM member WHERE id = ?", memberId);
+		}
+	}
+
+	@Test
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
 	@DisplayName("새 링크 메일을 보내는 동안 이전 링크는 그대로 쓸 수 있고, 발송에 성공한 뒤에만 AUTH_PASSWORD_RESET_EXPIRED다")
 	void previousLinkStaysUntilNewMailSucceeds() throws Exception {
 		String email = "replace-later@example.com";

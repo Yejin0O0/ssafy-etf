@@ -27,6 +27,7 @@ class FakeAuthMailSender implements AuthMailSender {
 	private final List<SentCode> sent = new CopyOnWriteArrayList<>();
 	private final List<SentResetLink> resetLinks = new CopyOnWriteArrayList<>();
 	private volatile boolean failing;
+	private volatile CountDownLatch resetLinkStarted = new CountDownLatch(0);
 	private volatile CountDownLatch resetLinkGate = new CountDownLatch(0);
 
 	@Override
@@ -39,6 +40,7 @@ class FakeAuthMailSender implements AuthMailSender {
 
 	@Override
 	public void sendPasswordResetLink(Email to, String link) {
+		resetLinkStarted.countDown();
 		try {
 			if (!resetLinkGate.await(10, TimeUnit.SECONDS)) {
 				throw new MailDeliveryException("테스트 발송 시간 초과", null);
@@ -55,7 +57,12 @@ class FakeAuthMailSender implements AuthMailSender {
 
 	/** 풀어 줄 때까지 재설정 링크 발송을 붙잡는다 */
 	void holdResetLinks() {
+		resetLinkStarted = new CountDownLatch(1);
 		resetLinkGate = new CountDownLatch(1);
+	}
+
+	boolean awaitResetLinkStarted() throws InterruptedException {
+		return resetLinkStarted.await(5, TimeUnit.SECONDS);
 	}
 
 	/** 붙잡은 재설정 링크 발송을 풀어 준다 */
