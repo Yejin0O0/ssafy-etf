@@ -9,4 +9,12 @@
 			#{event.etfTicker}, #{createdAt})
 		ON DUPLICATE KEY UPDATE id = id
 	</insert>
+
+	<select id="existsResponseLog" resultType="boolean">
+		SELECT EXISTS (SELECT 1 FROM risk_profile_response_log WHERE attempt_id = #{attemptId})
+	</select>
+
+	<select id="existsEtf" resultType="boolean">
+		SELECT EXISTS (SELECT 1 FROM etf WHERE ticker = #{etfTicker})
+	</select>
 </mapper>

@@ -2,6 +2,7 @@ package com.ssafy.etf.riskprofile;
 
 import static org.assertj.core.api.Assertions.*;
 
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -18,6 +19,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import com.ssafy.etf.global.exception.BusinessException;
+import com.ssafy.etf.global.exception.CommonErrorCode;
 import com.ssafy.etf.support.DbTest;
 import com.ssafy.etf.support.MutableClock;
 
@@ -100,9 +103,65 @@ class RiskProfileEventFlowTest {
 			.isEqualTo(LocalDateTime.of(2026, 12, 10, 0, 0));
 	}
 
+	@Test
+	@DisplayName("제출한 시도의 결과 도달은 한 행 남고, 다시 보내도 늘지 않는다")
+	void resultReachedOfSubmittedAttempt() {
+		insertResponseLog(ATTEMPT_ID);
+
+		riskProfileEventService.record(RiskProfileEvent.resultReached(ATTEMPT_ID));
+		riskProfileEventService.record(RiskProfileEvent.resultReached(ATTEMPT_ID));
+
+		assertThat(rows()).singleElement().satisfies(row -> assertThat(row)
+			.containsEntry("event_type", "result_reached")
+			.containsEntry("attempt_id", ATTEMPT_ID));
+	}
+
+	@Test
+	@DisplayName("제출하지 않은 시도의 결과 도달은 INVALID_INPUT이고 남지 않는다")
+	void resultReachedOfUnsubmittedAttempt() {
+		assertThatThrownBy(() -> riskProfileEventService.record(RiskProfileEvent.resultReached(ATTEMPT_ID)))
+			.isInstanceOfSatisfying(BusinessException.class,
+				ex -> assertThat(ex.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT));
+		assertThat(rows()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("있는 종목코드의 ETF 후보 클릭은 시도 ID 없이 여러 번 남는다")
+	void candidateClickRepeats() {
+		insertEtf("0091P0");
+
+		riskProfileEventService.record(RiskProfileEvent.candidateClick("0091P0"));
+		riskProfileEventService.record(RiskProfileEvent.candidateClick("0091P0"));
+
+		assertThat(rows()).hasSize(2).allSatisfy(row -> assertThat(row)
+			.containsEntry("event_type", "candidate_click")
+			.containsEntry("etf_ticker", "0091P0")
+			.containsEntry("attempt_id", null));
+	}
+
+	@Test
+	@DisplayName("없는 종목코드의 ETF 후보 클릭은 INVALID_INPUT이고 남지 않는다")
+	void candidateClickOfUnknownTicker() {
+		assertThatThrownBy(() -> riskProfileEventService.record(RiskProfileEvent.candidateClick("000000")))
+			.isInstanceOfSatisfying(BusinessException.class,
+				ex -> assertThat(ex.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT));
+		assertThat(rows()).isEmpty();
+	}
+
 	private List<Map<String, Object>> rows() {
 		return jdbc.queryForList("SELECT event_type, attempt_id, entry_path, ref, share_channel, etf_ticker "
 			+ "FROM event_log ORDER BY id");
+	}
+
+	private void insertResponseLog(String attemptId) {
+		jdbc.update("INSERT INTO risk_profile_response_log (attempt_id, answers, profile_type, investment_period, "
+			+ "interest_topic, risk_limit, question_version, entry_path, created_at) "
+			+ "VALUES (?, '{}', 'S-M-I', '1년 안', '반도체', 4, 1, 'home', ?)", attemptId, Timestamp.from(NOW));
+	}
+
+	private void insertEtf(String ticker) {
+		jdbc.update("INSERT INTO etf (ticker, name, listing_status, created_at, updated_at) "
+			+ "VALUES (?, '테스트ETF', 'LISTED', ?, ?)", ticker, Timestamp.from(NOW), Timestamp.from(NOW));
 	}
 
 	@TestConfiguration

@@ -17,4 +17,9 @@ public interface RiskProfileEventMapper {
 		RiskProfileEvent event,
 		@Param("createdAt")
 		LocalDateTime createdAt);
+
+	/** 제출한 시도인지. 응답 로그에 그 시도 ID가 있는지 본다 */
+	boolean existsResponseLog(String attemptId);
+
+	boolean existsEtf(String etfTicker);
 }
