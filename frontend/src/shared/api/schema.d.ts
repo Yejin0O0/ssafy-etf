@@ -465,8 +465,8 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * 이메일 회원 탈퇴
-         * @description 현재 비밀번호를 확인해 계정과 구현된 연관 데이터를 삭제한다. 카카오 계정은 지원하지 않는다. 모든 로그인 토큰은 이후 인증 요청부터 거부된다. Refresh 쿠키는 만료시키지 않는다. 탈퇴한 회원의 쿠키로 재발급하면 AUTH_REFRESH_INVALID로 거부된다. 다른 탭에서 로그인한 계정의 유효한 쿠키로는 새 토큰을 받을 수 있다.
+         * 회원 탈퇴
+         * @description 계정과 연관 데이터를 삭제한다. 이메일 계정은 현재 비밀번호를 확인하고, 카카오 계정은 본문 없이 보낸다(확인 버튼). 카카오 계정은 삭제 뒤 카카오에 연결 끊기를 요청하며, 그 요청이 실패해도 204다. 모든 로그인 토큰은 이후 인증 요청부터 거부된다. Refresh 쿠키는 만료시키지 않는다. 탈퇴한 회원의 쿠키로 재발급하면 AUTH_REFRESH_INVALID로 거부된다. 다른 탭에서 로그인한 계정의 유효한 쿠키로는 새 토큰을 받을 수 있다.
          */
         delete: operations["withdraw"];
         options?: never;
@@ -1150,8 +1150,8 @@ export interface components {
             signupAttemptId: string;
         };
         WithdrawalRequest: {
-            /** @description 탈퇴할 이메일 계정의 현재 비밀번호 */
-            password: string;
+            /** @description 이메일 계정의 현재 비밀번호. 카카오 계정은 보내지 않는다 */
+            password?: string;
         };
     };
     responses: never;
@@ -2221,7 +2221,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["WithdrawalRequest"];
             };
@@ -2234,7 +2234,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description MEMBER_WITHDRAWAL_PASSWORD_MISMATCH(비밀번호 불일치), MEMBER_WITHDRAWAL_NOT_EMAIL_ACCOUNT(이메일 계정 아님), INVALID_INPUT(비밀번호 누락·길이 초과), MALFORMED_REQUEST */
+            /** @description MEMBER_WITHDRAWAL_PASSWORD_MISMATCH(비밀번호 불일치), INVALID_INPUT(이메일 계정의 비밀번호 누락·길이 초과), MALFORMED_REQUEST */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -2245,6 +2245,15 @@ export interface operations {
             };
             /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description MEMBER_NOT_FOUND(이미 탈퇴함) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

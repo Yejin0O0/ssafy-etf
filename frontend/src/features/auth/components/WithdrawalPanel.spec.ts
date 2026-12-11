@@ -39,8 +39,9 @@ afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
-async function open() {
+async function open(loginType: 'EMAIL' | 'KAKAO' = 'EMAIL') {
   wrapper = mount(WithdrawalPanel, {
+    props: { loginType },
     attachTo: document.body,
     global: { plugins: [[VueQueryPlugin, { queryClient: queries }]] },
   })
@@ -72,6 +73,8 @@ describe('WithdrawalPanel', () => {
     const request = vi.spyOn(http, 'delete')
     await open()
     expect(document.body.textContent).toContain('글과 댓글은')
+    expect(document.body.textContent).toContain('투자 성향 테스트 결과')
+    expect(document.body.textContent).toContain('관심 ETF')
     expect(document.querySelector('button[type="submit"]')?.hasAttribute('disabled')).toBe(true)
     const cancel = [...document.querySelectorAll('button')].find((b) => b.textContent === '취소')!
     cancel.click()
@@ -116,9 +119,7 @@ describe('WithdrawalPanel', () => {
     })
   })
   it('비밀번호가 아닌 사유의 400은 비밀번호 오류로 안내하지 않는다', async () => {
-    vi.spyOn(http, 'delete').mockRejectedValue(
-      new ApiError(400, 'MEMBER_WITHDRAWAL_NOT_EMAIL_ACCOUNT', []),
-    )
+    vi.spyOn(http, 'delete').mockRejectedValue(new ApiError(400, 'INVALID_INPUT', []))
     await open()
     await submit()
     const alert = document.querySelector('[role="alert"]')?.textContent
@@ -184,6 +185,70 @@ describe('WithdrawalPanel', () => {
   )
 })
 
+describe('카카오 계정 탈퇴 (#139)', () => {
+  const confirmButton = () => document.querySelector<HTMLButtonElement>('button[type="submit"]')!
+  const confirm = async () => {
+    confirmButton().click()
+    await flushPromises()
+  }
+  it('비밀번호 없이 삭제 안내와 카카오 연결 끊기를 보여주고, 취소하면 요청하지 않는다', async () => {
+    const request = vi.spyOn(http, 'delete')
+    await open('KAKAO')
+    const text = document.body.textContent
+    expect(text).toContain('투자 성향 테스트 결과')
+    expect(text).toContain('관심 ETF')
+    expect(text).toContain('글과 댓글은')
+    expect(text).toContain('카카오 계정과의 연결도 끊어요')
+    expect(document.querySelector('input')).toBeNull()
+    expect(confirmButton().hasAttribute('disabled')).toBe(false)
+    const cancel = [...document.querySelectorAll('button')].find((b) => b.textContent === '취소')!
+    cancel.click()
+    await flushPromises()
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    expect(request).not.toHaveBeenCalled()
+  })
+  it('확인 버튼을 누르면 비밀번호 없이 탈퇴하고 로그아웃한다', async () => {
+    const request = vi.spyOn(http, 'delete').mockResolvedValue({ status: 204 })
+    await open('KAKAO')
+    await confirm()
+    expect(request).toHaveBeenCalledWith('/api/v1/members/me', {
+      skipAuthRefresh: true,
+      onStaleAuthResponse: expect.any(Function),
+    })
+    expect(request.mock.calls[0]![1]).not.toHaveProperty('data')
+    expect(useAuthStore().isLoggedIn).toBe(false)
+    expect(wrapper.emitted('withdrawn')).toHaveLength(1)
+  })
+  it('처리 중에는 다시 누를 수 없다', async () => {
+    let finish!: (value: object) => void
+    const request = vi
+      .spyOn(http, 'delete')
+      .mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    await open('KAKAO')
+    await confirm()
+    expect(confirmButton().hasAttribute('disabled')).toBe(true)
+    expect(confirmButton().textContent).toContain('탈퇴 처리 중')
+    await confirm()
+    expect(request).toHaveBeenCalledTimes(1)
+    finish({ status: 204 })
+    await flushPromises()
+  })
+  it('실패하면 다시 시도할 수 있다', async () => {
+    const request = vi
+      .spyOn(http, 'delete')
+      .mockRejectedValueOnce(new ApiError(503, 'UNKNOWN', []))
+      .mockResolvedValue({ status: 204 })
+    await open('KAKAO')
+    await confirm()
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain(
+      '탈퇴를 완료하지 못했어요',
+    )
+    expect(useAuthStore().isLoggedIn).toBe(true)
+    await confirm()
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(wrapper.emitted('withdrawn')).toHaveLength(1)
+  })
+})
 describe('탈퇴는 확인한 계정에만 적용한다 (#132)', () => {
   // 회원 ID(sub)만 담은 Access 토큰 모양. 서명은 FE가 확인하지 않는다
   function accessFor(memberId: number, suffix = '') {
