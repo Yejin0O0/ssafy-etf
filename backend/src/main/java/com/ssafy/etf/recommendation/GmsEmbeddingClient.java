@@ -1,0 +1,80 @@
+package com.ssafy.etf.recommendation;
+
+import java.net.http.HttpClient;
+import java.time.Duration;
+import java.util.List;
+
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
+
+/**
+ * SSAFY GMS를 거쳐 OpenAI 임베딩 API를 부른다 (ADR 0024). 별도 AI 라이브러리 없이 {@link RestClient}로 한 API만 부른다. 요청은 배치에서만
+ * 하고, 사용자 요청 중에는 부르지 않는다.
+ */
+@Component
+public class GmsEmbeddingClient implements EmbeddingClient {
+	private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
+	private static final Duration READ_TIMEOUT = Duration.ofSeconds(30);
+
+	private final String model;
+	private final String apiKey;
+	private final String embeddingsUri;
+	private final RestClient restClient;
+
+	public GmsEmbeddingClient(EtfEmbeddingProperties properties) {
+		this.model = properties.model();
+		this.apiKey = properties.apiKey();
+		this.embeddingsUri = properties.baseUrl().replaceAll("/+$", "") + "/embeddings";
+		JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
+			HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build());
+		factory.setReadTimeout(READ_TIMEOUT);
+		this.restClient = RestClient.builder().requestFactory(factory).build();
+	}
+
+	@Override
+	public float[] embed(String text) {
+		if (apiKey == null || apiKey.isBlank()) {
+			throw new EmbeddingFailedException("GMS_API_KEY 미설정");
+		}
+		Result result;
+		try {
+			result = restClient.post().uri(embeddingsUri)
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
+				.contentType(MediaType.APPLICATION_JSON)
+				.body(new Body(model, text))
+				.retrieve()
+				.body(Result.class);
+		} catch (RestClientResponseException ex) {
+			// 응답 본문과 요청 헤더(API 키)는 남기지 않는다
+			throw new EmbeddingFailedException("임베딩 API 오류 응답 status=" + ex.getStatusCode().value(), ex);
+		} catch (RestClientException ex) {
+			throw new EmbeddingFailedException("임베딩 API 호출 실패 cause=" + ex.getClass().getSimpleName(), ex);
+		}
+		if (result == null || result.data() == null || result.data().isEmpty()
+			|| result.data().getFirst().embedding() == null || result.data().getFirst().embedding().length == 0) {
+			throw new EmbeddingFailedException("임베딩 API 응답에 벡터가 없다");
+		}
+		return result.data().getFirst().embedding();
+	}
+
+	@Override
+	public String model() {
+		return model;
+	}
+
+	/** OpenAI 임베딩 요청 본문 */
+	private record Body(String model, String input) {
+	}
+
+	/** OpenAI 임베딩 응답에서 쓰는 부분 */
+	private record Result(List<Item> data) {
+	}
+
+	private record Item(float[] embedding) {
+	}
+}

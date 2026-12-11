@@ -51,3 +51,8 @@ etf:
   share:
     # 공유 링크 미리보기(OG)의 이미지·주소에 붙이는 FE 주소 (MVP-T09). 따로 주지 않으면 비밀번호 재설정 링크와 같은 FE 주소를 쓴다
     base-url: ${SHARE_BASE_URL:${auth.password-reset.link-base-url}}
+  # ETF 임베딩 (ADR 0024). 키는 환경변수로만 넣는다. 비워 두면 서버는 뜨지만 임베딩 생성이 실패로 기록된다
+  embedding:
+    base-url: ${GMS_BASE_URL:}
+    model: ${EMBEDDING_MODEL:text-embedding-3-small}
+    api-key: ${GMS_API_KEY:}
