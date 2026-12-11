@@ -9,7 +9,7 @@
 접근권한: "로그인 사용자"
 기획범위: "MVP"
 _status: ready-for-agent
-_blocked_by: [04]
+_blocked_by: ["#161"]
 ---
 
 # 유사도 점수 계산
