@@ -120,8 +120,13 @@ public class PasswordResetService {
 			return;
 		}
 		try {
-			transaction.executeWithoutResult(status -> passwordResetMapper.deleteOthersCreatedBefore(
-				issued.memberId(), issued.tokenHash(), issued.createdAt()));
+			transaction.executeWithoutResult(status -> {
+				// 발급·재설정과 같이 계정 행을 먼저 잠근 뒤 링크를 정리한다.
+				Long memberId = passwordResetMapper.findLocalAccountMemberIdForUpdate(email.value());
+				if (memberId != null && memberId == issued.memberId()) {
+					passwordResetMapper.deleteOthersCreatedBefore(memberId, issued.tokenHash(), issued.createdAt());
+				}
+			});
 		} catch (RuntimeException ex) {
 			log.error("재설정 메일은 보냈으나 이전 링크를 지우지 못했다 cause={}", ex.getClass().getName());
 		}

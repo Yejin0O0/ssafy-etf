@@ -73,7 +73,7 @@ class PasswordResetServiceTest {
 	}
 
 	@Test
-	@DisplayName("재설정 메일을 보내면 그 회원의 이번 요청보다 먼저 만든 링크만 지운다")
+	@DisplayName("재설정 메일을 보낸 뒤 계정 행을 먼저 잠그고 이전 링크를 지운다")
 	void deletesOnlyEarlierLinksAfterMailSucceeds() {
 		stubUsableLink();
 		when(mapper.findLocalAccountMemberIdForUpdate("user@example.com")).thenReturn(2L);
@@ -81,7 +81,11 @@ class PasswordResetServiceTest {
 		service.request("user@example.com");
 
 		String tokenHash = insertedTokenHash();
-		verify(mapper).deleteOthersCreatedBefore(2, tokenHash, START);
+		var order = inOrder(mapper, mailSender);
+		order.verify(mapper).findLocalAccountMemberIdForUpdate("user@example.com");
+		order.verify(mailSender).sendPasswordResetLink(any(), anyString());
+		order.verify(mapper).findLocalAccountMemberIdForUpdate("user@example.com");
+		order.verify(mapper).deleteOthersCreatedBefore(2, tokenHash, START);
 		verify(mapper, never()).deleteByTokenHash(anyString());
 	}
 
