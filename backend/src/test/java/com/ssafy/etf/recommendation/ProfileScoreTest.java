@@ -3,6 +3,7 @@ package com.ssafy.etf.recommendation;
 import static org.assertj.core.api.Assertions.*;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -145,6 +146,16 @@ class ProfileScoreTest {
 		ProfileScoreEtf etf = new ProfileScoreEtf(null, null, null, null, null);
 
 		assertThat(ProfileScore.calculate(profile("D", "T", "G", "반도체", 1), etf)).isEqualTo(new ProfileScore(0, 4));
+	}
+
+	@Test
+	@DisplayName("테스트 결과가 없으면 성향 점수를 계산하지 않는다")
+	void noRiskProfileHasNoScore() {
+		ProfileScoreEtf etf = new ProfileScoreEtf("KODEX 200", 6, true, List.of(), DistributionFrequency.MONTHLY);
+
+		assertThat(ProfileScore.calculate(Optional.empty(), etf)).isEmpty();
+		assertThat(ProfileScore.calculate(Optional.of(profile("S", "M", "I", "상관없음", 3)), etf))
+			.contains(new ProfileScore(3, 3));
 	}
 
 	private static RecommendationRiskProfile profile(String swing, String basket, String payout,

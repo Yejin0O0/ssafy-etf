@@ -2,6 +2,7 @@ package com.ssafy.etf.recommendation;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 import com.ssafy.etf.datacollect.DistributionFrequency;
@@ -27,6 +28,15 @@ public record ProfileScore(int matchedConditions, int conditions) {
 	/** 0~1 점수 */
 	public double value() {
 		return (double)matchedConditions / conditions;
+	}
+
+	/**
+	 * 테스트 결과가 없으면(빈 값) 성향 점수를 계산하지 않고 빈 값을 돌려준다.
+	 *
+	 * @param profile {@link RecommendationRiskProfileService}의 {@code forMember}·{@code forGuest} 결과
+	 */
+	public static Optional<ProfileScore> calculate(Optional<RecommendationRiskProfile> profile, ProfileScoreEtf etf) {
+		return profile.map(present -> calculate(present, etf));
 	}
 
 	/**
