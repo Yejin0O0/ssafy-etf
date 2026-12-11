@@ -4,6 +4,7 @@ import static org.mockito.BDDMockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -46,7 +47,9 @@ class RiskProfileMetricsControllerTest {
 	void adminReadsMetrics() throws Exception {
 		given(loginTokenService.authenticate("admin")).willReturn(new AuthenticatedMember(1L, MemberRole.ADMIN, "f"));
 		given(riskProfileMetricsService.calculate(FROM, TO)).willReturn(new RiskProfileMetrics(FROM, TO,
-			new Completion(4, 3, 0.75), new ShareConversion(new Conversion(8, 3, 0.375), new Conversion(2, 1, 0.5),
+			new Completion(4, 3, new BigDecimal("0.7500")),
+			new ShareConversion(new Conversion(8, 3, new BigDecimal("0.3750")),
+				new Conversion(2, 1, new BigDecimal("0.5000")),
 				new Conversion(0, 0, null))));
 
 		mvc.perform(get(PATH).param("from", "2026-12-01").param("to", "2026-12-10")

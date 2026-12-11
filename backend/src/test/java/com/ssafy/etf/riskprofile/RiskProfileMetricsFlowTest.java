@@ -2,6 +2,7 @@ package com.ssafy.etf.riskprofile;
 
 import static org.assertj.core.api.Assertions.*;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -64,7 +65,7 @@ class RiskProfileMetricsFlowTest {
 
 		assertThat(metrics.completion().startCount()).isEqualTo(4);
 		assertThat(metrics.completion().reachedCount()).isEqualTo(3);
-		assertThat(metrics.completion().rate()).isEqualTo(0.75);
+		assertThat(metrics.completion().rate()).isEqualTo(new BigDecimal("0.7500"));
 	}
 
 	@Test
@@ -87,9 +88,9 @@ class RiskProfileMetricsFlowTest {
 		RiskProfileMetrics.ShareConversion conversion = riskProfileMetricsService.calculate(FROM, TO)
 			.shareConversion();
 
-		assertThat(conversion.all()).isEqualTo(new Conversion(8, 3, 0.375));
-		assertThat(conversion.share()).isEqualTo(new Conversion(2, 1, 0.5));
-		assertThat(conversion.copy()).isEqualTo(new Conversion(4, 1, 0.25));
+		assertThat(conversion.all()).isEqualTo(new Conversion(8, 3, new BigDecimal("0.3750")));
+		assertThat(conversion.share()).isEqualTo(new Conversion(2, 1, new BigDecimal("0.5000")));
+		assertThat(conversion.copy()).isEqualTo(new Conversion(4, 1, new BigDecimal("0.2500")));
 	}
 
 	@Test
@@ -101,8 +102,21 @@ class RiskProfileMetricsFlowTest {
 
 		assertThat(metrics.completion().startCount()).isZero();
 		assertThat(metrics.completion().rate()).isNull();
-		assertThat(metrics.shareConversion().share()).isEqualTo(new Conversion(1, 0, 0.0));
+		assertThat(metrics.shareConversion().share()).isEqualTo(new Conversion(1, 0, new BigDecimal("0.0000")));
 		assertThat(metrics.shareConversion().copy()).isEqualTo(new Conversion(0, 0, null));
+	}
+
+	@Test
+	@DisplayName("비율은 소수 넷째 자리에서 반올림한다(0.6667 = 66.67%)")
+	void roundsRate() {
+		for (int i = 0; i < 3; i++) {
+			start("home", null, FIRST);
+		}
+		event("result_reached", null, null, FIRST);
+		event("result_reached", null, null, FIRST);
+
+		assertThat(riskProfileMetricsService.calculate(FROM, TO).completion().rate())
+			.isEqualTo(new BigDecimal("0.6667"));
 	}
 
 	@Test

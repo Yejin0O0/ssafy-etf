@@ -1,15 +1,23 @@
 package com.ssafy.etf.riskprofile;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 /**
- * 기간의 테스트 완료율과 공유 전환율 (MVP-T11 보충). 비율은 소수(0.45 = 45%)이고, 분모가 0이면 집계 불가로 null이다.
+ * 기간의 테스트 완료율과 공유 전환율 (MVP-T11 보충). 비율은 소수(0.45 = 45%)로 소수 넷째 자리에서 반올림하고,
+ * 분모가 0이면 집계 불가로 null이다.
  */
 public record RiskProfileMetrics(LocalDate from, LocalDate to, Completion completion,
 	ShareConversion shareConversion) {
 
+	private static final String RATE = "비율(소수, 0.4500 = 45%). 소수 넷째 자리에서 반올림한다. 분모가 0이면 집계 불가로 null";
+
 	/** 완료율 = 결과 도달 ÷ 테스트 시작 */
-	public record Completion(long startCount, long reachedCount, Double rate) {
+	public record Completion(long startCount, long reachedCount,
+		@Schema(nullable = true, description = RATE, example = "0.7500") BigDecimal rate) {
 
 		static Completion of(long startCount, long reachedCount) {
 			return new Completion(startCount, reachedCount, ratio(reachedCount, startCount));
@@ -21,14 +29,16 @@ public record RiskProfileMetrics(LocalDate from, LocalDate to, Completion comple
 	}
 
 	/** 공유 전환율 = 진입 경로가 공유인 테스트 시작 ÷ 공유 화면 조회 */
-	public record Conversion(long viewCount, long startCount, Double rate) {
+	public record Conversion(long viewCount, long startCount,
+		@Schema(nullable = true, description = RATE, example = "0.3750") BigDecimal rate) {
 
 		static Conversion of(long viewCount, long startCount) {
 			return new Conversion(viewCount, startCount, ratio(startCount, viewCount));
 		}
 	}
 
-	private static Double ratio(long numerator, long denominator) {
-		return denominator == 0 ? null : (double)numerator / denominator;
+	private static BigDecimal ratio(long numerator, long denominator) {
+		return denominator == 0 ? null
+			: BigDecimal.valueOf(numerator).divide(BigDecimal.valueOf(denominator), 4, RoundingMode.HALF_UP);
 	}
 }

@@ -1226,16 +1226,22 @@ export interface components {
             startCount?: number;
             /** Format: int64 */
             reachedCount?: number;
-            /** Format: double */
-            rate?: number;
+            /**
+             * @description 비율(소수, 0.4500 = 45%). 소수 넷째 자리에서 반올림한다. 분모가 0이면 집계 불가로 null
+             * @example 0.75
+             */
+            rate?: number | null;
         };
         Conversion: {
             /** Format: int64 */
             viewCount?: number;
             /** Format: int64 */
             startCount?: number;
-            /** Format: double */
-            rate?: number;
+            /**
+             * @description 비율(소수, 0.4500 = 45%). 소수 넷째 자리에서 반올림한다. 분모가 0이면 집계 불가로 null
+             * @example 0.375
+             */
+            rate?: number | null;
         };
         RiskProfileMetrics: {
             /** Format: date */
