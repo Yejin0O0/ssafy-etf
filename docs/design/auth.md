@@ -99,7 +99,7 @@ FE·BE 공통 규칙은 [API 규약](../conventions/api.md) 의 '9. 인증·인�
 ### 공통
 
 1. API 요청: `Authorization: Bearer {Access}`
-2. `AUTH_TOKEN_EXPIRED`(401): `/api/v1/auth/refresh`로 새 Access·Refresh를 받고 원래 요청 재시도. axios 인터셉터는 재발급 요청을 하나만 보내고, 나머지 요청은 그 결과를 기다렸다가 재시도
+2. `AUTH_TOKEN_EXPIRED`(401): `/api/v1/auth/refresh`로 새 Access·Refresh를 받고 원래 요청 재시도. axios 인터셉터는 재발급 요청을 하나만 보내고, 나머지 요청은 그 결과를 기다렸다가 재시도. 재발급한 Access의 `sub`가 요청을 시작한 회원과 다르면(다른 탭이 다른 계정으로 쿠키를 바꿈) 인증 세대를 올리고 원래 요청을 다시 보내지 않는다. 화면과 캐시는 계정 전환 처리를 따른다
 3. 새로고침: 앱 시작 시 `/api/v1/auth/refresh` 한 번 호출. 실패(쿠키 없음 등)는 오류가 아니라 비로그인 상태로 시작한다는 뜻이다. FE는 조용히 처리한다
 4. 로그아웃: 해당 family를 서버에서 종료하고 Refresh 쿠키를 만료한다. 이후 동일 family의 Access·Refresh 인증 요청을 거부한다. 비밀번호 재설정은 해당 회원의 모든 family를 종료하며, 탈퇴는 회원·연결된 family를 삭제해 기존 토큰을 거부한다.
 
