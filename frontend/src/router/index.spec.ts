@@ -70,9 +70,14 @@ describe('홈 랜딩 라우트', () => {
     expect(router.currentRoute.value.name).toBe('home')
   })
 
-  it('/test는 없는 화면이 아니라 준비 중 화면이다', async () => {
+  it('/test는 투자 스타일 테스트 화면이다', async () => {
     await router.push('/test')
     expect(router.currentRoute.value.name).toBe('risk-profile-test')
+  })
+
+  it('/test/result는 없는 화면이 아니라 결과 자리 화면이다 (회원은 ?view=account)', async () => {
+    await router.push('/test/result?view=account')
+    expect(router.currentRoute.value.name).toBe('risk-profile-result')
   })
 })
 

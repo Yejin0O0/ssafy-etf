@@ -5,6 +5,7 @@ import static com.ssafy.etf.global.exception.ProblemResponse.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -30,6 +31,9 @@ public class RiskProfileResultController {
 
 	private static final String DESCRIPTION = "답을 채점해 유형·추천 조건·축별 판정을 돌려주고 응답 로그와 결과를 저장한다. 인증 선택: "
 		+ "토큰이 없으면 비회원(임시 결과와 resultId), 있으면 회원 결과를 덮어쓴다. 같은 시도 ID·같은 답을 다시 보내면 첫 결과를 그대로 준다";
+
+	private static final String MY_RESULT = "계정에 저장된 최신 결과를 준다. 위험 한도와 근거 문장은 유형·투자 기간으로 다시 만들고, "
+		+ "저장된 문항 버전이 지금과 다르면 근거 문장은 null이다. 결과가 없으면 RISK_PROFILE_RESULT_NOT_FOUND(FE는 '결과 없음'으로 다룬다)";
 
 	private static final String CONFLICT = "RISK_PROFILE_QUESTION_VERSION_CHANGED, RISK_PROFILE_ATTEMPT_CONFLICT";
 
@@ -63,5 +67,22 @@ public class RiskProfileResultController {
 		RiskProfileResultSubmitRequest request) {
 		Long memberId = member == null ? null : member.memberId();
 		return RiskProfileResultResponse.from(riskProfileResultService.submit(memberId, request.toSubmission()));
+	}
+
+	@Operation(operationId = "getMyRiskProfileResult", summary = "내 투자 성향 테스트 결과 조회", description = MY_RESULT)
+	@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
+	// @formatter:off (오류 응답 명세가 한 줄 120자를 넘는다)
+	@ApiResponse(responseCode = "200", description = "조회 성공")
+	@ApiResponse(responseCode = "401", description = "UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID",
+		content = @Content(mediaType = MEDIA_TYPE, schema = @Schema(implementation = ProblemResponse.class)))
+	@ApiResponse(responseCode = "404", description = "RISK_PROFILE_RESULT_NOT_FOUND, MEMBER_NOT_FOUND",
+		content = @Content(mediaType = MEDIA_TYPE, schema = @Schema(implementation = ProblemResponse.class)))
+	// @formatter:on
+	@GetMapping("/api/v1/members/me/risk-profile-result")
+	public RiskProfileMemberResultResponse getMine(
+		@Parameter(hidden = true)
+		@AuthenticationPrincipal
+		AuthenticatedMember member) {
+		return RiskProfileMemberResultResponse.from(riskProfileResultService.getMemberResult(member.memberId()));
 	}
 }

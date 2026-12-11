@@ -145,16 +145,44 @@ public record RiskProfileQuestions(int questionVersion, List<Question> questions
 		return new RiskProfileScore(profileType, investmentPeriod, interestTopic, riskLimit, axesOf(profileType));
 	}
 
+	/**
+	 * 저장한 회원 결과로 결과를 다시 만든다 (MVP-T06, MVP-T12). 위험 한도와 근거 문장은 저장하지 않으므로 유형·투자 기간으로 다시
+	 * 계산한다. 저장된 문항 버전이 지금과 다르면 근거 문장은 null이다.
+	 *
+	 * @param questionVersion 저장된 문항 버전
+	 */
+	public RiskProfileScore restore(String profileType, String investmentPeriod, String interestTopic,
+		int questionVersion) {
+		boolean sameVersion = questionVersion == this.questionVersion;
+		return new RiskProfileScore(profileType, investmentPeriod, interestTopic,
+			riskLimitOf(profileType, investmentPeriod), axesOf(profileType, sameVersion));
+	}
+
 	private RiskProfileScore toScore(String profileType, String investmentPeriod, String interestTopic) {
-		int riskLimit = Math.max(TYPE_LIMITS.get(profileType.split("-")[0]), PERIOD_LIMITS.get(investmentPeriod));
-		return replay(profileType, investmentPeriod, interestTopic, riskLimit);
+		return replay(profileType, investmentPeriod, interestTopic, riskLimitOf(profileType, investmentPeriod));
+	}
+
+	/** 위험 한도 = max(유형 한도, 기간 한도) (design/risk-level.md 2절) */
+	private static int riskLimitOf(String profileType, String investmentPeriod) {
+		Integer typeLimit = TYPE_LIMITS.get(profileType.split("-")[0]);
+		Integer periodLimit = PERIOD_LIMITS.get(investmentPeriod);
+		if (typeLimit == null || periodLimit == null) {
+			throw new IllegalStateException("위험 한도를 계산할 수 없는 유형·투자 기간: " + profileType + ", "
+				+ investmentPeriod);
+		}
+		return Math.max(typeLimit, periodLimit);
 	}
 
 	private List<RiskProfileScore.Axis> axesOf(String profileType) {
+		return axesOf(profileType, true);
+	}
+
+	private List<RiskProfileScore.Axis> axesOf(String profileType, boolean withReasons) {
 		String[] sides = profileType.split("-");
 		List<RiskProfileScore.Axis> axes = new ArrayList<>();
 		for (int i = 0; i < AXES.size(); i++) {
-			axes.add(new RiskProfileScore.Axis(AXES.get(i), sides[i], axisReasons.get(sides[i])));
+			String reason = withReasons ? axisReasons.get(sides[i]) : null;
+			axes.add(new RiskProfileScore.Axis(AXES.get(i), sides[i], reason));
 		}
 		return axes;
 	}

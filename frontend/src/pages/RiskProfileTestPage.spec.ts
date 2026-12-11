@@ -1,23 +1,520 @@
-import { describe, expect, it } from 'vitest'
-import { mount, RouterLinkStub } from '@vue/test-utils'
-import { createPinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { defineComponent, h, watch } from 'vue'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
+import { createMemoryHistory, createRouter, RouterView, type Router } from 'vue-router'
+import { useAuthStore } from '@/features/auth'
+import {
+  clearGuestResult,
+  readGuestResult,
+  saveGuestResult,
+  type GuestRiskProfileResult,
+  type RiskProfileResultSubmitRequest,
+} from '@/features/risk-profile'
+import { ApiError, createAuthCanceledError, http, NetworkError } from '@/shared/api'
 import RiskProfileTestPage from './RiskProfileTestPage.vue'
 
-describe('RiskProfileTestPage (준비 중)', () => {
-  it('준비 중 안내와 홈으로 돌아가는 링크를 보여준다', () => {
-    const w = mount(RiskProfileTestPage, {
-      global: { plugins: [createPinia()], stubs: { RouterLink: RouterLinkStub } },
-    })
-    expect(w.text()).toContain('투자 스타일 테스트를 준비 중이에요')
-    expect(w.text()).not.toContain('페이지를 찾을 수 없어요')
-    expect(w.findAllComponents(RouterLinkStub).some((l) => l.props('to') === '/')).toBe(true)
+// 받은 순서가 문항 ID 순서와 다르게 섞여 온다 (MVP-T02)
+const ORDER = ['q04', 'q01', 'q07', 'q02', 'q05', 'q08', 'q03', 'q06', 'q09', 'q10', 'q11']
+
+function questionList(version = 3) {
+  return {
+    questionVersion: version,
+    items: ORDER.map((id) => ({
+      questionId: id,
+      text: `테스트 문항 ${id}`,
+      options: [
+        { optionId: `${id}-1`, text: `${id} 첫째 답` },
+        { optionId: `${id}-2`, text: `${id} 둘째 답` },
+      ],
+    })),
+  }
+}
+
+const Blank = defineComponent({ render: () => h('p', '다른 화면') })
+
+// 로딩의 한 줄씩 보여 주기는 RiskProfileSubmitLoading.spec이 확인한다. 여기서는 결과를 받으면 바로 끝낸다
+const InstantLoading = defineComponent({
+  props: { result: { type: Object, default: null } },
+  emits: ['done'],
+  setup(props, { emit }) {
+    watch(
+      () => props.result,
+      (result) => result && emit('done'),
+      { immediate: true },
+    )
+    return () => h('section', { 'data-testid': 'submit-loading' }, '답을 정리하고 있어요')
+  },
+})
+
+let wrapper: VueWrapper
+let router: Router
+let queries: QueryClient
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  queries = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+})
+afterEach(() => {
+  wrapper?.unmount()
+  queries.clear()
+  vi.unstubAllGlobals()
+  clearGuestResult()
+  sessionStorage.clear()
+  vi.restoreAllMocks()
+})
+
+async function mountPage() {
+  router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/test', component: RiskProfileTestPage },
+      { path: '/test/result', component: Blank },
+      { path: '/:other(.*)*', component: Blank },
+    ],
+  })
+  await router.push('/test')
+  wrapper = mount(defineComponent({ render: () => h(RouterView) }), {
+    global: {
+      plugins: [router, [VueQueryPlugin, { queryClient: queries }]],
+      stubs: { RiskProfileSubmitLoading: InstantLoading },
+    },
+  })
+  await flushPromises()
+}
+
+const buttonByText = (text: string) =>
+  wrapper.findAll('button').find((b) => b.text().includes(text))
+
+async function clickStart() {
+  await buttonByText('시작하기')!.trigger('click')
+  await flushPromises()
+}
+
+const questionText = () => wrapper.get('[data-testid="question-text"]').text()
+
+describe('투자 스타일 테스트 시작 (MVP-T01)', () => {
+  it('비회원이 로그인 없이 /test에서 시작 화면을 보고 [시작하기]로 첫 문항에 간다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    await mountPage()
+    expect(wrapper.find('[data-testid="test-start"]').exists()).toBe(true)
+
+    await clickStart()
+
+    expect(questionText()).toBe('테스트 문항 q04')
   })
 
-  it('준비 중 카드를 헤더 아래 남은 높이의 세로 가운데에 둔다', () => {
-    const w = mount(RiskProfileTestPage, {
-      global: { plugins: [createPinia()], stubs: { RouterLink: RouterLinkStub } },
+  it("시작 화면에 '약 2분'·'11문항'과 안내 한 줄이 있다", async () => {
+    await mountPage()
+    const start = wrapper.get('[data-testid="test-start"]').text()
+    expect(start).toContain('약 2분')
+    expect(start).toContain('11문항')
+    expect(start).toContain('정답은 없어요. 지금 내 마음 가는 대로 골라주세요.')
+  })
+
+  it('문항 조회에 실패하면 시작 화면에 안내를 보이고 다시 시작할 수 있다', async () => {
+    const get = vi
+      .spyOn(http, 'get')
+      .mockRejectedValueOnce(new Error('조회 실패'))
+      .mockResolvedValue({ data: questionList() })
+    await mountPage()
+
+    await clickStart()
+    expect(wrapper.get('[data-testid="test-start"]').text()).toContain('문항을 불러오지 못했어요')
+
+    await clickStart()
+    expect(questionText()).toBe('테스트 문항 q04')
+    expect(get).toHaveBeenCalledTimes(2)
+  })
+
+  it('테스트 중 다른 화면으로 갔다가 /test로 돌아오면 시작 화면이다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    await mountPage()
+    await clickStart()
+
+    await router.push('/')
+    await router.push('/test')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="test-start"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="question-text"]').exists()).toBe(false)
+  })
+
+  it('시작 화면과 문항 화면 문구에 적합성·등급 표현이 없다 (ADR 0019)', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    await mountPage()
+    const texts = [wrapper.text()]
+    await clickStart()
+    texts.push(wrapper.text())
+
+    for (const text of texts) {
+      expect(text).not.toMatch(/적합|등급/)
+    }
+  })
+})
+
+const progress = () => wrapper.get('[data-testid="question-progress"]').text().replace(/\s/g, '')
+const optionText = (optionId: string) =>
+  `${optionId.slice(0, 3)} ${optionId.endsWith('-1') ? '첫째' : '둘째'} 답`
+const option = (optionId: string) =>
+  wrapper.findAll('button').find((b) => b.text().includes(optionText(optionId)))!
+
+async function choose(optionId: string) {
+  await option(optionId).trigger('click')
+  await flushPromises()
+}
+
+/** 첫째 답으로 n문항을 답한다 */
+async function answerFirst(n: number) {
+  for (let i = 0; i < n; i++) await choose(`${ORDER[i]}-1`)
+}
+
+describe('문항과 답 (MVP-T02·T03)', () => {
+  it('문항은 API가 준 순서로 나오고, 마지막 문항까지 가는 동안 문항 조회는 한 번이다', async () => {
+    const get = vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    await mountPage()
+    await clickStart()
+
+    const seen = [questionText()]
+    for (let i = 0; i < ORDER.length - 1; i++) {
+      await choose(`${ORDER[i]}-1`)
+      seen.push(questionText())
+    }
+
+    expect(seen).toEqual(ORDER.map((id) => `테스트 문항 ${id}`))
+    expect(get).toHaveBeenCalledTimes(1)
+  })
+
+  it('진행률이 현재 문항 번호/11로 바뀐다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    await mountPage()
+    await clickStart()
+    expect(progress()).toBe('01/11')
+
+    await choose('q04-1')
+    expect(progress()).toBe('02/11')
+
+    await buttonByText('이전 질문으로')!.trigger('click')
+    expect(progress()).toBe('01/11')
+  })
+
+  it('[이전]으로 돌아가면 고른 답이 보이고, 다른 답을 고르면 그 답으로 바뀐다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    await mountPage()
+    await clickStart()
+    await choose('q04-1')
+
+    await buttonByText('이전 질문으로')!.trigger('click')
+    expect(option('q04-1').attributes('aria-pressed')).toBe('true')
+
+    await choose('q04-2')
+    await buttonByText('이전 질문으로')!.trigger('click')
+    expect(option('q04-2').attributes('aria-pressed')).toBe('true')
+    expect(option('q04-1').attributes('aria-pressed')).toBe('false')
+  })
+
+  it('첫 문항에서는 [이전]이 꺼져 있다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    await mountPage()
+    await clickStart()
+    expect(buttonByText('이전 질문으로')!.attributes('disabled')).toBeDefined()
+  })
+
+  it('마지막 문항 전에는 [결과 보기]가 없고, 마지막 문항은 답을 고르기 전까지 [결과 보기]가 꺼져 있다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    await mountPage()
+    await clickStart()
+    await answerFirst(9)
+    expect(buttonByText('결과 보기')).toBeUndefined()
+
+    await choose('q10-1')
+    expect(questionText()).toBe('테스트 문항 q11')
+    expect(buttonByText('결과 보기')!.attributes('disabled')).toBeDefined()
+
+    await choose('q11-1')
+    expect(questionText()).toBe('테스트 문항 q11')
+    expect(buttonByText('결과 보기')!.attributes('disabled')).toBeUndefined()
+  })
+})
+
+const RESULT = {
+  profileType: 'S-M-I',
+  investmentPeriod: '1년 안',
+  interestTopic: '상관없음',
+  riskLimit: 4,
+  questionVersion: 3,
+  axes: [
+    { axis: 'SWING', side: 'S', reason: null },
+    { axis: 'BASKET', side: 'M', reason: null },
+    { axis: 'PAYOUT', side: 'I', reason: null },
+  ],
+}
+const GUEST_RESULT = { ...RESULT, resultId: '00000000-0000-4000-8000-0000000000aa' }
+const MEMBER_RESULT = { ...RESULT, resultId: null }
+
+type SubmitBody = RiskProfileResultSubmitRequest
+const bodies = (post: { mock: { calls: unknown[][] } }) =>
+  post.mock.calls.map((c) => c[1] as SubmitBody)
+
+async function submit() {
+  await buttonByText('결과 보기')!.trigger('click')
+  await flushPromises()
+}
+
+/** 시작해서 11문항을 첫째 답으로 고르고 제출한다 */
+async function runTest() {
+  await clickStart()
+  await answerFirst(ORDER.length)
+  await submit()
+}
+
+describe('제출 (MVP-T04 보충)', () => {
+  it('제출 본문에 시도 ID·문항 버전·11개 답·진입 경로 home이 있다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList(3) })
+    const post = vi.spyOn(http, 'post').mockResolvedValue({ data: GUEST_RESULT })
+    await mountPage()
+    await runTest()
+
+    const [body] = bodies(post)
+    expect(post.mock.calls[0]![0]).toBe('/api/v1/risk-profiles/results')
+    expect(body).toEqual({
+      attemptId: expect.stringMatching(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+      ),
+      questionVersion: 3,
+      answers: ORDER.map((id) => ({ questionId: id, optionId: `${id}-1` })),
+      entryPath: 'home',
     })
-    expect(w.get('main').classes()).toContain('flex-1')
-    expect(w.get('[data-testid="test-pending"]').classes()).toContain('my-auto')
+  })
+
+  it('11문항에 모두 답하기 전에는 제출되지 않는다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    const post = vi.spyOn(http, 'post').mockResolvedValue({ data: GUEST_RESULT })
+    await mountPage()
+    await clickStart()
+    await answerFirst(ORDER.length - 1)
+
+    await buttonByText('결과 보기')!.trigger('click')
+    await flushPromises()
+
+    expect(post).not.toHaveBeenCalled()
+  })
+
+  it('[이전]으로 돌아가 답을 바꾸면 바꾼 답이 제출된다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    const post = vi.spyOn(http, 'post').mockResolvedValue({ data: GUEST_RESULT })
+    await mountPage()
+    await clickStart()
+    await answerFirst(2)
+    await buttonByText('이전 질문으로')!.trigger('click')
+    await buttonByText('이전 질문으로')!.trigger('click')
+    await choose('q04-2')
+    for (const id of ORDER.slice(1)) await choose(`${id}-1`)
+    await submit()
+
+    expect(bodies(post)[0]!.answers[0]).toEqual({ questionId: 'q04', optionId: 'q04-2' })
+  })
+
+  it('[시작하기]를 누를 때마다 다른 시도 ID로 제출된다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    const post = vi.spyOn(http, 'post').mockResolvedValue({ data: GUEST_RESULT })
+    await mountPage()
+    await runTest()
+    await router.push('/test')
+    await flushPromises()
+    await runTest()
+
+    const [first, second] = bodies(post)
+    expect(first!.attemptId).not.toBe(second!.attemptId)
+  })
+
+  it('비회원이 제출에 성공하면 /test/result로 가고, 같은 탭에 결과와 resultId가 남는다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    vi.spyOn(http, 'post').mockResolvedValue({ data: GUEST_RESULT })
+    await mountPage()
+    await runTest()
+
+    expect(router.currentRoute.value.fullPath).toBe('/test/result')
+    expect(readGuestResult()).toEqual(GUEST_RESULT)
+  })
+
+  it('회원이 제출에 성공하면 /test/result?view=account로 가고, 탭에 둔 비회원 결과는 건드리지 않는다', async () => {
+    saveGuestResult(GUEST_RESULT as GuestRiskProfileResult)
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    vi.spyOn(http, 'post').mockResolvedValue({ data: MEMBER_RESULT })
+    await mountPage()
+    await runTest()
+
+    expect(router.currentRoute.value.fullPath).toBe('/test/result?view=account')
+    expect(readGuestResult()).toEqual(GUEST_RESULT)
+  })
+})
+
+describe('제출 로딩', () => {
+  it('제출하는 동안 로딩 화면이 나오고, 결과를 받아 로딩이 끝나면 결과 화면으로 간다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    let respond!: (value: unknown) => void
+    vi.spyOn(http, 'post').mockReturnValue(new Promise((resolve) => (respond = resolve)))
+    await mountPage()
+    await runTest()
+    expect(wrapper.find('[data-testid="submit-loading"]').exists()).toBe(true)
+    expect(router.currentRoute.value.path).toBe('/test')
+
+    respond({ data: GUEST_RESULT })
+    await flushPromises()
+
+    expect(router.currentRoute.value.fullPath).toBe('/test/result')
+  })
+})
+
+describe('제출 실패 (MVP-T04 보충)', () => {
+  it.each([
+    ['시간 초과', new NetworkError('timeout')],
+    ['네트워크 끊김', new NetworkError('offline')],
+    ['서버 오류', new ApiError(500, 'INTERNAL_ERROR', [])],
+    ['로그인이 끝남', new ApiError(401, 'AUTH_TOKEN_INVALID', [])],
+    ['다른 탭에서 로그인 상태가 바뀜', createAuthCanceledError()],
+  ])(
+    '응답을 받지 못하면(%s) [다시 보내기]가 같은 시도 ID·같은 답으로 다시 보낸다',
+    async (_, error) => {
+      vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+      const post = vi
+        .spyOn(http, 'post')
+        .mockRejectedValueOnce(error)
+        .mockResolvedValue({ data: GUEST_RESULT })
+      await mountPage()
+      await runTest()
+      expect(router.currentRoute.value.path).toBe('/test')
+
+      await buttonByText('다시 보내기')!.trigger('click')
+      await flushPromises()
+
+      const [first, second] = bodies(post)
+      expect(second).toEqual(first)
+      expect(router.currentRoute.value.fullPath).toBe('/test/result')
+    },
+  )
+
+  it('문항 버전이 바뀌었다는 409를 받으면 안내와 [다시 하기]가 나오고, [다시 하기]는 새 시도로 시작 화면부터 다시 한다', async () => {
+    const get = vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    const post = vi
+      .spyOn(http, 'post')
+      .mockRejectedValueOnce(new ApiError(409, 'RISK_PROFILE_QUESTION_VERSION_CHANGED', []))
+      .mockResolvedValue({ data: GUEST_RESULT })
+    await mountPage()
+    await runTest()
+    expect(wrapper.text()).toContain('문항이 바뀌었어요. 처음부터 다시 해 주세요')
+    expect(buttonByText('다시 보내기')).toBeUndefined()
+
+    await buttonByText('다시 하기')!.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="test-start"]').exists()).toBe(true)
+
+    await runTest()
+    const [first, second] = bodies(post)
+    expect(second!.attemptId).not.toBe(first!.attemptId)
+    expect(get).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    ['복구 기간이 지난 410', new ApiError(410, 'RISK_PROFILE_ATTEMPT_EXPIRED', [])],
+    ['같은 시도에 다른 답인 409', new ApiError(409, 'RISK_PROFILE_ATTEMPT_CONFLICT', [])],
+    ['검증에 걸린 400', new ApiError(400, 'INVALID_INPUT', [])],
+  ])('%s 응답이면 다시 테스트하도록 안내하고 [다시 하기]만 보여 준다', async (_, error) => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    vi.spyOn(http, 'post').mockRejectedValue(error)
+    await mountPage()
+    await runTest()
+
+    expect(wrapper.text()).toContain('처음부터 다시')
+    expect(buttonByText('다시 하기')).toBeDefined()
+    expect(buttonByText('다시 보내기')).toBeUndefined()
+    expect(wrapper.text()).not.toMatch(/적합|등급/)
+  })
+})
+
+describe('제출 예외', () => {
+  it('[결과 보기]를 빠르게 두 번 눌러도 한 번만 보낸다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    const post = vi.spyOn(http, 'post').mockResolvedValue({ data: GUEST_RESULT })
+    await mountPage()
+    await clickStart()
+    await answerFirst(ORDER.length)
+
+    const button = buttonByText('결과 보기')!
+    await Promise.all([button.trigger('click'), button.trigger('click')])
+    await flushPromises()
+
+    expect(post).toHaveBeenCalledTimes(1)
+  })
+
+  it('탭에 결과를 남기지 못해도 결과 화면으로 가고, 이 화면에서는 방금 결과를 읽을 수 있다', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    // jsdom의 sessionStorage는 속성 대입을 저장 값으로 받아 spyOn이 먹지 않는다. 통째로 바꾼다
+    const setItem = vi.fn<(key: string, value: string) => void>(() => {
+      throw new DOMException('가득 참', 'QuotaExceededError')
+    })
+    vi.stubGlobal('sessionStorage', {
+      getItem: () => null,
+      setItem,
+      removeItem: vi.fn<(key: string) => void>(),
+      clear: vi.fn<() => void>(),
+    })
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    vi.spyOn(http, 'post').mockResolvedValue({ data: GUEST_RESULT })
+    await mountPage()
+    await runTest()
+
+    expect(setItem).toHaveBeenCalled()
+    expect(readGuestResult()?.resultId).toBe(GUEST_RESULT.resultId)
+    expect(router.currentRoute.value.fullPath).toBe('/test/result')
+  })
+
+  it('문항이 하나도 오지 않으면 시작 화면에 안내한다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: { questionVersion: 3, items: [] } })
+    await mountPage()
+    await clickStart()
+
+    expect(wrapper.get('[data-testid="test-start"]').text()).toContain('문항을 불러오지 못했어요')
+  })
+})
+
+describe('제출과 화면 이탈·로그인 복원', () => {
+  it('제출을 기다리는 중 화면을 떠나면 늦게 온 결과가 탭의 새 결과를 덮어쓰지 않는다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    let respond!: (value: unknown) => void
+    vi.spyOn(http, 'post').mockReturnValue(new Promise((resolve) => (respond = resolve)))
+    await mountPage()
+    await runTest()
+
+    await router.push('/other')
+    await flushPromises()
+    const newer: GuestRiskProfileResult = {
+      ...(GUEST_RESULT as GuestRiskProfileResult),
+      resultId: '00000000-0000-4000-8000-00000000000b',
+    }
+    saveGuestResult(newer)
+    respond({ data: GUEST_RESULT })
+    await flushPromises()
+
+    expect(readGuestResult()?.resultId).toBe(newer.resultId)
+    expect(router.currentRoute.value.path).toBe('/other')
+  })
+
+  it('로그인 복원이 끝난 뒤에 제출한다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    const post = vi.spyOn(http, 'post').mockResolvedValue({ data: MEMBER_RESULT })
+    let restored!: () => void
+    vi.spyOn(useAuthStore(), 'whenRestored').mockReturnValue(
+      new Promise<void>((resolve) => (restored = resolve)),
+    )
+    await mountPage()
+    await runTest()
+    expect(post).not.toHaveBeenCalled()
+
+    restored()
+    await flushPromises()
+    expect(post).toHaveBeenCalledTimes(1)
   })
 })

@@ -1,23 +1,79 @@
 <script setup lang="ts">
+import { ref } from 'vue'
+import { useRouter } from 'vue-router'
 import AppLayout from '@/shared/components/AppLayout.vue'
-import BaseButton from '@/shared/components/BaseButton.vue'
-import BaseEmptyState from '@/shared/components/BaseEmptyState.vue'
+import {
+  RiskProfileQuestionScreen,
+  RiskProfileQuestionStep,
+  RiskProfileSubmitFailure,
+  RiskProfileSubmitLoading,
+  type RiskProfileResult,
+  RiskProfileTestStart,
+  useRiskProfileTest,
+} from '@/features/risk-profile'
 
-// 투자 스타일 테스트 자리 (MVP-T01~T04 전까지). 홈 랜딩의 서브 버튼이 없는 화면으로 가지 않게 한다
+// 투자 스타일 테스트 (MVP-T01~T04). 화면을 떠나면 시도를 버린다
 const NAV = [{ to: '/community', label: '커뮤니티' }]
+const router = useRouter()
+const test = useRiskProfileTest()
+
+// 받은 결과. 로딩 화면이 세 기준을 보여 준 뒤 결과 화면으로 간다
+const received = ref<RiskProfileResult | null>(null)
+
+async function submit() {
+  received.value = await test.submit()
+}
+
+// 비회원은 탭에 둔 결과를, 회원은 방금 덮어쓴 계정 결과를 본다 (routes.md /test/result)
+async function showResult() {
+  const result = received.value
+  if (!result) return
+  const failure = await router
+    .push(result.resultId ? '/test/result' : { path: '/test/result', query: { view: 'account' } })
+    .catch((error: unknown) => error)
+  // 이동하지 못하면 로딩을 걷어 마지막 문항으로 돌아간다. 다시 보내면 같은 결과가 온다
+  if (failure) {
+    console.error(failure)
+    received.value = null
+  }
+}
+const { step, startError, items, index, current, isLast, answers, isComplete, submitFailure } = test
 </script>
 
 <template>
-  <AppLayout :nav="NAV" fill>
-    <div data-testid="test-pending" class="mx-auto my-auto w-full max-w-md">
-      <BaseEmptyState
-        title="투자 스타일 테스트를 준비 중이에요"
-        description="곧 몇 가지 질문으로 나에게 맞는 투자 스타일을 알려 드릴게요."
-      >
-        <template #action>
-          <BaseButton to="/">홈으로</BaseButton>
-        </template>
-      </BaseEmptyState>
-    </div>
+  <AppLayout v-if="step === 'start' || step === 'loading'" :nav="NAV" fill>
+    <RiskProfileTestStart
+      :is-loading="step === 'loading'"
+      :error-message="startError"
+      @start="test.start"
+    />
   </AppLayout>
+
+  <RiskProfileSubmitLoading
+    v-else-if="step === 'submitting' || received"
+    :result="received"
+    @done="showResult"
+  />
+
+  <RiskProfileQuestionScreen v-else>
+    <RiskProfileQuestionStep
+      v-if="step === 'question' && current"
+      :question="current"
+      :number="index + 1"
+      :total="items.length"
+      :selected-option-id="answers[current.questionId]"
+      :can-go-back="index > 0"
+      :is-last="isLast"
+      :can-submit="isComplete"
+      @choose="test.choose"
+      @back="test.back"
+      @submit="submit"
+    />
+    <RiskProfileSubmitFailure
+      v-else-if="step === 'submitFailed' && submitFailure"
+      :failure="submitFailure"
+      @resend="submit"
+      @restart="test.restart"
+    />
+  </RiskProfileQuestionScreen>
 </template>
