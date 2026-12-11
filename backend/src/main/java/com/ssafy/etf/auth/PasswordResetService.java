@@ -92,9 +92,14 @@ public class PasswordResetService {
 	 */
 	@Transactional
 	public void reset(String token, String newPassword) {
+		String tokenHash = token == null || token.isBlank() ? null : SecretHash.of(token);
+		// 소유자는 잠금 없이 찾고, 발급과 같은 계정→증표 순서로 잠근 뒤 현재 상태를 다시 읽는다.
+		PasswordResetToken owner = tokenHash == null ? null : passwordResetMapper.findByTokenHash(tokenHash);
+		PasswordResetToken stored = null;
+		if (owner != null && passwordResetMapper.findLocalAccountMemberIdForUpdate(owner.email()) != null) {
+			stored = passwordResetMapper.findByTokenHashForUpdate(tokenHash);
+		}
 		Instant now = clock.instant();
-		PasswordResetToken stored = token == null || token.isBlank() ? null
-			: passwordResetMapper.findByTokenHashForUpdate(SecretHash.of(token));
 		if (stored == null || !stored.isUsable(now)) {
 			throw new BusinessException(AuthErrorCode.AUTH_PASSWORD_RESET_EXPIRED, "재설정 링크가 만료됐거나 무효입니다.");
 		}
@@ -104,8 +109,8 @@ public class PasswordResetService {
 		}
 		passwordResetMapper.markUsed(stored.id(), now);
 		passwordResetMapper.updatePassword(stored.memberId(), passwordEncoder.encode(newPassword));
-		loginTokenService.revokeAllFamilies(stored.memberId());
 		loginService.unlock(email);
+		loginTokenService.revokeAllFamilies(stored.memberId());
 	}
 
 	/**

@@ -725,7 +725,7 @@ export interface components {
         SignupRequest: {
             /** @description 이메일 인증 코드 확인에서 받은 인증 증표 */
             verificationProof?: string;
-            /** @description 8~64자, 영문과 숫자 각각 1자 이상, 특수문자 선택. 이메일과 같으면 안 된다 */
+            /** @description 8~64자(UTF-8 72바이트 이하), 영문과 숫자 각각 1자 이상, 특수문자 선택. 이메일과 다르게 */
             password: string;
             /**
              * @description 2~10자 한글·영문·숫자
@@ -746,7 +746,7 @@ export interface components {
         PasswordResetRequest: {
             /** @description 재설정 메일 링크의 token 쿼리 값 */
             token?: string;
-            /** @description 8~64자, 영문과 숫자 각각 1자 이상, 특수문자 선택. 이메일과 같으면 안 된다 */
+            /** @description 8~64자(UTF-8 72바이트 이하), 영문과 숫자 각각 1자 이상, 특수문자 선택. 이메일과 다르게 */
             newPassword: string;
         };
         PasswordResetRequestRequest: {

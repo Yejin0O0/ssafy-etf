@@ -5,7 +5,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { ApiError } from '@/shared/api'
 import PasswordResetForm from './PasswordResetForm.vue'
-import { resetPassword } from '../api/authApi'
+import { refreshAccessToken, resetPassword } from '../api/authApi'
 import { useAuthStore } from '../stores/useAuthStore'
 
 vi.mock('../api/authApi')
@@ -60,9 +60,61 @@ describe('PasswordResetForm (MVP-A04)', () => {
     expect(wrapper.emitted('reset')).toHaveLength(1)
   })
 
+  it('재설정 응답 전에 새로 로그인하면 완료는 안내하고 새 로그인은 보존한다', async () => {
+    let finish!: () => void
+    vi.mocked(resetPassword).mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve
+        }),
+    )
+    const auth = useAuthStore()
+    mountForm('reset-token')
+    await fill('newpassword2')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    auth.setAccessToken('new-login')
+    finish()
+    await flushPromises()
+    expect(auth.accessToken).toBe('new-login')
+    expect(wrapper.emitted('reset')).toHaveLength(1)
+  })
+
+  it('재설정 뒤 늦게 끝나는 복원 응답은 로그인 상태를 되살리지 않는다', async () => {
+    let finish!: (data: { accessToken: string }) => void
+    vi.mocked(refreshAccessToken).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    )
+    vi.mocked(resetPassword).mockResolvedValue(undefined)
+    const auth = useAuthStore()
+    const restoring = auth.refresh().catch((error: unknown) => error)
+    mountForm('reset-token')
+    await fill('newpassword2')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    finish({ accessToken: 'stale-access' })
+    await restoring
+    expect(auth.isLoggedIn).toBe(false)
+    expect(wrapper.emitted('reset')).toHaveLength(1)
+  })
+
+  it('비로그인 상태에서도 진행 중인 복원 세대를 무효화한다', async () => {
+    vi.mocked(resetPassword).mockResolvedValue(undefined)
+    const auth = useAuthStore()
+    const generation = auth.generation
+    mountForm('reset-token')
+    await fill('newpassword2')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(auth.generation).toBeGreaterThan(generation)
+  })
+
   it.each([
-    ['short1a', 'short1a', '8~64자, 영문과 숫자를 함께 넣어 주세요'],
-    ['onlyletters', 'onlyletters', '8~64자, 영문과 숫자를 함께 넣어 주세요'],
+    ['short1a', 'short1a', '8~64자(UTF-8 72바이트 이하), 영문과 숫자를 함께 넣어 주세요'],
+    ['onlyletters', 'onlyletters', '8~64자(UTF-8 72바이트 이하), 영문과 숫자를 함께 넣어 주세요'],
     ['newpassword2', 'newpassword3', '비밀번호가 같지 않아요'],
   ])(
     '규칙에 맞지 않거나 확인이 다르면(%s / %s) 안내하고 보내지 않는다',

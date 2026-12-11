@@ -33,6 +33,9 @@ public interface PasswordResetMapper {
 		@Param("createdAt")
 		Instant createdAt);
 
+	/** 계정 잠금을 얻기 위한 소유자 조회. 사용 가능 여부는 잠금 조회로 다시 확인한다 */
+	PasswordResetToken findByTokenHash(String tokenHash);
+
 	/** 트랜잭션이 끝날 때까지 증표 행을 잠근다. 없거나 이메일 계정이 없으면 {@code null} */
 	PasswordResetToken findByTokenHashForUpdate(String tokenHash);
 

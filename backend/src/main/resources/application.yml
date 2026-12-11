@@ -18,6 +18,7 @@ spring:
     properties:
       mail.smtp.auth: true
       mail.smtp.starttls.enable: true
+      mail.smtp.starttls.required: true
       # 발송은 트랜잭션 안에서 한다. 세 시간 제한을 더해도 FE 요청 시간 제한(10초)보다 짧게 둔다
       mail.smtp.connectiontimeout: 3000
       mail.smtp.timeout: 3000

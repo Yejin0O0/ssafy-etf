@@ -8,7 +8,7 @@ import jakarta.validation.constraints.NotNull;
  */
 public record PasswordResetRequest(
 	@Schema(description = "재설정 메일 링크의 token 쿼리 값") String token,
-	@Schema(description = "8~64자, 영문과 숫자 각각 1자 이상, 특수문자 선택. 이메일과 같으면 안 된다") @NotNull String newPassword) {
+	@Schema(description = "8~64자(UTF-8 72바이트 이하), 영문과 숫자 각각 1자 이상, 특수문자 선택. 이메일과 다르게") @NotNull String newPassword) {
 
 	@Override
 	public String toString() {

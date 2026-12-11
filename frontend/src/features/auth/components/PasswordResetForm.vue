@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
-import { RouterLink } from 'vue-router'
 
 import { ApiError, getErrorMessage, isRequestCanceled } from '@/shared/api'
 import BaseButton from '@/shared/components/BaseButton.vue'
@@ -13,7 +12,7 @@ const props = defineProps<{ token?: string }>()
 const emit = defineEmits<{ reset: [] }>()
 
 const EXPIRED_MESSAGE = getErrorMessage(new ApiError(410, 'AUTH_PASSWORD_RESET_EXPIRED', []))
-const RULE_MESSAGE = '8~64자, 영문과 숫자를 함께 넣어 주세요'
+const RULE_MESSAGE = '8~64자(UTF-8 72바이트 이하), 영문과 숫자를 함께 넣어 주세요'
 const form = reactive({ newPassword: '', newPasswordConfirm: '' })
 const message = ref('')
 const isExpired = ref(!props.token)
@@ -55,11 +54,7 @@ async function onSubmit() {
     <p class="text-15 font-semibold text-ink">
       {{ EXPIRED_MESSAGE }}
     </p>
-    <RouterLink
-      to="/password/forgot"
-      class="flex h-12 items-center justify-center rounded-lg bg-ink text-15 font-bold text-white hover:opacity-90 focus-visible:outline-2 focus-visible:outline-focus"
-      >비밀번호 찾기</RouterLink
-    >
+    <BaseButton to="/password/forgot" size="lg">비밀번호 찾기</BaseButton>
   </div>
   <form v-else class="grid gap-4" :aria-busy="isPending" @submit.prevent="onSubmit">
     <BaseInput
@@ -69,7 +64,7 @@ async function onSubmit() {
       type="password"
       autocomplete="new-password"
       :error="passwordError"
-      hint="8~64자, 영문과 숫자를 함께 넣어 주세요. 특수문자는 넣어도 돼요"
+      hint="8~64자(UTF-8 72바이트 이하), 영문과 숫자를 함께 넣어 주세요. 특수문자는 넣어도 돼요"
       required
     />
     <BaseInput

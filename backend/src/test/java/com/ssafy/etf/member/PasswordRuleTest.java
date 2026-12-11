@@ -12,6 +12,17 @@ class PasswordRuleTest {
 	private static final Email EMAIL = Email.of("user@example.com");
 
 	@Test
+	@DisplayName("한글과 이모지의 UTF-8 72바이트 경계는 허용하고 초과하면 거절한다")
+	void checksUtf8ByteLimit() {
+		assertThat(PasswordRule.isValid("a1" + "가".repeat(23), EMAIL)).isTrue();
+		assertThat(PasswordRule.isValid("a1b" + "가".repeat(23), EMAIL)).isTrue();
+		assertThat(PasswordRule.isValid("a1bc" + "가".repeat(23), EMAIL)).isFalse();
+		assertThat(PasswordRule.isValid("a1" + "가".repeat(24), EMAIL)).isFalse();
+		assertThat(PasswordRule.isValid("a1bc" + "😀".repeat(17), EMAIL)).isTrue();
+		assertThat(PasswordRule.isValid("a1bcd" + "😀".repeat(17), EMAIL)).isFalse();
+	}
+
+	@Test
 	@DisplayName("영문과 숫자를 넣은 8자와 64자 비밀번호는 규칙에 맞는다")
 	void acceptsBoundaryLengths() {
 		assertThat(PasswordRule.isValid("abcd1234", EMAIL)).isTrue();

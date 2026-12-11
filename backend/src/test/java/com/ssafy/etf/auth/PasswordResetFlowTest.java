@@ -68,6 +68,16 @@ class PasswordResetFlowTest {
 	}
 
 	@Test
+	@DisplayName("UTF-8 72바이트 비밀번호로 재설정한 뒤 같은 비밀번호로 로그인할 수 있다")
+	void resetsAndLogsInAtBcryptBoundary() {
+		insertEmailMember("투자자1", EMAIL);
+		service.request(EMAIL);
+		String password = "a1b" + "가".repeat(23);
+		service.reset(mailSender.lastResetToken(), password);
+		assertThat(loginService.login(EMAIL, password).accessToken()).isNotBlank();
+	}
+
+	@Test
 	@DisplayName("이메일 계정에만 정규화한 주소로 재설정 링크를 보내고, 가입하지 않은 이메일과 카카오 회원도 똑같이 끝난다")
 	void sendsLinkOnlyToEmailAccount() {
 		insertEmailMember("투자자1", EMAIL);
@@ -190,7 +200,7 @@ class PasswordResetFlowTest {
 
 		// 7자, 숫자 없음, 영문 없음, 65자, 이메일과 같음(대소문자 무시), 없음
 		for (String invalid : new String[] {"short1a", "onlyletters", "12345678", "a1".repeat(32) + "b",
-			"User1@Example.com", null}) {
+			"User1@Example.com", "a1" + "가".repeat(24), null}) {
 			assertThat(resetFails(token, invalid)).isEqualTo(CommonErrorCode.INVALID_INPUT);
 		}
 
