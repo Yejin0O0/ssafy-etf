@@ -45,12 +45,13 @@ const axes = computed(() =>
   AXIS_ORDER.flatMap((key) => {
     const axis = props.result.axes.find((a) => a.axis === key)
     if (!axis) return []
+    const sides = AXIS_LABELS[key].sides
     return [
       {
         key,
         code: axis.side,
         name: AXIS_LABELS[key].name,
-        side: AXIS_LABELS[key].sides[axis.side] ?? axis.side,
+        side: Object.hasOwn(sides, axis.side) ? (sides[axis.side] ?? axis.side) : axis.side,
         pick: SIDE_PICKS[axis.side],
         reason: axis.reason,
         illustration: questionIllustration(AXIS_QUESTION[key]),
@@ -59,7 +60,7 @@ const axes = computed(() =>
   }),
 )
 
-const axesWithPicks = computed(() => axes.value.filter((axis) => axis.pick))
+const axesWithPicks = computed(() => axes.value.filter((axis) => Array.isArray(axis.pick)))
 </script>
 
 <template>
