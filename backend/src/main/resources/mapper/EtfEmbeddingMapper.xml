@@ -19,6 +19,13 @@
 		FROM etf_embedding
 	</select>
 
+	<!-- 상장 여부로 거르지 않는다. 상장폐지된 관심 ETF도 마지막 임베딩으로 계산한다. 모델이 다른 벡터는 비교하지 않는다 (MVP-L04, ADR 0024) -->
+	<select id="findVectors" resultType="com.ssafy.etf.recommendation.EtfEmbeddingVectorRow">
+		SELECT ticker, vector
+		FROM etf_embedding
+		WHERE model = #{model}
+	</select>
+
 	<insert id="upsert">
 		INSERT INTO etf_embedding (ticker, vector, input_text, text_hash, model, created_at)
 		VALUES (#{ticker}, #{vector}, #{inputText}, #{textHash}, #{model}, #{createdAt}) AS incoming
