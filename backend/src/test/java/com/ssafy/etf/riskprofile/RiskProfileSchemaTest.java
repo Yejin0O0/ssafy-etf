@@ -65,6 +65,15 @@ class RiskProfileSchemaTest {
 		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM risk_profile_guest_result", Integer.class)).isZero();
 	}
 
+	@Test
+	@DisplayName("임시 결과 정리 조건에 쓰는 (claimed_at, created_at) 인덱스가 있다")
+	void guestResultCleanupIndex() {
+		assertThat(jdbc.queryForList("SELECT COLUMN_NAME FROM information_schema.STATISTICS "
+			+ "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'risk_profile_guest_result' "
+			+ "AND INDEX_NAME = 'idx_risk_profile_guest_result_claimed_created' ORDER BY SEQ_IN_INDEX", String.class))
+			.containsExactly("claimed_at", "created_at");
+	}
+
 	private void insertLog(String attemptId, Long memberId) {
 		jdbc.update("INSERT INTO risk_profile_response_log (attempt_id, member_id, result_id, answers, profile_type, "
 			+ "investment_period, interest_topic, risk_limit, question_version, entry_path, channel, created_at) "
