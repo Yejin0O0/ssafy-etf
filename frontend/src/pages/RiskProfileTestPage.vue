@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AppLayout from '@/shared/components/AppLayout.vue'
 import {
@@ -9,6 +9,7 @@ import {
   RiskProfileSubmitLoading,
   type RiskProfileResult,
   RiskProfileTestStart,
+  useMyRiskProfileResult,
   useRiskProfileTest,
 } from '@/features/risk-profile'
 
@@ -37,6 +38,10 @@ async function showResult() {
     received.value = null
   }
 }
+// 시작 화면에서만 계정 결과가 있는지 본다. 결과 없음(404)은 버튼을 숨길 뿐 안내하지 않는다 (MVP-T06)
+const myResult = useMyRiskProfileResult(computed(() => test.step.value === 'start'))
+const hasAccountResult = computed(() => myResult.data.value != null)
+
 const { step, startError, items, index, current, isLast, answers, isComplete, submitFailure } = test
 </script>
 
@@ -45,6 +50,7 @@ const { step, startError, items, index, current, isLast, answers, isComplete, su
     <RiskProfileTestStart
       :is-loading="step === 'loading'"
       :error-message="startError"
+      :has-account-result="hasAccountResult"
       @start="test.start"
     />
   </AppLayout>

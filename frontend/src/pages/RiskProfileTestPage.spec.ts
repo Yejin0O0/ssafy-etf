@@ -103,6 +103,7 @@ function serveGets(myResult: () => Promise<unknown>) {
     return { data: questionList() }
   })
 }
+const myResultLink = () => wrapper.find('[data-testid="test-my-result"]')
 
 describe('투자 스타일 테스트 시작 (MVP-T01)', () => {
   it('비회원이 로그인 없이 /test에서 시작 화면을 보고 [시작하기]로 첫 문항에 간다', async () => {
@@ -121,6 +122,36 @@ describe('투자 스타일 테스트 시작 (MVP-T01)', () => {
     expect(start).toContain('약 2분')
     expect(start).toContain('11문항')
     expect(start).toContain('정답은 없어요. 지금 내 마음 가는 대로 골라주세요.')
+  })
+
+  it('계정에 결과가 있는 회원에게 [내 결과 보기]가 나오고, 누르면 /test/result?view=account로 간다 (MVP-T06)', async () => {
+    useAuthStore().setAccessToken('test-access')
+    serveGets(async () => ({ ...MEMBER_RESULT, questionVersionChanged: false }))
+    await mountPage()
+
+    await myResultLink().trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.fullPath).toBe('/test/result?view=account')
+  })
+
+  it('계정에 결과가 없는 회원(RISK_PROFILE_RESULT_NOT_FOUND)에게는 [내 결과 보기]가 없고 오류 안내도 없다', async () => {
+    useAuthStore().setAccessToken('test-access')
+    serveGets(async () => {
+      throw new ApiError(404, 'RISK_PROFILE_RESULT_NOT_FOUND', [])
+    })
+    await mountPage()
+
+    expect(myResultLink().exists()).toBe(false)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
+
+  it('비회원에게는 [내 결과 보기]가 없고 계정 결과를 조회하지 않는다', async () => {
+    const get = serveGets(async () => MEMBER_RESULT)
+    await mountPage()
+
+    expect(myResultLink().exists()).toBe(false)
+    expect(get).not.toHaveBeenCalledWith(MY_RESULT_PATH, expect.anything())
   })
 
   it('문항 조회에 실패하면 시작 화면에 안내를 보이고 다시 시작할 수 있다', async () => {
