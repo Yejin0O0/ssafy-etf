@@ -243,9 +243,7 @@ describe('투자 스타일 테스트 결과 (MVP-T05)', () => {
       'riskProfile.guestResult',
       JSON.stringify({
         ...GUEST_RESULT,
-        axes: GUEST_RESULT.axes.map((axis) =>
-          axis.axis === 'SWING' ? { ...axis, side } : axis,
-        ),
+        axes: GUEST_RESULT.axes.map((axis) => (axis.axis === 'SWING' ? { ...axis, side } : axis)),
       }),
     )
     await mountAt('/test/result')
