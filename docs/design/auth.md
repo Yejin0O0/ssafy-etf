@@ -85,10 +85,10 @@ FE·BE 공통 규칙은 [API 규약](../conventions/api.md) 의 '9. 인증·인�
 
 - 카카오 로그인과 가입은 탭 간 인증 응답 경합을 막기 위해 Web Locks를 지원하는 브라우저에서만 진행한다. 지원하지 않으면 인증을 시작하거나 마무리하지 않고 최신 Chrome 또는 Edge를 안내한다.
 - Spring Security 기본 경로(`/oauth2/authorization/*`, `/login/oauth2/code/*`)를 `/api/v1/auth` 아래로 바꿔, Vite 프록시와 Nginx의 `/api` 규칙을 그대로 쓴다
-- 카카오가 주는 액세스 토큰은 회원 확인에만 쓰고 저장하지 않는다. 탈퇴 시 연결 끊기는 어드민 키와 카카오 회원번호로 호출
+- 카카오가 주는 액세스 토큰은 회원 확인에만 쓰고 저장하지 않는다. 탈퇴 시 연결 끊기는 어드민 키와 카카오 회원번호로 호출한다(`POST https://kapi.kakao.com/v1/user/unlink`, `Authorization: KakaoAK <어드민 키>`, `target_id_type=user_id&target_id=<회원번호>`). 국내 삭제를 커밋한 뒤에 호출하므로 국내 삭제가 실패하면 부르지 않는다. 호출이 실패하거나 어드민 키가 비어 있어도 탈퇴는 204로 끝내고, 서버 로그(WARN)에 회원 ID·카카오 회원번호·응답 상태나 예외 종류만 남긴다. 어드민 키와 응답 본문은 남기지 않는다. 남은 회원번호로 사람이 다시 요청할 수 있다(#139)
 - OAuth 진행 중 `state` 값은 쿠키 기반 저장소(`AuthorizationRequestRepository` 구현)에 잠깐 보관한다(서명한 값, 10분). Spring Security를 세션 없이(STATELESS) 설정하므로 기본 세션 저장소는 쓰지 않는다. 카카오에서 돌아오는 요청은 다른 사이트에서 오는 이동이라, 이 쿠키는 `SameSite=Lax`여야 전달된다(Refresh 쿠키의 Strict와 별개)
 - 카카오 리다이렉트 주소는 브라우저가 보는 FE 주소로 두 개를 등록한다. 로컬 개발(Vite)은 `http://localhost:5173/api/v1/auth/login/oauth2/code/kakao`(기본값), 노트북 시연은 `http://localhost/api/v1/auth/login/oauth2/code/kakao`다. BE는 `KAKAO_REDIRECT_URI`로 받은 값을 그대로 쓴다. 서버로 옮기면 서버 주소를 추가한다([서버 이전 체크리스트](server-migration.md)).
-- 키는 `KAKAO_CLIENT_ID`(REST API 키)로 넣는다. 카카오 앱에서 클라이언트 시크릿 사용을 켰으면 `KAKAO_CLIENT_SECRET`도 넣는다. 키를 비워도 서버는 뜨지만 카카오 로그인은 되지 않는다.
+- 키는 `KAKAO_CLIENT_ID`(REST API 키)로 넣는다. 카카오 앱에서 클라이언트 시크릿 사용을 켰으면 `KAKAO_CLIENT_SECRET`도 넣는다. 키를 비워도 서버는 뜨지만 카카오 로그인은 되지 않는다. 탈퇴 연결 끊기용 어드민 키는 `KAKAO_ADMIN_KEY`로 넣는다. 비워도 서버는 뜨지만 연결 끊기는 요청하지 않고 실패로 기록한다.
 - 카카오 연결 끊기 알림(MVP-A06)은 카카오 서버가 우리 서버로 보내는 요청이라 노트북 시연에서는 오지 않는다. 처리 로직은 카카오 형식의 요청을 직접 보내는 통합 테스트로 확인하고, 실제 수신은 서버로 옮길 때 확인한다. 시연에서 탈퇴는 서비스 안의 회원 탈퇴로 보여준다.
 
 ### 카카오 연결 끊기 알림
