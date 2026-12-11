@@ -72,12 +72,12 @@ afterEach(async () => {
   vi.mocked(findProfileTypeContent).mockImplementation(actual.findProfileTypeContent)
 })
 
-async function mountAt(path: string) {
+async function mountAt(path: string, page = RiskProfileResultPage) {
   router = createRouter({
     history: createMemoryHistory(),
     routes: [
       { path: '/test', component: Start },
-      { path: '/test/result', component: RiskProfileResultPage },
+      { path: '/test/result', component: page },
       { path: '/:other(.*)*', component: Start },
     ],
   })
@@ -226,12 +226,34 @@ describe('투자 스타일 테스트 결과 (MVP-T05)', () => {
 
   it('같은 탭에서 결과 페이지를 다시 열면(새로고침) 같은 결과가 나온다', async () => {
     saveGuestResult(GUEST_RESULT)
+    expect(JSON.parse(sessionStorage.getItem('riskProfile.guestResult')!)).toEqual(GUEST_RESULT)
     await mountAt('/test/result')
     wrapper.unmount()
 
+    // 새로고침처럼 모듈 메모리를 새로 만들되 탭 저장소는 유지한다.
+    vi.resetModules()
+    const { default: ReloadedResultPage } = await import('./RiskProfileResultPage.vue')
+    await mountAt('/test/result', ReloadedResultPage)
+
+    expect(text('result-type-name')).toBe('느긋한 탐험가')
+  })
+
+  it('탭 저장소에 알 수 없는 판정값이 있어도 나머지 결과를 표시한다', async () => {
+    sessionStorage.setItem(
+      'riskProfile.guestResult',
+      JSON.stringify({
+        ...GUEST_RESULT,
+        axes: GUEST_RESULT.axes.map((axis) =>
+          axis.axis === 'SWING' ? { ...axis, side: 'UNKNOWN' } : axis,
+        ),
+      }),
+    )
     await mountAt('/test/result')
 
     expect(text('result-type-name')).toBe('느긋한 탐험가')
+    expect(wrapper.findAll('[data-testid="result-pick"]')).toHaveLength(2)
+    expect(wrapper.findAll('[data-testid="result-axis-card"]')).toHaveLength(3)
+    expect(wrapper.get('[data-testid="result-axis-card"]').text()).toContain('UNKNOWN')
   })
 
   it('결과가 없는 탭에서 /test/result로 오면 시작 화면으로 간다', async () => {
