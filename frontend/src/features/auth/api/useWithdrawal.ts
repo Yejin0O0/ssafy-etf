@@ -36,7 +36,12 @@ export function useMyInfo() {
   })
 }
 
-export function useWithdrawal(onWithdrawn: () => void) {
+/**
+ * 이메일 회원 탈퇴 (MVP-A06). 탈퇴는 확인창을 연 계정에만 적용한다.
+ * 그사이 로그인이 바뀌어 탈퇴 요청을 보내지 않고 끝나면 onSessionChanged로 알린다 (#132).
+ * 캐시는 세대 감시(syncQueriesWithAuth)가 정리한다.
+ */
+export function useWithdrawal(onWithdrawn: () => void, onSessionChanged: () => void) {
   const auth = useAuthStore()
   const queries = useQueryClient()
   return useMutation({
@@ -58,31 +63,33 @@ export function useWithdrawal(onWithdrawn: () => void) {
         )
           throw createAuthCanceledError()
       }
-      const clearCache = async () => {
-        await queries.cancelQueries()
-        queries.clear()
-      }
+      // 탈퇴 요청이 성공했거나 결과를 모르면 true. 그 뒤의 취소는 탈퇴하지 않았다고 안내하지 않는다
+      let mayHaveWithdrawn = false
       // 탈퇴가 확인됐을 때만 쓴다. 서버 로그인 묶음은 이미 없으므로 서버 로그아웃은 부르지 않는다
-      const finishWithdrawal = async () => {
+      const finishWithdrawal = () => {
         onWithdrawn()
         auth.logout()
-        await clearCache()
       }
       // 로그인이 끝났지만 탈퇴됐는지는 모른다. 자동 인증 실패처럼 이 탭의 로그인만 정리하고
       // 다른 탭의 로그인 복원은 막지 않는다. 세대가 이미 올라갔으면(공통 인증 처리) 다시 올리지 않는다
-      const endLocalSession = async () => {
+      const endLocalSession = () => {
         if (generation === auth.generation) auth.clearAfterAuthFailure()
-        await clearCache()
       }
       const remove = () =>
         withAuthSessionLock(async () => {
           assertCurrent()
-          await http.delete(apiPath('delete', '/api/v1/members/me'), {
-            data: request,
-            skipAuthRefresh: true,
-          })
+          try {
+            await http.delete(apiPath('delete', '/api/v1/members/me'), {
+              data: request,
+              skipAuthRefresh: true,
+            })
+          } catch (cause) {
+            if (cause instanceof NetworkError) mayHaveWithdrawn = true
+            throw cause
+          }
+          mayHaveWithdrawn = true
           assertCurrent()
-          await finishWithdrawal()
+          finishWithdrawal()
         })
       /**
        * 자동 재발급을 거치지 않고 내 정보를 조회한다. Access가 만료됐으면 직접 한 번 재발급한다.
@@ -95,7 +102,7 @@ export function useWithdrawal(onWithdrawn: () => void) {
           if (!(cause instanceof ApiError) || cause.code !== 'AUTH_TOKEN_EXPIRED') throw cause
         }
         await auth.refresh()
-        // 같은 로그인의 재발급은 세대를 바꾸지 않는다. 바뀌었으면 다른 계정이다
+        // 같은 회원의 재발급은 세대를 바꾸지 않는다. 바뀌었으면 다른 로그인이나 다른 회원이다
         assertCurrent()
         return fetchMyInfo(undefined, true)
       }
@@ -119,13 +126,13 @@ export function useWithdrawal(onWithdrawn: () => void) {
         if (!(failure instanceof ApiError)) return false
         // 회원이 없다는 응답만 탈퇴의 근거로 본다
         if (failure.code === 'MEMBER_NOT_FOUND') {
-          await finishWithdrawal()
+          finishWithdrawal()
           return true
         }
         // AUTH_TOKEN_INVALID는 다른 기기의 비밀번호 재설정 등으로 로그인 묶음만 끝나도 온다.
         // AUTH_REFRESH_INVALID·AUTH_REFRESH_REUSED는 재발급할 수 없는 로그인이다. 모두 탈퇴 완료로 보지 않고 다시 로그인하게 한다
         if (failure.code === 'AUTH_TOKEN_INVALID' || isRefreshEnded(failure)) {
-          await endLocalSession()
+          endLocalSession()
           throw failure
         }
         return false
@@ -138,23 +145,32 @@ export function useWithdrawal(onWithdrawn: () => void) {
           if (!(await confirmWithdrawn())) throw cause
         }
       }
-      try {
-        await removeOrConfirm()
-      } catch (cause) {
-        assertCurrent()
-        if (!(cause instanceof ApiError) || cause.code !== 'AUTH_TOKEN_EXPIRED') throw cause
-        // 같은 잠금을 다시 잡아야 하는 재발급은 탈퇴 잠금을 놓은 뒤 한 번만 수행한다.
-        // 전제: refresh()는 같은 계정의 Access만 바꾸고 generation을 올리지 않는다.
-        // refresh가 generation을 바꾸게 되면 아래 재시도의 assertCurrent()가 탈퇴를 조용히 취소한다.
+      const removeRetryingOnce = async () => {
         try {
-          await auth.refresh()
-        } catch (refreshError) {
+          await removeOrConfirm()
+        } catch (cause) {
           assertCurrent()
-          // 재발급할 수 없는 로그인이다. 자동 재발급 실패처럼 Access가 남아 같은 실패를 반복하지 않게 이 탭을 정리한다
-          if (isRefreshEnded(refreshError)) await endLocalSession()
-          throw refreshError
+          if (!(cause instanceof ApiError) || cause.code !== 'AUTH_TOKEN_EXPIRED') throw cause
+          // 같은 잠금을 다시 잡아야 하는 재발급은 탈퇴 잠금을 놓은 뒤 한 번만 수행한다.
+          // 재발급은 탭끼리 공유하는 Refresh 쿠키를 따른다. 다른 탭의 로그인으로 다른 회원이 되면
+          // refresh()가 세대를 올리므로(#58) 재시도의 assertCurrent()가 새 계정으로 탈퇴를 보내지 않는다
+          try {
+            await auth.refresh()
+          } catch (refreshError) {
+            assertCurrent()
+            // 재발급할 수 없는 로그인이다. 자동 재발급 실패처럼 Access가 남아 같은 실패를 반복하지 않게 이 탭을 정리한다
+            if (isRefreshEnded(refreshError)) endLocalSession()
+            throw refreshError
+          }
+          await removeOrConfirm()
         }
-        await removeOrConfirm()
+      }
+      try {
+        await removeRetryingOnce()
+      } catch (cause) {
+        // 탈퇴 요청을 보내기 전에 로그인이 바뀌어 멈췄다. 확인한 계정은 탈퇴하지 않았다
+        if (isRequestCanceled(cause) && !mayHaveWithdrawn) onSessionChanged()
+        throw cause
       }
     },
     retry: false,

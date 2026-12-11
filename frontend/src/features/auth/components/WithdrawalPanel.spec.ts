@@ -170,6 +170,8 @@ describe('WithdrawalPanel', () => {
     expect(useAuthStore().accessToken).toBe('new-account')
     expect(queries.getQueryData(['new-private'])).toBe('new data')
     expect(wrapper.emitted('withdrawn')).toBeUndefined()
+    // 탈퇴 요청은 이미 성공했으므로 탈퇴하지 않았다고 안내하지 않는다
+    expect(useToast().toasts.value).toHaveLength(0)
   })
 })
 
@@ -214,6 +216,19 @@ describe('탈퇴는 확인한 계정에만 적용한다 (#132)', () => {
     expect(wrapper.emitted('withdrawn')).toBeUndefined()
   })
 
+  it('이때 탈퇴하지 않았다고 안내하고 새 계정의 캐시를 바꾸지 않는다', async () => {
+    const { auth } = setUp(accessFor(2))
+    // 계정 전환 뒤 새 계정 화면이 조회한 데이터
+    auth.onAccountSwitch(() => queries.setQueryData(['new-private'], 'new data'))
+    await open()
+    await submit()
+    expect(useToast().toasts.value.map((toast) => toast.message)).toEqual([
+      '로그인 상태가 바뀌어 탈퇴하지 않았어요. 탈퇴하려면 다시 확인해 주세요.',
+    ])
+    expect(queries.getQueryData(['new-private'])).toBe('new data')
+    expect(auth.isLoggedIn).toBe(true)
+  })
+
   it('같은 계정의 Access만 만료되면 재발급한 Access로 한 번 다시 보내 탈퇴한다', async () => {
     const { auth, removals } = setUp(accessFor(1, '-renewed'))
     await open()
@@ -221,6 +236,7 @@ describe('탈퇴는 확인한 계정에만 적용한다 (#132)', () => {
     expect(removals).toEqual([`Bearer ${accessFor(1)}`, `Bearer ${accessFor(1, '-renewed')}`])
     expect(wrapper.emitted('withdrawn')).toHaveLength(1)
     expect(auth.isLoggedIn).toBe(false)
+    expect(useToast().toasts.value).toHaveLength(0)
   })
 })
 
