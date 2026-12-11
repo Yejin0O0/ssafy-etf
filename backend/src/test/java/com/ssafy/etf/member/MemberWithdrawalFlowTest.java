@@ -1,6 +1,7 @@
 package com.ssafy.etf.member;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.BDDMockito.*;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -13,20 +14,23 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.etf.auth.AccessTokenProvider;
 import com.ssafy.etf.auth.JwtProperties;
+import com.ssafy.etf.auth.KakaoUnlinkClient;
 import com.ssafy.etf.auth.LoginTokenService;
 import com.ssafy.etf.auth.LoginTokens;
 import com.ssafy.etf.auth.MyBatisRefreshTokenStore;
 import com.ssafy.etf.global.config.PasswordEncoderConfig;
 import com.ssafy.etf.global.exception.BusinessException;
+import com.ssafy.etf.global.exception.CommonErrorCode;
 import com.ssafy.etf.support.DbTest;
 
 @DbTest
-@Import({MemberWithdrawalService.class, MemberService.class, LoginTokenService.class,
+@Import({MemberWithdrawalService.class, MemberDeletion.class, MemberService.class, LoginTokenService.class,
 	AccessTokenProvider.class, MyBatisRefreshTokenStore.class, PasswordEncoderConfig.class,
 	MemberWithdrawalFlowTest.Config.class})
 class MemberWithdrawalFlowTest {
@@ -38,6 +42,8 @@ class MemberWithdrawalFlowTest {
 	private LoginTokenService tokens;
 	@Autowired
 	private JdbcTemplate jdbc;
+	@MockitoBean
+	private KakaoUnlinkClient kakaoUnlink;
 
 	@Test
 	@DisplayName("탈퇴하면 양방향 팔로우와 토큰을 삭제하고 글·댓글과 다른 회원을 보존한다")
@@ -129,14 +135,40 @@ class MemberWithdrawalFlowTest {
 	}
 
 	@Test
-	@DisplayName("틀린 비밀번호와 카카오 계정은 삭제하지 않는다")
-	void wrongPasswordAndKakaoAccountArePreserved() {
+	@DisplayName("틀린 비밀번호와 비밀번호 누락은 이메일 계정을 삭제하지 않는다")
+	void wrongOrMissingPasswordPreservesEmailAccount() {
 		long id = members.createEmailMember(new NewEmailMember("keep@example.com", "secret123", "보존회원", "v1"));
-		long kakao = members.createKakaoMember(new NewKakaoMember("test-kakao", "카카오회원", "v1"));
+		LoginTokens browser = tokens.issue(id, MemberRole.USER);
 		assertThatThrownBy(() -> withdrawal.withdraw(id, "wrong123")).isInstanceOf(BusinessException.class);
-		assertThatThrownBy(() -> withdrawal.withdraw(kakao, "secret123")).isInstanceOf(BusinessException.class);
+		BusinessException missing = catchThrowableOfType(BusinessException.class, () -> withdrawal.withdraw(id, null));
+		assertThat(missing.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT);
 		assertThat(members.getMyInfo(id).email()).isEqualTo("keep@example.com");
-		assertThat(members.getMyInfo(kakao).loginType()).isEqualTo(LoginType.KAKAO);
+		assertThat(tokens.authenticate(browser.accessToken()).memberId()).isEqualTo(id);
+	}
+
+	@Test
+	@DisplayName("탈퇴하면 투자 성향 결과와 결과 이전 기록을 지우고 응답 로그는 사용자 ID만 비워 남긴다")
+	void deletesRiskProfileResultsAndAnonymizesResponseLog() {
+		long id = members.createEmailMember(new NewEmailMember("risk@example.com", "secret123", "성향회원", "v1"));
+		jdbc.update("INSERT INTO risk_profile_result VALUES (?, 'SAFE', '1년 안', '반도체', JSON_OBJECT(), 1, "
+			+ "CURRENT_TIMESTAMP(6), 1)", id);
+		jdbc.update("INSERT INTO risk_profile_guest_result VALUES ('11111111-1111-1111-1111-111111111111', 'SAFE', "
+			+ "'1년 안', '반도체', JSON_OBJECT(), 1, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6), ?, "
+			+ "CURRENT_TIMESTAMP(6))", id);
+		jdbc.update("INSERT INTO risk_profile_response_log (attempt_id, member_id, answers, profile_type, "
+			+ "investment_period, interest_topic, risk_limit, question_version, entry_path, created_at) "
+			+ "VALUES ('22222222-2222-2222-2222-222222222222', ?, JSON_OBJECT(), 'SAFE', '1년 안', '반도체', 2, 1, "
+			+ "'HOME', CURRENT_TIMESTAMP(6))", id);
+
+		withdrawal.withdraw(id, "secret123");
+
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM risk_profile_result WHERE member_id = ?", Integer.class,
+			id)).isZero();
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM risk_profile_guest_result "
+			+ "WHERE result_id = '11111111-1111-1111-1111-111111111111'", Integer.class)).isZero();
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM risk_profile_response_log "
+			+ "WHERE attempt_id = '22222222-2222-2222-2222-222222222222' AND member_id IS NULL "
+			+ "AND profile_type = 'SAFE'", Integer.class)).isEqualTo(1);
 	}
 
 	@Test
@@ -158,6 +190,72 @@ class MemberWithdrawalFlowTest {
 		} finally {
 			jdbc.execute("DROP TABLE withdrawal_delete_blocker");
 			withdrawal.withdraw(id, "secret123");
+		}
+	}
+
+	@Test
+	@DisplayName("카카오 회원은 비밀번호 없이 탈퇴하고, 국내 데이터를 지운 뒤 카카오 연결 끊기를 요청한다")
+	void withdrawsKakaoMemberAndRequestsUnlink() {
+		long id = members.createKakaoMember(new NewKakaoMember("7400901", "카카오탈퇴", "v1"));
+		long other = members.createKakaoMember(new NewKakaoMember("7400902", "카카오유지", "v1"));
+		LoginTokens browser = tokens.issue(id, MemberRole.USER);
+		jdbc.update("INSERT INTO follow VALUES (?, ?, CURRENT_TIMESTAMP(6))", id, other);
+
+		withdrawal.withdraw(id, null);
+
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM member WHERE id = ?", Integer.class, id)).isZero();
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM social_account WHERE member_id = ?", Integer.class, id))
+			.isZero();
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM login_session WHERE member_id = ?", Integer.class, id))
+			.isZero();
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM follow", Integer.class)).isZero();
+		assertThatThrownBy(() -> tokens.authenticate(browser.accessToken())).isInstanceOf(BusinessException.class);
+		assertThatThrownBy(() -> tokens.refresh(browser.refreshToken())).isInstanceOf(BusinessException.class);
+		then(kakaoUnlink).should().unlink(id, "7400901");
+		assertThat(members.getMyInfo(other).nickname()).isEqualTo("카카오유지");
+	}
+
+	@Test
+	@DisplayName("카카오 연결 끊기가 실패해도 국내 삭제는 완료된다")
+	void keepsDomesticDeletionWhenUnlinkFails() {
+		long id = members.createKakaoMember(new NewKakaoMember("7400901", "카카오실패", "v1"));
+		// 연결 끊기 클라이언트는 실패를 예외 없이 false로 알린다 (KakaoUnlinkClientTest)
+		given(kakaoUnlink.unlink(anyLong(), anyString())).willReturn(false);
+
+		withdrawal.withdraw(id, null);
+
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM member WHERE id = ?", Integer.class, id)).isZero();
+		then(kakaoUnlink).should().unlink(id, "7400901");
+	}
+
+	@Test
+	@DisplayName("탈퇴한 카카오 사용자는 카카오 계정으로 찾을 수 없어 다시 로그인하면 동의 화면부터 시작하고, 같은 닉네임으로 다시 가입할 수 있다")
+	void withdrawnKakaoUserStartsFromConsent() {
+		long id = members.createKakaoMember(new NewKakaoMember("7400901", "다시가입", "v1"));
+
+		withdrawal.withdraw(id, null);
+
+		// 콜백은 이 조회가 비어 있으면 동의 화면으로 보낸다 (KakaoLoginTest.sendsNewUserToConsent)
+		assertThat(members.findKakaoMember("7400901")).isEmpty();
+		assertThat(members.createKakaoMember(new NewKakaoMember("7400901", "다시가입", "v1"))).isNotEqualTo(id);
+	}
+
+	@Test
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	@DisplayName("카카오 회원의 국내 삭제가 실패하면 모두 되돌리고 카카오 연결 끊기를 요청하지 않는다")
+	void rollsBackAndSkipsUnlinkWhenKakaoDeletionFails() {
+		long id = members.createKakaoMember(new NewKakaoMember("7400903", "카카오롤백", "v1"));
+		jdbc.execute("CREATE TABLE kakao_withdrawal_delete_blocker (member_id BIGINT PRIMARY KEY, "
+			+ "FOREIGN KEY (member_id) REFERENCES member(id) ON DELETE RESTRICT)");
+		jdbc.update("INSERT INTO kakao_withdrawal_delete_blocker VALUES (?)", id);
+		try {
+			assertThatThrownBy(() -> withdrawal.withdraw(id, null))
+				.isInstanceOf(org.springframework.dao.DataAccessException.class);
+			assertThat(members.findKakaoMember("7400903")).isPresent();
+			then(kakaoUnlink).shouldHaveNoInteractions();
+		} finally {
+			jdbc.execute("DROP TABLE kakao_withdrawal_delete_blocker");
+			withdrawal.withdraw(id, null);
 		}
 	}
 

@@ -7,7 +7,12 @@ import { ApiError, getErrorMessage, isRequestCanceled } from '@/shared/api'
 import { useToast } from '@/shared/composables/useToast'
 import { useWithdrawal } from '../api/useWithdrawal'
 
+// 이메일 계정은 비밀번호를 다시 입력하고, 카카오 계정은 확인 버튼만 누른다 (MVP-A06)
+const props = withDefaults(defineProps<{ loginType?: 'EMAIL' | 'KAKAO' }>(), {
+  loginType: 'EMAIL',
+})
 const emit = defineEmits<{ withdrawn: [] }>()
+const isKakao = computed(() => props.loginType === 'KAKAO')
 const password = ref('')
 const open = ref(false)
 const error = ref('')
@@ -18,7 +23,9 @@ const withdrawal = useWithdrawal(
   () => toast.show('로그인 상태가 바뀌어 탈퇴하지 않았어요. 탈퇴하려면 다시 확인해 주세요.'),
 )
 const pending = withdrawal.isPending
-const canSubmit = computed(() => password.value.trim().length > 0 && !pending.value)
+const canSubmit = computed(
+  () => !pending.value && (isKakao.value || password.value.trim().length > 0),
+)
 function setOpen(value: boolean) {
   if (pending.value) return
   open.value = value
@@ -29,7 +36,7 @@ async function submit() {
   if (!canSubmit.value) return
   error.value = ''
   try {
-    await withdrawal.mutateAsync({ password: password.value })
+    await withdrawal.mutateAsync(isKakao.value ? undefined : { password: password.value })
     open.value = false
   } catch (cause) {
     if (isRequestCanceled(cause)) return
@@ -63,13 +70,23 @@ async function submit() {
     >
       <form class="mt-5 grid gap-5" :aria-busy="pending" @submit.prevent="submit">
         <div class="rounded-xl bg-sunken p-4 text-14 leading-relaxed text-ink-body">
-          <p class="font-bold text-ink">계정과 팔로우 관계가 삭제돼요.</p>
+          <p class="font-bold text-ink">
+            계정, 투자 성향 테스트 결과, 관심 ETF, 팔로우 관계가 바로 삭제돼요.
+          </p>
           <p class="mt-2">
             작성한 글과 댓글은 ‘탈퇴한 회원’으로 남으며, 탈퇴 후 수정하거나 삭제할 수 없어요.
           </p>
-          <p class="mt-2">모든 기기에서 로그인이 종료돼요. 같은 이메일로 다시 가입할 수 있어요.</p>
+          <p class="mt-2">
+            모든 기기에서 로그인이 종료돼요.
+            {{
+              isKakao
+                ? '카카오 계정과의 연결 해제를 요청해요.'
+                : '같은 이메일로 다시 가입할 수 있어요.'
+            }}
+          </p>
         </div>
         <BaseInput
+          v-if="!isKakao"
           v-model="password"
           label="현재 비밀번호"
           type="password"
@@ -77,7 +94,13 @@ async function submit() {
           :disabled="pending"
           :error="error"
         />
-        <p v-if="error" role="alert" class="sr-only">{{ error }}</p>
+        <p
+          v-if="error"
+          role="alert"
+          :class="isKakao ? 'text-13 font-semibold text-caution' : 'sr-only'"
+        >
+          {{ error }}
+        </p>
         <div class="flex flex-wrap justify-end gap-2">
           <BaseButton variant="secondary" :disabled="pending" @click="setOpen(false)"
             >취소</BaseButton

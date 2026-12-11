@@ -4,6 +4,9 @@ import static org.mockito.BDDMockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import java.util.List;
+import java.util.Map;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,6 +15,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+import com.ssafy.etf.global.exception.BusinessException;
+import com.ssafy.etf.global.exception.CommonErrorCode;
+import com.ssafy.etf.global.exception.FieldErrorResponse;
 import com.ssafy.etf.member.MemberRole;
 import com.ssafy.etf.member.MemberWithdrawalService;
 import com.ssafy.etf.support.ApiSliceTest;
@@ -40,16 +46,33 @@ class WithdrawalControllerTest {
 	}
 
 	@Test
-	@DisplayName("비로그인과 비밀번호 누락·공백 요청을 INVALID_INPUT으로 거절한다")
-	void rejectsMissingPasswordAndUnauthenticatedRequest() throws Exception {
+	@DisplayName("비로그인 요청은 401이고 탈퇴 서비스를 부르지 않는다")
+	void rejectsUnauthenticatedRequest() throws Exception {
 		mvc.perform(delete("/api/v1/members/me")).andExpect(status().isUnauthorized());
-		given(tokens.authenticate("access")).willReturn(new AuthenticatedMember(7L, MemberRole.USER, "family"));
-		for (String body : new String[] {"{}", "{\"password\":\"\"}", "{\"password\":\"   \"}"}) {
-			withdraw(body).andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.code").value("INVALID_INPUT"))
-				.andExpect(jsonPath("$.errors[0].field").value("password"));
-		}
 		then(service).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("카카오 계정처럼 본문이나 비밀번호 없이 보낸 요청은 비밀번호 없이 탈퇴 서비스로 넘긴다")
+	void passesRequestWithoutPasswordToService() throws Exception {
+		given(tokens.authenticate("access")).willReturn(new AuthenticatedMember(7L, MemberRole.USER, "family"));
+		mvc.perform(delete("/api/v1/members/me").header(HttpHeaders.AUTHORIZATION, "Bearer access"))
+			.andExpect(status().isNoContent());
+		withdraw("{}").andExpect(status().isNoContent());
+		then(service).should(times(2)).withdraw(7L, null);
+	}
+
+	@Test
+	@DisplayName("이메일 계정의 비밀번호 누락은 서비스가 거절한 INVALID_INPUT(password)으로 답한다")
+	void answersMissingPasswordOfEmailAccountAsInvalidInput() throws Exception {
+		given(tokens.authenticate("access")).willReturn(new AuthenticatedMember(7L, MemberRole.USER, "family"));
+		willThrow(new BusinessException(CommonErrorCode.INVALID_INPUT, "이메일 계정은 비밀번호가 필요합니다.",
+			Map.of(BusinessException.ERRORS,
+				List.of(new FieldErrorResponse("password", "REQUIRED", "이메일 계정은 비밀번호가 필요합니다.")))))
+			.given(service).withdraw(7L, "   ");
+		withdraw("{\"password\":\"   \"}").andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+			.andExpect(jsonPath("$.errors[0].field").value("password"));
 	}
 
 	@Test

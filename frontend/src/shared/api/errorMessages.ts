@@ -21,7 +21,6 @@ const ERROR_MESSAGES: Record<string, string> = {
   // 회원 탈퇴 (MVP-A06). 탈퇴 확인창이 비밀번호 입력 아래에 보여준다
   MEMBER_WITHDRAWAL_PASSWORD_MISMATCH: '비밀번호를 확인해 주세요.',
   // 이메일 탈퇴 API를 카카오 계정이 부른 경우. 화면은 카카오 계정에 탈퇴 버튼을 숨긴다
-  MEMBER_WITHDRAWAL_NOT_EMAIL_ACCOUNT: '탈퇴를 완료하지 못했어요. 잠시 후 다시 시도해 주세요.',
   // 이메일 인증 (MVP-A01). 틀린 코드는 가입 화면이 ApiError.remainingAttempts로 남은 횟수를 덧붙인다.
   // 1분 안에 다시 보낸 TOO_MANY_REQUESTS는 retryAfterSeconds로 남은 시간을 보여준다
   AUTH_VERIFICATION_CODE_MISMATCH: '코드가 맞지 않아요',

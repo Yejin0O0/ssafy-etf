@@ -37,7 +37,7 @@ export function useMyInfo() {
 }
 
 /**
- * 이메일 회원 탈퇴 (MVP-A06). 탈퇴는 확인창을 연 계정에만 적용한다.
+ * 회원 탈퇴 (MVP-A06). 이메일 회원은 비밀번호를, 카카오 회원은 본문 없이 보낸다. 탈퇴는 확인창을 연 계정에만 적용한다.
  * 그사이 로그인이 바뀌어 탈퇴 요청을 보내지 않고 끝나면 onSessionChanged로 알린다 (#132).
  * 캐시는 세대 감시(syncQueriesWithAuth)가 정리한다.
  */
@@ -45,7 +45,8 @@ export function useWithdrawal(onWithdrawn: () => void, onSessionChanged: () => v
   const auth = useAuthStore()
   const queries = useQueryClient()
   return useMutation({
-    mutationFn: async (request: components['schemas']['WithdrawalRequest']) => {
+    // 카카오 계정은 본문 없이 보낸다
+    mutationFn: async (request?: components['schemas']['WithdrawalRequest']) => {
       const generation = auth.generation
       const assertCurrent = () => {
         if (generation !== auth.generation) throw createAuthCanceledError()
@@ -80,7 +81,7 @@ export function useWithdrawal(onWithdrawn: () => void, onSessionChanged: () => v
           assertCurrent()
           try {
             await http.delete(apiPath('delete', '/api/v1/members/me'), {
-              data: request,
+              ...(request ? { data: request } : {}),
               skipAuthRefresh: true,
               onStaleAuthResponse: () => {
                 mayHaveWithdrawn = true
@@ -88,6 +89,13 @@ export function useWithdrawal(onWithdrawn: () => void, onSessionChanged: () => v
             })
           } catch (cause) {
             if (cause instanceof NetworkError) mayHaveWithdrawn = true
+            // 다른 탭의 탈퇴가 먼저 끝나 회원이 이미 없다. 이 계정은 탈퇴됐다
+            if (cause instanceof ApiError && cause.code === 'MEMBER_NOT_FOUND') {
+              mayHaveWithdrawn = true
+              assertCurrent()
+              finishWithdrawal()
+              return
+            }
             throw cause
           }
           mayHaveWithdrawn = true
