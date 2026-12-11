@@ -158,6 +158,51 @@ public record RiskProfileQuestions(int questionVersion, List<Question> questions
 			riskLimitOf(profileType, investmentPeriod), axesOf(profileType, sameVersion));
 	}
 
+	/**
+	 * 비회원이 브라우저에 저장한 결과로 결과를 다시 만든다 (MVP-L03 보충: 비회원 추천 입력). 세 값이 지금 문항의 선택지에서 나올 수
+	 * 있는 값인지 검증하고 위험 한도는 유형·투자 기간으로 다시 계산한다. 원래 테스트 결과와 같다고 인증하지는 않는다.
+	 *
+	 * @param profileType 유형 코드 (예: S-M-I)
+	 * @throws BusinessException 값이 없거나 허용되지 않은 값이면 {@code INVALID_INPUT}
+	 */
+	public RiskProfileScore verifyGuestResult(String profileType, String investmentPeriod, String interestTopic) {
+		if (!profileTypes().contains(profileType)) {
+			throw invalid("허용되지 않은 유형입니다: " + profileType);
+		}
+		if (!supportValues("INVESTMENT_PERIOD").contains(investmentPeriod)) {
+			throw invalid("허용되지 않은 투자 기간입니다: " + investmentPeriod);
+		}
+		if (!supportValues("INTEREST_TOPIC").contains(interestTopic)) {
+			throw invalid("허용되지 않은 관심 분야입니다: " + interestTopic);
+		}
+		return toScore(profileType, investmentPeriod, interestTopic);
+	}
+
+	/** 지금 문항으로 나올 수 있는 유형 코드 전부 */
+	private List<String> profileTypes() {
+		List<String> types = List.of("");
+		for (String axis : AXES) {
+			List<String> sides = questions.stream()
+				.filter(question -> axis.equals(question.axis()))
+				.flatMap(question -> question.options().stream())
+				.map(Option::side)
+				.distinct()
+				.toList();
+			types = types.stream()
+				.flatMap(prefix -> sides.stream().map(side -> prefix.isEmpty() ? side : prefix + "-" + side))
+				.toList();
+		}
+		return types;
+	}
+
+	private List<String> supportValues(String support) {
+		return questions.stream()
+			.filter(question -> support.equals(question.support()))
+			.flatMap(question -> question.options().stream())
+			.map(Option::value)
+			.toList();
+	}
+
 	private RiskProfileScore toScore(String profileType, String investmentPeriod, String interestTopic) {
 		return replay(profileType, investmentPeriod, interestTopic, riskLimitOf(profileType, investmentPeriod));
 	}
