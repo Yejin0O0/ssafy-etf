@@ -27,7 +27,8 @@ public class WithdrawalController {
 
 	@Operation(summary = "이메일 회원 탈퇴", description = "현재 비밀번호를 확인해 계정과 구현된 연관 데이터를 삭제한다. "
 		+ "카카오 계정은 지원하지 않는다. 모든 로그인 토큰은 이후 인증 요청부터 거부된다. "
-		+ "Refresh 쿠키는 만료시키지 않는다(다른 탭이 다른 계정으로 바꿨을 수 있다). 남은 쿠키의 재발급은 AUTH_REFRESH_INVALID다.")
+		+ "Refresh 쿠키는 만료시키지 않는다. 탈퇴한 회원의 쿠키로 재발급하면 AUTH_REFRESH_INVALID로 거부된다. "
+		+ "다른 탭에서 로그인한 계정의 유효한 쿠키로는 새 토큰을 받을 수 있다.")
 	@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 	@ApiResponse(responseCode = "204", description = "삭제 완료")
 	@ApiResponse(responseCode = "400", description = "MEMBER_WITHDRAWAL_PASSWORD_MISMATCH(비밀번호 불일치), "

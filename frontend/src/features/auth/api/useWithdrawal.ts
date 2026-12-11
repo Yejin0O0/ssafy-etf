@@ -82,6 +82,9 @@ export function useWithdrawal(onWithdrawn: () => void, onSessionChanged: () => v
             await http.delete(apiPath('delete', '/api/v1/members/me'), {
               data: request,
               skipAuthRefresh: true,
+              onStaleAuthResponse: () => {
+                mayHaveWithdrawn = true
+              },
             })
           } catch (cause) {
             if (cause instanceof NetworkError) mayHaveWithdrawn = true

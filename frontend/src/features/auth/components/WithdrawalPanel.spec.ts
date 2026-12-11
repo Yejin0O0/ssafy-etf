@@ -87,6 +87,7 @@ describe('WithdrawalPanel', () => {
     expect(http.delete).toHaveBeenCalledWith('/api/v1/members/me', {
       data: { password: 'secret123' },
       skipAuthRefresh: true,
+      onStaleAuthResponse: expect.any(Function),
     })
     expect(useAuthStore().isLoggedIn).toBe(false)
     expect(queries.getQueryData(['private'])).toBeUndefined()
@@ -111,6 +112,7 @@ describe('WithdrawalPanel', () => {
     expect(http.delete).toHaveBeenCalledWith('/api/v1/members/me', {
       data: { password },
       skipAuthRefresh: true,
+      onStaleAuthResponse: expect.any(Function),
     })
   })
   it('비밀번호가 아닌 사유의 400은 비밀번호 오류로 안내하지 않는다', async () => {
@@ -153,26 +155,33 @@ describe('WithdrawalPanel', () => {
     finish({ status: 204 })
     await flushPromises()
   })
-  it('요청 중 계정이 바뀌면 새 계정과 캐시를 보존한다', async () => {
-    let finish!: (value: object) => void
-    vi.spyOn(http, 'delete').mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve
-        }),
-    )
-    await open()
-    await submit()
-    useAuthStore().setAccessToken('new-account')
-    queries.setQueryData(['new-private'], 'new data')
-    finish({ status: 204 })
-    await flushPromises()
-    expect(useAuthStore().accessToken).toBe('new-account')
-    expect(queries.getQueryData(['new-private'])).toBe('new data')
-    expect(wrapper.emitted('withdrawn')).toBeUndefined()
-    // 탈퇴 요청은 이미 성공했으므로 탈퇴하지 않았다고 안내하지 않는다
-    expect(useToast().toasts.value).toHaveLength(0)
-  })
+  it.each(['204 응답', '타임아웃'])(
+    '탈퇴 요청을 보낸 뒤 계정이 바뀌면 %s 이후에도 새 계정과 캐시를 보존한다',
+    async (result) => {
+      useRealAuthInterceptor()
+      let finish!: () => void
+      http.defaults.adapter = (config) =>
+        new Promise((resolve, reject) => {
+          finish = () => {
+            if (result === '타임아웃') {
+              reject(Object.assign(new Error('timeout'), { code: 'ECONNABORTED', config }))
+            } else {
+              resolve({ status: 204, statusText: '', data: null, headers: {}, config })
+            }
+          }
+        })
+      await open()
+      await submit()
+      useAuthStore().setAccessToken('new-account')
+      queries.setQueryData(['new-private'], 'new data')
+      finish()
+      await flushPromises()
+      expect(useAuthStore().accessToken).toBe('new-account')
+      expect(queries.getQueryData(['new-private'])).toBe('new data')
+      expect(wrapper.emitted('withdrawn')).toBeUndefined()
+      expect(useToast().toasts.value).toHaveLength(0)
+    },
+  )
 })
 
 describe('탈퇴는 확인한 계정에만 적용한다 (#132)', () => {
@@ -468,5 +477,6 @@ describe('탈퇴 응답을 받지 못하면 내 정보를 다시 조회해 상�
     expect(auth.accessToken).toBe('new-account')
     expect(queries.getQueryData(['new-private'])).toBe('new data')
     expect(wrapper.emitted('withdrawn')).toBeUndefined()
+    expect(useToast().toasts.value).toHaveLength(0)
   })
 })
