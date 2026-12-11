@@ -10,7 +10,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param clientId REST API 키. 비어 있으면 서버는 뜨지만 카카오가 요청을 거절한다
  * @param clientSecret 카카오 앱에서 클라이언트 시크릿을 켰을 때의 값. 끄면 비워 둔다
  * @param redirectUri 카카오 앱에 등록한 Redirect URI
- * @param adminKey 탈퇴할 때 연결 끊기를 요청하는 어드민 키. 비어 있으면 요청하지 않고 실패로 기록한다 (MVP-A06)
+ * @param adminKey 대표 어드민 키. 탈퇴할 때 연결 끊기를 요청하고, 연결 끊기 알림의 인증 헤더와 비교한다. 비어 있으면 연결 끊기는
+ *        요청하지 않고 실패로 기록하며, 알림은 모두 거절한다 (MVP-A06)
  */
 @ConfigurationProperties("auth.kakao")
 public record KakaoProperties(
