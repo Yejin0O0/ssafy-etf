@@ -12,9 +12,11 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 /**
  * 같은 테마 ETF의 임베딩 유사도가 다른 테마보다 높은지 실제 모델로 확인한다 (MVP-L09 수용 기준, ADR 0024 "한국어 품질 확인").
  * <p>
- * 외부 API를 부르므로 기본 테스트(CI 포함)에서는 건너뛴다(BE 컨벤션 8절). 환경변수 {@code GMS_API_KEY}를 줄 때만 돈다. 실행:
- * {@code GMS_API_KEY=... ./mvnw test -Dtest=GmsEmbeddingThemeSimilarityTest}. 입력은 공개된 지수명·종목명이고 수치는 넣지 않는다.
+ * 외부 API를 부르므로 기본 테스트(CI 포함)에서는 건너뛴다(BE 컨벤션 8절). 환경변수 {@code GMS_BASE_URL}과 {@code GMS_API_KEY}를 줄 때만 돈다.
+ * 실행: {@code GMS_BASE_URL=... GMS_API_KEY=... ./mvnw test -Dtest=GmsEmbeddingThemeSimilarityTest}.
+ * 입력은 공개된 지수명·종목명이고 수치는 넣지 않는다.
  */
+@EnabledIfEnvironmentVariable(named = "GMS_BASE_URL", matches = ".+")
 @EnabledIfEnvironmentVariable(named = "GMS_API_KEY", matches = ".+")
 class GmsEmbeddingThemeSimilarityTest {
 

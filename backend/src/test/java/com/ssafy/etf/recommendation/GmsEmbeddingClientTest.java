@@ -85,9 +85,28 @@ class GmsEmbeddingClientTest {
 	}
 
 	@Test
-	@DisplayName("설정 문자열에 API 키가 나오지 않는다")
-	void propertiesToStringHidesApiKey() {
-		assertThat(new EtfEmbeddingProperties(GMS.url(), "m", API_KEY).toString()).doesNotContain(API_KEY);
+	@DisplayName("API 주소가 없으면 요청하지 않고 예외를 던진다")
+	void throwsWithoutRequestWhenBaseUrlMissing() {
+		assertThatThrownBy(() -> client(API_KEY, " ").embed("더미전자"))
+			.isInstanceOf(EmbeddingFailedException.class)
+			.hasMessageContaining("GMS_BASE_URL");
+		assertThatThrownBy(() -> client(API_KEY, null).embed("더미전자"))
+			.isInstanceOf(EmbeddingFailedException.class)
+			.hasMessageContaining("GMS_BASE_URL");
+		assertThat(GMS.requests()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("설정 문자열에 API 키와 API 주소가 나오지 않는다")
+	void propertiesToStringHidesApiKeyAndBaseUrl() {
+		assertThat(new EtfEmbeddingProperties(GMS.url(), "m", API_KEY).toString()).doesNotContain(API_KEY, GMS.url());
+	}
+
+	@Test
+	@DisplayName("연결에 실패해도 예외 메시지에 API 주소가 없다")
+	void failureMessageHidesBaseUrl() {
+		assertThatThrownBy(() -> client(API_KEY, "http://127.0.0.1:1/v1").embed("더미전자"))
+			.message().doesNotContain("127.0.0.1");
 	}
 
 	/** GMS(OpenAI 호환) 임베딩 API를 대신하는 테스트용 서버 */

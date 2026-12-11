@@ -29,7 +29,8 @@ public class GmsEmbeddingClient implements EmbeddingClient {
 	public GmsEmbeddingClient(EtfEmbeddingProperties properties) {
 		this.model = properties.model();
 		this.apiKey = properties.apiKey();
-		this.embeddingsUri = properties.baseUrl().replaceAll("/+$", "") + "/embeddings";
+		this.embeddingsUri = isBlank(properties.baseUrl()) ? null
+			: properties.baseUrl().strip().replaceAll("/+$", "") + "/embeddings";
 		JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
 			HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build());
 		factory.setReadTimeout(READ_TIMEOUT);
@@ -38,7 +39,10 @@ public class GmsEmbeddingClient implements EmbeddingClient {
 
 	@Override
 	public float[] embed(String text) {
-		if (apiKey == null || apiKey.isBlank()) {
+		if (embeddingsUri == null) {
+			throw new EmbeddingFailedException("GMS_BASE_URL 미설정");
+		}
+		if (isBlank(apiKey)) {
 			throw new EmbeddingFailedException("GMS_API_KEY 미설정");
 		}
 		Result result;
@@ -50,7 +54,7 @@ public class GmsEmbeddingClient implements EmbeddingClient {
 				.retrieve()
 				.body(Result.class);
 		} catch (RestClientResponseException ex) {
-			// 응답 본문과 요청 헤더(API 키)는 남기지 않는다
+			// 응답 본문, 요청 헤더(API 키), 요청 주소는 남기지 않는다
 			throw new EmbeddingFailedException("임베딩 API 오류 응답 status=" + ex.getStatusCode().value(), ex);
 		} catch (RestClientException ex) {
 			throw new EmbeddingFailedException("임베딩 API 호출 실패 cause=" + ex.getClass().getSimpleName(), ex);
@@ -65,6 +69,10 @@ public class GmsEmbeddingClient implements EmbeddingClient {
 	@Override
 	public String model() {
 		return model;
+	}
+
+	private static boolean isBlank(String value) {
+		return value == null || value.isBlank();
 	}
 
 	/** OpenAI 임베딩 요청 본문 */
