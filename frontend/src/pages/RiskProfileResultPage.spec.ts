@@ -238,13 +238,13 @@ describe('투자 스타일 테스트 결과 (MVP-T05)', () => {
     expect(text('result-type-name')).toBe('느긋한 탐험가')
   })
 
-  it('탭 저장소에 알 수 없는 판정값이 있어도 나머지 결과를 표시한다', async () => {
+  it.each(['UNKNOWN', 'toString'])('탭 저장소의 판정값이 %s여도 나머지 결과를 표시한다', async (side) => {
     sessionStorage.setItem(
       'riskProfile.guestResult',
       JSON.stringify({
         ...GUEST_RESULT,
         axes: GUEST_RESULT.axes.map((axis) =>
-          axis.axis === 'SWING' ? { ...axis, side: 'UNKNOWN' } : axis,
+          axis.axis === 'SWING' ? { ...axis, side } : axis,
         ),
       }),
     )
@@ -253,7 +253,7 @@ describe('투자 스타일 테스트 결과 (MVP-T05)', () => {
     expect(text('result-type-name')).toBe('느긋한 탐험가')
     expect(wrapper.findAll('[data-testid="result-pick"]')).toHaveLength(2)
     expect(wrapper.findAll('[data-testid="result-axis-card"]')).toHaveLength(3)
-    expect(wrapper.get('[data-testid="result-axis-card"]').text()).toContain('UNKNOWN')
+    expect(wrapper.get('[data-testid="result-axis-card"]').text()).toContain(side)
   })
 
   it('결과가 없는 탭에서 /test/result로 오면 시작 화면으로 간다', async () => {
