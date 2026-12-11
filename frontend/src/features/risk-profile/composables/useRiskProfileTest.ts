@@ -1,6 +1,7 @@
 import { computed, onScopeDispose, ref } from 'vue'
 import { useAuthStore } from '@/features/auth'
 import { ApiError, getErrorMessage, isRequestCanceled, NetworkError } from '@/shared/api'
+import { recordRiskProfileEvent } from '../api/riskProfileEvents'
 import { useRiskProfileQuestions } from '../api/useRiskProfileQuestions'
 import { useSubmitRiskProfileResult } from '../api/useSubmitRiskProfileResult'
 import { saveGuestResult } from '../guestResultStorage'
@@ -94,12 +95,19 @@ export function useRiskProfileTest() {
     isLoadFailed.value ? '문항을 불러오지 못했어요. 잠시 후 다시 시작해 주세요.' : '',
   )
 
-  // [시작하기]를 누를 때마다 새 시도다 (MVP-T04 보충)
+  // [시작하기]를 누를 때마다 새 시도다 (MVP-T04 보충). 시작 기록은 기다리지 않는다 (MVP-T11)
   function start() {
-    attemptId.value = crypto.randomUUID()
+    const id = crypto.randomUUID()
+    attemptId.value = id
     index.value = 0
     answers.value = {}
     submitFailure.value = null
+    void recordRiskProfileEvent({ eventType: 'test_start', attemptId: id, entryPath: 'home' })
+  }
+
+  /** 제출한 이 시도의 결과 화면이 실제로 떴을 때 부른다. 새로고침·다시 보기는 이 화면을 거치지 않아 세지 않는다 (MVP-T11 보충) */
+  function reportResultReached(id: string) {
+    void recordRiskProfileEvent({ eventType: 'result_reached', attemptId: id })
   }
 
   // [다시 하기]: 이 시도를 버리고 시작 화면으로 간다
@@ -150,6 +158,8 @@ export function useRiskProfileTest() {
   }
 
   return {
+    attemptId,
+    reportResultReached,
     submit,
     restart,
     submitFailure,

@@ -72,6 +72,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/risk-profiles/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 지표 이벤트 기록
+         * @description 테스트·공유 흐름의 지표 이벤트를 남긴다(MVP-T11). 비회원도 부르고 토큰은 보지 않는다(회원 ID를 남기지 않음). 같은 시도의 test_start·result_reached를 다시 보내면 새로 남기지 않고 성공이다. FE는 실패해도 화면 흐름을 막지 않는다
+         */
+        post: operations["recordRiskProfileEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/signup": {
         parameters: {
             query?: never;
@@ -591,6 +611,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/risk-profile-metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 테스트 완료율·공유 전환율 조회
+         * @description 기간의 테스트 완료율(결과 도달 ÷ 시작)과 공유 전환율(공유 화면에서 온 시작 ÷ 공유 화면 조회)을 준다(MVP-T11 보충). 공유 전환율은 전체·share·copy별이다. 비율은 소수(0.45 = 45%)이고 분모가 0이면 집계 불가로 null이다. 이벤트 횟수 기준이고 사람 단위로 묶지 않는다. ADMIN만 부른다
+         */
+        get: operations["getRiskProfileMetrics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -741,6 +781,38 @@ export interface components {
             questionVersion: number;
             /** @description 흔들림-담는 방식-받는 방식 순 */
             axes: components["schemas"]["RiskProfileAxisItem"][];
+        };
+        RiskProfileEventRequest: {
+            /**
+             * @description 이벤트 종류: 테스트 시작, 결과 도달, 공유 클릭, 공유 화면 조회, ETF 후보 클릭
+             * @enum {string}
+             */
+            eventType: "test_start" | "result_reached" | "share_click" | "share_view" | "candidate_click";
+            /**
+             * @description 시도 ID(UUID). test_start·result_reached에 필수
+             * @example 6f1c2a4e-8b7d-4c3a-9e2f-1a2b3c4d5e6f
+             */
+            attemptId?: string | null;
+            /**
+             * @description 진입 경로. test_start에 필수
+             * @enum {string|null}
+             */
+            entryPath?: "home" | "share" | null;
+            /**
+             * @description 유입 채널. 공유 링크의 ref이고 test_start·share_view에서 쓴다. 없거나 모르는 값이면 생략
+             * @enum {string|null}
+             */
+            channel?: "share" | "copy" | null;
+            /**
+             * @description 공유 방식(공유창 share, 링크 복사 copy). share_click에 필수
+             * @enum {string|null}
+             */
+            shareChannel?: "share" | "copy" | null;
+            /**
+             * @description 종목코드 6자리. candidate_click에 필수
+             * @example 000000
+             */
+            etfTicker?: string | null;
         };
         SignupRequest: {
             /** @description 이메일 인증 코드 확인에서 받은 인증 증표 */
@@ -1149,6 +1221,35 @@ export interface components {
             /** @description 가입 요청에 그대로 보낼 번호 */
             signupAttemptId: string;
         };
+        Completion: {
+            /** Format: int64 */
+            startCount?: number;
+            /** Format: int64 */
+            reachedCount?: number;
+            /** Format: double */
+            rate?: number;
+        };
+        Conversion: {
+            /** Format: int64 */
+            viewCount?: number;
+            /** Format: int64 */
+            startCount?: number;
+            /** Format: double */
+            rate?: number;
+        };
+        RiskProfileMetrics: {
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            to?: string;
+            completion?: components["schemas"]["Completion"];
+            shareConversion?: components["schemas"]["ShareConversion"];
+        };
+        ShareConversion: {
+            all?: components["schemas"]["Conversion"];
+            share?: components["schemas"]["Conversion"];
+            copy?: components["schemas"]["Conversion"];
+        };
         WithdrawalRequest: {
             /** @description 탈퇴할 이메일 계정의 현재 비밀번호 */
             password: string;
@@ -1399,6 +1500,37 @@ export interface operations {
             };
             /** @description RISK_PROFILE_ATTEMPT_EXPIRED */
             410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    recordRiskProfileEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RiskProfileEventRequest"];
+            };
+        };
+        responses: {
+            /** @description 기록 성공 (같은 시도의 재전송이면 새로 남기지 않음) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description INVALID_INPUT, MALFORMED_REQUEST */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2432,6 +2564,64 @@ export interface operations {
             };
             /** @description INVALID_INPUT(nickname 없음) */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    getRiskProfileMetrics: {
+        parameters: {
+            query: {
+                /**
+                 * @description 시작일(한국 날짜, 포함)
+                 * @example 2026-12-01
+                 */
+                from: string;
+                /**
+                 * @description 종료일(한국 날짜, 포함)
+                 * @example 2026-12-10
+                 */
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 조회 성공 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RiskProfileMetrics"];
+                };
+            };
+            /** @description INVALID_INPUT, MALFORMED_REQUEST */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description FORBIDDEN */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

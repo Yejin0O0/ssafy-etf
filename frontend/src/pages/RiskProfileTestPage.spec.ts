@@ -9,13 +9,23 @@ import {
   clearGuestResult,
   clearMemberResult,
   readGuestResult,
+  recordRiskProfileEvent,
   saveGuestResult,
   type GuestRiskProfileResult,
+  type RiskProfileEventRequest,
   type RiskProfileResultSubmitRequest,
 } from '@/features/risk-profile'
 import { ApiError, createAuthCanceledError, http, NetworkError } from '@/shared/api'
 import RiskProfileResultPage from './RiskProfileResultPage.vue'
 import RiskProfileTestPage from './RiskProfileTestPage.vue'
+
+// 지표 이벤트는 제출과 따로 본다. http.post 호출에 섞이지 않게 대신한다 (MVP-T11)
+vi.mock('@/features/risk-profile/api/riskProfileEvents', () => ({
+  recordRiskProfileEvent: vi.fn<(body: RiskProfileEventRequest) => Promise<void>>(() =>
+    Promise.resolve(),
+  ),
+}))
+const recorded = () => vi.mocked(recordRiskProfileEvent).mock.calls.map((c) => c[0])
 
 // 받은 순서가 문항 ID 순서와 다르게 섞여 온다 (MVP-T02)
 const ORDER = ['q04', 'q01', 'q07', 'q02', 'q05', 'q08', 'q03', 'q06', 'q09', 'q10', 'q11']
@@ -59,6 +69,7 @@ beforeEach(() => {
   queries = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 })
 afterEach(() => {
+  vi.mocked(recordRiskProfileEvent).mockClear()
   wrapper?.unmount()
   queries.clear()
   vi.unstubAllGlobals()
@@ -548,5 +559,72 @@ describe('제출과 화면 이탈·로그인 복원', () => {
     restored()
     await flushPromises()
     expect(post).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('지표 이벤트 (MVP-T11)', () => {
+  it('[시작하기]를 누를 때마다 새 시도 ID와 진입 경로 home으로 테스트 시작을 남긴다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    const post = vi.spyOn(http, 'post').mockResolvedValue({ data: GUEST_RESULT })
+    await mountPage()
+    await runTest()
+    await router.push('/test')
+    await flushPromises()
+    await clickStart()
+
+    const starts = recorded().filter((e) => e.eventType === 'test_start')
+    expect(starts).toEqual([
+      { eventType: 'test_start', attemptId: bodies(post)[0]!.attemptId, entryPath: 'home' },
+      { eventType: 'test_start', attemptId: expect.any(String), entryPath: 'home' },
+    ])
+    expect(starts[1]!.attemptId).not.toBe(starts[0]!.attemptId)
+  })
+
+  it('테스트 시작 기록이 끝나지 않아도 문항 화면으로 넘어간다', async () => {
+    vi.mocked(recordRiskProfileEvent).mockReturnValueOnce(new Promise(() => {}))
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    await mountPage()
+
+    await clickStart()
+
+    expect(questionText()).toBe('테스트 문항 q04')
+  })
+
+  it('제출 뒤 결과 화면으로 이동하면 그 시도의 결과 도달을 한 번 남긴다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    const post = vi.spyOn(http, 'post').mockResolvedValue({ data: GUEST_RESULT })
+    await mountPage(RiskProfileResultPage)
+    await runTest()
+
+    expect(router.currentRoute.value.fullPath).toBe('/test/result')
+    expect(recorded().filter((e) => e.eventType === 'result_reached')).toEqual([
+      { eventType: 'result_reached', attemptId: bodies(post)[0]!.attemptId },
+    ])
+  })
+
+  it('결과 화면으로 이동하지 못하면 결과 도달을 남기지 않는다', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    vi.spyOn(http, 'post').mockResolvedValue({ data: GUEST_RESULT })
+    await mountPage()
+    router.beforeEach((to) => to.path !== '/test/result')
+    await runTest()
+
+    expect(router.currentRoute.value.fullPath).toBe('/test')
+    expect(recorded().filter((e) => e.eventType === 'result_reached')).toEqual([])
+  })
+
+  it('결과 페이지를 바로 열거나 다시 열면(새로고침·다시 보기) 결과 도달을 남기지 않는다', async () => {
+    saveGuestResult(GUEST_RESULT as GuestRiskProfileResult)
+    await mountPage(RiskProfileResultPage)
+
+    await router.push('/test/result')
+    await flushPromises()
+    await router.push('/')
+    await router.push('/test/result')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="result-type-name"]').text()).toBe('차곡차곡 수집가')
+    expect(recorded()).toEqual([])
   })
 })

@@ -9,9 +9,11 @@ export { AXIS_LABELS } from './axisLabels'
 export type {
   GuestRiskProfileResult,
   RiskProfileAxis,
+  RiskProfileEventRequest,
   RiskProfileResult,
   RiskProfileResultSubmitRequest,
 } from './types'
+export { recordRiskProfileEvent } from './api/riskProfileEvents'
 export { useRiskProfileTest } from './composables/useRiskProfileTest'
 export { default as RiskProfileTestStart } from './components/RiskProfileTestStart.vue'
 export { default as RiskProfileQuestionScreen } from './components/RiskProfileQuestionScreen.vue'

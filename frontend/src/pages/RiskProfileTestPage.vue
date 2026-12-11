@@ -24,10 +24,12 @@ async function submit() {
   received.value = await test.submit()
 }
 
-// 비회원은 탭에 둔 결과를, 회원은 방금 덮어쓴 계정 결과를 본다 (routes.md /test/result)
+// 비회원은 탭에 둔 결과를, 회원은 방금 덮어쓴 계정 결과를 본다 (routes.md /test/result).
+// 결과 화면이 뜨면 결과 도달을 남긴다 (MVP-T11)
 async function showResult() {
   const result = received.value
-  if (!result) return
+  const attemptId = test.attemptId.value
+  if (!result || !attemptId) return
   const failure = await router
     .push(result.resultId ? '/test/result' : { path: '/test/result', query: { view: 'account' } })
     .catch((error: unknown) => error)
@@ -35,7 +37,9 @@ async function showResult() {
   if (failure) {
     console.error(failure)
     received.value = null
+    return
   }
+  test.reportResultReached(attemptId)
 }
 const { step, startError, items, index, current, isLast, answers, isComplete, submitFailure } = test
 </script>
