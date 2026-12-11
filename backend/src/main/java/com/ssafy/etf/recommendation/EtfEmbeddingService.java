@@ -37,7 +37,10 @@ public class EtfEmbeddingService {
 		this.clock = clock;
 	}
 
-	/** 행마다 따로 저장한다. 한 종목의 실패가 다른 종목의 저장을 되돌리지 않는다 */
+	/**
+	 * 행마다 따로 저장한다. 한 종목의 API 실패가 다른 종목의 저장을 되돌리지 않는다. DB 오류는 작업 자체의 실패로 보고 그대로 던진다. 이미 저장한 종목은
+	 * 남고, 다음 실행에서 해시 비교로 이어서 처리한다.
+	 */
 	public EtfEmbeddingBatchResult generateAll() {
 		Map<String, EtfEmbeddingState> states = mapper.findStates().stream()
 			.collect(Collectors.toMap(EtfEmbeddingState::ticker, Function.identity()));
