@@ -131,7 +131,7 @@ UPDATE member SET role = 'ADMIN' WHERE nickname = '담당자 닉네임';
 
 ## 10. 더미 DB (dummy 프로필)
 
-배치 없이 ETF 목록·상세 화면을 개발할 때 쓴다. 운영에 쓸 `etf`와 데이터베이스가 따로 있고, `backend/dummy-data/`의 [더미 데이터](../../GLOSSARY.md)가 들어간다([ADR 0031](../adr/0031-separate-dummy-db.md)).
+배치 없이 ETF 목록·상세 화면을 개발할 때와 Issue·PR·문서에 올릴 스크린샷을 찍을 때 쓴다. 더미 DB와 `dummy` 프로필은 한 묶음이다. 운영에 쓸 `etf`와 데이터베이스가 따로 있고, `backend/dummy-data/`의 [더미 데이터](../../GLOSSARY.md)가 들어간다([ADR 0031](../adr/0031-separate-dummy-db.md)).
 
 | 항목 | 값 |
 | --- | --- |
@@ -181,6 +181,14 @@ $env:SPRING_PROFILES_ACTIVE="dummy"; .\mvnw.cmd spring-boot:run
 - `backend/dummy-data/`의 `R__*.sql`만 고친다. 파일이 바뀌면 다음 실행 때 Flyway가 다시 적용한다.
 - 다시 적용돼도 겹치지 않게 `INSERT ... ON DUPLICATE KEY UPDATE`로 쓴다. 다른 테이블이 가리키지 않는 행은 더미 행만 지우고 다시 넣어도 된다(예: `R__etf.sql`의 시세·구성종목). 실제 KRX·ETFro 값과 실제 종목명·종목코드는 쓰지 않는다.
 - 더미 ETF(`R__etf.sql`)는 종목코드를 `D`와 숫자 5자리로 쓴다(실제 종목코드는 숫자로 시작한다). 공개 기준일은 2026-12-07이고, 화면 경우별 종목은 파일 첫머리 주석에 있다. `DummyEtfDataTest`가 분류 규칙과 필요한 경우를 확인한다.
+- 더미 ETF 구성종목은 테마별(반도체, 2차전지, 배당 등)로 다르다. 더미 임베딩(`R__etf_embedding.sql`)은 손으로 고치지 않고, 테스트 폴더의 `DummyEmbeddingSqlGenerator`가 GMS로 만든다. D00029·D00030은 관심 ETF 반영 대기·후보 제외를 확인하려고 임베딩을 비워 둔다.
+- 더미 구성종목이나 기초지수명을 바꾸면 `DummyEmbeddingDataTest`가 실패한다. 그때 `backend/.env`에 `GMS_BASE_URL`과 `GMS_API_KEY`를 둔 사람이 `backend/`에서 다시 만든다. 둘 중 하나라도 비어 있으면 파일을 바꾸지 않고 실패한다.
+
+    ```powershell
+    $env:DUMMY_EMBEDDING_GENERATE="true"; $env:TEST_DB="local"; .\mvnw.cmd test -Dtest=DummyEmbeddingSqlGenerator "-Dsurefire.failIfNoSpecifiedTests=false"
+    ```
+
+    macOS·Linux는 `DUMMY_EMBEDDING_GENERATE=true TEST_DB=local ./mvnw test -Dtest=DummyEmbeddingSqlGenerator -Dsurefire.failIfNoSpecifiedTests=false`.
 - 스키마(테이블)는 더미 폴더에 쓰지 않는다. 운영과 같은 `src/main/resources/db/migration/`에 V 마이그레이션으로 쓴다.
 
 ### 더미 DB 지우기

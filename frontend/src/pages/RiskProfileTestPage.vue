@@ -1,15 +1,21 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useAuthStore } from '@/features/auth'
 import AppLayout from '@/shared/components/AppLayout.vue'
 import {
+  rememberMemberSubmission,
+  takeMemberSubmission,
   RiskProfileQuestionScreen,
   RiskProfileQuestionStep,
   RiskProfileSubmitFailure,
   RiskProfileSubmitLoading,
+  dropResultReached,
+  handOffResultReached,
   type RiskProfileResult,
   readSubmitEntry,
   RiskProfileTestStart,
+  useMyRiskProfileResult,
   useRiskProfileTest,
 } from '@/features/risk-profile'
 
@@ -19,27 +25,52 @@ const NAV = [{ to: '/community', label: '커뮤니티' }]
 const route = useRoute()
 const router = useRouter()
 const test = useRiskProfileTest(() => readSubmitEntry(route.query))
+const auth = useAuthStore()
 
 // 받은 결과. 로딩 화면이 세 기준을 보여 준 뒤 결과 화면으로 간다
 const received = ref<RiskProfileResult | null>(null)
+let receivedGeneration = auth.generation
 
 async function submit() {
-  received.value = await test.submit()
+  const result = await test.submit()
+  receivedGeneration = auth.generation
+  received.value = result
 }
 
-// 비회원은 탭에 둔 결과를, 회원은 방금 덮어쓴 계정 결과를 본다 (routes.md /test/result)
+// 비회원은 탭 결과를, 회원은 같은 로그인에서 받은 제출 응답을 본다 (MVP-T04).
+// 결과 도달은 이 시도 ID를 넘겨받은 결과 페이지가 결과를 그릴 때 남긴다 (MVP-T11)
 async function showResult() {
   const result = received.value
-  if (!result) return
+  const attemptId = test.attemptId.value
+  if (!result || !attemptId) return
+  const carrySubmission =
+    !result.resultId && auth.isLoggedIn && auth.generation === receivedGeneration
+  if (carrySubmission) rememberMemberSubmission(result, receivedGeneration)
+  handOffResultReached(attemptId)
   const failure = await router
-    .push(result.resultId ? '/test/result' : { path: '/test/result', query: { view: 'account' } })
+    .push(
+      result.resultId
+        ? '/test/result'
+        : {
+            path: '/test/result',
+            query: { view: 'account', ...(carrySubmission ? { submitted: '1' } : {}) },
+          },
+    )
     .catch((error: unknown) => error)
+  if (failure || router.currentRoute.value.path !== '/test/result') {
+    if (carrySubmission) takeMemberSubmission(receivedGeneration)
+    dropResultReached()
+  }
   // 이동하지 못하면 로딩을 걷어 마지막 문항으로 돌아간다. 다시 보내면 같은 결과가 온다
   if (failure) {
     console.error(failure)
     received.value = null
   }
 }
+// 시작 화면에서만 계정 결과가 있는지 본다. 결과 없음(404)은 버튼을 숨길 뿐 안내하지 않는다 (MVP-T06)
+const myResult = useMyRiskProfileResult(computed(() => test.step.value === 'start'))
+const hasAccountResult = computed(() => myResult.data.value != null)
+
 const { step, startError, items, index, current, isLast, answers, isComplete, submitFailure } = test
 </script>
 
@@ -48,6 +79,7 @@ const { step, startError, items, index, current, isLast, answers, isComplete, su
     <RiskProfileTestStart
       :is-loading="step === 'loading'"
       :error-message="startError"
+      :has-account-result="hasAccountResult"
       @start="test.start"
     />
   </AppLayout>

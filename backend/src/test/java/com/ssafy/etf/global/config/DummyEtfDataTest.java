@@ -215,6 +215,29 @@ class DummyEtfDataTest {
 	}
 
 	@Test
+	@DisplayName("구성종목은 테마별로 다르다. 같은 테마 ETF끼리는 구성종목명이 겹치고, 다른 테마와는 겹치지 않는다 (Issue #177)")
+	void holdingsDifferByTheme() {
+		// 반도체: D00007·D00011 / 2차전지: D00009·D00028 / 배당: D00026·D00027 / 시장대표(국내): D00001
+		assertThat(holdingNames("D00007")).isEqualTo(holdingNames("D00011"));
+		assertThat(holdingNames("D00009")).isEqualTo(holdingNames("D00028"));
+		assertThat(holdingNames("D00026")).isEqualTo(holdingNames("D00027"));
+		List<String> themes = List.of("D00007", "D00009", "D00027", "D00001", "D00008", "D00003");
+		for (String a : themes) {
+			for (String b : themes) {
+				if (!a.equals(b)) {
+					assertThat(holdingNames(a)).as(a + " · " + b).doesNotContainAnyElementsOf(holdingNames(b));
+				}
+			}
+		}
+	}
+
+	/** 현금을 뺀 구성종목명 */
+	private List<String> holdingNames(String ticker) {
+		return jdbc.queryForList("SELECT name FROM etf_holding WHERE ticker = ? AND NOT is_cash_or_derivative "
+			+ "ORDER BY holding_rank", String.class, ticker);
+	}
+
+	@Test
 	@DisplayName("분류 값이 분류 규칙(classification.md)과 맞는다")
 	void classificationFollowsRules() {
 		Map<String, String> violations = new LinkedHashMap<>();

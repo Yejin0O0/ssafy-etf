@@ -1,6 +1,7 @@
 package com.ssafy.etf.interestetf;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import org.apache.ibatis.annotations.Mapper;
@@ -22,6 +23,9 @@ public interface InterestEtfMapper {
 		long memberId,
 		@Param("ticker")
 		String ticker);
+
+	/** 회원의 관심 ETF 종목코드. 상장폐지 ETF도 포함한다 (MVP-L04) */
+	List<String> findTickers(long memberId);
 
 	/** READ COMMITTED에서 최신 커밋 상태로 센다 */
 	int countByMember(long memberId);
