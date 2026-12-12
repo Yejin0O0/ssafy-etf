@@ -7,6 +7,10 @@ import { ApiError } from '@/shared/api'
 import { aiRecommendationCardView, guestCardInput } from '../aiRecommendationCardView'
 import { fetchAiRecommendationCard } from './recommendationApi'
 import { recommendationKeys } from './recommendationKeys'
+import type { AiRecommendationCardResponse } from '../types'
+
+/** 받은 카드와 요청할 때의 로그인 상태 */
+type FetchedCard = { card: AiRecommendationCardResponse; isLoggedIn: boolean }
 
 /**
  * AI 추천 카드 (MVP-L06). 추천 갱신(목록에 새로 들어올 때·새로고침·검색 실행·해제·'새로 보기')에만 다시 조회한다.
@@ -37,8 +41,8 @@ export function useAiRecommendationCard({
   const pagePath = route.path
 
   const search = computed(() => toValue(q) || undefined)
-  const cachedMeta = () => queryClient.getQueryCache().find({ queryKey, exact: true })?.meta
-  const cachedEntryKey = () => cachedMeta()?.historyEntryKey
+  const cachedEntryKey = () =>
+    queryClient.getQueryCache().find({ queryKey, exact: true })?.meta?.historyEntryKey
 
   // 그 기록에서 지금과 같은 로그인 상태로 받은 카드가 아니면 버리고 새로 받는다.
   // 같은 세대로 로그인이 복원되면(다른 탭 알림 뒤 재발급) 화면 밖의 카드는 인증 동기화가 다시 부르지 않으므로 여기서 거른다.
@@ -46,9 +50,9 @@ export function useAiRecommendationCard({
   function keepOnlyIfSameEntry(restoring: boolean) {
     if (search.value !== undefined) return
     const entryKey = toValue(historyEntryKey)
-    const meta = cachedMeta()
-    const isSameEntry = !!entryKey && meta?.historyEntryKey === entryKey
-    if (!(restoring && isSameEntry && meta?.isLoggedIn === auth.isLoggedIn)) {
+    const isSameEntry = !!entryKey && cachedEntryKey() === entryKey
+    const cached = queryClient.getQueryData<FetchedCard>(queryKey)
+    if (!(restoring && isSameEntry && cached?.isLoggedIn === auth.isLoggedIn)) {
       queryClient.removeQueries({ queryKey, exact: true })
     }
   }
@@ -74,17 +78,21 @@ export function useAiRecommendationCard({
   const query = useQuery({
     queryKey,
     enabled: computed(() => search.value === undefined),
-    // 받은 카드의 로그인 상태. 화면에 있는 동안 로그인이 바뀌면 인증 동기화가 다시 불러 맞춘다
-    meta: computed(() => ({ historyEntryKey: historyKey.value, isLoggedIn: auth.isLoggedIn })),
-    queryFn: async ({ signal }) => {
-      if (auth.isLoggedIn) return fetchAiRecommendationCard({}, signal)
+    meta: computed(() => ({ historyEntryKey: historyKey.value })),
+    // 응답에 요청할 때의 로그인 상태를 함께 남긴다. 나중에 로그인 상태가 바뀌어도 이 값은 바뀌지 않는다
+    queryFn: async ({ signal }): Promise<FetchedCard> => {
+      if (auth.isLoggedIn) {
+        return { card: await fetchAiRecommendationCard({}, signal), isLoggedIn: true }
+      }
       const input = guestCardInput(readGuestResult())
       try {
-        return await fetchAiRecommendationCard(input, signal)
+        return { card: await fetchAiRecommendationCard(input, signal), isLoggedIn: false }
       } catch (error) {
         // 탭의 결과를 서버가 받지 않으면(허용 값이 바뀐 옛 결과 등) 다시 시도해도 같다. 결과가 없는 것으로 보고 테스트 안내를 받는다
         const rejected = error instanceof ApiError && error.code === 'INVALID_INPUT'
-        if (rejected && Object.keys(input).length > 0) return fetchAiRecommendationCard({}, signal)
+        if (rejected && Object.keys(input).length > 0) {
+          return { card: await fetchAiRecommendationCard({}, signal), isLoggedIn: false }
+        }
         throw error
       }
     },
@@ -100,14 +108,16 @@ export function useAiRecommendationCard({
   const resultPath = computed(() =>
     auth.isLoggedIn ? '/test/result?view=account' : '/test/result',
   )
-  const view = computed(() =>
-    query.data.value ? aiRecommendationCardView(query.data.value) : null,
+  // 다른 로그인 상태로 받은 카드는 새 인증으로 다시 받는 동안에도 보여 주지 않는다
+  const current = computed(() =>
+    query.data.value?.isLoggedIn === auth.isLoggedIn ? query.data.value.card : undefined,
   )
+  const view = computed(() => (current.value ? aiRecommendationCardView(current.value) : null))
 
   return {
     view,
     resultPath,
-    isPending: computed(() => query.isPending.value),
+    isPending: computed(() => current.value === undefined && !query.isError.value),
     isError: computed(() => query.isError.value),
     /** 실패한 카드만 다시 부른다 */
     retry: () => query.refetch(),

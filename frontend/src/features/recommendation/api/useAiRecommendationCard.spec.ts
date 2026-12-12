@@ -231,6 +231,38 @@ describe('AI 추천 카드 추천 갱신', () => {
     expect(cardText()).toContain('테스트ETF 회원 추천')
   })
 
+  it('검색 중에 같은 세대로 로그인이 복원되면 검색 전 기록으로 돌아와도 비회원 카드를 쓰지 않고 다시 조회한다', async () => {
+    const auth = useAuthStore()
+    const router = await render()
+    await router.push('/etfs?q=AI')
+    await flushPromises()
+    auth.accessToken = 'member-access'
+    await flushPromises()
+    nextCard = cardWith('테스트ETF 회원 추천')
+    router.back()
+    await flushPromises()
+    await flushPromises()
+    expect(cardCalls()).toHaveLength(2)
+    expect(cardText()).toContain('테스트ETF 회원 추천')
+  })
+
+  it('목록을 보는 중 같은 세대로 로그인이 복원되면 회원 응답이 올 때까지 비회원 카드를 보여 주지 않는다', async () => {
+    const auth = useAuthStore()
+    await render()
+    expect(cardText()).toContain('테스트ETF 첫 추천')
+    let answer: (value: unknown) => void = () => {}
+    get.mockImplementation((url: string) =>
+      url === CARD_PATH ? new Promise((resolve) => (answer = resolve)) : Promise.resolve(emptyList),
+    )
+    auth.accessToken = 'member-access'
+    await flushPromises()
+    expect(cardCalls()).toHaveLength(2)
+    expect(wrapper.text()).not.toContain('테스트ETF 첫 추천')
+    answer({ data: cardWith('테스트ETF 회원 추천') })
+    await flushPromises()
+    expect(cardText()).toContain('테스트ETF 회원 추천')
+  })
+
   it('찜하거나 테스트를 다시 한 뒤 목록에 새로 들어오면 카드를 다시 조회해 갱신한다', async () => {
     const router = await render()
     await router.push('/test')
