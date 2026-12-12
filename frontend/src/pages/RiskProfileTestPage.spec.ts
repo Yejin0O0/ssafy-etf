@@ -7,7 +7,7 @@ import { createMemoryHistory, createRouter, RouterView, type Router } from 'vue-
 import { useAuthStore } from '@/features/auth'
 import {
   clearGuestResult,
-  clearMemberResult,
+  takeMemberSubmission,
   readGuestResult,
   recordRiskProfileEvent,
   saveGuestResult,
@@ -74,12 +74,16 @@ afterEach(() => {
   queries.clear()
   vi.unstubAllGlobals()
   clearGuestResult()
+  takeMemberSubmission(useAuthStore().generation)
   sessionStorage.clear()
-  clearMemberResult()
   vi.restoreAllMocks()
 })
 
-async function mountPage(resultPage: Component = Blank, startPath = '/test') {
+async function mountPage(
+  resultPage: Component = Blank,
+  startPath = '/test',
+  loading: Component = InstantLoading,
+) {
   router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -92,7 +96,7 @@ async function mountPage(resultPage: Component = Blank, startPath = '/test') {
   wrapper = mount(defineComponent({ render: () => h(RouterView) }), {
     global: {
       plugins: [router, [VueQueryPlugin, { queryClient: queries }]],
-      stubs: { RiskProfileSubmitLoading: InstantLoading },
+      stubs: { RiskProfileSubmitLoading: loading },
     },
   })
   await flushPromises()
@@ -107,6 +111,16 @@ async function clickStart() {
 }
 
 const questionText = () => wrapper.get('[data-testid="question-text"]').text()
+
+const MY_RESULT_PATH = '/api/v1/members/me/risk-profile-result'
+/** 문항 조회와 계정 결과 조회를 주소로 나눠 답한다 */
+function serveGets(myResult: () => Promise<unknown>) {
+  return vi.spyOn(http, 'get').mockImplementation(async (url) => {
+    if (url === MY_RESULT_PATH) return { data: await myResult() }
+    return { data: questionList() }
+  })
+}
+const myResultLink = () => wrapper.find('[data-testid="test-my-result"]')
 
 describe('투자 스타일 테스트 시작 (MVP-T01)', () => {
   it('비회원이 로그인 없이 /test에서 시작 화면을 보고 [시작하기]로 첫 문항에 간다', async () => {
@@ -125,6 +139,36 @@ describe('투자 스타일 테스트 시작 (MVP-T01)', () => {
     expect(start).toContain('약 2분')
     expect(start).toContain('11문항')
     expect(start).toContain('정답은 없어요. 지금 내 마음 가는 대로 골라주세요.')
+  })
+
+  it('계정에 결과가 있는 회원에게 [내 결과 보기]가 나오고, 누르면 /test/result?view=account로 간다 (MVP-T06)', async () => {
+    useAuthStore().setAccessToken('test-access')
+    serveGets(async () => ({ ...MEMBER_RESULT, questionVersionChanged: false }))
+    await mountPage()
+
+    await myResultLink().trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.fullPath).toBe('/test/result?view=account')
+  })
+
+  it('계정에 결과가 없는 회원(RISK_PROFILE_RESULT_NOT_FOUND)에게는 [내 결과 보기]가 없고 오류 안내도 없다', async () => {
+    useAuthStore().setAccessToken('test-access')
+    serveGets(async () => {
+      throw new ApiError(404, 'RISK_PROFILE_RESULT_NOT_FOUND', [])
+    })
+    await mountPage()
+
+    expect(myResultLink().exists()).toBe(false)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
+
+  it('비회원에게는 [내 결과 보기]가 없고 계정 결과를 조회하지 않는다', async () => {
+    const get = serveGets(async () => MEMBER_RESULT)
+    await mountPage()
+
+    expect(myResultLink().exists()).toBe(false)
+    expect(get).not.toHaveBeenCalledWith(MY_RESULT_PATH, expect.anything())
   })
 
   it('문항 조회에 실패하면 시작 화면에 안내를 보이고 다시 시작할 수 있다', async () => {
@@ -372,29 +416,54 @@ describe('제출 (MVP-T04 보충)', () => {
     expect(readGuestResult()).toEqual(GUEST_RESULT)
   })
 
-  it('회원이 제출에 성공하면 /test/result?view=account로 가고, 탭에 둔 비회원 결과는 건드리지 않는다', async () => {
+  it('회원 제출은 완료 화면으로 가고 탭의 비회원 결과는 유지한다', async () => {
+    useAuthStore().setAccessToken('test-access')
     saveGuestResult(GUEST_RESULT as GuestRiskProfileResult)
     vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
     vi.spyOn(http, 'post').mockResolvedValue({ data: MEMBER_RESULT })
     await mountPage()
     await runTest()
 
-    expect(router.currentRoute.value.fullPath).toBe('/test/result?view=account')
+    expect(router.currentRoute.value.fullPath).toBe('/test/result?view=account&submitted=1')
     expect(readGuestResult()).toEqual(GUEST_RESULT)
   })
 })
 
 describe('결과 페이지로 이어서 (MVP-T05)', () => {
-  it('로그인한 회원이 제출하면 결과 페이지에 방금 결과가 나오고, 탭에 비회원 결과가 생기지 않는다', async () => {
+  it('같은 시도의 재전송 결과를 완료 화면에 표시하고, 다시 보기에서는 최신 결과를 읽는다', async () => {
     useAuthStore().setAccessToken('test-access')
-    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
-    vi.spyOn(http, 'post').mockResolvedValue({ data: MEMBER_RESULT })
+    let saved = { ...MEMBER_RESULT, questionVersionChanged: false }
+    serveGets(async () => saved)
+    const post = vi
+      .spyOn(http, 'post')
+      .mockRejectedValueOnce(new NetworkError('timeout'))
+      .mockResolvedValueOnce({ data: MEMBER_RESULT })
     await mountPage(RiskProfileResultPage)
     await runTest()
 
-    expect(router.currentRoute.value.fullPath).toBe('/test/result?view=account')
+    // 시도 A 응답이 유실된 사이 다른 탭에서 시도 B를 저장했다.
+    saved = { ...saved, profileType: 'D-T-G' }
+    await buttonByText('다시 보내기')!.trigger('click')
+    await flushPromises()
+
+    const [first, second] = bodies(post)
+    expect(second).toEqual(first)
+    expect(router.currentRoute.value.fullPath).toBe('/test/result?view=account&submitted=1')
     expect(wrapper.get('[data-testid="result-type-name"]').text()).toBe('차곡차곡 수집가')
     expect(readGuestResult()).toBeNull()
+
+    await router.push('/test')
+    await flushPromises()
+    await wrapper.get('a[href="/test/result?view=account"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/test/result?view=account')
+    expect(wrapper.get('[data-testid="result-type-name"]').text()).toBe('느긋한 탐험가')
+
+    // 메모리에 제출 응답이 없는 상태로 완료 URL을 다시 열어도 최신 결과를 읽는다.
+    await router.push('/test')
+    await router.push('/test/result?view=account&submitted=1')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="result-type-name"]').text()).toBe('느긋한 탐험가')
   })
 
   it('결과 페이지에서 [다시 하기]를 누르면 시작 화면으로 가고, 다음 제출은 새 시도 ID다', async () => {
@@ -619,6 +688,46 @@ describe('지표 이벤트 (MVP-T11)', () => {
     expect(recorded().filter((e) => e.eventType === 'result_reached')).toEqual([
       { eventType: 'result_reached', attemptId: bodies(post)[0]!.attemptId },
     ])
+  })
+
+  it('같은 계정의 로그인 세대가 바뀌면 계정 결과가 표시된 뒤에만 결과 도달을 남긴다', async () => {
+    const auth = useAuthStore()
+    auth.setAccessToken('test-access')
+    const saved = { ...MEMBER_RESULT, questionVersionChanged: false }
+    let respond!: (result: typeof saved) => void
+    const waiting = new Promise<typeof saved>((resolve) => (respond = resolve))
+    serveGets(() =>
+      router.currentRoute.value.path === '/test/result' ? waiting : Promise.resolve(saved),
+    )
+    const post = vi.spyOn(http, 'post').mockResolvedValue({ data: MEMBER_RESULT })
+    const loading = defineComponent({
+      props: { result: Object },
+      emits: ['done'],
+      template: '<button v-if="result" @click="$emit(\'done\')">결과로 이동</button>',
+    })
+    await mountPage(RiskProfileResultPage, '/test', loading)
+    await runTest()
+
+    auth.setAccessToken('test-access')
+    await buttonByText('결과로 이동')!.trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.fullPath).toBe('/test/result?view=account')
+    expect(wrapper.find('[data-testid="result-loading"]').exists()).toBe(true)
+    const reached = () => recorded().filter((event) => event.eventType === 'result_reached')
+    expect(reached()).toEqual([])
+
+    respond(saved)
+    await flushPromises()
+    expect(wrapper.get('[data-testid="result-type-name"]').text()).toBe('차곡차곡 수집가')
+    expect(reached()).toEqual([
+      { eventType: 'result_reached', attemptId: bodies(post)[0]!.attemptId },
+    ])
+
+    await router.push('/')
+    await router.push('/test/result?view=account')
+    await flushPromises()
+    expect(reached()).toHaveLength(1)
   })
 
   it('회원 결과로 가는 사이 로그아웃되어 결과 없이 시작 화면으로 돌아가면 결과 도달을 남기지 않는다', async () => {

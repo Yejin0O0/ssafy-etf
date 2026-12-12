@@ -29,9 +29,10 @@ const router = createRouter({
       component: () => import('@/pages/RiskProfileTestPage.vue'),
     },
     {
-      // 테스트 결과. 결과 페이지(MVP-T05)를 만들기 전까지 준비 중 화면을 둔다
+      // 테스트 결과 (MVP-T05·T06). 회원이면 계정 결과를, 아니면 탭의 결과를 고르므로 로그인 복원을 기다린다
       path: '/test/result',
       name: 'risk-profile-result',
+      meta: { waitForAuth: true },
       component: () => import('@/pages/RiskProfileResultPage.vue'),
     },
     {

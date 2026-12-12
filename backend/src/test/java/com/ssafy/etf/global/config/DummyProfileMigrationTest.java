@@ -7,13 +7,17 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.List;
+import java.util.regex.Pattern;
 
 import javax.sql.DataSource;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.core.env.Environment;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
@@ -33,6 +37,8 @@ import org.testcontainers.mysql.MySQLContainer;
 @SpringBootTest(properties = "auth.jwt.secret=test-only-jwt-secret-0123456789abcdef")
 @ActiveProfiles("dummy")
 @Testcontainers(disabledWithoutDocker = true)
+// 서버 시작 로그를 보려고 컨텍스트가 뜨기 전(beforeAll)부터 출력을 잡는다
+@ExtendWith(OutputCaptureExtension.class)
 class DummyProfileMigrationTest {
 
 	@Container
@@ -94,6 +100,15 @@ class DummyProfileMigrationTest {
 
 		assertThat(visible).isGreaterThanOrEqualTo(30);
 		assertThat(jdbc().queryForObject("SELECT COUNT(*) FROM etf_staging", Integer.class)).isZero();
+	}
+
+	@Test
+	@DisplayName("더미 ETF 임베딩이 들어 있고, 서버가 뜰 때 메모리에 올린 임베딩 개수가 0보다 크다 (Issue #177)")
+	void loadsDummyEmbeddingsOnStartup(CapturedOutput output) {
+		assertThat(jdbc().queryForObject("SELECT COUNT(*) FROM etf_embedding WHERE ticker LIKE 'D%'", Integer.class))
+			.isPositive();
+		assertThat(Pattern.compile("임베딩을 메모리에 올렸다\\. model=\\S+, count=([1-9][0-9]*), skipped=0")
+			.matcher(output.getAll()).find()).isTrue();
 	}
 
 	@Test

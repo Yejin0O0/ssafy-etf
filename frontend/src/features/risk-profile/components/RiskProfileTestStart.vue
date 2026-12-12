@@ -4,7 +4,8 @@ import peekLine from '@/assets/characters/peek-line.webp'
 import { AXIS_LABELS } from '../axisLabels'
 
 // 시작 화면 (MVP-T01). 목업 「ETF 탐색 홈 · 미니멀」의 테스트 시작 화면을 따른다
-defineProps<{ isLoading: boolean; errorMessage: string }>()
+// hasAccountResult: 계정에 결과가 있는 회원에게 [내 결과 보기]를 보인다 (MVP-T06)
+defineProps<{ isLoading: boolean; errorMessage: string; hasAccountResult?: boolean }>()
 defineEmits<{ start: [] }>()
 
 const FACTS = [
@@ -50,6 +51,14 @@ const AXES = Object.values(AXIS_LABELS)
         <BaseButton size="lg" :disabled="isLoading" @click="$emit('start')">
           {{ isLoading ? '불러오는 중…' : '시작하기 →' }}
         </BaseButton>
+        <BaseButton
+          v-if="hasAccountResult"
+          data-testid="test-my-result"
+          variant="secondary"
+          size="lg"
+          to="/test/result?view=account"
+          >내 결과 보기</BaseButton
+        >
         <BaseButton variant="secondary" size="lg" to="/">홈으로</BaseButton>
       </div>
     </section>

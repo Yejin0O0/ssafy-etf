@@ -24,6 +24,7 @@ class EtfEmbeddingServiceTest {
 	private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-08T04:00:00Z"), ZoneId.of("Asia/Seoul"));
 
 	private EtfEmbeddingMapper mapper;
+	private EtfEmbeddingIndex index;
 	private FakeEmbeddingClient client;
 	private EtfEmbeddingService service;
 
@@ -31,7 +32,8 @@ class EtfEmbeddingServiceTest {
 	void setUp() {
 		mapper = mock(EtfEmbeddingMapper.class);
 		client = new FakeEmbeddingClient();
-		service = new EtfEmbeddingService(mapper, client, CLOCK);
+		index = mock(EtfEmbeddingIndex.class);
+		service = new EtfEmbeddingService(mapper, client, CLOCK, index);
 	}
 
 	@Test
@@ -49,6 +51,18 @@ class EtfEmbeddingServiceTest {
 		assertThat(EtfEmbeddingVector.fromBytes(saved.vector())).containsExactly(1f, 2f);
 		assertThat(saved.createdAt()).isEqualTo(LocalDateTime.of(2026, 12, 8, 13, 0));
 		assertThat(result.created()).isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("임베딩 생성이 끝나면 메모리의 임베딩을 다시 읽어 다음 추천 갱신부터 반영한다")
+	void reloadsIndexAfterGeneration() {
+		givenSources(source("D00001", "더미 반도체 지수", null, "더미전자"));
+
+		service.generateAll();
+
+		var order = inOrder(mapper, index);
+		order.verify(mapper).upsert(any());
+		order.verify(index).reload();
 	}
 
 	@Test

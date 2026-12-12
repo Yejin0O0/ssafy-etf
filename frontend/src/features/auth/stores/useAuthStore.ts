@@ -43,6 +43,8 @@ export const useAuthStore = defineStore('auth', () => {
   // 시작 복원과 그 사이 온 알림의 재발급. 화면 가드가 이것을 기다린다
   let restoring: Promise<void> = Promise.resolve()
   let restored = true
+  const followingSession = ref<Promise<void> | null>(null)
+  const isFollowingSession = computed(() => followingSession.value !== null)
   function trackRestoring(promise: Promise<void>) {
     restoring = promise
     restored = false
@@ -69,6 +71,10 @@ export const useAuthStore = defineStore('auth', () => {
       generation.value++
       accessToken.value = null
       const following = followSharedSession()
+      followingSession.value = following
+      void following.then(() => {
+        if (followingSession.value === following) followingSession.value = null
+      })
       // 시작 복원 중에 온 알림이면 화면 가드가 이 재발급까지 기다린다
       if (!restored) trackRestoring(following)
     }),
@@ -116,6 +122,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   /** 로그인·가입에 성공해 받은 Access 토큰을 둔다. Refresh는 서버가 쿠키로 준다 */
   function setAccessToken(token: string) {
+    followingSession.value = null
     localSessionVersion.value++
     memberBeforeChange = undefined
     generation.value++
@@ -186,6 +193,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   // 사용자의 명시적 로그아웃은 같은 로그인의 자동 복원을 지속 차단한다.
   function logout() {
+    followingSession.value = null
     localSessionVersion.value++
     blockAuthSessionRestore(sessionRevision.value)
     memberBeforeChange = undefined
@@ -200,6 +208,7 @@ export const useAuthStore = defineStore('auth', () => {
     localSessionVersion,
     sessionRevision,
     isLoggedIn,
+    isFollowingSession,
     setAccessToken,
     refresh,
     restore,
