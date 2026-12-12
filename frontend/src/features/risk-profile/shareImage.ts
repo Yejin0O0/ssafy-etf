@@ -47,12 +47,12 @@ export function shareImageLayout(
     maxWidth: TEXT_WIDTH,
   })
   const steps: ShareImageStep[] = [
-    text('내 투자 스타일', 320, '600 44px', COLOR.inkSub),
+    text('내 투자 스타일', 420, '600 44px', COLOR.inkSub),
     // 유형 그림은 3:2(1024×682)다
-    { kind: 'image', src: content.image, x: SIDE, y: 400, width: TEXT_WIDTH, height: 592 },
-    text(content.name, 1150, '800 96px', COLOR.ink),
+    { kind: 'image', src: content.image, x: SIDE, y: 500, width: TEXT_WIDTH, height: 592 },
+    text(content.name, 1250, '800 96px', COLOR.ink),
   ]
-  if (content.tagline) steps.push(text(content.tagline, 1270, '500 52px', COLOR.inkBody))
+  if (content.tagline) steps.push(text(content.tagline, 1370, '500 52px', COLOR.inkBody))
   steps.push(text(serviceHost, 1780, '700 44px', COLOR.brand))
   return steps
 }
