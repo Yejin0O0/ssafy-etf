@@ -5,7 +5,7 @@ import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 import { useAuthStore } from '@/features/auth'
 import { clearGuestResult, saveGuestResult } from '@/features/risk-profile'
-import { http, syncQueriesWithAuth } from '@/shared/api'
+import { ApiError, http, syncQueriesWithAuth } from '@/shared/api'
 import { trackHistoryRestore } from '@/shared/composables/useHistoryRestore'
 import EtfListPage from '@/pages/EtfListPage.vue'
 
@@ -129,6 +129,28 @@ describe('AI 추천 카드 추천 갱신', () => {
     expect(cardCalls()[0]![1]).toMatchObject({
       params: { profileType: 'S-M-I', investmentPeriod: '3년+', interestTopic: 'AI·기술' },
     })
+  })
+
+  it('서버가 탭의 결과를 받지 않으면 결과가 없는 것으로 다시 조회해 테스트 안내를 보여 준다', async () => {
+    saveGuestResult({
+      resultId: 'r',
+      profileType: 'X-X-X',
+      investmentPeriod: '3년+',
+      interestTopic: 'AI·기술',
+      riskLimit: 2,
+      questionVersion: 1,
+      axes: [],
+    })
+    get.mockImplementation(async (url: string, config?: Parameters<typeof http.get>[1]) => {
+      if (url !== CARD_PATH) return emptyList
+      if (config?.params && Object.keys(config.params).length > 0)
+        throw new ApiError(400, 'INVALID_INPUT', [])
+      return { data: testGuide }
+    })
+    await render()
+    expect(cardCalls()).toHaveLength(2)
+    expect(cardCalls()[1]![1]).toMatchObject({ params: {} })
+    expect(wrapper.find('[data-test-guide]').exists()).toBe(true)
   })
 
   it('정렬만 바꾸면 카드를 다시 조회하지 않는다', async () => {

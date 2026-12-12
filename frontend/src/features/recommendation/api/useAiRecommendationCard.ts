@@ -2,6 +2,7 @@ import { computed, shallowRef, toValue, watch, type MaybeRefOrGetter } from 'vue
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { useAuthStore } from '@/features/auth'
 import { readGuestResult } from '@/features/risk-profile'
+import { ApiError } from '@/shared/api'
 import { aiRecommendationCardView, guestCardInput } from '../aiRecommendationCardView'
 import { fetchAiRecommendationCard } from './recommendationApi'
 import { recommendationKeys } from './recommendationKeys'
@@ -59,8 +60,18 @@ export function useAiRecommendationCard({
     queryKey,
     enabled: computed(() => search.value === undefined),
     meta: computed(() => ({ historyEntryKey: historyKey.value })),
-    queryFn: ({ signal }) =>
-      fetchAiRecommendationCard(auth.isLoggedIn ? {} : guestCardInput(readGuestResult()), signal),
+    queryFn: async ({ signal }) => {
+      if (auth.isLoggedIn) return fetchAiRecommendationCard({}, signal)
+      const input = guestCardInput(readGuestResult())
+      try {
+        return await fetchAiRecommendationCard(input, signal)
+      } catch (error) {
+        // 탭의 결과를 서버가 받지 않으면(허용 값이 바뀐 옛 결과 등) 다시 시도해도 같다. 결과가 없는 것으로 보고 테스트 안내를 받는다
+        const rejected = error instanceof ApiError && error.code === 'INVALID_INPUT'
+        if (rejected && Object.keys(input).length > 0) return fetchAiRecommendationCard({}, signal)
+        throw error
+      }
+    },
     // 다시 마운트되거나 다른 탭을 보고 돌아온 것만으로 카드를 바꾸지 않는다
     refetchOnMount: false,
     staleTime: Number.POSITIVE_INFINITY,

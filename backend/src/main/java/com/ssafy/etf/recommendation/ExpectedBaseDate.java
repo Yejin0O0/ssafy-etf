@@ -33,15 +33,16 @@ final class ExpectedBaseDate {
 		return previousTradingDay(lastUpdated);
 	}
 
-	/** {@code older} 다음 날부터 {@code newer}까지의 거래일 수. {@code older}가 같거나 더 최신이면 0이다 */
-	static long tradingDaysBetween(LocalDate older, LocalDate newer) {
-		long days = 0;
-		for (LocalDate date = older.plusDays(1); !date.isAfter(newer); date = date.plusDays(1)) {
-			if (isTradingDay(date)) {
-				days++;
+	/** {@code older}가 {@code newer}보다 {@code days}거래일 이상 오래됐는지. 아주 오래된 날짜도 기준만큼만 센다 */
+	static boolean isAtLeastTradingDaysOlder(LocalDate older, LocalDate newer, int days) {
+		LocalDate date = newer;
+		for (int counted = 0; counted < days; counted++) {
+			if (!date.isAfter(older)) {
+				return false;
 			}
+			date = previousTradingDay(date);
 		}
-		return days;
+		return true;
 	}
 
 	private static LocalDate previousTradingDay(LocalDate date) {

@@ -122,6 +122,12 @@ describe('AI 추천 카드 영역', () => {
     ).toBe(false)
   })
 
+  it('남은 ETF가 없어도 관심 ETF 반영 대기 안내는 보여 준다', () => {
+    const wrapper = render(card({ interestEtfStatus: 'INTEREST_ETF_PENDING', items: [] }))
+    expect(wrapper.find('[data-pending]').exists()).toBe(true)
+    expect(cards(wrapper)).toHaveLength(0)
+  })
+
   it('관심 ETF가 반영 대기이면 대기 안내를 함께 보여 준다', () => {
     const wrapper = render(card({ interestEtfStatus: 'INTEREST_ETF_PENDING' }))
     expect(wrapper.find('[data-pending]').exists()).toBe(true)

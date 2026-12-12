@@ -9,7 +9,7 @@ import AiRecommendationCardEtf from './AiRecommendationCardEtf.vue'
 
 /**
  * 일반 목록 위 AI 추천 카드 영역 (MVP-L05·L06). 추천 요소가 없으면 ETF 대신 테스트 안내를,
- * 남은 ETF가 없으면 아무것도 띄우지 않는다. 3개만 보여 주고 더 보기는 없다.
+ * 남은 ETF가 없으면 ETF 카드를 띄우지 않는다. 관심 ETF 반영 대기 안내는 그때도 남겨 관심 ETF를 조용히 무시하지 않는다. 3개만 보여 주고 더 보기는 없다.
  * 출처는 목록 상단에 한 번만 표시하므로 여기에는 두지 않는다 (MVP-L01).
  */
 defineProps<{
@@ -34,7 +34,11 @@ const PENDING_NOTICE = '관심 ETF는 준비가 끝나면 다음 추천부터 �
   <section v-else-if="isError" aria-label="AI 추천" class="mb-6">
     <BaseErrorState title="추천을 불러오지 못했어요" @retry="$emit('retry')" />
   </section>
-  <section v-else-if="view && view.kind !== 'hidden'" aria-label="AI 추천" class="mb-6 grid gap-3">
+  <section
+    v-else-if="view && (view.kind !== 'hidden' || view.interestEtfPending)"
+    aria-label="AI 추천"
+    class="mb-6 grid gap-3"
+  >
     <BaseSectionTitle title="AI 추천">
       <template v-if="view.reflection" #aside>
         <RouterLink
@@ -60,7 +64,11 @@ const PENDING_NOTICE = '관심 ETF는 준비가 끝나면 다음 추천부터 �
       <p class="text-14 text-ink-sub">투자 성향 테스트를 하면 맞는 ETF를 골라 드려요.</p>
       <BaseButton to="/test" size="sm">투자 성향 테스트 하기</BaseButton>
     </div>
-    <ul v-else aria-label="AI 추천 ETF" class="grid gap-3 desktop:grid-cols-3">
+    <ul
+      v-else-if="view.kind === 'cards'"
+      aria-label="AI 추천 ETF"
+      class="grid gap-3 desktop:grid-cols-3"
+    >
       <AiRecommendationCardEtf v-for="etf in view.items" :key="etf.ticker" :etf="etf" />
     </ul>
   </section>

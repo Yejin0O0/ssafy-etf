@@ -34,8 +34,7 @@ public class AiRecommendationCardService {
 
 	private static final Logger log = LoggerFactory.getLogger(AiRecommendationCardService.class);
 	private static final JsonMapper JSON = JsonMapper.builder().build();
-	private static final TypeReference<List<String>> STRING_LIST = new TypeReference<>() {
-	};
+	private static final TypeReference<List<String>> STRING_LIST = new TypeReference<>() {};
 
 	private final AiRecommendationCardMapper cardMapper;
 	private final InterestEtfMapper interestEtfMapper;
@@ -82,7 +81,8 @@ public class AiRecommendationCardService {
 	/** 상장 ETF 중 이미 관심 등록한 ETF 자체와 카드 필수값·카드 안전 필터에 걸리는 ETF를 뺀다. 종목코드가 비거나 겹치면 하나만 남긴다 */
 	private List<AiRecommendationCardCandidate> candidates(Optional<RecommendationRiskProfile> profile,
 		Set<String> interestTickers) {
-		OptionalInt riskLimit = profile.map(present -> OptionalInt.of(present.riskLimit())).orElseGet(OptionalInt::empty);
+		OptionalInt riskLimit = profile.map(present -> OptionalInt.of(present.riskLimit()))
+			.orElseGet(OptionalInt::empty);
 		CardSafetyFilter filter = new CardSafetyFilter(riskLimit, ExpectedBaseDate.at(clock.instant()));
 		Map<String, AiRecommendationCardCandidate> byTicker = new LinkedHashMap<>();
 		for (AiRecommendationCardCandidate candidate : cardMapper.findCandidates()) {
@@ -105,7 +105,8 @@ public class AiRecommendationCardService {
 			.limit(CARD_SIZE)
 			.map(score -> byTicker.get(score.ticker()))
 			.toList();
-		Map<String, List<String>> holdings = topHoldings(top.stream().map(AiRecommendationCardCandidate::ticker).toList());
+		Map<String, List<String>> holdings = topHoldings(
+			top.stream().map(AiRecommendationCardCandidate::ticker).toList());
 		List<AiRecommendationCardItem> items = top.stream()
 			.map(candidate -> toItem(candidate, holdings.getOrDefault(candidate.ticker(), List.of())))
 			.toList();
@@ -147,7 +148,8 @@ public class AiRecommendationCardService {
 	}
 
 	private static AiRecommendationCardItem toItem(AiRecommendationCardCandidate candidate, List<String> topHoldings) {
-		return new AiRecommendationCardItem(candidate.ticker(), candidate.name(), EtfRowValues.ratio(candidate.totalFee()),
+		return new AiRecommendationCardItem(candidate.ticker(), candidate.name(),
+			EtfRowValues.ratio(candidate.totalFee()),
 			candidate.riskLevel(), candidate.assetClass(), candidate.region(), topHoldings,
 			candidate.cardDataBaseDate(), EtfRowValues.missingReasons(candidate.riskLevel(), null));
 	}

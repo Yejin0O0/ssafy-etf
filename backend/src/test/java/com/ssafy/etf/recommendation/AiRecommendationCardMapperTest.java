@@ -56,7 +56,8 @@ class AiRecommendationCardMapperTest {
 		jdbc.update("INSERT INTO etf_current_price (ticker, price_base_date, close_price, net_assets, is_stale) "
 			+ "VALUES ('E92003', '2026-12-10', 10000, 5000, FALSE)");
 		jdbc.update("INSERT INTO etf_fee (ticker, total_fee) VALUES ('E92003', 0.050000)");
-		jdbc.update("INSERT INTO etf_risk_level (ticker, risk_level, calc_base_date) VALUES ('E92003', 4, '2026-12-10')");
+		jdbc.update(
+			"INSERT INTO etf_risk_level (ticker, risk_level, calc_base_date) VALUES ('E92003', 4, '2026-12-10')");
 
 		AiRecommendationCardCandidate candidate = mapper.findCandidates()
 			.stream()

@@ -39,6 +39,6 @@ record CardSafetyFilter(OptionalInt riskLimit, LocalDate expectedBaseDate) {
 		}
 		LocalDate cardDataBaseDate = candidate.cardDataBaseDate();
 		return cardDataBaseDate != null
-			&& ExpectedBaseDate.tradingDaysBetween(cardDataBaseDate, expectedBaseDate) < STALE_TRADING_DAYS;
+			&& !ExpectedBaseDate.isAtLeastTradingDaysOlder(cardDataBaseDate, expectedBaseDate, STALE_TRADING_DAYS);
 	}
 }

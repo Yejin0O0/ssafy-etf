@@ -6,12 +6,11 @@ import java.time.Instant;
 import java.time.LocalDate;
 
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 /**
- * 기대 기준일과 거래일 수 (data-pipeline.md '데이터 유효기간', Issue #175). 휴장일 달력이 아직 없어 월~금을 거래일로 본다.
+ * 기대 기준일과 거래일 판정 (data-pipeline.md '데이터 유효기간', Issue #175). 휴장일 달력이 아직 없어 월~금을 거래일로 본다.
  */
 class ExpectedBaseDateTest {
 
@@ -33,26 +32,18 @@ class ExpectedBaseDateTest {
 		assertThat(ExpectedBaseDate.at(Instant.parse(now))).isEqualTo(LocalDate.parse(expected));
 	}
 
-	@ParameterizedTest(name = "{0} ~ {1} = {2}")
+	@ParameterizedTest(name = "{0} ~ {1}: 5거래일 이상 {2}")
 	@CsvSource({
-		"2026-12-10, 2026-12-10, 0",
-		"2026-12-09, 2026-12-10, 1",
-		// 금 → 다음 주 목: 토·일을 세지 않는다
-		"2026-12-04, 2026-12-10, 4",
-		"2026-12-03, 2026-12-10, 5",
-		// 더 최신이면 0이다
-		"2026-12-11, 2026-12-10, 0"})
-	@DisplayName("두 날짜 사이의 거래일 수는 주말을 세지 않는다")
-	void countsTradingDaysBetween(String older, String expected, long days) {
-		assertThat(ExpectedBaseDate.tradingDaysBetween(LocalDate.parse(older), LocalDate.parse(expected)))
-			.isEqualTo(days);
-	}
-
-	@Test
-	@DisplayName("주말 날짜에서 세어도 거래일만 센다")
-	void countsFromWeekend() {
-		// 토요일 → 다음 주 금요일: 월~금 5일
-		assertThat(ExpectedBaseDate.tradingDaysBetween(LocalDate.parse("2026-12-05"), LocalDate.parse("2026-12-11")))
-			.isEqualTo(5);
+		"2026-12-03, 2026-12-10, true",
+		"2026-12-04, 2026-12-10, false",
+		// 아주 오래된 날짜도 기준만큼만 세고 판정한다
+		"2016-01-04, 2026-12-10, true",
+		"2026-12-11, 2026-12-10, false",
+		// 토요일 → 다음 주 금요일: 5거래일
+		"2026-12-05, 2026-12-11, true"})
+	@DisplayName("5거래일 이상 오래됐는지는 거래일 수와 같은 기준으로 판정한다")
+	void judgesAtLeastTradingDaysOlder(String older, String newer, boolean expected) {
+		assertThat(ExpectedBaseDate.isAtLeastTradingDaysOlder(LocalDate.parse(older), LocalDate.parse(newer), 5))
+			.isEqualTo(expected);
 	}
 }
