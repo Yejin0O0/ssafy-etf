@@ -950,4 +950,53 @@ describe('시작 화면에서 로그인이 지워진 뒤 (#153)', () => {
     expect(router.currentRoute.value.fullPath).toBe('/test/result')
     expect(readGuestResult()).toEqual(GUEST_RESULT)
   })
+
+  it('[비회원으로 계속]을 고른 시도는 제출 전에 같은 계정이 복원돼도 토큰 없이 비회원으로 저장한다', async () => {
+    const auth = await mountWithLostLogin()
+    vi.spyOn(auth, 'refresh').mockRejectedValue(new ApiError(401, 'AUTH_REFRESH_INVALID', []))
+    // 토큰을 싣지 않는 요청(authIndependent)만 비회원으로 저장된다. 그 밖에는 로그인 상태를 따른다
+    const post = vi.spyOn(http, 'post').mockImplementation(async (_url, _body, config) => ({
+      data: config?.authIndependent || !useAuthStore().isLoggedIn ? GUEST_RESULT : MEMBER_RESULT,
+    }))
+    await clickStart()
+    await buttonByText('비회원으로 계속')!.trigger('click')
+    await flushPromises()
+    await answerFirst(ORDER.length)
+
+    // 다른 탭에서 같은 계정으로 다시 로그인해 이 탭에 토큰이 복원된다
+    auth.setAccessToken('restored-access')
+    await flushPromises()
+    expect(questionText()).toBe('테스트 문항 q11')
+    await submit()
+
+    expect(post).toHaveBeenCalledTimes(1)
+    expect(post.mock.calls[0]![2]).toMatchObject({ authIndependent: true, skipAuthRefresh: true })
+    expect(router.currentRoute.value.fullPath).toBe('/test/result')
+    expect(readGuestResult()).toEqual(GUEST_RESULT)
+  })
+
+  it('[비회원으로 계속]을 고른 시도는 다시 보내기도 비회원으로 저장한다', async () => {
+    const auth = await mountWithLostLogin()
+    vi.spyOn(auth, 'refresh').mockRejectedValue(new ApiError(401, 'AUTH_REFRESH_INVALID', []))
+    const post = vi
+      .spyOn(http, 'post')
+      .mockRejectedValueOnce(new NetworkError('timeout'))
+      .mockImplementation(async () => ({ data: GUEST_RESULT }))
+    await clickStart()
+    await buttonByText('비회원으로 계속')!.trigger('click')
+    await flushPromises()
+    await answerFirst(ORDER.length)
+    await submit()
+
+    auth.setAccessToken('restored-access')
+    await flushPromises()
+    await buttonByText('다시 보내기')!.trigger('click')
+    await flushPromises()
+
+    expect(post).toHaveBeenCalledTimes(2)
+    for (const call of post.mock.calls) {
+      expect(call[2]).toMatchObject({ authIndependent: true, skipAuthRefresh: true })
+    }
+    expect(router.currentRoute.value.fullPath).toBe('/test/result')
+  })
 })

@@ -56,6 +56,8 @@ function keepGuestResult(result: GuestRiskProfileResult) {
 export function useRiskProfileTest(readEntry?: () => SubmitEntry) {
   const attemptId = ref<string | null>(null)
   let entry: SubmitEntry | undefined
+  // 이 시도의 저장 범위. [비회원으로 계속]으로 시작했으면 도중에 로그인돼도 비회원으로 저장한다 (#153)
+  let asGuest = false
   const questions = useRiskProfileQuestions(attemptId)
 
   const items = computed(() => questions.data.value?.items ?? [])
@@ -97,9 +99,11 @@ export function useRiskProfileTest(readEntry?: () => SubmitEntry) {
   )
 
   // [시작하기]를 누를 때마다 새 시도다 (MVP-T04 보충). 시작 기록은 기다리지 않는다 (MVP-T11)
-  function start() {
+  // options.asGuest: 사용자가 비회원 저장을 고른 시도다. 첫 제출과 다시 보내기 모두 비회원으로 보낸다
+  function start(options: { asGuest?: boolean } = {}) {
     const id = crypto.randomUUID()
     attemptId.value = id
+    asGuest = options.asGuest ?? false
     entry = readEntry?.()
     index.value = 0
     answers.value = {}
@@ -144,10 +148,11 @@ export function useRiskProfileTest(readEntry?: () => SubmitEntry) {
     isSending.value = true
     const isCurrent = () => !disposed && attemptId.value === body.attemptId
     try {
-      // 로그인을 복원하는 중에 보내면 회원인데도 비회원 결과로 기록된다. 복원이 끝난 뒤 보낸다
-      await auth.whenRestored()
+      // 로그인을 복원하는 중에 보내면 회원인데도 비회원 결과로 기록된다. 복원이 끝난 뒤 보낸다.
+      // 비회원을 고른 시도는 로그인 상태를 따르지 않으므로 기다리지 않는다
+      if (!asGuest) await auth.whenRestored()
       if (!isCurrent()) return null
-      const result = await submission.mutateAsync(body)
+      const result = await submission.mutateAsync({ body, asGuest })
       if (!isCurrent()) return null
       // 회원 결과는 계정에 덮어써졌다. 결과 페이지가 계정 결과를 다시 읽는다 (MVP-T06)
       if (result.resultId) keepGuestResult({ ...result, resultId: result.resultId })

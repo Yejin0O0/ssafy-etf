@@ -124,7 +124,7 @@ function continueAsGuest() {
   if (!needsLoginChoice.value) return
   continuesAsGuest.value = true
   needsLoginChoice.value = false
-  test.start()
+  test.start({ asGuest: true })
 }
 
 const { step, startError, items, index, current, isLast, answers, isComplete, submitFailure } = test
