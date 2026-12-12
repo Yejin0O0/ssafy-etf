@@ -5,7 +5,7 @@
 소분류: "실행 잠금·수집 이력"
 기능: "배치 실행 잠금과 수집 이력"
 기능 설명: "모든 배치 작업이 하나의 실행 잠금을 쓰고, 작업마다 상태·건수·실패 사유를 batch_run_log와 batch_failed_item에 남긴다."
-제한사항: "단일 Spring Boot 인스턴스 전제. RUNNING 조회만으로 동시 실행을 막지 않는다. 테이블은 erd.md 8절(batch_run_log, batch_failed_item, market_holiday)을 Flyway 마이그레이션으로 만든다. 실제 API로 받은 KRX·ETFro 값은 코드·테스트·커밋·PR·리뷰에 표시하지 않는다. 테스트는 가짜 응답으로 만든다(CONTRIBUTING '스크린샷과 데이터')."
+제한사항: "단일 Spring Boot 인스턴스 전제. RUNNING 조회만으로 동시 실행을 막지 않는다. 테이블은 erd.md 8절(batch_run_log, batch_failed_item, market_holiday)을 Flyway 마이그레이션으로 만든다. 실제 API로 받은 KRX·ETFro 값은 코드·테스트·커밋·Issue·PR·리뷰에 표시하지 않는다. 테스트는 가짜 응답으로 만든다(CONTRIBUTING '스크린샷과 데이터')."
 접근권한: "시스템(내부 데이터)"
 기획범위: "MVP"
 _status: ready-for-agent

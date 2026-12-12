@@ -21,6 +21,7 @@
 - **덮어쓰거나 upsert하는 테이블**(`etf`, `etf_current_price`, `etf_fee`, `etf_holding`, `etf_distribution`, `etf_risk_level`): 같은 구조의 준비 테이블(`<테이블>_staging`)을 둔다. 배치는 준비 테이블에만 쓴다. 조회는 공개 테이블만 읽는다.
 - **공개**: 한 트랜잭션에서 준비 테이블의 내용을 공개 테이블로 옮긴다(`INSERT ... ON DUPLICATE KEY UPDATE`, 통째로 덮어쓰는 `etf_holding`은 종목별 `DELETE` 뒤 `INSERT`). 같은 트랜잭션에서 보수 변경 이벤트(`etf_fee_change`)를 적고 `publish_state`를 갱신한다. `RENAME TABLE`은 쓰지 않는다. DDL이라 트랜잭션에 묶이지 않고, `etf`를 가리키는 FK가 끊긴다.
 - **공개 테이블에서 행을 지우지 않는다.** `etf`의 상장폐지 종목과 `etf_distribution`의 지난 건은 남긴다(기존 규칙 그대로).
+- **쌓는 테이블의 FK**: `etf_price_daily`·`etf_holding_top10_snapshot`은 `etf`에 FK를 두지 않는다. 공개 전 신규 상장 종목은 `etf_staging`에만 있어서, FK가 있으면 그 종목의 시세를 쓸 때 기준일 전체가 롤백된다. 조회는 공개 `etf`와 JOIN하므로 공개 전 종목의 행은 보이지 않는다.
 - **임베딩**(`etf_embedding`)은 공개와 따로 도는 작업이라 준비 테이블을 두지 않는다([ADR 0024](0024-embedding-mysql-in-memory-gms.md)).
 
 ## 검토한 선택지
@@ -47,3 +48,4 @@
 ## 변경 이력
 
 - 2026-12-07: 작성
+- 2026-12-12: 쌓는 테이블(`etf_price_daily`·`etf_holding_top10_snapshot`)의 `etf` FK를 없앤다(PR #174 리뷰). 이전: `etf`를 뺀 공개 테이블은 모두 `etf`를 FK로 가리킨다. 마이그레이션은 `etf-data/04` 작업에서 한다
