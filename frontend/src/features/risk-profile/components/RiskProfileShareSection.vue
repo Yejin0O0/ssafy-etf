@@ -22,10 +22,10 @@ const linkOf = (ref: ShareChannel) => window.location.origin + buildSharePath(pr
 const copyUrl = computed(() => linkOf('copy'))
 const router = useRouter()
 // 미리보기는 주소가 아니라 화면 이동 상태로 표시해 공유 화면 조회에서 뺀다 (MVP-T11)
-const previewTo = computed(() => {
+function openPreview() {
   const { path, query } = router.resolve(buildSharedScreenPath(props.result))
-  return { path, query, state: SHARE_PREVIEW_STATE }
-})
+  void router.push({ path, query, state: SHARE_PREVIEW_STATE })
+}
 
 // '나는 차곡차곡 수집가래!', '나는 꼼꼼한 단골이래!'처럼 받침에 따라 붙인다
 function shareTitle() {
@@ -89,12 +89,15 @@ async function shareLink() {
         class="mt-2.5 block font-mono text-13 break-all text-ink-sub select-all"
         >{{ copyUrl }}</span
       >
-      <RouterLink
+      <!-- 새 탭 열기는 화면 이동 상태를 넘기지 못해 미리보기를 조회로 세므로, 주소 링크 대신 버튼으로 연다 -->
+      <button
         data-testid="result-share-preview"
-        :to="previewTo"
-        class="mt-2.5 inline-flex text-14 font-bold text-brand underline underline-offset-4"
-        >친구가 보는 화면 미리보기 →</RouterLink
+        type="button"
+        class="mt-2.5 inline-flex text-14 font-bold text-brand underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-focus"
+        @click="openPreview"
       >
+        친구가 보는 화면 미리보기 →
+      </button>
       <div class="mt-4.5 flex flex-wrap gap-2.5">
         <BaseButton data-testid="result-share" variant="secondary" @click="shareLink"
           >공유하기</BaseButton

@@ -157,6 +157,13 @@ describe('결과 링크 공유 (MVP-T08)', () => {
     expect(router.options.history.state).toMatchObject({ sharePreview: true })
   })
 
+  it('미리보기는 주소 링크가 아니라 새 탭으로 상태 없이 열 수 없다', () => {
+    mountSection()
+    const preview = wrapper.get('[data-testid="result-share-preview"]')
+    expect(preview.element.tagName).toBe('BUTTON')
+    expect(preview.attributes('href')).toBeUndefined()
+  })
+
   it('보여 주는 링크에는 결과 ID가 없다', () => {
     mountSection()
     const url = wrapper.get('[data-testid="result-share-url"]').text()
