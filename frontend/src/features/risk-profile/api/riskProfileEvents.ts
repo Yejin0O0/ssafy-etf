@@ -7,7 +7,10 @@ import type { RiskProfileEventRequest } from '../types'
  */
 export async function recordRiskProfileEvent(body: RiskProfileEventRequest): Promise<void> {
   try {
-    await http.post(apiPath('post', '/api/v1/risk-profiles/events'), body)
+    await http.post(apiPath('post', '/api/v1/risk-profiles/events'), body, {
+      authIndependent: true,
+      skipAuthRefresh: true,
+    })
   } catch (error) {
     console.error('지표 이벤트를 남기지 못했어요', error)
   }

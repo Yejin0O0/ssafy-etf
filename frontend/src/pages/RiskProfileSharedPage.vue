@@ -4,8 +4,10 @@ import { useRoute, useRouter } from 'vue-router'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import {
   findProfileTypeContent,
+  isSharePreview,
   periodTag,
   readSharedResult,
+  recordRiskProfileEvent,
   RESULT_DISCLAIMER,
   RiskProfileQuestionScreen,
   toChannel,
@@ -42,17 +44,33 @@ const tags = computed(() => {
   ].filter((tag): tag is string => !!tag)
 })
 
-// [나도 하러 가기]: 이 시작은 진입 경로 share이고, 링크의 ref를 유입 채널로 넘긴다 (MVP-T10)
+// 보내는 사람의 미리보기인지. 화면 이동 상태로 판단하고, 같은 화면을 다시 쓰는 이동마다 새로 읽는다 (MVP-T11)
+const isPreview = computed(() => {
+  void route.fullPath
+  return isSharePreview(router.options.history.state)
+})
+
+// [나도 하러 가기]: 이 시작은 진입 경로 share이고, 링크의 ref를 유입 채널로 넘긴다 (MVP-T10).
+// 보내는 사람의 미리보기에서 시작하면 홈에서 온 시작이다 (MVP-T11)
 const startTo = computed(() => {
+  if (isPreview.value) return { path: '/test' }
   const channel = toChannel(route.query.ref)
   return { path: '/test', query: channel ? { entry: 'share', ref: channel } : { entry: 'share' } }
 })
 
-// 유형 코드가 없거나 잘못되면 시작 화면으로 보낸다 (MVP-T09)
+// 유형 코드가 없거나 잘못되면 시작 화면으로 보낸다 (MVP-T09).
+// 공유 화면이 뜰 때마다(다른 공유 화면으로 옮겨도) 조회를 남긴다. 링크의 ref가 유입 채널이고,
+// 없거나 모르면 전체 집계에만 든다. 보내는 사람의 미리보기는 세지 않는다 (MVP-T11)
 watch(
-  shared,
-  (value) => {
-    if (!value) void router.replace('/test')
+  () => route.fullPath,
+  () => {
+    if (!shared.value) {
+      void router.replace('/test')
+      return
+    }
+    if (isPreview.value) return
+    const channel = toChannel(route.query.ref)
+    void recordRiskProfileEvent({ eventType: 'share_view', ...(channel ? { channel } : {}) })
   },
   { immediate: true },
 )

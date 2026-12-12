@@ -7,7 +7,7 @@ export type SubmitEntry = {
   channel: ShareChannel | null
 }
 
-const HOME_ENTRY: SubmitEntry = { entryPath: 'home', channel: null }
+export const HOME_ENTRY: SubmitEntry = { entryPath: 'home', channel: null }
 
 /**
  * 시작 화면 주소의 쿼리로 진입 경로를 정한다. 공유 화면 [나도 하러 가기]는 `/test?entry=share&ref=…`로 온다.

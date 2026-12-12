@@ -5,7 +5,7 @@ import { recordRiskProfileEvent } from '../api/riskProfileEvents'
 import { useRiskProfileQuestions } from '../api/useRiskProfileQuestions'
 import { useSubmitRiskProfileResult } from '../api/useSubmitRiskProfileResult'
 import { saveGuestResult } from '../guestResultStorage'
-import { buildSubmitRequest, type SubmitEntry } from '../submitRequest'
+import { buildSubmitRequest, HOME_ENTRY, type SubmitEntry } from '../submitRequest'
 import type { GuestRiskProfileResult, RiskProfileResult } from '../types'
 
 export type TestStep = 'start' | 'loading' | 'question' | 'submitting' | 'submitFailed'
@@ -104,7 +104,13 @@ export function useRiskProfileTest(readEntry?: () => SubmitEntry) {
     index.value = 0
     answers.value = {}
     submitFailure.value = null
-    void recordRiskProfileEvent({ eventType: 'test_start', attemptId: id, entryPath: 'home' })
+    const { entryPath, channel } = entry ?? HOME_ENTRY
+    void recordRiskProfileEvent({
+      eventType: 'test_start',
+      attemptId: id,
+      entryPath,
+      ...(channel ? { channel } : {}),
+    })
   }
 
   // [다시 하기]: 이 시도를 버리고 시작 화면으로 간다

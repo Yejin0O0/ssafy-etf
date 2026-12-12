@@ -13,7 +13,9 @@ export { isNoResult, useMyRiskProfileResult } from './api/useMyRiskProfileResult
 export { readSubmitEntry, type SubmitEntry } from './submitRequest'
 export {
   buildSharePath,
+  isSharePreview,
   readSharedResult,
+  SHARE_PREVIEW_STATE,
   toChannel,
   type ShareChannel,
   type SharedResult,

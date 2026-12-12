@@ -1,9 +1,16 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useRouter } from 'vue-router'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import { useToast } from '@/shared/composables/useToast'
+import { recordRiskProfileEvent } from '../api/riskProfileEvents'
 import { findProfileTypeContent } from '../profileTypeContent'
-import { buildSharedScreenPath, buildSharePath, type ShareChannel } from '../shareLink'
+import {
+  buildSharedScreenPath,
+  buildSharePath,
+  SHARE_PREVIEW_STATE,
+  type ShareChannel,
+} from '../shareLink'
 import type { RiskProfileResult } from '../types'
 
 // 결과 링크 공유 (MVP-T08). 목업 결과 화면의 '결과 공유하기' 영역과 오른쪽 아래 고정 [공유하기]다.
@@ -16,7 +23,12 @@ const toast = useToast()
 
 const linkOf = (ref: ShareChannel) => window.location.origin + buildSharePath(props.result, ref)
 const copyUrl = computed(() => linkOf('copy'))
-const previewPath = computed(() => buildSharedScreenPath(props.result))
+const router = useRouter()
+// 미리보기는 주소가 아니라 화면 이동 상태로 표시해 공유 화면 조회에서 뺀다 (MVP-T11)
+function openPreview() {
+  const { path, query } = router.resolve(buildSharedScreenPath(props.result))
+  void router.push({ path, query, state: SHARE_PREVIEW_STATE })
+}
 
 // '나는 차곡차곡 수집가래!', '나는 꼼꼼한 단골이래!'처럼 받침에 따라 붙인다
 function shareTitle() {
@@ -26,7 +38,13 @@ function shareTitle() {
   return `나는 ${name}${hasFinal ? '이래' : '래'}!`
 }
 
+// 공유 클릭은 사용자가 받은 링크의 ref로 한 번 남긴다. 기록은 기다리지 않는다 (MVP-T11)
+function recordShareClick(shareChannel: ShareChannel) {
+  void recordRiskProfileEvent({ eventType: 'share_click', shareChannel })
+}
+
 async function copyLink(message = '링크를 복사했어요') {
+  recordShareClick('copy')
   try {
     await navigator.clipboard.writeText(linkOf('copy'))
     toast.show(message)
@@ -37,7 +55,7 @@ async function copyLink(message = '링크를 복사했어요') {
 }
 
 // 공유창을 열 수 있으면 공유창(ref=share), 아니면 링크 복사(ref=copy)다.
-// 사용자가 공유창을 닫으면(AbortError) 아무것도 하지 않는다
+// 사용자가 공유창을 닫으면(AbortError) 아무것도 하지 않는다. 공유창을 열었으므로 share 클릭으로 센다
 async function shareLink() {
   if (typeof navigator.share !== 'function') {
     await copyLink('공유창을 열 수 없어서 링크를 대신 복사했어요')
@@ -45,8 +63,12 @@ async function shareLink() {
   }
   try {
     await navigator.share({ title: shareTitle(), url: linkOf('share') })
+    recordShareClick('share')
   } catch (error) {
-    if (error instanceof DOMException && error.name === 'AbortError') return
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      recordShareClick('share')
+      return
+    }
     console.error(error)
     await copyLink('공유창을 열 수 없어서 링크를 대신 복사했어요')
   }
@@ -70,11 +92,15 @@ async function shareLink() {
         class="mt-2.5 block font-mono text-13 break-all text-ink-sub select-all"
         >{{ copyUrl }}</span
       >
-      <RouterLink
-        :to="previewPath"
-        class="mt-2.5 inline-flex text-14 font-bold text-brand underline underline-offset-4"
-        >친구가 보는 화면 미리보기 →</RouterLink
+      <!-- 새 탭 열기는 화면 이동 상태를 넘기지 못해 미리보기를 조회로 세므로, 주소 링크 대신 버튼으로 연다 -->
+      <button
+        data-testid="result-share-preview"
+        type="button"
+        class="mt-2.5 inline-flex text-14 font-bold text-brand underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-focus"
+        @click="openPreview"
       >
+        친구가 보는 화면 미리보기 →
+      </button>
       <div class="mt-4.5 flex flex-wrap gap-2.5">
         <BaseButton data-testid="result-share" variant="secondary" @click="shareLink"
           >공유하기</BaseButton
