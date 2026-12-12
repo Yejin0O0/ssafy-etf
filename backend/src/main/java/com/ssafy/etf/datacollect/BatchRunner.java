@@ -94,8 +94,8 @@ public class BatchRunner {
 	}
 
 	/**
-	 * 이 실행이 끝내지 못한 RUNNING 이력을 FAILED로 남긴다. 기록이 실패해도 잠금은 풀어야 하므로 예외를 삼킨다.
-	 * 그 행은 다음 서버 시작 때 복구되고, 같은 키를 다시 실행하면 새 시도로 덮인다.
+	 * 이 실행이 끝내지 못한 RUNNING 이력을 FAILED로 남긴다. 기록하지 못한 시도는 오류 로그에 시도(작업·기준일·시작 시각)와
+	 * 원래 사유를 남기고, 잠금은 풀어야 하므로 예외를 삼킨다. 그 행은 다음 서버 시작 복구나 같은 키의 재실행 때 정리된다.
 	 */
 	private void recordInterrupted(BatchRunContext context, Throwable cause) {
 		String reason = "작업 예외로 중단: " + cause.getClass().getSimpleName();
@@ -105,7 +105,7 @@ public class BatchRunner {
 		try {
 			context.failOpenAttempts(reason);
 		} catch (RuntimeException e) {
-			log.error("배치 작업 예외를 이력에 남기지 못했다", e);
+			log.error("배치 작업 예외를 이력에 남기지 못했다: reason={}", reason, e);
 		}
 	}
 }
