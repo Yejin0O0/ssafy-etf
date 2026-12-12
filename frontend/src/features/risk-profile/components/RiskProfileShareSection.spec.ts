@@ -4,6 +4,7 @@ import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 import { useToast } from '@/shared/composables/useToast'
 import { recordRiskProfileEvent } from '../api/riskProfileEvents'
 import type { RiskProfileEventRequest, RiskProfileResult } from '../types'
+import { renderShareImage } from '../shareImage'
 import RiskProfileShareSection from './RiskProfileShareSection.vue'
 
 const RESULT: RiskProfileResult = {
@@ -22,6 +23,11 @@ vi.mock('../api/riskProfileEvents', () => ({
     Promise.resolve(),
   ),
 }))
+vi.mock('../shareImage', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../shareImage')>()),
+  renderShareImage: vi.fn(() => Promise.resolve(new Blob(['png'], { type: 'image/png' }))),
+}))
+
 const recorded = () => vi.mocked(recordRiskProfileEvent).mock.calls.map((c) => c[0])
 
 let wrapper: VueWrapper
@@ -173,9 +179,159 @@ describe('결과 링크 공유 (MVP-T08)', () => {
 })
 
 describe('결과 이미지 공유 (MVP-T07)', () => {
+  const SAVED = '이미지를 저장했어요. 인스타 스토리에 올려 보세요'
+
+  // 저장은 다운로드 링크 클릭이다. 누른 링크의 파일 이름을 모은다
+  function spyDownload() {
+    vi.stubGlobal('URL', { ...URL, createObjectURL: () => 'blob:test', revokeObjectURL: () => {} })
+    const names: string[] = []
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      names.push(this.download)
+    })
+    return names
+  }
+
+  function stubFileShare(
+    share: (data: ShareData) => Promise<void>,
+    canShare: ((data: ShareData) => boolean) | undefined = () => true,
+  ) {
+    vi.stubGlobal('navigator', { ...navigator, share, canShare })
+  }
+
+  async function clickImageShare() {
+    await wrapper.get('[data-testid="result-share-image"]').trigger('click')
+    await flushPromises()
+  }
+
   it('결과 하단과 화면 고정 두 곳에 [이미지 공유]가 있다', () => {
     mountSection()
     expect(wrapper.findAll('[data-testid="result-share-image"]')).toHaveLength(2)
+  })
+
+  it('파일 공유를 지원하면 그 유형의 PNG 파일 하나로 공유창을 열고 저장하지 않는다', async () => {
+    const share = vi.fn<(data: ShareData) => Promise<void>>().mockResolvedValue()
+    stubFileShare(share)
+    const downloads = spyDownload()
+    mountSection()
+
+    await clickImageShare()
+
+    expect(vi.mocked(renderShareImage)).toHaveBeenCalledWith('S-T-I', window.location.host)
+    expect(share).toHaveBeenCalledOnce()
+    const files = share.mock.calls[0]![0].files!
+    expect(files).toHaveLength(1)
+    expect(files[0]!.name).toBe('S-T-I.png')
+    expect(files[0]!.type).toBe('image/png')
+    expect(downloads).toEqual([])
+  })
+
+  it('공유창을 닫으면(AbortError) 저장하거나 알리지 않는다', async () => {
+    stubFileShare(
+      vi
+        .fn<(data: ShareData) => Promise<void>>()
+        .mockRejectedValue(new DOMException('취소', 'AbortError')),
+    )
+    const downloads = spyDownload()
+    mountSection()
+
+    await clickImageShare()
+
+    expect(downloads).toEqual([])
+    expect(toastMessages()).toEqual([])
+  })
+
+  it('파일 공유를 지원하지 않으면 이미지를 저장하고 인스타 스토리 안내를 띄운다', async () => {
+    const share = vi.fn<(data: ShareData) => Promise<void>>().mockResolvedValue()
+    stubFileShare(share, () => false)
+    const downloads = spyDownload()
+    mountSection()
+
+    await clickImageShare()
+
+    expect(share).not.toHaveBeenCalled()
+    expect(downloads).toEqual(['S-T-I.png'])
+    expect(toastMessages()).toEqual([SAVED])
+  })
+
+  it('canShare가 없는 브라우저도 저장하고 안내한다', async () => {
+    vi.stubGlobal('navigator', { ...navigator, share: undefined, canShare: undefined })
+    const downloads = spyDownload()
+    mountSection()
+
+    await clickImageShare()
+
+    expect(downloads).toEqual(['S-T-I.png'])
+    expect(toastMessages()).toEqual([SAVED])
+  })
+
+  it('공유창이 다른 이유로 실패하면(NotAllowedError) 저장으로 넘어간다', async () => {
+    stubFileShare(
+      vi
+        .fn<(data: ShareData) => Promise<void>>()
+        .mockRejectedValue(new DOMException('막힘', 'NotAllowedError')),
+    )
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const downloads = spyDownload()
+    mountSection()
+
+    await clickImageShare()
+
+    expect(downloads).toEqual(['S-T-I.png'])
+    expect(toastMessages()).toEqual([SAVED])
+  })
+
+  it('이미지를 만들지 못하면 다시 해 보라고 알린다', async () => {
+    vi.mocked(renderShareImage).mockRejectedValueOnce(new Error('캔버스 없음'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const downloads = spyDownload()
+    mountSection()
+
+    await clickImageShare()
+
+    expect(downloads).toEqual([])
+    expect(toastMessages()).toEqual(['이미지를 만들지 못했어요. 다시 해 주세요'])
+
+    await clickImageShare()
+
+    expect(downloads).toEqual(['S-T-I.png'])
+  })
+
+  it('공유창을 클릭 직후 열 수 있게 결과를 보여 줄 때 이미지를 미리 한 번 그려 둔다', async () => {
+    const share = vi.fn<(data: ShareData) => Promise<void>>().mockResolvedValue()
+    stubFileShare(share)
+    vi.mocked(renderShareImage).mockClear()
+    mountSection()
+    await flushPromises()
+
+    expect(vi.mocked(renderShareImage)).toHaveBeenCalledOnce()
+
+    await clickImageShare()
+    await clickImageShare()
+
+    expect(vi.mocked(renderShareImage)).toHaveBeenCalledOnce()
+    expect(share).toHaveBeenCalledTimes(2)
+  })
+
+  it('공유창으로 보내도 이벤트를 남기지 않는다 (MVP-T11)', async () => {
+    stubFileShare(vi.fn<(data: ShareData) => Promise<void>>().mockResolvedValue())
+    spyDownload()
+    mountSection()
+
+    await clickImageShare()
+
+    expect(recorded()).toEqual([])
+  })
+
+  it('저장으로 넘어가도 이벤트를 남기지 않는다 (MVP-T11)', async () => {
+    stubFileShare(vi.fn<(data: ShareData) => Promise<void>>(), () => false)
+    spyDownload()
+    mountSection()
+
+    await clickImageShare()
+
+    expect(recorded()).toEqual([])
   })
 })
 

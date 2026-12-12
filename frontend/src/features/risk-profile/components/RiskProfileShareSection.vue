@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import { useToast } from '@/shared/composables/useToast'
 import { recordRiskProfileEvent } from '../api/riskProfileEvents'
 import { findProfileTypeContent } from '../profileTypeContent'
+import { renderShareImage, shareImageFileName } from '../shareImage'
 import {
   buildSharedScreenPath,
   buildSharePath,
@@ -13,7 +14,7 @@ import {
 } from '../shareLink'
 import type { RiskProfileResult } from '../types'
 
-// 결과 링크 공유 (MVP-T08). 목업 결과 화면의 '결과 공유하기' 영역과 오른쪽 아래 고정 [공유하기]다.
+// 결과 링크 공유 (MVP-T08)와 이미지 공유 (MVP-T07). 목업 결과 화면의 '결과 공유하기' 영역과 오른쪽 아래 화면 고정 자리다.
 // 회원의 계정 결과(MVP-T06)도 공유하므로 링크에 쓰는 세 값만 받는다
 const props = defineProps<{
   result: Pick<RiskProfileResult, 'profileType' | 'investmentPeriod' | 'interestTopic'>
@@ -73,7 +74,59 @@ async function shareLink() {
   }
 }
 
-async function shareImage() {}
+// 결과 이미지 공유 (MVP-T07). 파일 공유를 지원하면 공유창(인스타 선택 가능), 아니면 저장하고 인스타 스토리를 안내한다.
+// 인스타 이미지 공유 경로는 링크가 없어 측정하지 않으므로 이벤트를 남기지 않는다 (MVP-T11)
+function saveImage(file: File) {
+  const url = URL.createObjectURL(file)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = file.name
+  link.click()
+  // 바로 해제하면 저장이 취소되는 브라우저가 있어 조금 뒤에 해제한다
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  toast.show('이미지를 저장했어요. 인스타 스토리에 올려 보세요')
+}
+
+// 공유창은 클릭 직후(사용자 활성화 안)에 열어야 해서, 이미지는 결과를 보여 줄 때 미리 그려 둔다.
+// 실패하면 다음 클릭에서 다시 그린다
+let pendingImage: { profileType: string; file: Promise<File> } | null = null
+function prepareImage(): Promise<File> {
+  const { profileType } = props.result
+  if (pendingImage?.profileType !== profileType) {
+    const file = renderShareImage(profileType, window.location.host).then(
+      (blob) => new File([blob], shareImageFileName(profileType), { type: 'image/png' }),
+    )
+    file.catch(() => {
+      if (pendingImage?.file === file) pendingImage = null
+    })
+    pendingImage = { profileType, file }
+  }
+  return pendingImage.file
+}
+onMounted(() => void prepareImage())
+
+async function shareImage() {
+  let file: File
+  try {
+    file = await prepareImage()
+  } catch (error) {
+    console.error(error)
+    toast.show('이미지를 만들지 못했어요. 다시 해 주세요')
+    return
+  }
+  if (typeof navigator.canShare !== 'function' || !navigator.canShare({ files: [file] })) {
+    saveImage(file)
+    return
+  }
+  try {
+    await navigator.share({ files: [file] })
+  } catch (error) {
+    // 사용자가 공유창을 닫은 것(AbortError)은 그대로 둔다
+    if (error instanceof DOMException && error.name === 'AbortError') return
+    console.error(error)
+    saveImage(file)
+  }
+}
 </script>
 
 <template>
