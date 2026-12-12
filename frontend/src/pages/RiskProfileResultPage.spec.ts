@@ -9,6 +9,7 @@ import {
   clearGuestResult,
   findProfileTypeContent,
   readGuestResult,
+  rememberMemberSubmission,
   saveGuestResult,
   type GuestRiskProfileResult,
   type RiskProfileMemberResult,
@@ -543,14 +544,14 @@ describe('진입별 결과 (MVP-T06 표, MVP-T12 보충 5)', () => {
     expect(router.currentRoute.value.fullPath).toBe('/test')
   })
 
-  it('계정 결과를 보는 중에 로그인 상태가 끝나고 탭에 결과가 없으면 시작 화면으로 간다', async () => {
+  it('계정 결과를 보는 중에 로그아웃하고 탭에 결과가 없으면 시작 화면으로 간다', async () => {
     const auth = useAuthStore()
     auth.setAccessToken('test-access')
     serveMyResult(async () => MEMBER_RESULT)
     await mountAt('/test/result?view=account')
     expect(exists('result-type-name')).toBe(true)
 
-    auth.clearAfterAuthFailure()
+    auth.logout()
     await flushPromises()
 
     expect(router.currentRoute.value.fullPath).toBe('/test')
@@ -570,5 +571,91 @@ describe('진입별 결과 (MVP-T06 표, MVP-T12 보충 5)', () => {
 
     expect(get).toHaveBeenCalledTimes(2)
     expect(text('result-type-name')).toBe(findProfileTypeContent('D-T-G')!.name)
+  })
+})
+
+describe('다시 보기 중 로그인이 지워지면 (#153)', () => {
+  /** 로그인 화면이고, 로그인 뒤 계정 결과 주소로 돌아온다 */
+  const isLoginForAccountResult = () =>
+    router.currentRoute.value.path === '/login' &&
+    router.currentRoute.value.query.returnTo === '/test/result?view=account'
+
+  it('계정 결과를 읽는 중 로그인이 지워지면 로그인 뒤 같은 결과 주소로 돌아오게 로그인 화면으로 간다', async () => {
+    const auth = useAuthStore()
+    auth.setAccessToken('test-access')
+    serveMyResult(() => new Promise(() => {}))
+    await mountAt('/test/result?view=account')
+
+    auth.clearAfterAuthFailure()
+    await flushPromises()
+
+    expect(isLoginForAccountResult()).toBe(true)
+  })
+
+  it('계정 결과를 보는 중 로그인이 지워져도 로그인 화면으로 가고, 이전 결과는 남지 않는다', async () => {
+    const auth = useAuthStore()
+    auth.setAccessToken('test-access')
+    serveMyResult(async () => MEMBER_RESULT)
+    await mountAt('/test/result')
+    expect(exists('result-type-name')).toBe(true)
+
+    auth.clearAfterAuthFailure()
+    await flushPromises()
+
+    expect(isLoginForAccountResult()).toBe(true)
+    expect(exists('result-type-name')).toBe(false)
+  })
+
+  it('다시 로그인해 돌아오면 계정 결과를 새로 읽어 보여 준다', async () => {
+    const auth = useAuthStore()
+    auth.setAccessToken('test-access')
+    let answer = () => new Promise<RiskProfileMemberResult>(() => {})
+    const get = serveMyResult(() => answer())
+    await mountAt('/test/result?view=account')
+    auth.clearAfterAuthFailure()
+    await flushPromises()
+
+    answer = async () => MEMBER_RESULT
+    auth.setAccessToken('next-access')
+    await router.push(String(router.currentRoute.value.query.returnTo))
+    await flushPromises()
+
+    expect(router.currentRoute.value.fullPath).toBe('/test/result?view=account')
+    expect(get).toHaveBeenCalledTimes(2)
+    expect(text('result-type-name')).toBe('차곡차곡 수집가')
+  })
+
+  it('제출 직후 결과에서 지워지면 돌아올 곳은 view=account이고, 다른 회원으로 돌아오면 방금 제출 응답 대신 그 회원의 결과를 읽는다', async () => {
+    const auth = useAuthStore()
+    auth.setAccessToken('first-member-access')
+    rememberMemberSubmission({ ...MEMBER_RESULT, resultId: null }, auth.generation)
+    const get = serveMyResult(async () => ({ ...MEMBER_RESULT, profileType: 'D-T-G' }))
+    await mountAt('/test/result?view=account&submitted=1')
+    expect(text('result-type-name')).toBe('차곡차곡 수집가')
+
+    auth.clearAfterAuthFailure()
+    await flushPromises()
+    expect(isLoginForAccountResult()).toBe(true)
+
+    auth.setAccessToken('second-member-access')
+    await router.push(String(router.currentRoute.value.query.returnTo))
+    await flushPromises()
+
+    expect(get).toHaveBeenCalledTimes(1)
+    expect(text('result-type-name')).toBe(findProfileTypeContent('D-T-G')!.name)
+  })
+
+  it('로그인하지 않고 로그인 화면을 닫아 돌아오면 다시 로그인 화면으로 보내지 않는다', async () => {
+    const auth = useAuthStore()
+    auth.setAccessToken('test-access')
+    serveMyResult(() => new Promise(() => {}))
+    await mountAt('/test/result?view=account')
+    auth.clearAfterAuthFailure()
+    await flushPromises()
+
+    await router.push(String(router.currentRoute.value.query.returnTo))
+    await flushPromises()
+
+    expect(router.currentRoute.value.fullPath).toBe('/test')
   })
 })
