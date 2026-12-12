@@ -131,7 +131,7 @@ UPDATE member SET role = 'ADMIN' WHERE nickname = '담당자 닉네임';
 
 ## 10. 더미 DB (dummy 프로필)
 
-배치 없이 ETF 목록·상세 화면을 개발할 때 쓴다. 운영에 쓸 `etf`와 데이터베이스가 따로 있고, `backend/dummy-data/`의 [더미 데이터](../../GLOSSARY.md)가 들어간다([ADR 0031](../adr/0031-separate-dummy-db.md)).
+배치 없이 ETF 목록·상세 화면을 개발할 때와 Issue·PR·문서에 올릴 스크린샷을 찍을 때 쓴다. 더미 DB와 `dummy` 프로필은 한 묶음이다. 운영에 쓸 `etf`와 데이터베이스가 따로 있고, `backend/dummy-data/`의 [더미 데이터](../../GLOSSARY.md)가 들어간다([ADR 0031](../adr/0031-separate-dummy-db.md)).
 
 | 항목 | 값 |
 | --- | --- |
