@@ -2,7 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
-import { createMemoryHistory, createRouter, type Router } from 'vue-router'
+import {
+  createMemoryHistory,
+  createRouter,
+  createWebHistory,
+  type Router,
+  type RouterHistory,
+} from 'vue-router'
 import { useAuthStore } from '@/features/auth'
 import { clearGuestResult, saveGuestResult } from '@/features/risk-profile'
 import { ApiError, http, syncQueriesWithAuth } from '@/shared/api'
@@ -88,9 +94,12 @@ const cardCalls = () => get.mock.calls.filter((call) => call[0] === CARD_PATH)
 const cardText = () => wrapper.find('section[aria-label="AI 추천"]').text()
 const cardTitle = () => wrapper.find('section[aria-label="AI 추천"] h2').text()
 
-async function render(path = '/etfs'): Promise<Router> {
+async function render(
+  path = '/etfs',
+  history: RouterHistory = createMemoryHistory(),
+): Promise<Router> {
   const router = createRouter({
-    history: createMemoryHistory(),
+    history,
     routes: [
       { path: '/etfs', component: EtfListPage },
       { path: '/etf/:ticker', component: { render: () => null } },
@@ -452,6 +461,27 @@ describe('AI 추천 카드 추천 갱신', () => {
       await flushPromises()
       expect(cardCalls()).toHaveLength(2)
       expect(cardText()).toContain('테스트ETF 첫 추천')
+    })
+
+    it('본문 바로가기(네이티브 해시 이동) 뒤에 정렬만 바꿔도 카드를 다시 조회하지 않는다', async () => {
+      const previousUrl = window.location.href
+      const previousState = window.history.state
+      window.history.replaceState(null, '', '/etfs?q=AI')
+      const history = createWebHistory()
+      try {
+        const router = await render('/etfs?q=AI', history)
+        window.location.hash = 'main'
+        await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/etfs?q=AI#main'))
+        await flushPromises()
+        nextCard = cardWith('테스트ETF 바뀐 추천')
+        await router.replace('/etfs?q=AI&sort=totalFee,asc')
+        await flushPromises()
+        expect(cardCalls()).toHaveLength(1)
+        expect(cardText()).toContain('테스트ETF 첫 추천')
+      } finally {
+        history.destroy()
+        window.history.replaceState(previousState, '', previousUrl)
+      }
     })
 
     it('정렬만 바꾸면 검색 중 카드를 다시 조회하지 않는다', async () => {

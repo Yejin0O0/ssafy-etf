@@ -71,13 +71,23 @@ export function useAiRecommendationCard({
   keepOnlyIfRestored(queryKey.value, entry.value, restore)
   // 검색 실행·해제는 같은 화면에서 새 기록을 쌓는 추천 갱신이다. 같은 검색어로 다시 검색해도(정렬을 바꾼 뒤) 새 기록이다.
   // 기록 사이의 뒤로·앞으로가기만 그 기록의 카드를 쓴다. 정렬 변경(replace)은 같은 기록이라 카드를 그대로 둔다.
-  // 해시만 바뀐 이동은 추천 갱신이 아니므로 해시를 뺀 주소가 바뀔 때만 본다.
   // 쿼리가 새 키로 옮겨 가기 전에 지워야 해서 sync로 두고, 검색어와 기록은 마지막에 바꾼다
+  const withoutHash = () => route.fullPath.replace(/#.*$/, '')
+  let seenEntry = entry.value
+  let seenPath = withoutHash()
   watch(
-    () => route.fullPath.replace(/#.*$/, ''),
+    () => route.fullPath,
     () => {
+      if (route.path !== pagePath) return
       const nextEntry = toValue(historyEntryKey)
-      if (route.path !== pagePath || nextEntry === entry.value) return
+      const path = withoutHash()
+      const pathChanged = path !== seenPath
+      seenPath = path
+      if (nextEntry === seenEntry) return
+      seenEntry = nextEntry
+      // 해시만 바뀐 이동(본문 바로가기)은 추천 갱신이 아니다. 이전 기록을 믿을 수 없어 식별자가 새로 생겨도
+      // 지금 보는 기록으로 읽어 두기만 하고 카드는 그대로 둔다. 그래야 그 뒤 정렬만 바꿔도 카드를 다시 부르지 않는다
+      if (!pathChanged) return
       const next = searchOf()
       keepOnlyIfRestored(
         recommendationKeys.aiCard(next, entryId(nextEntry)),
