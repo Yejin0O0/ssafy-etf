@@ -177,7 +177,7 @@ async function shareImage() {
         data-testid="result-share-image"
         type="button"
         aria-label="결과 이미지 공유"
-        class="inline-flex h-13 items-center rounded-full bg-surface px-5 text-16 font-semibold text-ink shadow-pop hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-focus"
+        class="inline-flex h-13 items-center rounded-full border-2 border-brand-line bg-surface px-5 text-16 font-semibold text-ink shadow-pop hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-focus"
         @click="shareImage"
       >
         이미지 공유
