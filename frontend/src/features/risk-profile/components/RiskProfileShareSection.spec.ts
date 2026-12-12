@@ -25,7 +25,9 @@ vi.mock('../api/riskProfileEvents', () => ({
 }))
 vi.mock('../shareImage', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../shareImage')>()),
-  renderShareImage: vi.fn(() => Promise.resolve(new Blob(['png'], { type: 'image/png' }))),
+  renderShareImage: vi.fn<(profileType: string, serviceHost: string) => Promise<Blob>>(() =>
+    Promise.resolve(new Blob(['png'], { type: 'image/png' })),
+  ),
 }))
 
 const recorded = () => vi.mocked(recordRiskProfileEvent).mock.calls.map((c) => c[0])
