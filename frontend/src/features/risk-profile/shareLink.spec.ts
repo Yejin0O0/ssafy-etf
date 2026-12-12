@@ -54,8 +54,8 @@ describe('buildSharePath', () => {
 })
 
 describe('buildSharedScreenPath', () => {
-  it('미리 보기용 공유 화면 경로에는 ref 대신 미리보기 표시가 붙는다', () => {
-    expect(buildSharedScreenPath(RESULT)).toBe('/test/shared/S-M-I?period=lt1y&topic=ai&preview=1')
+  it('미리 보기용 공유 화면 경로에는 ref가 없다', () => {
+    expect(buildSharedScreenPath(RESULT)).toBe('/test/shared/S-M-I?period=lt1y&topic=ai')
   })
 })
 

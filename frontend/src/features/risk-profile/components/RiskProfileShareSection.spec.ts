@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
-import { createMemoryHistory, createRouter } from 'vue-router'
+import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 import { useToast } from '@/shared/composables/useToast'
 import { recordRiskProfileEvent } from '../api/riskProfileEvents'
 import type { RiskProfileEventRequest, RiskProfileResult } from '../types'
@@ -26,8 +26,10 @@ const recorded = () => vi.mocked(recordRiskProfileEvent).mock.calls.map((c) => c
 
 let wrapper: VueWrapper
 
+let router: Router
+
 function mountSection() {
-  const router = createRouter({
+  router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: '/:p(.*)*', component: {} }],
   })
@@ -141,6 +143,18 @@ describe('결과 링크 공유 (MVP-T08)', () => {
     await flushPromises()
 
     expect(toastMessages()).toEqual(['복사가 막혀 있어요. 아래 주소를 직접 복사해주세요'])
+  })
+
+  it('미리보기는 받는 사람의 공유 화면을 미리보기 상태로 연다', async () => {
+    mountSection()
+
+    await wrapper.get('[data-testid="result-share-preview"]').trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.fullPath).toBe(
+      '/test/shared/S-T-I?period=1to3y&topic=semiconductor',
+    )
+    expect(router.options.history.state).toMatchObject({ sharePreview: true })
   })
 
   it('보여 주는 링크에는 결과 ID가 없다', () => {

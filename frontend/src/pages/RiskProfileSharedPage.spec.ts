@@ -1,8 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
-import { createMemoryHistory, createRouter, RouterView, type Router } from 'vue-router'
-import { recordRiskProfileEvent, type RiskProfileEventRequest } from '@/features/risk-profile'
+import {
+  createMemoryHistory,
+  createRouter,
+  RouterView,
+  type HistoryState,
+  type Router,
+} from 'vue-router'
+import {
+  recordRiskProfileEvent,
+  SHARE_PREVIEW_STATE,
+  type RiskProfileEventRequest,
+} from '@/features/risk-profile'
 import RiskProfileSharedPage from './RiskProfileSharedPage.vue'
 
 vi.mock('@/features/risk-profile/api/riskProfileEvents', () => ({
@@ -25,7 +35,7 @@ afterEach(() => {
   vi.mocked(recordRiskProfileEvent).mockClear()
 })
 
-async function openAt(path: string) {
+async function openAt(path: string, state?: HistoryState) {
   router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -33,7 +43,8 @@ async function openAt(path: string) {
       { path: '/test/shared/:code', component: RiskProfileSharedPage },
     ],
   })
-  await router.push(path)
+  const target = router.resolve(path)
+  await router.push({ path: target.path, query: target.query, state })
   wrapper = mount(defineComponent({ render: () => h(RouterView) }), {
     global: { plugins: [router] },
   })
@@ -132,9 +143,36 @@ describe('공유 화면 조회 기록 (MVP-T11)', () => {
   })
 
   it('보내는 사람이 미리보기로 열면 남기지 않는다', async () => {
-    await openAt('/test/shared/S-M-I?period=lt1y&topic=ai&preview=1')
+    await openAt('/test/shared/S-M-I?period=lt1y&topic=ai', SHARE_PREVIEW_STATE)
 
     expect(text('shared-type-name')).not.toBe('')
     expect(recorded()).toEqual([])
+  })
+
+  it('주소에 preview가 있어도 화면 이동 상태가 아니면 받는 사람의 조회로 센다', async () => {
+    await openAt('/test/shared/S-M-I?ref=copy&preview=1')
+
+    expect(recorded()).toEqual([{ eventType: 'share_view', channel: 'copy' }])
+  })
+
+  it('미리보기에서 [나도 하러 가기]를 누르면 공유에서 온 시작으로 넘기지 않는다', async () => {
+    await openAt('/test/shared/S-M-I?period=lt1y&topic=ai', SHARE_PREVIEW_STATE)
+
+    await wrapper.get('[data-testid="shared-start"]').trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.fullPath).toBe('/test')
+  })
+
+  it('공유 화면에서 다른 공유 화면으로 옮기면 그 화면의 조회도 남긴다', async () => {
+    await openAt('/test/shared/S-M-I?ref=share')
+
+    await router.push('/test/shared/D-T-G?ref=copy')
+    await flushPromises()
+
+    expect(recorded()).toEqual([
+      { eventType: 'share_view', channel: 'share' },
+      { eventType: 'share_view', channel: 'copy' },
+    ])
   })
 })

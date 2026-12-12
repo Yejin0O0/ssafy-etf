@@ -13,6 +13,7 @@ export {
   buildSharePath,
   isSharePreview,
   readSharedResult,
+  SHARE_PREVIEW_STATE,
   toChannel,
   type ShareChannel,
   type SharedResult,

@@ -1,10 +1,16 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useRouter } from 'vue-router'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import { useToast } from '@/shared/composables/useToast'
 import { recordRiskProfileEvent } from '../api/riskProfileEvents'
 import { findProfileTypeContent } from '../profileTypeContent'
-import { buildSharedScreenPath, buildSharePath, type ShareChannel } from '../shareLink'
+import {
+  buildSharedScreenPath,
+  buildSharePath,
+  SHARE_PREVIEW_STATE,
+  type ShareChannel,
+} from '../shareLink'
 import type { RiskProfileResult } from '../types'
 
 // 결과 링크 공유 (MVP-T08). 목업 결과 화면의 '결과 공유하기' 영역과 오른쪽 아래 고정 [공유하기]다.
@@ -14,7 +20,12 @@ const toast = useToast()
 
 const linkOf = (ref: ShareChannel) => window.location.origin + buildSharePath(props.result, ref)
 const copyUrl = computed(() => linkOf('copy'))
-const previewPath = computed(() => buildSharedScreenPath(props.result))
+const router = useRouter()
+// 미리보기는 주소가 아니라 화면 이동 상태로 표시해 공유 화면 조회에서 뺀다 (MVP-T11)
+const previewTo = computed(() => {
+  const { path, query } = router.resolve(buildSharedScreenPath(props.result))
+  return { path, query, state: SHARE_PREVIEW_STATE }
+})
 
 // '나는 차곡차곡 수집가래!', '나는 꼼꼼한 단골이래!'처럼 받침에 따라 붙인다
 function shareTitle() {
@@ -79,7 +90,8 @@ async function shareLink() {
         >{{ copyUrl }}</span
       >
       <RouterLink
-        :to="previewPath"
+        data-testid="result-share-preview"
+        :to="previewTo"
         class="mt-2.5 inline-flex text-14 font-bold text-brand underline underline-offset-4"
         >친구가 보는 화면 미리보기 →</RouterLink
       >
