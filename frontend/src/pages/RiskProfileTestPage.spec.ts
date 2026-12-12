@@ -799,3 +799,234 @@ describe('지표 이벤트 (MVP-T11)', () => {
     ])
   })
 })
+
+describe('시작 화면에서 로그인이 지워진 뒤 (#153)', () => {
+  /** 계정 결과 조회 중 재발급까지 실패해 이 탭의 로그인이 지워진 회원 */
+  async function mountWithLostLogin(startPath = '/test') {
+    const auth = useAuthStore()
+    auth.setAccessToken('test-access')
+    serveGets(async () => {
+      throw new ApiError(401, 'AUTH_REFRESH_INVALID', [])
+    })
+    await mountPage(Blank, startPath)
+    auth.clearAfterAuthFailure()
+    await flushPromises()
+    return auth
+  }
+  /** 제출 때 로그인 상태를 남기고, 회원이면 회원 결과를 돌려준다 */
+  function servePostByLogin() {
+    const loggedInAtSubmit: boolean[] = []
+    const post = vi.spyOn(http, 'post').mockImplementation(async () => {
+      const loggedIn = useAuthStore().isLoggedIn
+      loggedInAtSubmit.push(loggedIn)
+      return { data: loggedIn ? MEMBER_RESULT : GUEST_RESULT }
+    })
+    return { post, loggedInAtSubmit }
+  }
+  const loginChoice = () => wrapper.find('[data-testid="test-login-choice"]')
+
+  it('[시작하기]를 누르면 문항보다 먼저 로그인 복원을 시도한다', async () => {
+    const auth = await mountWithLostLogin()
+    const refresh = vi.spyOn(auth, 'refresh').mockImplementation(() => new Promise(() => {}))
+
+    await clickStart()
+
+    expect(refresh).toHaveBeenCalledTimes(1)
+    expect(wrapper.find('[data-testid="question-text"]').exists()).toBe(false)
+  })
+
+  it('복원 중 홈으로 떠나면 성공한 뒤에도 시작 이벤트를 보내지 않는다', async () => {
+    const auth = await mountWithLostLogin('/test?entry=share&ref=copy')
+    let finishRefresh!: (token: string) => void
+    vi.spyOn(auth, 'refresh').mockImplementation(
+      () => new Promise<string>((resolve) => (finishRefresh = resolve)),
+    )
+    await clickStart()
+    await router.push('/')
+    auth.setAccessToken('restored-access')
+    finishRefresh('restored-access')
+    await flushPromises()
+
+    expect(router.currentRoute.value.path).toBe('/')
+    expect(recorded()).toEqual([])
+  })
+
+  it('복원에 성공하면 회원으로 제출되고 계정 결과 화면으로 간다', async () => {
+    const auth = await mountWithLostLogin()
+    vi.spyOn(auth, 'refresh').mockImplementation(async () => {
+      auth.setAccessToken('restored-access')
+      return 'restored-access'
+    })
+    const { loggedInAtSubmit } = servePostByLogin()
+
+    await runTest()
+
+    expect(loggedInAtSubmit).toEqual([true])
+    expect(router.currentRoute.value.fullPath).toBe('/test/result?view=account&submitted=1')
+  })
+
+  it('이 화면에서 로그아웃한 사용자는 복원을 시도하지 않고 비회원으로 시작한다', async () => {
+    const auth = useAuthStore()
+    auth.setAccessToken('test-access')
+    serveGets(async () => {
+      throw new ApiError(404, 'RISK_PROFILE_RESULT_NOT_FOUND', [])
+    })
+    await mountPage()
+    auth.logout()
+    await flushPromises()
+    const refresh = vi.spyOn(auth, 'refresh')
+
+    await clickStart()
+
+    expect(refresh).not.toHaveBeenCalled()
+    expect(questionText()).toBe('테스트 문항 q04')
+  })
+
+  it("복원에 실패하면 '로그인 후 진행'과 '비회원으로 계속'이 나오고, 고르기 전에는 시작하지 않는다", async () => {
+    const auth = await mountWithLostLogin()
+    vi.spyOn(auth, 'refresh').mockRejectedValue(new ApiError(401, 'AUTH_REFRESH_INVALID', []))
+    const { post } = servePostByLogin()
+
+    await clickStart()
+
+    expect(loginChoice().text()).toContain('로그인 후 진행')
+    expect(loginChoice().text()).toContain('비회원으로 계속')
+    expect(buttonByText('시작하기')).toBeUndefined()
+    expect(wrapper.find('[data-testid="question-text"]').exists()).toBe(false)
+    expect(recorded()).toEqual([])
+    expect(post).not.toHaveBeenCalled()
+  })
+
+  it('복원하는 사이 다른 로그인으로 복원이 취소되면 선택 안내 없이 회원으로 다시 시작할 수 있다', async () => {
+    const auth = await mountWithLostLogin()
+    vi.spyOn(auth, 'refresh').mockImplementation(async () => {
+      auth.setAccessToken('other-tab-access')
+      throw createAuthCanceledError()
+    })
+
+    await clickStart()
+
+    expect(loginChoice().exists()).toBe(false)
+    expect(buttonByText('시작하기')!.attributes('disabled')).toBeUndefined()
+  })
+
+  it('예상하지 못한 복원 오류는 남기고, 선택 안내를 보인다', async () => {
+    const auth = await mountWithLostLogin()
+    const unexpected = new TypeError('테스트 오류')
+    vi.spyOn(auth, 'refresh').mockRejectedValue(unexpected)
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    await clickStart()
+
+    expect(logged).toHaveBeenCalledWith(unexpected)
+    expect(loginChoice().exists()).toBe(true)
+  })
+
+  it('[로그인 후 진행]은 로그인 뒤 이 시작 화면(공유 진입 쿼리 포함)으로 돌아오게 로그인 화면으로 간다', async () => {
+    const auth = await mountWithLostLogin('/test?entry=share&ref=copy')
+    vi.spyOn(auth, 'refresh').mockRejectedValue(new ApiError(401, 'AUTH_REFRESH_INVALID', []))
+    await clickStart()
+
+    await buttonByText('로그인 후 진행')!.trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.path).toBe('/login')
+    expect(router.currentRoute.value.query.returnTo).toBe('/test?entry=share&ref=copy')
+  })
+
+  it('[비회원으로 계속]을 고르면 비회원으로 시작해 탭 결과로 간다', async () => {
+    const auth = await mountWithLostLogin()
+    vi.spyOn(auth, 'refresh').mockRejectedValue(new ApiError(401, 'AUTH_REFRESH_INVALID', []))
+    const { loggedInAtSubmit } = servePostByLogin()
+    await clickStart()
+
+    await buttonByText('비회원으로 계속')!.trigger('click')
+    await flushPromises()
+    expect(questionText()).toBe('테스트 문항 q04')
+    await answerFirst(ORDER.length)
+    await submit()
+
+    expect(loggedInAtSubmit).toEqual([false])
+    expect(router.currentRoute.value.fullPath).toBe('/test/result')
+    expect(readGuestResult()).toEqual(GUEST_RESULT)
+  })
+
+  it('[비회원으로 계속]을 고른 시도는 제출 전에 같은 계정이 복원돼도 토큰 없이 비회원으로 저장한다', async () => {
+    const auth = await mountWithLostLogin()
+    vi.spyOn(auth, 'refresh').mockRejectedValue(new ApiError(401, 'AUTH_REFRESH_INVALID', []))
+    // 토큰을 싣지 않는 요청(authIndependent)만 비회원으로 저장된다. 그 밖에는 로그인 상태를 따른다
+    const post = vi.spyOn(http, 'post').mockImplementation(async (_url, _body, config) => ({
+      data: config?.authIndependent || !useAuthStore().isLoggedIn ? GUEST_RESULT : MEMBER_RESULT,
+    }))
+    await clickStart()
+    await buttonByText('비회원으로 계속')!.trigger('click')
+    await flushPromises()
+    await answerFirst(ORDER.length)
+
+    // 다른 탭에서 같은 계정으로 다시 로그인해 이 탭에 토큰이 복원된다
+    auth.setAccessToken('restored-access')
+    await flushPromises()
+    expect(questionText()).toBe('테스트 문항 q11')
+    await submit()
+
+    expect(post).toHaveBeenCalledTimes(1)
+    expect(post.mock.calls[0]![2]).toMatchObject({ authIndependent: true, skipAuthRefresh: true })
+    expect(router.currentRoute.value.fullPath).toBe('/test/result')
+    expect(readGuestResult()).toEqual(GUEST_RESULT)
+  })
+
+  it('비회원 선택 후 문항 버전 변경으로 다시 시작해도 탭에만 저장한다', async () => {
+    const auth = await mountWithLostLogin()
+    vi.spyOn(auth, 'refresh').mockRejectedValue(new ApiError(401, 'AUTH_REFRESH_INVALID', []))
+    const post = vi
+      .spyOn(http, 'post')
+      .mockRejectedValueOnce(new ApiError(409, 'RISK_PROFILE_QUESTION_VERSION_CHANGED', []))
+      .mockResolvedValue({ data: GUEST_RESULT })
+
+    await clickStart()
+    await buttonByText('비회원으로 계속')!.trigger('click')
+    await flushPromises()
+    await answerFirst(ORDER.length)
+    await submit()
+    await buttonByText('다시 하기')!.trigger('click')
+    await flushPromises()
+    await clickStart()
+
+    auth.setAccessToken('restored-access')
+    await flushPromises()
+    await answerFirst(ORDER.length)
+    await submit()
+
+    expect(post).toHaveBeenCalledTimes(2)
+    const [first, second] = bodies(post)
+    expect(second!.attemptId).not.toBe(first!.attemptId)
+    expect(post.mock.calls[1]![2]).toMatchObject({ authIndependent: true, skipAuthRefresh: true })
+    expect(router.currentRoute.value.fullPath).toBe('/test/result')
+    expect(readGuestResult()).toEqual(GUEST_RESULT)
+  })
+
+  it('[비회원으로 계속]을 고른 시도는 다시 보내기도 비회원으로 저장한다', async () => {
+    const auth = await mountWithLostLogin()
+    vi.spyOn(auth, 'refresh').mockRejectedValue(new ApiError(401, 'AUTH_REFRESH_INVALID', []))
+    const post = vi
+      .spyOn(http, 'post')
+      .mockRejectedValueOnce(new NetworkError('timeout'))
+      .mockImplementation(async () => ({ data: GUEST_RESULT }))
+    await clickStart()
+    await buttonByText('비회원으로 계속')!.trigger('click')
+    await flushPromises()
+    await answerFirst(ORDER.length)
+    await submit()
+
+    auth.setAccessToken('restored-access')
+    await flushPromises()
+    await buttonByText('다시 보내기')!.trigger('click')
+    await flushPromises()
+
+    expect(post).toHaveBeenCalledTimes(2)
+    for (const call of post.mock.calls) {
+      expect(call[2]).toMatchObject({ authIndependent: true, skipAuthRefresh: true })
+    }
+    expect(router.currentRoute.value.fullPath).toBe('/test/result')
+  })
+})

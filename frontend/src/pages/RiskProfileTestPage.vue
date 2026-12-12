@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useAuthStore } from '@/features/auth'
+import { authPagePath, useAuthStore } from '@/features/auth'
+import { ApiError, isRequestCanceled, NetworkError } from '@/shared/api'
 import AppLayout from '@/shared/components/AppLayout.vue'
 import {
   rememberMemberSubmission,
@@ -15,6 +16,7 @@ import {
   type RiskProfileResult,
   readSubmitEntry,
   RiskProfileTestStart,
+  useLostLogin,
   useMyRiskProfileResult,
   useRiskProfileTest,
 } from '@/features/risk-profile'
@@ -71,16 +73,73 @@ async function showResult() {
 const myResult = useMyRiskProfileResult(computed(() => test.step.value === 'start'))
 const hasAccountResult = computed(() => myResult.data.value != null)
 
+// 이 화면에서 로그인이 지워진 회원은 [시작하기] 전에 복원을 먼저 시도한다 (#153).
+// 복원하지 못하면 사용자가 고르기 전에는 비회원으로 시작하지 않는다
+const lostLogin = useLostLogin()
+const isRestoring = ref(false)
+const needsLoginChoice = ref(false)
+const continuesAsGuest = ref(false)
+watch(
+  () => auth.isLoggedIn,
+  (loggedIn) => {
+    if (!loggedIn) return
+    needsLoginChoice.value = false
+    continuesAsGuest.value = false
+  },
+)
+
+let hasUnmounted = false
+onBeforeUnmount(() => {
+  hasUnmounted = true
+})
+
+async function start() {
+  if (isRestoring.value) return
+  if (lostLogin.value && !continuesAsGuest.value) {
+    const startPath = route.fullPath
+    isRestoring.value = true
+    try {
+      await auth.refresh()
+      if (hasUnmounted || route.fullPath !== startPath) return
+    } catch (error) {
+      if (hasUnmounted || route.fullPath !== startPath) return
+      // 그 사이 로그인·로그아웃으로 복원이 취소됐으면 바뀐 로그인 상태를 따르고, 다시 누르게 둔다
+      if (isRequestCanceled(error) || auth.isLoggedIn) return
+      // 로그인 끝남(401)·통신 오류는 예상한 실패다. 그 밖의 오류만 남기고 둘 다 고를 수 있게 안내한다
+      if (!(error instanceof ApiError) && !(error instanceof NetworkError)) console.error(error)
+      needsLoginChoice.value = true
+      return
+    } finally {
+      isRestoring.value = false
+    }
+  }
+  test.start({ asGuest: continuesAsGuest.value })
+}
+
+function loginToContinue() {
+  void router.push(authPagePath('/login', route.fullPath))
+}
+
+function continueAsGuest() {
+  if (!needsLoginChoice.value) return
+  continuesAsGuest.value = true
+  needsLoginChoice.value = false
+  test.start({ asGuest: true })
+}
+
 const { step, startError, items, index, current, isLast, answers, isComplete, submitFailure } = test
 </script>
 
 <template>
   <AppLayout v-if="step === 'start' || step === 'loading'" :nav="NAV" fill>
     <RiskProfileTestStart
-      :is-loading="step === 'loading'"
+      :is-loading="step === 'loading' || isRestoring"
       :error-message="startError"
       :has-account-result="hasAccountResult"
-      @start="test.start"
+      :needs-login-choice="needsLoginChoice"
+      @start="start"
+      @login="loginToContinue"
+      @continue-as-guest="continueAsGuest"
     />
   </AppLayout>
 
