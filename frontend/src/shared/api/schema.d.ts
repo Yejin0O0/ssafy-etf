@@ -72,6 +72,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/risk-profiles/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 지표 이벤트 기록
+         * @description 테스트·공유 흐름의 지표 이벤트를 남긴다(MVP-T11). 비회원도 부르고 토큰은 보지 않는다(회원 ID를 남기지 않음). 같은 시도의 test_start·result_reached를 다시 보내면 새로 남기지 않고 성공이다. FE는 실패해도 화면 흐름을 막지 않는다
+         */
+        post: operations["recordRiskProfileEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/signup": {
         parameters: {
             query?: never;
@@ -465,8 +485,8 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * 이메일 회원 탈퇴
-         * @description 현재 비밀번호를 확인해 계정과 구현된 연관 데이터를 삭제한다. 카카오 계정은 지원하지 않는다. 모든 로그인 토큰은 이후 인증 요청부터 거부된다.
+         * 회원 탈퇴
+         * @description 계정과 연관 데이터를 삭제한다. 이메일 계정은 현재 비밀번호를 확인하고, 카카오 계정은 본문 없이 보낸다(확인 버튼). 카카오 계정은 삭제 뒤 카카오에 연결 끊기를 요청하며, 그 요청이 실패해도 204다. 모든 로그인 토큰은 이후 인증 요청부터 거부된다. Refresh 쿠키는 만료시키지 않는다. 탈퇴한 회원의 쿠키로 재발급하면 AUTH_REFRESH_INVALID로 거부된다. 다른 탭에서 로그인한 계정의 유효한 쿠키로는 새 토큰을 받을 수 있다.
          */
         delete: operations["withdraw"];
         options?: never;
@@ -583,6 +603,26 @@ export interface paths {
          * @description 2~10자 한글(완성형)·영문·숫자, 영문 대소문자 무시 중복 불가
          */
         get: operations["checkNickname"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/risk-profile-metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 테스트 완료율·공유 전환율 조회
+         * @description 기간의 테스트 완료율(결과 도달 ÷ 시작)과 공유 전환율(공유 화면에서 온 시작 ÷ 공유 화면 조회)을 준다(MVP-T11 보충). 공유 전환율은 전체·share·copy별이다. 비율은 소수(0.45 = 45%)이고 분모가 0이면 집계 불가로 null이다. 이벤트 횟수 기준이고 사람 단위로 묶지 않는다. ADMIN만 부른다
+         */
+        get: operations["getRiskProfileMetrics"];
         put?: never;
         post?: never;
         delete?: never;
@@ -741,6 +781,38 @@ export interface components {
             questionVersion: number;
             /** @description 흔들림-담는 방식-받는 방식 순 */
             axes: components["schemas"]["RiskProfileAxisItem"][];
+        };
+        RiskProfileEventRequest: {
+            /**
+             * @description 이벤트 종류: 테스트 시작, 결과 도달, 공유 클릭, 공유 화면 조회, ETF 후보 클릭
+             * @enum {string}
+             */
+            eventType: "test_start" | "result_reached" | "share_click" | "share_view" | "candidate_click";
+            /**
+             * @description 시도 ID(UUID). test_start·result_reached에 필수
+             * @example 6f1c2a4e-8b7d-4c3a-9e2f-1a2b3c4d5e6f
+             */
+            attemptId?: string | null;
+            /**
+             * @description 진입 경로. test_start에 필수
+             * @enum {string|null}
+             */
+            entryPath?: "home" | "share" | null;
+            /**
+             * @description 유입 채널. 공유 링크의 ref(share·copy)를 그대로 보낸다. test_start·share_view에서 쓰고, 그 밖의 값은 없음으로 남긴다(공유 화면 조회는 전체 집계에만 든다)
+             * @example share
+             */
+            channel?: string | null;
+            /**
+             * @description 공유 방식(공유창 share, 링크 복사 copy). share_click에 필수
+             * @enum {string|null}
+             */
+            shareChannel?: "share" | "copy" | null;
+            /**
+             * @description 종목코드 6자리. candidate_click에 필수
+             * @example 000000
+             */
+            etfTicker?: string | null;
         };
         SignupRequest: {
             /** @description 이메일 인증 코드 확인에서 받은 인증 증표 */
@@ -1149,9 +1221,44 @@ export interface components {
             /** @description 가입 요청에 그대로 보낼 번호 */
             signupAttemptId: string;
         };
+        RiskProfileCompletionResponse: {
+            /** Format: int64 */
+            startCount?: number;
+            /** Format: int64 */
+            reachedCount?: number;
+            /**
+             * @description 비율(소수, 0.4500 = 45%). 소수 넷째 자리에서 반올림한다. 분모가 0이면 집계 불가로 null
+             * @example 0.75
+             */
+            rate?: number | null;
+        };
+        RiskProfileConversionResponse: {
+            /** Format: int64 */
+            viewCount?: number;
+            /** Format: int64 */
+            startCount?: number;
+            /**
+             * @description 비율(소수, 0.4500 = 45%). 소수 넷째 자리에서 반올림한다. 분모가 0이면 집계 불가로 null
+             * @example 0.375
+             */
+            rate?: number | null;
+        };
+        RiskProfileMetricsResponse: {
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            to?: string;
+            completion?: components["schemas"]["RiskProfileCompletionResponse"];
+            shareConversion?: components["schemas"]["RiskProfileShareConversionResponse"];
+        };
+        RiskProfileShareConversionResponse: {
+            all?: components["schemas"]["RiskProfileConversionResponse"];
+            share?: components["schemas"]["RiskProfileConversionResponse"];
+            copy?: components["schemas"]["RiskProfileConversionResponse"];
+        };
         WithdrawalRequest: {
-            /** @description 탈퇴할 이메일 계정의 현재 비밀번호 */
-            password: string;
+            /** @description 이메일 계정의 현재 비밀번호. 카카오 계정은 보내지 않는다 */
+            password?: string;
         };
     };
     responses: never;
@@ -1399,6 +1506,37 @@ export interface operations {
             };
             /** @description RISK_PROFILE_ATTEMPT_EXPIRED */
             410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    recordRiskProfileEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RiskProfileEventRequest"];
+            };
+        };
+        responses: {
+            /** @description 기록 성공 (같은 시도의 재전송이면 새로 남기지 않음) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description INVALID_INPUT, MALFORMED_REQUEST */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2221,20 +2359,20 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["WithdrawalRequest"];
             };
         };
         responses: {
-            /** @description 삭제 완료. Refresh 쿠키 만료 */
+            /** @description 삭제 완료 */
             204: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description MEMBER_WITHDRAWAL_PASSWORD_MISMATCH(비밀번호 불일치), MEMBER_WITHDRAWAL_NOT_EMAIL_ACCOUNT(이메일 계정 아님), INVALID_INPUT(비밀번호 누락·길이 초과), MALFORMED_REQUEST */
+            /** @description MEMBER_WITHDRAWAL_PASSWORD_MISMATCH(비밀번호 불일치), INVALID_INPUT(이메일 계정의 비밀번호 누락·길이 초과), MALFORMED_REQUEST */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -2245,6 +2383,15 @@ export interface operations {
             };
             /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description MEMBER_NOT_FOUND(이미 탈퇴함) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2432,6 +2579,64 @@ export interface operations {
             };
             /** @description INVALID_INPUT(nickname 없음) */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    getRiskProfileMetrics: {
+        parameters: {
+            query: {
+                /**
+                 * @description 시작일(한국 날짜, 포함)
+                 * @example 2026-12-01
+                 */
+                from: string;
+                /**
+                 * @description 종료일(한국 날짜, 포함)
+                 * @example 2026-12-10
+                 */
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 조회 성공 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RiskProfileMetricsResponse"];
+                };
+            };
+            /** @description INVALID_INPUT, MALFORMED_REQUEST */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description FORBIDDEN */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { authPagePath, useAuthStore } from '@/features/auth'
 import {
+  dropResultReached,
   isNoResult,
   pickResultSource,
   readGuestResult,
+  reportResultReached,
   takeMemberSubmission,
   RiskProfileQuestionScreen,
   RiskProfileResultView,
@@ -90,6 +92,10 @@ const headerAccount = computed(() =>
     ? { to: '/me', label: '내 정보' }
     : { to: authPagePath('/login', route.fullPath), label: '로그인' },
 )
+
+// 테스트 화면에서 방금 넘어와 결과를 그렸을 때만 결과 도달을 남긴다 (MVP-T11 보충).
+// 제출 직후 결과(탭의 비회원 결과, 메모리의 회원 제출 응답)는 마운트 때 이미 그려진다
+onMounted(() => (shown.value ? reportResultReached() : dropResultReached()))
 </script>
 
 <template>

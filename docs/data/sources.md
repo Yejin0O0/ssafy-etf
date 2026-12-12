@@ -17,13 +17,13 @@
 
 | 출처 | 포함하는 주요 데이터 |
 | --- | --- |
-| [KRX Open API](https://docs.google.com/spreadsheets/d/1hBHgumF0I8smPHXVyoHenwRbZlOV-9YqpR_rrFff4-w/edit#gid=2032274337) | 국내 ETF 일별 종가·거래량·거래대금·순자산총액·기초지수명 등 |
-| [ETFro](https://docs.google.com/spreadsheets/d/1hBHgumF0I8smPHXVyoHenwRbZlOV-9YqpR_rrFff4-w/edit#gid=339209642) | 국내 ETF 목록·상세·분류·구성종목·비중·보수·수익률·분배금 등 |
-| [공공데이터포털](https://docs.google.com/spreadsheets/d/1hBHgumF0I8smPHXVyoHenwRbZlOV-9YqpR_rrFff4-w/edit#gid=2058885878) | 국내 ETF의 기간별 종가·거래량·거래대금·순자산총액 등 시세 이력 |
-| [한국투자증권 Open API](https://docs.google.com/spreadsheets/d/1hBHgumF0I8smPHXVyoHenwRbZlOV-9YqpR_rrFff4-w/edit#gid=1175372764) | 장중 현재가·NAV·투자자 매매 동향·일부 ETF 구성종목 등 |
-| [FMP](https://docs.google.com/spreadsheets/d/1hBHgumF0I8smPHXVyoHenwRbZlOV-9YqpR_rrFff4-w/edit#gid=1918389189) | 미국 기업명·티커·업종·섹터·홈페이지 등 기업 기본정보 |
-| [SEC N-PORT](https://docs.google.com/spreadsheets/d/1hBHgumF0I8smPHXVyoHenwRbZlOV-9YqpR_rrFff4-w/edit#gid=1368972809) | 미국 상장 ETF의 공시 기준일·구성종목·보유 비중·순자산 등 |
-| [운용사 구성 자료](https://docs.google.com/spreadsheets/d/1hBHgumF0I8smPHXVyoHenwRbZlOV-9YqpR_rrFff4-w/edit#gid=1056172836) | 운용사별 ETF 구성종목·종목 식별자·보유 비중·기준일 등. 값 대조에 활용 |
+| KRX Open API | 국내 ETF 일별 종가·거래량·거래대금·순자산총액·기초지수명 등 |
+| ETFro | 국내 ETF 목록·상세·분류·구성종목·비중·보수·수익률·분배금 등 |
+| 공공데이터포털 | 국내 ETF의 기간별 종가·거래량·거래대금·순자산총액 등 시세 이력 |
+| 한국투자증권 Open API | 장중 현재가·NAV·투자자 매매 동향·일부 ETF 구성종목 등 |
+| FMP | 미국 기업명·티커·업종·섹터·홈페이지 등 기업 기본정보 |
+| SEC N-PORT | 미국 상장 ETF의 공시 기준일·구성종목·보유 비중·순자산 등 |
+| 운용사 구성 자료 | 운용사별 ETF 구성종목·종목 식별자·보유 비중·기준일 등. 값 대조에 활용 |
 | 서비스 자체 데이터 | 사용자 성향 답변·관심 ETF·추천 조건 등 서비스 이용 과정에서 생성하는 데이터 |
 
 KRX 정보데이터시스템(웹)은 조사 시트에 있지만 로그인 세션이 필요해 자동 수집이 어려우므로 이 표에서 제외했습니다. 값 대조용으로만 참고합니다.
@@ -43,7 +43,7 @@ KRX 정보데이터시스템(웹)은 조사 시트에 있지만 로그인 세션
 
 ## 자료와 범위
 
-- 원본: [ETF 데이터 출처 정리](https://docs.google.com/spreadsheets/d/1hBHgumF0I8smPHXVyoHenwRbZlOV-9YqpR_rrFff4-w/edit). 각 탭에 호출 방식, 테스트 결과, 필드와 제약이 정리되어 있습니다. 이 링크는 Google 스프레드시트 사본이므로, 이후 [claude.ai](http://claude.ai) 원본 시트에서 바뀐 내용은 자동으로 반영되지 않습니다. 어느 쪽을 최신본으로 둘지 팀에서 정합니다.
+- 원본: 'ETF 데이터 출처 정리' 팀 내부 시트(비공개). 각 탭에 호출 방식, 테스트 결과, 필드와 제약이 정리되어 있습니다. 이 시트는 Google 스프레드시트 사본이므로, 이후 [claude.ai](http://claude.ai) 원본 시트에서 바뀐 내용은 자동으로 반영되지 않습니다. 어느 쪽을 최신본으로 둘지 팀에서 정합니다.
 - 기능 맥락: [제품 개요](../product/overview.md). 이 문서의 MVP는 목록·추천·검색·상세·성향 테스트·관심 ETF이며 세부 요구사항은 [requirements/](../requirements/README.md)를 따릅니다.
 - 아래 추천은 원본 조사와 2026-11-26 실제 호출·이용 조건 확인에 근거합니다. 구성종목·보수·분배금의 채움률은 아직 원본의 표본(45개) 기준입니다.
 
@@ -66,7 +66,7 @@ KRX 정보데이터시스템(웹)은 조사 시트에 있지만 로그인 세션
 
 - ETFro 종목 JSON에는 기간 시계열이 없습니다(사이트 안내 기준). 원본 시트의 'HTML 안 2년 시계열'은 화면 구조에 의존해 깨지기 쉬우므로 시세 이력 출처로 쓰지 않고 KRX로 받습니다.
 - 공공데이터포털은 V2 주소(`GetSecuritiesProductInfoService_V2/getETFPriceInfo_V2`)를 씁니다. V1 주소는 '등록되지 않은 서비스키'(코드 30) 오류가 납니다.
-- 원본 탭: [KRX](https://docs.google.com/spreadsheets/d/1hBHgumF0I8smPHXVyoHenwRbZlOV-9YqpR_rrFff4-w/edit#gid=2032274337) · [ETFro](https://docs.google.com/spreadsheets/d/1hBHgumF0I8smPHXVyoHenwRbZlOV-9YqpR_rrFff4-w/edit#gid=339209642) · [공공데이터포털](https://docs.google.com/spreadsheets/d/1hBHgumF0I8smPHXVyoHenwRbZlOV-9YqpR_rrFff4-w/edit#gid=2058885878)
+- 원본 탭: 팀 내부 시트(비공개)의 KRX · ETFro · 공공데이터포털 탭
 
 ## 출처별 검증 결과와 이용 조건 (2026-11-26)
 
@@ -149,7 +149,7 @@ API를 호출하는 시점과 제공 데이터의 기준일은 다를 수 있습
 - **출처와 날짜:** 가격·순자산·구성·분배금의 기준일과 출처를 각각 저장하고, 기준일은 데이터 영역별로 표시합니다. 출처는 목록·관심 ETF 페이지의 종가 기준일 근처와 상세 화면 상단에 각각 한 번 표시합니다. 수집 시각은 데이터 기준일과 구분합니다.
 - **식별자:** 국내 ETF 단축코드는 문자열로 보존하고 ISIN과 별도 필드로 관리합니다. KRX Open API의 ISU_CD는 단축코드입니다. 구성종목의 ISIN·티커·CUSIP·운용사 코드는 매핑 근거와 함께 보관합니다.
 - **정의와 단위:** ETFro weight_pct 및 SEC pctVal은 이미 % 값입니다. KODEX와 PLUS 파일은 비중이 소수로 저장된 사례가 있어 출처별 변환이 필요합니다. SOL 파일은 비중이 문자열 "8.17%"이고 모든 값이 문자열로 저장되며, ACE 엑셀에는 종목코드 열이 없고(JSON API에는 jm_KSC_CD 있음), RISE 파일은 설정현금액 행의 비중이 100으로 표시됩니다. 단위·분모·현금·파생 포함 여부가 다른 값을 바로 비교하거나 합산하지 않습니다.
-- **검증:** 운용사 공개 자료를 표본 대조에 활용하되 기준일과 산식 차이를 확인합니다. 원본에서 RISE JSON은 상위 30개만, TIGER 화면은 10개만 확인되었으므로 전체 구성으로 간주하지 않습니다. 설정현금액 등 비종목 행도 별도 처리합니다. [원본 운용사 자료 탭](https://docs.google.com/spreadsheets/d/1hBHgumF0I8smPHXVyoHenwRbZlOV-9YqpR_rrFff4-w/edit#gid=1056172836)
+- **검증:** 운용사 공개 자료를 표본 대조에 활용하되 기준일과 산식 차이를 확인합니다. 원본에서 RISE JSON은 상위 30개만, TIGER 화면은 10개만 확인되었으므로 전체 구성으로 간주하지 않습니다. 설정현금액 등 비종목 행도 별도 처리합니다. 근거는 팀 내부 시트(비공개)의 운용사 자료 탭입니다.
 - **결측과 장애:** 미공개·조회 실패·오래된 데이터·실제 0을 구분합니다. 유효기간과 재시도 정책은 시스템 설계 문서의 수집 흐름을 따릅니다(자동 실행 시 12:30까지 한 시간 간격으로 재시도, 거래일 13:00에 기대 기준일까지 공개하지 못했으면 지연 처리; 진행 중인 작업이 이후 성공하면 공개). 기대 기준일은 주말·휴장일에 유지합니다.
 - **상장폐지:** 삭제하지 않고 상태·폐지일만 기록합니다. 목록·검색·추천 후보에서 빼되 관심 기반 유사도 계산에는 마지막 임베딩을 사용하고, 관심 ETF에는 '상장폐지'로 표시합니다. KRX 일별 목록에서 2거래일 연속 빠진 종목으로 감지하고([배치 설계](../design/data-pipeline.md) '신규 상장·상장폐지'), 폐지일은 ETFro /etf/delisted/(258종목)에서 확인합니다.
 - **휴장일:** 정기 수집 배치는 거래일 기준으로 실행합니다. KRX [휴장일 페이지](https://open.krx.co.kr/contents/MKD/01/0110/01100305/MKD01100305.jsp)에서 내려받은 휴장일을 `market_holiday` 테이블에 넣고 그 테이블로 판단합니다. 한투 국내휴장일조회(chk-holiday)는 한투를 도입할 때 자동 갱신용으로 검토합니다.

@@ -1,20 +1,30 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { authPagePath, useAuthStore, useLogout, useMyInfo, WithdrawalPanel } from '@/features/auth'
 import AppLayout from '@/shared/components/AppLayout.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import BaseErrorState from '@/shared/components/BaseErrorState.vue'
 import BaseSkeleton from '@/shared/components/BaseSkeleton.vue'
+import { useToast } from '@/shared/composables/useToast'
 
 const auth = useAuthStore()
 const route = useRoute()
+const router = useRouter()
+const toast = useToast()
 const info = useMyInfo()
 const logout = useLogout()
 // 비회원은 라우터가 로그인 화면으로 보낸다. 화면에 있는 동안 다른 탭에서 로그아웃하면 이 안내를 보여준다.
 // 이 화면에서 로그아웃하면 메인 화면으로 가는 동안 안내를 띄우지 않는다
 const loginPath = computed(() => authPagePath('/login', route.fullPath))
+// 탈퇴하면 메인 화면으로 간다(MVP-A06). 이동하는 동안 로그인 안내 대신 완료를 보여준다.
+// 내 정보 화면을 기록에서 바꿔 뒤로 가기로 돌아오지 않게 한다
 const completed = ref(false)
+function onWithdrawn() {
+  completed.value = true
+  toast.show('탈퇴가 완료됐어요. 그동안 함께해 주셔서 감사해요.')
+  void router.replace('/')
+}
 const NAV = [{ to: '/community', label: '커뮤니티' }]
 </script>
 <template>
@@ -83,11 +93,7 @@ const NAV = [{ to: '/community', label: '커뮤니티' }]
             >
           </div>
         </section>
-        <WithdrawalPanel
-          v-if="info.data.value.loginType === 'EMAIL'"
-          @withdrawn="completed = true"
-        />
-        <p v-else class="text-14 text-ink-sub">카카오 계정 탈퇴는 준비 중이에요.</p>
+        <WithdrawalPanel :login-type="info.data.value.loginType" @withdrawn="onWithdrawn" />
         <BaseButton variant="text" @click="$router.push('/community')"
           >커뮤니티로 돌아가기</BaseButton
         >

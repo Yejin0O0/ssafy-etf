@@ -11,7 +11,7 @@ GitHub 저장소에서 Issue·PR·리뷰 이벤트가 발생하면 GitHub Action
 >
 > - Mattermost GitHub 플러그인은 서버 관리자 설치가 필요해 사용할 수 없으므로, **GitHub Actions + Incoming Webhook** 방식으로 구성합니다.
 > - 워크플로 파일: `.github/workflows/mm-notify.yml`
-> - 필요한 설정: Secret `MM_WEBHOOK_URL`, Variable `MM_USER_MAP`
+> - 필요한 설정: Secret `MM_WEBHOOK_URL`, `MM_USER_MAP`
 
 ## ▫️ 알림 구성
 
@@ -123,7 +123,7 @@ GitHub 저장소에서 Issue·PR·리뷰 이벤트가 발생하면 GitHub Action
 2. **Secret 등록**
 저장소 Settings → Secrets and variables → Actions → **Secrets** 탭에서 `MM_WEBHOOK_URL`을 이름으로, 복사한 Webhook URL을 값으로 등록합니다.
 3. **멘션 매핑 등록**
-같은 화면의 **Variables** 탭에서 `MM_USER_MAP`을 등록합니다. 값은 GitHub 아이디와 Mattermost 아이디를 짝지은 JSON입니다. 매핑되지 않은 팀원은 GitHub 아이디만 표시되고 알림을 받지 않습니다.
+같은 **Secrets** 탭에서 `MM_USER_MAP`을 등록합니다. 값은 GitHub 아이디와 Mattermost 아이디를 짝지은 JSON입니다. 매핑되지 않은 팀원은 GitHub 아이디만 표시되고 알림을 받지 않습니다.
 4. **워크플로 파일 추가**
 [워크플로 파일](../../.github/workflows/mm-notify.yml)이 기본 브랜치인 `develop`에 있어야 합니다. Issue 이벤트 워크플로는 기본 브랜치에 있는 파일 기준으로 실행됩니다.
 
@@ -146,4 +146,4 @@ GitHub 저장소에서 Issue·PR·리뷰 이벤트가 발생하면 GitHub Action
 - **fork 저장소의 PR은 지원하지 않습니다.** fork에서 올라온 PR 이벤트에는 Secret이 전달되지 않아 알림이 전송되지 않습니다. 팀원은 같은 저장소에서 작업 브랜치를 생성해 PR을 작성합니다.
 - **라벨 해시태그 변환:** 라벨의 공백·하이픈 등은 `_`로 바뀝니다. 예: `good first issue` → `#good_first_issue`
 - **단체 멘션 방지:** Issue/PR 제목에 `@channel`, `@all` 등이 포함되어도 멘션이 동작하지 않도록 처리합니다.
-- **팀원 추가 시** `MM_USER_MAP` Variable에 GitHub 아이디와 Mattermost 아이디를 추가합니다. 워크플로 파일은 수정하지 않아도 됩니다.
+- **팀원 추가 시** `MM_USER_MAP` Secret에 GitHub 아이디와 Mattermost 아이디를 추가합니다. Secret 값은 다시 볼 수 없으므로 기존 팀원을 포함한 JSON 전체를 새로 입력합니다. 워크플로 파일은 수정하지 않아도 됩니다.

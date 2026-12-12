@@ -19,7 +19,7 @@ spring:
       mail.smtp.auth: true
       mail.smtp.starttls.enable: true
       mail.smtp.starttls.required: true
-      # 발송은 트랜잭션 안에서 한다. 세 시간 제한을 더해도 FE 요청 시간 제한(10초)보다 짧게 둔다
+      # 인증 코드 메일은 요청 안에서 보낸다(재설정 링크 메일은 authMailExecutor에서 보낸다). 세 시간 제한을 더해도 FE 요청 시간 제한(10초)보다 짧게 둔다
       mail.smtp.connectiontimeout: 3000
       mail.smtp.timeout: 3000
       mail.smtp.writetimeout: 3000
@@ -41,6 +41,21 @@ auth:
     client-secret: ${KAKAO_CLIENT_SECRET:}
     # 카카오 앱에 등록한 Redirect URI와 글자까지 같아야 한다. 브라우저가 보는 FE 주소를 쓴다(/api는 BE로 넘어간다)
     redirect-uri: ${KAKAO_REDIRECT_URI:http://localhost:5173/api/v1/auth/login/oauth2/code/kakao}
+    # 카카오 대표 어드민 키. 탈퇴 때 연결 끊기를 요청하고, 연결 끊기 알림의 인증 헤더와 비교한다.
+    # 비우면 연결 끊기는 요청하지 않고 실패로 기록하며(우리 쪽 삭제는 완료), 연결 끊기 알림은 모두 401로 거절한다
+    admin-key: ${KAKAO_ADMIN_KEY:}
   jwt:
     # Access 토큰 HS256 서명 키. 32바이트 이상. 환경변수로만 넣는다 (인증 설계 06 비밀 값 관리)
     secret: ${JWT_SECRET}
+
+etf:
+  share:
+    # 공유 링크 미리보기(OG)의 이미지·주소에 붙이는 FE 주소 (MVP-T09). 따로 주지 않으면 비밀번호 재설정 링크와 같은 FE 주소를 쓴다
+    base-url: ${SHARE_BASE_URL:${auth.password-reset.link-base-url}}
+  # ETF 임베딩 (ADR 0024). 키는 환경변수로만 넣는다. 비워 두면 서버는 뜨지만 임베딩 생성이 실패로 기록된다
+  embedding:
+    base-url: ${GMS_BASE_URL:}
+    model: ${EMBEDDING_MODEL:text-embedding-3-small}
+    # 모델이 돌려주는 벡터 차원. 모델을 바꾸면 함께 바꾼다
+    dimensions: ${EMBEDDING_DIMENSIONS:1536}
+    api-key: ${GMS_API_KEY:}

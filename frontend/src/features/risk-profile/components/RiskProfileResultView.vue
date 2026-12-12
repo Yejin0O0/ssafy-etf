@@ -10,6 +10,7 @@ import {
 } from '../profileTypeContent'
 import type { RiskProfileAxis, RiskProfileResult } from '../types'
 import { questionIllustration } from './questionIllustrations'
+import RiskProfileShareSection from './RiskProfileShareSection.vue'
 
 // 테스트 결과 (MVP-T05). 목업 「ETF 탐색 홈 · 미니멀」의 결과 화면을 따른다.
 // 순서: 유형 + 태그 → 축별 근거 → (후보 3개, 07) → (공유, 08·09) → 다시 하기 → 고지
@@ -71,7 +72,8 @@ const axesWithPicks = computed(() => axes.value.filter((axis) => Array.isArray(a
 </script>
 
 <template>
-  <div data-testid="result-page" class="flex flex-col">
+  <div data-testid="result-page" class="flex flex-col pb-16">
+    <!-- 아래 여백(pb-16): 화면 고정 [공유하기]가 맨 끝 고지를 가리지 않게 한다 -->
     <section
       aria-labelledby="result-type-name"
       class="mt-6 grid items-center gap-6 desktop:mt-10 desktop:grid-cols-2 desktop:gap-14"
@@ -233,7 +235,9 @@ const axesWithPicks = computed(() => axes.value.filter((axis) => Array.isArray(a
       </div>
     </section>
 
-    <!-- 유형 기반 후보 3개(MVP-L06 카드, 07)와 공유(MVP-T07·T08, 08·09)는 이 자리에 넣는다 -->
+    <!-- 유형 기반 후보 3개(MVP-L06 카드, 07)는 이 자리에 넣는다 -->
+
+    <RiskProfileShareSection :result="result" />
 
     <div class="mt-12 flex flex-wrap items-center gap-3.5 border-t border-line pt-7">
       <!-- 문항 버전이 바뀐 결과는 위 안내 상자의 [다시 하기]만 둔다 -->

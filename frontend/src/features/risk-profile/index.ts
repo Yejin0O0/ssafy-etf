@@ -1,20 +1,33 @@
 export { clearGuestResult, readGuestResult, saveGuestResult } from './guestResultStorage'
 export {
   findProfileTypeContent,
+  periodTag,
   RESULT_DISCLAIMER,
+  topicTag,
   type ProfileTypeContent,
 } from './profileTypeContent'
 export { AXIS_LABELS } from './axisLabels'
 export { rememberMemberSubmission, takeMemberSubmission } from './memberSubmissionMemory'
 export { pickResultSource, type ResultSource } from './resultSource'
 export { isNoResult, useMyRiskProfileResult } from './api/useMyRiskProfileResult'
+export { readSubmitEntry, type SubmitEntry } from './submitRequest'
+export {
+  buildSharePath,
+  readSharedResult,
+  toChannel,
+  type ShareChannel,
+  type SharedResult,
+} from './shareLink'
 export type {
   GuestRiskProfileResult,
   RiskProfileAxis,
+  RiskProfileEventRequest,
   RiskProfileMemberResult,
   RiskProfileResult,
   RiskProfileResultSubmitRequest,
 } from './types'
+export { recordRiskProfileEvent } from './api/riskProfileEvents'
+export { dropResultReached, handOffResultReached, reportResultReached } from './resultReached'
 export { useRiskProfileTest } from './composables/useRiskProfileTest'
 export { default as RiskProfileTestStart } from './components/RiskProfileTestStart.vue'
 export { default as RiskProfileQuestionScreen } from './components/RiskProfileQuestionScreen.vue'

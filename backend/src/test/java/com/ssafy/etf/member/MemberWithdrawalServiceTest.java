@@ -3,47 +3,41 @@ package com.ssafy.etf.member;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.BDDMockito.*;
 
+import java.util.Optional;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
-import com.ssafy.etf.global.exception.BusinessException;
+import com.ssafy.etf.auth.KakaoUnlinkClient;
 
 class MemberWithdrawalServiceTest {
-	private final MemberWithdrawalMapper mapper = mock(MemberWithdrawalMapper.class);
-	private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
-	private final MemberWithdrawalService service = new MemberWithdrawalService(mapper, encoder);
+	private final MemberDeletion deletion = mock(MemberDeletion.class);
+	private final KakaoUnlinkClient unlink = mock(KakaoUnlinkClient.class);
+	private final MemberWithdrawalService service = new MemberWithdrawalService(deletion, unlink);
 
 	@Test
-	@DisplayName("비밀번호가 맞지 않으면 삭제 쿼리를 실행하지 않는다")
-	void rejectsWrongPasswordWithoutDeleting() {
-		given(mapper.findEmailAccountForUpdate(1L)).willReturn(
-			new WithdrawalAccount("user@example.com", encoder.encode("secret123")));
-		assertThatThrownBy(() -> service.withdraw(1L, "wrong123"))
-			.isInstanceOf(BusinessException.class)
-			.extracting("errorCode").isEqualTo(MemberErrorCode.MEMBER_WITHDRAWAL_PASSWORD_MISMATCH);
-		then(mapper).should(never()).deleteMember(anyLong());
-		then(mapper).should(never()).deleteEmailVerification(anyString());
-		then(mapper).should(never()).deleteLoginFailure(anyString());
+	@DisplayName("카카오 회원은 국내 삭제가 끝난 뒤 카카오 연결 끊기를 요청한다")
+	void unlinksKakaoAfterDeletion() {
+		given(deletion.withdraw(2L, null)).willReturn(Optional.of("7400001"));
+		service.withdraw(2L, null);
+		var order = inOrder(deletion, unlink);
+		order.verify(deletion).withdraw(2L, null);
+		order.verify(unlink).unlink(2L, "7400001");
 	}
 
 	@Test
-	@DisplayName("이메일 계정이 없으면 삭제하지 않는다")
-	void rejectsNonEmailAccountWithoutDeleting() {
-		assertThatThrownBy(() -> service.withdraw(1L, "secret123"))
-			.isInstanceOf(BusinessException.class)
-			.extracting("errorCode").isEqualTo(MemberErrorCode.MEMBER_WITHDRAWAL_NOT_EMAIL_ACCOUNT);
-		then(mapper).should(never()).deleteMember(anyLong());
-	}
-
-	@Test
-	@DisplayName("비밀번호가 맞으면 이메일 보조 기록과 회원을 삭제한다")
-	void deletesEmailRecordsAndMemberAfterPasswordCheck() {
-		given(mapper.findEmailAccountForUpdate(1L)).willReturn(
-			new WithdrawalAccount("user@example.com", encoder.encode("secret123")));
+	@DisplayName("이메일 회원은 카카오 연결 끊기를 요청하지 않는다")
+	void doesNotUnlinkEmailMember() {
+		given(deletion.withdraw(1L, "secret123")).willReturn(Optional.empty());
 		service.withdraw(1L, "secret123");
-		then(mapper).should().deleteEmailVerification("user@example.com");
-		then(mapper).should().deleteLoginFailure("user@example.com");
-		then(mapper).should().deleteMember(1L);
+		then(unlink).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("국내 삭제가 실패하면 카카오 연결 끊기를 요청하지 않는다")
+	void doesNotUnlinkWhenDeletionFails() {
+		given(deletion.withdraw(2L, null)).willThrow(new IllegalStateException("db"));
+		assertThatThrownBy(() -> service.withdraw(2L, null)).isInstanceOf(IllegalStateException.class);
+		then(unlink).shouldHaveNoInteractions();
 	}
 }

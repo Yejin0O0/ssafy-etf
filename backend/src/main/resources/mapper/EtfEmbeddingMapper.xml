@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.etf.recommendation.EtfEmbeddingMapper">
+
+	<!-- 상장 ETF마다 현금·파생을 뺀 구성종목을 순위대로 읽는다. 구성종목이 없는 ETF도 한 행(holding_name NULL)으로 나온다 (MVP-L09) -->
+	<select id="findSources" resultType="com.ssafy.etf.recommendation.EtfEmbeddingSource">
+		SELECT e.ticker,
+		       e.index_name_krx,
+		       e.index_name_etfro,
+		       COALESCE(NULLIF(TRIM(h.name_ko), ''), h.name) AS holding_name
+		FROM etf e
+		LEFT JOIN etf_holding h ON h.ticker = e.ticker AND h.is_cash_or_derivative = FALSE
+		WHERE e.listing_status = 'LISTED'
+		ORDER BY e.ticker, h.holding_rank
+	</select>
+
+	<select id="findStates" resultType="com.ssafy.etf.recommendation.EtfEmbeddingState">
+		SELECT ticker, text_hash, model
+		FROM etf_embedding
+	</select>
+
+	<!-- 상장 여부로 거르지 않는다. 상장폐지된 관심 ETF도 마지막 임베딩으로 계산한다. 모델이 다른 벡터는 비교하지 않는다 (MVP-L04, ADR 0024) -->
+	<select id="findVectors" resultType="com.ssafy.etf.recommendation.EtfEmbeddingVectorRow">
+		SELECT ticker, vector
+		FROM etf_embedding
+		WHERE model = #{model}
+	</select>
+
+	<insert id="upsert">
+		INSERT INTO etf_embedding (ticker, vector, input_text, text_hash, model, created_at)
+		VALUES (#{ticker}, #{vector}, #{inputText}, #{textHash}, #{model}, #{createdAt}) AS incoming
+		ON DUPLICATE KEY UPDATE vector     = incoming.vector,
+		                        input_text = incoming.input_text,
+		                        text_hash  = incoming.text_hash,
+		                        model      = incoming.model,
+		                        created_at = incoming.created_at
+	</insert>
+</mapper>

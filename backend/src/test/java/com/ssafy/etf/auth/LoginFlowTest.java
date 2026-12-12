@@ -2,6 +2,7 @@ package com.ssafy.etf.auth;
 
 import static org.assertj.core.api.Assertions.*;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -21,11 +22,11 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.ssafy.etf.global.config.PasswordEncoderConfig;
 import com.ssafy.etf.global.exception.BusinessException;
 import com.ssafy.etf.member.Email;
 import com.ssafy.etf.member.MemberMapper;
@@ -216,6 +217,22 @@ class LoginFlowTest {
 		assertThat(loginFails(EMAIL, PASSWORD).getErrorCode()).isEqualTo(AuthErrorCode.AUTH_LOGIN_LOCKED);
 	}
 
+	@Test
+	@DisplayName("UTF-8 72바이트 비밀번호 뒤에 글자를 더한 비밀번호는 AUTH_LOGIN_FAILED로 세고, 원래 비밀번호로는 로그인된다")
+	void rejectsPasswordDifferingOnlyAfter72Bytes() {
+		String password = "a1" + "가".repeat(17) + "😀" + "bcd" + "c".repeat(12);
+		assertThat(password.getBytes(StandardCharsets.UTF_8)).hasSize(72);
+		insertEmailMember("투자자1", EMAIL, password);
+
+		for (String longer : new String[] {password + "x", password + "가", password + "😀"}) {
+			assertThat(loginFails(EMAIL, longer).getErrorCode()).isEqualTo(AuthErrorCode.AUTH_LOGIN_FAILED);
+		}
+		assertThat(new JdbcTemplate(dataSource).queryForObject(
+			"SELECT fail_count FROM login_failure WHERE email = ?", Integer.class, EMAIL)).isEqualTo(3);
+
+		assertThat(loginService.login(EMAIL, password).accessToken()).isNotBlank();
+	}
+
 	private void failTimes(String email, int times) {
 		for (int i = 0; i < times; i++) {
 			assertThat(loginFails(email, "wrong-password1!").getErrorCode()).isEqualTo(AuthErrorCode.AUTH_LOGIN_FAILED);
@@ -250,7 +267,7 @@ class LoginFlowTest {
 		/** 테스트를 빠르게 하려고 BCrypt 비용만 낮춘다 */
 		@Bean
 		PasswordEncoder passwordEncoder() {
-			return new BCryptPasswordEncoder(4);
+			return PasswordEncoderConfig.bcrypt(4);
 		}
 	}
 }

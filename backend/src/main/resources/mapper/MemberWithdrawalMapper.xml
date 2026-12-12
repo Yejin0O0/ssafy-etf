@@ -1,10 +1,24 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.ssafy.etf.member.MemberWithdrawalMapper">
-    <select id="findEmailAccountForUpdate" resultType="com.ssafy.etf.member.WithdrawalAccount">
-        SELECT la.email, la.password_hash
-        FROM member m JOIN local_account la ON la.member_id = m.id
+    <!-- 회원 행을 잠가 같은 회원의 동시 탈퇴를 한 번만 처리한다 -->
+    <select id="findAccountForUpdate" resultType="com.ssafy.etf.member.WithdrawalAccount">
+        SELECT la.email, la.password_hash, sa.provider_user_id AS kakao_user_id
+        FROM member m
+        LEFT JOIN local_account la ON la.member_id = m.id
+        LEFT JOIN social_account sa ON sa.member_id = m.id AND sa.provider = 'KAKAO'
         WHERE m.id = #{memberId}
+        FOR UPDATE
+    </select>
+    <!-- 카카오 연결 끊기 알림: 탈퇴(findAccountForUpdate)와 같은 회원 행만 잠근다. 잠금 순서를 맞춰 앱 안 탈퇴와 교착하지 않는다.
+         바깥 FOR UPDATE는 서브쿼리 행을 잠그지 않는다. 이미 지워진 회원이면 잠금 읽기가 빈 결과를 준다.
+         알림을 받은 뒤 연결된(다시 가입한) 계정은 고르지 않는다 -->
+    <select id="findKakaoMemberIdForUpdate" resultType="long">
+        SELECT m.id
+        FROM member m
+        WHERE m.id = (SELECT sa.member_id FROM social_account sa
+                      WHERE sa.provider = 'KAKAO' AND sa.provider_user_id = #{kakaoUserId}
+                        AND sa.created_at &lt;= #{linkedBefore})
         FOR UPDATE
     </select>
     <delete id="deleteEmailVerification">

@@ -32,12 +32,12 @@ erDiagram
     etf ||--o{ etf_rating : ""
     etf ||--o{ etf_rating_demo : ""
     etf |o--o{ post : "ETF 태그"
-    etf ||--o{ etf_price_daily : ""
+    etf ||--o{ etf_price_daily : "FK 없음"
     etf ||--o| etf_current_price : ""
     etf ||--o| etf_fee : ""
     etf ||--o{ etf_fee_change : ""
     etf ||--o{ etf_holding : ""
-    etf ||--o{ etf_holding_top10_snapshot : ""
+    etf ||--o{ etf_holding_top10_snapshot : "FK 없음"
     etf ||--o{ etf_distribution : ""
     etf ||--o| etf_risk_level : ""
     etf ||--o| etf_embedding : ""
@@ -70,7 +70,7 @@ erDiagram
 | --- | --- | --- |
 | `email_verification` | `email`(PK, 정규화한 값), `code_hash`, `previous_code_hash`(NULL 허용), `fail_count`, `sent_at`, `expires_at`, `verified_at`(NULL 허용), `proof_hash`(NULL 허용), `proof_expires_at`(NULL 허용), `proof_used_at`(NULL 허용) | 이메일마다 한 행. 다시 보내면 행을 덮어써 이전 코드가 바로 무효가 되고 `fail_count`도 0부터 센다. 바로 전 코드는 `previous_code_hash`에 남겨, 이전 메일의 코드를 넣으면 틀림(400)이 아니라 무효(410)로 답한다. 코드 10분, 재발송은 `sent_at`에서 1분 뒤부터, 5번 틀리면 무효. 맞으면 가입용 증표를 만든다(`proof_hash`, 30분). 가입이 성공한 트랜잭션에서 `proof_used_at`을 적고, 가입 요청의 이메일은 이 행의 `email`을 쓴다. 다시 보내면 증표 칼럼도 비워 이전 증표가 무효가 된다([auth.md](auth.md) 이메일 인증 증표) |
 | `login_failure` | `email`(PK, 정규화한 값), `fail_count`, `locked_until`(NULL 허용), `last_failed_at` | 회원과 잇지 않는다(가입하지 않은 이메일도 같게 센다, 가입 여부를 드러내지 않음). 5번 연속 실패하면 `locked_until` = 지금 + 10분. 로그인에 성공하거나 비밀번호를 재설정하면 행을 지운다 |
-| `password_reset_token` | `id`, `member_id`(FK → member), `token_hash`, `expires_at`, `used_at`(NULL 허용), `created_at` | `token_hash` UNIQUE. 30분 유효·1회용. 새 링크 메일 발송에 성공하면 그 회원의 이전 행을 지워 이전 링크를 무효로 만든다. 발송 실패 시 이전 행 삭제와 새 행 저장을 롤백해 이전 미사용 링크와 원래 만료 시각을 유지한다. 재요청 1분 간격은 `created_at`으로 본다. 이메일 계정이 없는 이메일은 행을 만들지 않는다. 탈퇴하면 함께 지운다(`ON DELETE CASCADE`) |
+| `password_reset_token` | `id`, `member_id`(FK → member), `token_hash`, `expires_at`, `used_at`(NULL 허용), `created_at` | `token_hash` UNIQUE. 30분 유효·1회용. 새 링크 메일 발송에 성공하면 그 회원의 이전 행을 지워 이전 링크를 무효로 만든다. 새 행은 메일 발송 전에 커밋하고, 발송이 실패하면 그 새 행만 지워 이전 미사용 링크와 원래 만료 시각을 유지한다. 재설정이 완료되면 그 회원의 아직 무효화되지 않은 모든 행에 `used_at`을 기록한다. 재요청 1분 간격은 `created_at`으로 본다. 이메일 계정이 없는 이메일은 행을 만들지 않는다. 탈퇴하면 함께 지운다(`ON DELETE CASCADE`) |
 
 - 코드·증표·재설정 링크는 원문 대신 해시를 저장한다(`refresh_token`과 같다).
 - 하루 한 번 정리한다. 만료된 지 하루가 지난 `email_verification`·`password_reset_token` 행과, 잠금이 풀리고 마지막 실패에서 하루가 지난 `login_failure` 행을 지운다.
@@ -151,7 +151,7 @@ erDiagram
 | `etf_risk_level` | `ticker`(PK), `risk_level`(1~6, NULL 허용), `volatility`, `calc_base_date`, `method`(표준/대체 기준), `weeks_used`, `missing_reason`(NULL 허용) | 수집이 끝난 뒤 계산해 덮어쓴다. 계산할 수 없으면 `risk_level`이 `null`이고 사유를 둔다([risk-level.md](risk-level.md)). 계산 작업이 실패하면 이전 값을 유지한다 |
 | `etf_embedding` | `ticker`(PK), `vector`(BLOB), `input_text`, `text_hash`, `model`, `created_at` | [ADR 0024](../adr/0024-embedding-mysql-in-memory-gms.md). 갱신에 실패하면 마지막 성공 벡터와 그때의 해시·모델·생성 시각을 유지한다. 상장폐지 뒤 재생성할 수 있게 `input_text`를 보존한다. 실패·생성 불가는 `batch_failed_item`에 남긴다 |
 
-- `etf`를 뺀 공개 테이블은 `ticker`로 `etf`를 가리킨다(FK, 삭제 동작 없음. `etf` 행은 지우지 않는다).
+- `etf`를 뺀 공개 테이블은 `ticker`로 `etf`를 가리킨다(FK, 삭제 동작 없음. `etf` 행은 지우지 않는다). 기준일별로 쌓는 `etf_price_daily`·`etf_holding_top10_snapshot`은 예외로 FK를 두지 않는다. 공개 전 신규 상장 종목의 행을 써야 하기 때문이다([ADR 0030](../adr/0030-published-data-split-hybrid.md) 2026-12-12 개정). 지금 V5에는 FK가 있고 `etf-data/04` 작업에서 없앤다.
 - 분류·상태 칼럼에 넣는 코드 값은 아래와 같다. `null`은 미확인이다. 코드의 enum 이름도 같게 둔다.
 
   | 칼럼 | 코드 값 |

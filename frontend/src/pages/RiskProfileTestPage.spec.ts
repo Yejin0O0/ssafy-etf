@@ -9,13 +9,23 @@ import {
   clearGuestResult,
   takeMemberSubmission,
   readGuestResult,
+  recordRiskProfileEvent,
   saveGuestResult,
   type GuestRiskProfileResult,
+  type RiskProfileEventRequest,
   type RiskProfileResultSubmitRequest,
 } from '@/features/risk-profile'
 import { ApiError, createAuthCanceledError, http, NetworkError } from '@/shared/api'
 import RiskProfileResultPage from './RiskProfileResultPage.vue'
 import RiskProfileTestPage from './RiskProfileTestPage.vue'
+
+// 지표 이벤트는 제출과 따로 본다. http.post 호출에 섞이지 않게 대신한다 (MVP-T11)
+vi.mock('@/features/risk-profile/api/riskProfileEvents', () => ({
+  recordRiskProfileEvent: vi.fn<(body: RiskProfileEventRequest) => Promise<void>>(() =>
+    Promise.resolve(),
+  ),
+}))
+const recorded = () => vi.mocked(recordRiskProfileEvent).mock.calls.map((c) => c[0])
 
 // 받은 순서가 문항 ID 순서와 다르게 섞여 온다 (MVP-T02)
 const ORDER = ['q04', 'q01', 'q07', 'q02', 'q05', 'q08', 'q03', 'q06', 'q09', 'q10', 'q11']
@@ -59,6 +69,7 @@ beforeEach(() => {
   queries = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 })
 afterEach(() => {
+  vi.mocked(recordRiskProfileEvent).mockClear()
   wrapper?.unmount()
   queries.clear()
   vi.unstubAllGlobals()
@@ -68,7 +79,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-async function mountPage(resultPage: Component = Blank) {
+async function mountPage(resultPage: Component = Blank, startPath = '/test') {
   router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -77,7 +88,7 @@ async function mountPage(resultPage: Component = Blank) {
       { path: '/:other(.*)*', component: Blank },
     ],
   })
-  await router.push('/test')
+  await router.push(startPath)
   wrapper = mount(defineComponent({ render: () => h(RouterView) }), {
     global: {
       plugins: [router, [VueQueryPlugin, { queryClient: queries }]],
@@ -329,6 +340,25 @@ describe('제출 (MVP-T04 보충)', () => {
       answers: ORDER.map((id) => ({ questionId: id, optionId: `${id}-1` })),
       entryPath: 'home',
     })
+  })
+
+  it('공유 화면에서 온 시작(?entry=share&ref=copy)은 진입 경로 share와 유입 채널 copy를 담는다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList(3) })
+    const post = vi.spyOn(http, 'post').mockResolvedValue({ data: GUEST_RESULT })
+    await mountPage(Blank, '/test?entry=share&ref=copy')
+    await runTest()
+
+    expect(bodies(post)[0]).toMatchObject({ entryPath: 'share', channel: 'copy' })
+  })
+
+  it('공유 화면에서 왔는데 ref가 모르는 값이면 진입 경로 share에 유입 채널은 없다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList(3) })
+    const post = vi.spyOn(http, 'post').mockResolvedValue({ data: GUEST_RESULT })
+    await mountPage(Blank, '/test?entry=share&ref=kakao')
+    await runTest()
+
+    expect(bodies(post)[0]!.entryPath).toBe('share')
+    expect(bodies(post)[0]).not.toHaveProperty('channel')
   })
 
   it('11문항에 모두 답하기 전에는 제출되지 않는다', async () => {
@@ -613,5 +643,86 @@ describe('제출과 화면 이탈·로그인 복원', () => {
     restored()
     await flushPromises()
     expect(post).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('지표 이벤트 (MVP-T11)', () => {
+  it('[시작하기]를 누를 때마다 새 시도 ID와 진입 경로 home으로 테스트 시작을 남긴다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    const post = vi.spyOn(http, 'post').mockResolvedValue({ data: GUEST_RESULT })
+    await mountPage()
+    await runTest()
+    await router.push('/test')
+    await flushPromises()
+    await clickStart()
+
+    const starts = recorded().filter((e) => e.eventType === 'test_start')
+    expect(starts).toEqual([
+      { eventType: 'test_start', attemptId: bodies(post)[0]!.attemptId, entryPath: 'home' },
+      { eventType: 'test_start', attemptId: expect.any(String), entryPath: 'home' },
+    ])
+    expect(starts[1]!.attemptId).not.toBe(starts[0]!.attemptId)
+  })
+
+  it('테스트 시작 기록이 끝나지 않아도 문항 화면으로 넘어간다', async () => {
+    vi.mocked(recordRiskProfileEvent).mockReturnValueOnce(new Promise(() => {}))
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    await mountPage()
+
+    await clickStart()
+
+    expect(questionText()).toBe('테스트 문항 q04')
+  })
+
+  it('제출 뒤 결과 화면으로 이동하면 그 시도의 결과 도달을 한 번 남긴다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    const post = vi.spyOn(http, 'post').mockResolvedValue({ data: GUEST_RESULT })
+    await mountPage(RiskProfileResultPage)
+    await runTest()
+
+    expect(router.currentRoute.value.fullPath).toBe('/test/result')
+    expect(recorded().filter((e) => e.eventType === 'result_reached')).toEqual([
+      { eventType: 'result_reached', attemptId: bodies(post)[0]!.attemptId },
+    ])
+  })
+
+  it('회원 결과로 가는 사이 로그아웃되어 결과 없이 시작 화면으로 돌아가면 결과 도달을 남기지 않는다', async () => {
+    useAuthStore().setAccessToken('test-access')
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    vi.spyOn(http, 'post').mockResolvedValue({ data: MEMBER_RESULT })
+    await mountPage(RiskProfileResultPage)
+    router.beforeEach((to) => {
+      if (to.path === '/test/result') useAuthStore().logout()
+    })
+    await runTest()
+
+    expect(router.currentRoute.value.path).toBe('/test')
+    expect(recorded().filter((e) => e.eventType === 'result_reached')).toEqual([])
+  })
+
+  it('결과 화면으로 이동하지 못하면 결과 도달을 남기지 않는다', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    vi.spyOn(http, 'post').mockResolvedValue({ data: GUEST_RESULT })
+    await mountPage()
+    router.beforeEach((to) => to.path !== '/test/result')
+    await runTest()
+
+    expect(router.currentRoute.value.fullPath).toBe('/test')
+    expect(recorded().filter((e) => e.eventType === 'result_reached')).toEqual([])
+  })
+
+  it('결과 페이지를 바로 열거나 다시 열면(새로고침·다시 보기) 결과 도달을 남기지 않는다', async () => {
+    saveGuestResult(GUEST_RESULT as GuestRiskProfileResult)
+    await mountPage(RiskProfileResultPage)
+
+    await router.push('/test/result')
+    await flushPromises()
+    await router.push('/')
+    await router.push('/test/result')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="result-type-name"]').text()).toBe('차곡차곡 수집가')
+    expect(recorded()).toEqual([])
   })
 })

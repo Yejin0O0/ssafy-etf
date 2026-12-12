@@ -3,12 +3,14 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { http, ApiError, configureAuth, NetworkError } from '@/shared/api'
+import { http, ApiError, configureAuth, NetworkError, syncQueriesWithAuth } from '@/shared/api'
 import { useAuthStore } from '@/features/auth'
+import { useToast } from '@/shared/composables/useToast'
 import MyInfoPage from './MyInfoPage.vue'
 let wrapper: VueWrapper
 let queries: QueryClient
 let router: ReturnType<typeof createRouter>
+let stopSync: () => void
 const EMAIL_MEMBER = {
   memberId: 7,
   nickname: '테스트회원',
@@ -21,12 +23,20 @@ const KAKAO_MEMBER = { ...EMAIL_MEMBER, loginType: 'KAKAO', email: null }
 beforeEach(() => {
   setActivePinia(createPinia())
   queries = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  // 앱(main.ts)처럼 인증 세대가 바뀌면 이전 인증의 캐시를 정리한다
+  const auth = useAuthStore()
+  stopSync = syncQueriesWithAuth(queries, {
+    generation: () => auth.generation,
+    isLoggedIn: () => auth.isLoggedIn,
+  })
 })
 const adapter = http.defaults.adapter
 afterEach(() => {
+  stopSync()
   configureAuth(null)
   http.defaults.adapter = adapter
   wrapper?.unmount()
+  useToast().clear()
   queries.clear()
   vi.restoreAllMocks()
 })
@@ -151,14 +161,25 @@ it('로그아웃 중 세션이 바뀌어 이동 없이 끝나고 비회원으로
   expect(wrapper.text()).toContain('로그인이 필요해요')
   expect(wrapper.find('a[href="/login?returnTo=%2Fme"]').exists()).toBe(true)
 })
-it('카카오 회원에게 이메일 탈퇴 버튼을 보여주지 않는다', async () => {
+it('카카오 회원도 확인 버튼으로 탈퇴하고 메인 화면으로 간다', async () => {
   useAuthStore().setAccessToken('access')
-  vi.spyOn(http, 'get').mockResolvedValue({
-    data: KAKAO_MEMBER,
-  })
+  vi.spyOn(http, 'get').mockResolvedValue({ data: KAKAO_MEMBER })
+  const remove = vi.spyOn(http, 'delete').mockResolvedValue({ status: 204 })
   await render()
-  expect(wrapper.text()).toContain('카카오 계정 탈퇴는 준비 중')
-  expect(wrapper.text()).not.toContain('탈퇴 안내 확인')
+  expect(wrapper.text()).not.toContain('준비 중')
+  await wrapper
+    .findAll('button')
+    .find((button) => button.text() === '탈퇴 안내 확인')!
+    .trigger('click')
+  await flushPromises()
+  expect(document.querySelector('input')).toBeNull()
+  document
+    .querySelector('form')!
+    .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+  await flushPromises()
+  expect(remove).toHaveBeenCalledTimes(1)
+  expect(useAuthStore().isLoggedIn).toBe(false)
+  expect(router.currentRoute.value.path).toBe('/')
 })
 it('조회 실패 시 재시도를 제공한다', async () => {
   useAuthStore().setAccessToken('access')
@@ -180,11 +201,12 @@ it('내 정보 조회가 실패해도 로그아웃할 수 있다', async () => {
   expect(post).toHaveBeenCalledWith('/api/v1/auth/logout', undefined, { skipAuthRefresh: true })
   expect(router.currentRoute.value.path).toBe('/')
 })
-it('탈퇴 성공 후 개인정보를 숨기고 완료 화면을 유지한다', async () => {
+it('탈퇴 성공 후 개인정보를 숨기고 완료 안내와 함께 메인 화면으로 간다', async () => {
   useAuthStore().setAccessToken('access')
   vi.spyOn(http, 'get').mockResolvedValue({ data: EMAIL_MEMBER })
   vi.spyOn(http, 'delete').mockResolvedValue({ status: 204 })
   await render()
+  const replace = vi.spyOn(router, 'replace')
   await wrapper
     .findAll('button')
     .find((button) => button.text() === '탈퇴 안내 확인')!
@@ -198,9 +220,24 @@ it('탈퇴 성공 후 개인정보를 숨기고 완료 화면을 유지한다', 
     .querySelector('form')!
     .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
   await flushPromises()
-  expect(wrapper.text()).toContain('탈퇴가 완료됐어요')
   expect(wrapper.text()).not.toContain('test@example.com')
   expect(useAuthStore().isLoggedIn).toBe(false)
+  expect(router.currentRoute.value.path).toBe('/')
+  expect(useToast().toasts.value.map((toast) => toast.message)).toContain(
+    '탈퇴가 완료됐어요. 그동안 함께해 주셔서 감사해요.',
+  )
+  // 내 정보 화면을 기록에서 바꿔 뒤로 가기로 돌아오지 않는다
+  expect(replace).toHaveBeenCalledWith('/')
+})
+it('메인 화면으로 가는 동안 로그인 안내 대신 탈퇴 완료를 보여준다', async () => {
+  useAuthStore().setAccessToken('access')
+  vi.spyOn(http, 'get').mockResolvedValue({ data: EMAIL_MEMBER })
+  vi.spyOn(http, 'delete').mockResolvedValue({ status: 204 })
+  await render()
+  vi.spyOn(router, 'replace').mockReturnValue(new Promise(() => {}))
+  await withdraw()
+  expect(wrapper.text()).toContain('탈퇴가 완료됐어요')
+  expect(wrapper.text()).not.toContain('로그인이 필요해요')
 })
 it('탈퇴 중 재발급이 AUTH_REFRESH_INVALID로 실패하면 로그아웃하고 로그인 안내를 보여준다', async () => {
   const auth = useAuthStore()
@@ -217,7 +254,10 @@ it('탈퇴 중 재발급이 AUTH_REFRESH_INVALID로 실패하면 로그아웃하
   expect(wrapper.text()).toContain('로그인이 필요해요')
   expect(wrapper.text()).not.toContain('탈퇴가 완료됐어요')
   expect(wrapper.text()).not.toContain('test@example.com')
-  expect(queries.getQueriesData({ queryKey: ['my-info'] })).toHaveLength(0)
+  // 세대 감시가 화면이 보던 조회는 비우고(reset) 나머지는 지운다. 내 정보 데이터가 남지 않아야 한다
+  expect(
+    queries.getQueriesData({ queryKey: ['my-info'] }).map(([, data]) => data),
+  ).not.toContainEqual(expect.anything())
 })
 it('탈퇴 응답이 타임아웃됐는데 다시 조회가 AUTH_TOKEN_INVALID면 내 정보를 지우고 로그인 안내를 보여준다', async () => {
   // 실제 공통 인증 처리가 조회 응답에서 먼저 로그인을 정리하는 순서로 확인한다
@@ -243,7 +283,10 @@ it('탈퇴 응답이 타임아웃됐는데 다시 조회가 AUTH_TOKEN_INVALID�
   expect(wrapper.text()).toContain('로그인이 필요해요')
   expect(wrapper.text()).not.toContain('탈퇴가 완료됐어요')
   expect(wrapper.text()).not.toContain('test@example.com')
-  expect(queries.getQueriesData({ queryKey: ['my-info'] })).toHaveLength(0)
+  // 세대 감시가 화면이 보던 조회는 비우고(reset) 나머지는 지운다. 내 정보 데이터가 남지 않아야 한다
+  expect(
+    queries.getQueriesData({ queryKey: ['my-info'] }).map(([, data]) => data),
+  ).not.toContainEqual(expect.anything())
 })
 it('탈퇴 응답이 타임아웃됐는데 다시 조회가 MEMBER_NOT_FOUND면 탈퇴 완료를 보여준다', async () => {
   useAuthStore().setAccessToken('access')
