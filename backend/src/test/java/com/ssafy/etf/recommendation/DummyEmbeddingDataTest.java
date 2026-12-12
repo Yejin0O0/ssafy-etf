@@ -28,7 +28,7 @@ import com.ssafy.etf.support.DbTest;
  */
 @DbTest
 class DummyEmbeddingDataTest {
-	private static final String MODEL = "text-embedding-3-small";
+	private static final String MODEL = DummyEmbeddingInputs.MODEL;
 	private static final int DIMENSIONS = 1536;
 	private static final long MEMBER_ID = 1L;
 

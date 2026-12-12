@@ -181,7 +181,7 @@ $env:SPRING_PROFILES_ACTIVE="dummy"; .\mvnw.cmd spring-boot:run
 - `backend/dummy-data/`의 `R__*.sql`만 고친다. 파일이 바뀌면 다음 실행 때 Flyway가 다시 적용한다.
 - 다시 적용돼도 겹치지 않게 `INSERT ... ON DUPLICATE KEY UPDATE`로 쓴다. 다른 테이블이 가리키지 않는 행은 더미 행만 지우고 다시 넣어도 된다(예: `R__etf.sql`의 시세·구성종목). 실제 KRX·ETFro 값과 실제 종목명·종목코드는 쓰지 않는다.
 - 더미 ETF(`R__etf.sql`)는 종목코드를 `D`와 숫자 5자리로 쓴다(실제 종목코드는 숫자로 시작한다). 공개 기준일은 2026-12-07이고, 화면 경우별 종목은 파일 첫머리 주석에 있다. `DummyEtfDataTest`가 분류 규칙과 필요한 경우를 확인한다.
-- 더미 ETF 구성종목은 테마별(반도체, 2차전지, 배당 등)로 다르다. 더미 임베딩(`R__etf_embedding.sql`)은 손으로 고치지 않고, 테스트 폴더의 `DummyEmbeddingSqlGenerator`가 GMS로 만든다. 더미 구성종목이나 기초지수명을 바꾸면 `DummyEmbeddingDataTest`가 실패하므로, GMS 키가 있는 사람이 `TEST_DB=local ./mvnw test -Dtest=DummyEmbeddingSqlGenerator -Dsurefire.failIfNoSpecifiedTests=false`로 다시 만든다. D00029·D00030은 관심 ETF 반영 대기·후보 제외를 확인하려고 임베딩을 비워 둔다.
+- 더미 ETF 구성종목은 테마별(반도체, 2차전지, 배당 등)로 다르다. 더미 임베딩(`R__etf_embedding.sql`)은 손으로 고치지 않고, 테스트 폴더의 `DummyEmbeddingSqlGenerator`가 GMS로 만든다. 더미 구성종목이나 기초지수명을 바꾸면 `DummyEmbeddingDataTest`가 실패하므로, GMS 키가 있는 사람이 `DUMMY_EMBEDDING_GENERATE=true TEST_DB=local ./mvnw test -Dtest=DummyEmbeddingSqlGenerator -Dsurefire.failIfNoSpecifiedTests=false`로 다시 만든다. D00029·D00030은 관심 ETF 반영 대기·후보 제외를 확인하려고 임베딩을 비워 둔다.
 - 스키마(테이블)는 더미 폴더에 쓰지 않는다. 운영과 같은 `src/main/resources/db/migration/`에 V 마이그레이션으로 쓴다.
 
 ### 더미 DB 지우기

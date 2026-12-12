@@ -23,6 +23,9 @@ final class DummyEmbeddingInputs {
 	static final Path ETF_SCRIPT = Path.of("dummy-data", "R__etf.sql");
 	static final Path EMBEDDING_SCRIPT = Path.of("dummy-data", "R__etf_embedding.sql");
 
+	/** 더미 임베딩 모델. 설정 기본값과 같다 */
+	static final String MODEL = "text-embedding-3-small";
+
 	/** 관심 ETF 반영 대기와 후보 제외를 화면에서 확인하려고 임베딩을 일부러 비워 두는 더미 ETF */
 	static final Set<String> WITHOUT_EMBEDDING = Set.of("D00029", "D00030");
 

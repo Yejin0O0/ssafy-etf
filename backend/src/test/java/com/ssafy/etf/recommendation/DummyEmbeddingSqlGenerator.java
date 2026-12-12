@@ -14,6 +14,7 @@ import javax.sql.DataSource;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.core.env.Environment;
@@ -23,16 +24,18 @@ import com.ssafy.etf.support.DbTest;
 
 /**
  * 더미 ETF 임베딩 SQL(dummy-data/R__etf_embedding.sql)을 GMS로 만든다 (Issue #177, ADR 0024). 평소 테스트에는 들지 않는다(이름이
- * {@code *Test}가 아니다). 더미 구성종목·기초지수명을 바꿨을 때만 키가 있는 사람이 직접 돌린다.
+ * {@code *Test}가 아니고, {@code DUMMY_EMBEDDING_GENERATE=true}일 때만 돈다). 더미 구성종목·기초지수명을 바꿨을 때만 키가 있는 사람이 직접 돌린다.
  *
  * <pre>
  * # backend/에서. GMS_BASE_URL·GMS_API_KEY는 backend/.env 또는 환경변수로 준다
- * TEST_DB=local ./mvnw test -Dtest=DummyEmbeddingSqlGenerator -Dsurefire.failIfNoSpecifiedTests=false
+ * DUMMY_EMBEDDING_GENERATE=true TEST_DB=local \
+ *   ./mvnw test -Dtest=DummyEmbeddingSqlGenerator -Dsurefire.failIfNoSpecifiedTests=false
  * </pre>
  *
  * 더미 스크립트를 테스트 트랜잭션 안에서 실행해 입력 텍스트를 만들고 롤백한다. GMS에는 지어낸 기초지수명과 구성종목명만 보낸다. 키는 파일·로그에 남기지 않는다.
  */
 @DbTest
+@EnabledIfEnvironmentVariable(named = "DUMMY_EMBEDDING_GENERATE", matches = "true")
 class DummyEmbeddingSqlGenerator {
 	/** 공개 기준일(2026-12-07) 공개 뒤 */
 	private static final String CREATED_AT = "2026-12-07 05:00:00";
@@ -50,6 +53,8 @@ class DummyEmbeddingSqlGenerator {
 		texts.keySet().removeAll(DummyEmbeddingInputs.WITHOUT_EMBEDDING);
 		EtfEmbeddingProperties properties = Binder.get(environment)
 			.bindOrCreate("etf.embedding", EtfEmbeddingProperties.class);
+		// dummy 프로필은 기본 모델의 임베딩만 읽는다
+		assertThat(properties.model()).as("EMBEDDING_MODEL").isEqualTo(DummyEmbeddingInputs.MODEL);
 		EmbeddingClient client = new GmsEmbeddingClient(properties);
 
 		List<String> rows = new ArrayList<>();
