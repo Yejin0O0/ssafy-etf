@@ -77,7 +77,7 @@
 - 한마디는 한 줄, 설명은 2~3문장이다. 한마디는 투자 스타일을 한 줄로 묘사하고 ETF 성격을 넣지 않는다.
 - 설명의 마지막 문장은 그 유형이 살펴볼 ETF의 성격이다. 세 축 판정값마다 같은 말을 쓴다(MVP-L03 일치 조건을 풀어 쓴 말): S '출렁임이 작은 편', D '출렁임이 큰 것까지', M '대표지수 ETF', T '테마 ETF', I '분배금을 달마다 또는 석 달마다 나눠 주는', G '분배금을 다시 투자하거나 드물게 나눠 주는'. 종목명·종목코드는 쓰지 않고, 상품 후보는 결과 페이지의 후보 3개(MVP-L06)가 맡는다.
 - 이미지는 결과 화면과 공유 이미지·OG 미리보기(MVP-T07·T08)에 쓴다. 없으면 나중에 채운다.
-- 결과 화면은 유형 이름·한마디·설명을 FE(`features/risk-profile/profileTypeContent.ts`)에서 유형 코드로 찾는다. 공유 링크 미리보기(OG)는 BE(`backend/src/main/resources/riskprofile/profile-types.json`)의 유형 이름을 쓴다. 이 표를 고치면 같은 PR에서 두 파일을 함께 맞춘다. 한마디·설명이 '미정'이면 화면은 그 줄을 숨긴다.
+- 결과 화면은 유형 이름·한마디·설명을 FE(`features/risk-profile/profileTypeContent.ts`)에서 유형 코드로 찾는다. 공유 링크 미리보기(OG)는 BE(`backend/src/main/resources/riskprofile/profile-types.json`)의 유형 이름과 한마디(OG 설명)를 쓴다. 이 표를 고치면 같은 PR에서 두 파일을 함께 맞춘다. 한마디·설명이 '미정'이면 화면은 그 줄을 숨긴다.
 
 ### 3-1. 결과 화면 고지
 
