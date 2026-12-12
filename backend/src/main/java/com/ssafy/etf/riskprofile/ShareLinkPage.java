@@ -34,7 +34,7 @@ class ShareLinkPage {
 		return types.find(code)
 			.map(type -> {
 				String suffix = code + allowedQuery(period, topic, ref);
-				return page(titleOf(type.name()), type.name() + "의 투자 스타일을 확인해 보세요.",
+				return page(titleOf(type.name()), descriptionOf(type),
 					imageOf(type), "/share/" + suffix, "/test/shared/" + suffix);
 			})
 			.orElseGet(() -> page(DEFAULT_TITLE, DEFAULT_DESCRIPTION, DEFAULT_IMAGE, START, START));
@@ -52,6 +52,11 @@ class ShareLinkPage {
 		if (value != null && known.contains(value)) {
 			query.add(name + "=" + value);
 		}
+	}
+
+	// 미리보기 설명은 유형 한마디다(MVP-T09). 한마디가 정해지지 않은(null·빈 문자열) 유형은 이름으로 만든 문장을 쓴다
+	private static String descriptionOf(RiskProfileTypes.Type type) {
+		return type.tagline() == null || type.tagline().isBlank() ? type.name() + "의 투자 스타일을 확인해 보세요." : type.tagline();
 	}
 
 	private static String imageOf(RiskProfileTypes.Type type) {

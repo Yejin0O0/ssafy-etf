@@ -9,6 +9,7 @@ import {
   type Router,
 } from 'vue-router'
 import {
+  findProfileTypeContent,
   recordRiskProfileEvent,
   SHARE_PREVIEW_STATE,
   type RiskProfileEventRequest,
@@ -69,6 +70,16 @@ describe('공유 화면 (MVP-T09)', () => {
     expect(wrapper.find('[data-testid="result-reasons"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="result-axis-card"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="result-share"]').exists()).toBe(false)
+  })
+
+  it('결과 페이지와 같은 한마디·설명(ETF 성격 안내)이 나오고, ETF 상품 카드나 상세 링크는 없다', async () => {
+    await openAt('/test/shared/D-T-G?period=gt3y&topic=semiconductor&ref=copy')
+    const content = findProfileTypeContent('D-T-G')!
+
+    expect(text('shared-tagline')).toBe(content.tagline)
+    expect(text('shared-description')).toBe(content.description)
+    expect(wrapper.findAll('a[href^="/etf/"]')).toHaveLength(0)
+    expect(wrapper.text()).not.toMatch(/\d{6}/)
   })
 
   it('period가 모르는 값이면 투자 기간 태그만 빠지고 나머지는 그대로다', async () => {

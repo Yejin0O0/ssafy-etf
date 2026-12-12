@@ -9,10 +9,10 @@ import java.util.Optional;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 유형 코드별 이름과 링크 미리보기 이미지 (MVP-T09). 원본은 {@code docs/design/risk-profile-content.md} 3절이고
+ * 유형 코드별 이름·한마디와 링크 미리보기 이미지 (MVP-T09). 원본은 {@code docs/design/risk-profile-content.md} 3절이고
  * {@code riskprofile/profile-types.json}은 그 표를 옮긴 것이다. FE {@code profileTypeContent.ts}와 함께 맞춘다.
  *
- * @param types 유형 코드(예: S-M-I) → 이름과 이미지
+ * @param types 유형 코드(예: S-M-I) → 이름·한마디와 이미지
  */
 public record RiskProfileTypes(Map<String, Type> types) {
 
@@ -41,8 +41,9 @@ public record RiskProfileTypes(Map<String, Type> types) {
 
 	/**
 	 * @param name 유형 이름
+	 * @param tagline 유형 한마디. 링크 미리보기 설명(og:description)에 쓴다. 아직 정해지지 않았으면 null
 	 * @param ogImage FE가 내주는 미리보기 이미지 경로(예: /og/S-M-I.png). 아직 없으면 null이고 기본 이미지를 쓴다
 	 */
-	public record Type(String name, String ogImage) {
+	public record Type(String name, String tagline, String ogImage) {
 	}
 }
