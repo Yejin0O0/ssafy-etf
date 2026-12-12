@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { findProfileTypeContent } from './profileTypeContent'
 import {
   SHARE_IMAGE_HEIGHT,
   SHARE_IMAGE_WIDTH,
+  renderShareImage,
   shareImageFileName,
   shareImageLayout,
 } from './shareImage'
@@ -62,4 +63,52 @@ describe('8유형 모두 이미지가 있다 (MVP-T07)', () => {
     expect(texts(code)).toContain(content.name)
     expect(texts(code)).toContain(HOST)
   })
+})
+
+it('세로로 긴 유형 그림도 원본 비율로 그릴 영역의 중앙에 놓는다', async () => {
+  const image = {
+    naturalWidth: 1024,
+    naturalHeight: 935,
+    onload: undefined as (() => void) | undefined,
+    set src(_src: string) {
+      this.onload?.()
+    },
+  }
+  const drawImage =
+    vi.fn<(image: unknown, x: number, y: number, width: number, height: number) => void>()
+  const context = {
+    drawImage,
+    fillRect: () => {},
+    fillText: () => {},
+    measureText: () => ({ width: 0 }),
+  }
+  vi.stubGlobal(
+    'Image',
+    class {
+      constructor() {
+        return image
+      }
+    },
+  )
+  const getContext = vi
+    .spyOn(HTMLCanvasElement.prototype, 'getContext')
+    .mockReturnValue(context as unknown as CanvasRenderingContext2D)
+  const toBlob = vi
+    .spyOn(HTMLCanvasElement.prototype, 'toBlob')
+    .mockImplementation((callback) => callback(new Blob([], { type: 'image/png' })))
+  try {
+    await renderShareImage('D-M-G', HOST)
+
+    expect(drawImage).toHaveBeenCalledExactlyOnceWith(
+      image,
+      expect.closeTo(215.82, 2),
+      500,
+      expect.closeTo(648.35, 2),
+      592,
+    )
+  } finally {
+    toBlob.mockRestore()
+    getContext.mockRestore()
+    vi.unstubAllGlobals()
+  }
 })

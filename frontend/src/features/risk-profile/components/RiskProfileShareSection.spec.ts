@@ -181,7 +181,8 @@ describe('결과 링크 공유 (MVP-T08)', () => {
 })
 
 describe('결과 이미지 공유 (MVP-T07)', () => {
-  const SAVED = '이미지를 저장했어요. 인스타 스토리에 올려 보세요'
+  const DOWNLOAD_REQUESTED =
+    '다운로드를 요청했어요. 파일이 보이면 인스타 스토리에 올려 보세요. 없으면 이미지 공유를 다시 눌러 주세요.'
 
   // 저장은 다운로드 링크 클릭이다. 누른 링크의 파일 이름을 모은다
   function spyDownload() {
@@ -254,7 +255,7 @@ describe('결과 이미지 공유 (MVP-T07)', () => {
 
     expect(share).not.toHaveBeenCalled()
     expect(downloads).toEqual(['S-T-I.png'])
-    expect(toastMessages()).toEqual([SAVED])
+    expect(toastMessages()).toEqual([DOWNLOAD_REQUESTED])
   })
 
   it('canShare가 없는 브라우저도 저장하고 안내한다', async () => {
@@ -265,7 +266,7 @@ describe('결과 이미지 공유 (MVP-T07)', () => {
     await clickImageShare()
 
     expect(downloads).toEqual(['S-T-I.png'])
-    expect(toastMessages()).toEqual([SAVED])
+    expect(toastMessages()).toEqual([DOWNLOAD_REQUESTED])
   })
 
   it('공유창이 다른 이유로 실패하면(NotAllowedError) 저장으로 넘어간다', async () => {
@@ -281,7 +282,51 @@ describe('결과 이미지 공유 (MVP-T07)', () => {
     await clickImageShare()
 
     expect(downloads).toEqual(['S-T-I.png'])
-    expect(toastMessages()).toEqual([SAVED])
+    expect(toastMessages()).toEqual([DOWNLOAD_REQUESTED])
+  })
+
+  it.each(['결과가 바뀌면', '화면을 떠나면'])(
+    'PNG 생성 중 %s 이전 결과를 공유하거나 저장하지 않는다',
+    async (event) => {
+      let finishImage!: (blob: Blob) => void
+      vi.mocked(renderShareImage).mockImplementationOnce(
+        () => new Promise<Blob>((resolve) => (finishImage = resolve)),
+      )
+      const share = vi.fn<(data: ShareData) => Promise<void>>().mockResolvedValue()
+      const canShare = vi.fn<(data: ShareData) => boolean>(() => false)
+      stubFileShare(share, canShare)
+      const downloads = spyDownload()
+      mountSection()
+
+      await clickImageShare()
+      if (event === '화면을 떠나면') wrapper.unmount()
+      else await wrapper.setProps({ result: { ...RESULT, profileType: 'D-M-I' } })
+      finishImage(new Blob(['png'], { type: 'image/png' }))
+      await flushPromises()
+
+      expect(canShare).not.toHaveBeenCalled()
+      expect(share).not.toHaveBeenCalled()
+      expect(downloads).toEqual([])
+      expect(toastMessages()).toEqual([])
+    },
+  )
+
+  it('이전 결과의 공유창이 실패해도 결과 교체 뒤에는 저장하지 않는다', async () => {
+    let failShare!: (error: Error) => void
+    const share = vi.fn<(data: ShareData) => Promise<void>>(
+      () => new Promise<void>((_, reject) => (failShare = reject)),
+    )
+    stubFileShare(share)
+    const downloads = spyDownload()
+    mountSection()
+
+    await clickImageShare()
+    await wrapper.setProps({ result: { ...RESULT, profileType: 'D-M-I' } })
+    failShare(new DOMException('막힘', 'NotAllowedError'))
+    await flushPromises()
+
+    expect(downloads).toEqual([])
+    expect(toastMessages()).toEqual([])
   })
 
   it('이미지를 만들지 못하면 다시 해 보라고 알린다', async () => {

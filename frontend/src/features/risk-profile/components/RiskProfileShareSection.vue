@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import { useToast } from '@/shared/composables/useToast'
@@ -84,7 +84,9 @@ function saveImage(file: File) {
   link.click()
   // 바로 해제하면 저장이 취소되는 브라우저가 있어 조금 뒤에 해제한다
   setTimeout(() => URL.revokeObjectURL(url), 1000)
-  toast.show('이미지를 저장했어요. 인스타 스토리에 올려 보세요')
+  toast.show(
+    '다운로드를 요청했어요. 파일이 보이면 인스타 스토리에 올려 보세요. 없으면 이미지 공유를 다시 눌러 주세요.',
+  )
 }
 
 // 공유창은 클릭 직후(사용자 활성화 안)에 열어야 해서, 버튼을 누르기 시작하거나(pointerdown) 포커스하면 미리 그려 둔다.
@@ -109,26 +111,43 @@ function warmImage() {
 
 // 공유창이 열려 있는 동안 다시 누르면 두 번째 share()가 실패해 저장으로 넘어가므로, 끝날 때까지 무시한다
 let sharing = false
+let resultVersion = 0
+function invalidateImageShare() {
+  resultVersion += 1
+}
+watch(
+  () => [
+    props.result,
+    props.result.profileType,
+    props.result.investmentPeriod,
+    props.result.interestTopic,
+  ],
+  invalidateImageShare,
+  { flush: 'sync' },
+)
+onBeforeUnmount(invalidateImageShare)
 
 async function shareImage() {
   if (sharing) return
   sharing = true
   try {
-    await shareOrSaveImage()
+    await shareOrSaveImage(resultVersion)
   } finally {
     sharing = false
   }
 }
 
-async function shareOrSaveImage() {
+async function shareOrSaveImage(version: number) {
   let file: File
   try {
     file = await prepareImage()
   } catch (error) {
+    if (version !== resultVersion) return
     console.error(error)
     toast.show('이미지를 만들지 못했어요. 다시 해 주세요')
     return
   }
+  if (version !== resultVersion) return
   if (typeof navigator.canShare !== 'function' || !navigator.canShare({ files: [file] })) {
     saveImage(file)
     return
@@ -136,6 +155,7 @@ async function shareOrSaveImage() {
   try {
     await navigator.share({ files: [file] })
   } catch (error) {
+    if (version !== resultVersion) return
     // 사용자가 공유창을 닫은 것(AbortError)은 그대로 둔다
     if (error instanceof DOMException && error.name === 'AbortError') return
     console.error(error)

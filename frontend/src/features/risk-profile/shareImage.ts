@@ -48,7 +48,7 @@ export function shareImageLayout(
   })
   const steps: ShareImageStep[] = [
     text('내 투자 스타일', 420, '600 44px', COLOR.inkSub),
-    // 유형 그림은 3:2(1024×682)다
+    // 원본 비율을 유지해 그릴 영역이다
     { kind: 'image', src: content.image, x: SIDE, y: 500, width: TEXT_WIDTH, height: 592 },
     text(content.name, 1250, '800 96px', COLOR.ink),
   ]
@@ -107,7 +107,13 @@ export async function renderShareImage(profileType: string, serviceHost: string)
   context.fillRect(0, 0, SHARE_IMAGE_WIDTH, SHARE_IMAGE_HEIGHT)
   for (const step of steps) {
     if (step.kind === 'image') {
-      context.drawImage(await loadImage(step.src), step.x, step.y, step.width, step.height)
+      const image = await loadImage(step.src)
+      const scale = Math.min(step.width / image.naturalWidth, step.height / image.naturalHeight)
+      const width = image.naturalWidth * scale
+      const height = image.naturalHeight * scale
+      const x = step.x + (step.width - width) / 2
+      const y = step.y + (step.height - height) / 2
+      context.drawImage(image, x, y, width, height)
     } else {
       drawWrappedText(context, step)
     }
