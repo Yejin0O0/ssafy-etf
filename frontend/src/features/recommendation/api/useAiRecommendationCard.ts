@@ -1,5 +1,6 @@
 import { computed, shallowRef, toValue, watch, type MaybeRefOrGetter } from 'vue'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
+import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/features/auth'
 import { readGuestResult } from '@/features/risk-profile'
 import { ApiError } from '@/shared/api'
@@ -32,24 +33,35 @@ export function useAiRecommendationCard({
   const auth = useAuthStore()
   const queryClient = useQueryClient()
   const queryKey = recommendationKeys.aiCard()
+  const route = useRoute()
+  const pagePath = route.path
 
-  // 그 기록에서 받은 카드가 아니면 버리고 새로 받는다
+  const search = computed(() => toValue(q) || undefined)
+  const cachedEntryKey = () =>
+    queryClient.getQueryCache().find({ queryKey, exact: true })?.meta?.historyEntryKey
+
+  // 그 기록에서 받은 카드가 아니면 버리고 새로 받는다.
+  // 검색 중에는 카드를 부르지 않으므로 손대지 않는다. 검색 전 기록의 카드를 남겨야 뒤로가기로 돌아왔을 때 복원한다
   function keepOnlyIfSameEntry(restoring: boolean) {
+    if (search.value !== undefined) return
     const entryKey = toValue(historyEntryKey)
-    const cached = queryClient.getQueryCache().find({ queryKey, exact: true })
-    if (!(restoring && entryKey && cached?.meta?.historyEntryKey === entryKey)) {
+    if (!(restoring && entryKey && cachedEntryKey() === entryKey)) {
       queryClient.removeQueries({ queryKey, exact: true })
     }
   }
   keepOnlyIfSameEntry(restore)
-  const historyKey = shallowRef(toValue(historyEntryKey))
-  // 검색 실행·해제는 같은 화면에서 새 기록을 쌓는 추천 갱신이다. 검색 기록 사이의 뒤로·앞으로가기만 그 기록의 카드를 쓴다.
+  // 카드를 받은 기록. 검색 중에는 남겨 둔 카드의 기록을 그대로 둔다
+  const historyKey = shallowRef(
+    search.value === undefined ? toValue(historyEntryKey) : cachedEntryKey(),
+  )
+  // 검색 실행·해제는 같은 화면에서 새 기록을 쌓는 추천 갱신이다. 기록 사이의 뒤로·앞으로가기만 그 기록의 카드를 쓴다.
   // 기록 식별자가 아니라 검색어를 지켜본다. 상세로 떠날 때도 주소가 먼저 바뀌어 식별자가 바뀌기 때문이다.
+  // 같은 이유로 다른 화면으로 떠나며 검색어가 사라진 것은 검색 해제가 아니다.
   // 쿼리가 다시 켜지기 전에 지워야 해서 sync로 둔다
-  const search = computed(() => toValue(q) || undefined)
   watch(
     search,
     () => {
+      if (search.value !== undefined || route.path !== pagePath) return
       keepOnlyIfSameEntry(isRestoring?.() ?? false)
       historyKey.value = toValue(historyEntryKey)
     },

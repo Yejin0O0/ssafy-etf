@@ -174,6 +174,46 @@ describe('AI 추천 카드 추천 갱신', () => {
     expect(cardText()).toContain('테스트ETF 첫 추천')
   })
 
+  it('검색한 뒤 뒤로가기로 검색 전 목록에 돌아오면 그 기록의 카드를 다시 조회하지 않고 보여 준다', async () => {
+    const router = await render()
+    await router.push('/etfs?q=AI')
+    await flushPromises()
+    nextCard = cardWith('테스트ETF 바뀐 추천')
+    router.back()
+    await flushPromises()
+    await flushPromises()
+    expect(cardCalls()).toHaveLength(1)
+    expect(cardText()).toContain('테스트ETF 첫 추천')
+  })
+
+  it('검색 결과에서 상세에 다녀온 뒤 뒤로가기로 검색 전 목록에 돌아와도 그 기록의 카드를 보여 준다', async () => {
+    const router = await render()
+    await router.push('/etfs?q=AI')
+    await flushPromises()
+    await router.push('/etf/000001')
+    await flushPromises()
+    router.back()
+    await flushPromises()
+    await flushPromises()
+    nextCard = cardWith('테스트ETF 바뀐 추천')
+    router.back()
+    await flushPromises()
+    await flushPromises()
+    expect(cardCalls()).toHaveLength(1)
+    expect(cardText()).toContain('테스트ETF 첫 추천')
+  })
+
+  it('검색한 뒤 검색을 풀면 새 기록이므로 카드를 다시 조회한다', async () => {
+    const router = await render()
+    await router.push('/etfs?q=AI')
+    await flushPromises()
+    nextCard = cardWith('테스트ETF 바뀐 추천')
+    await router.push('/etfs')
+    await flushPromises()
+    expect(cardCalls()).toHaveLength(2)
+    expect(cardText()).toContain('테스트ETF 바뀐 추천')
+  })
+
   it('찜하거나 테스트를 다시 한 뒤 목록에 새로 들어오면 카드를 다시 조회해 갱신한다', async () => {
     const router = await render()
     await router.push('/test')
