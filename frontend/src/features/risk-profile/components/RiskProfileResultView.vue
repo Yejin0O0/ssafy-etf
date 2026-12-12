@@ -14,7 +14,14 @@ import RiskProfileShareSection from './RiskProfileShareSection.vue'
 
 // 테스트 결과 (MVP-T05). 목업 「ETF 탐색 홈 · 미니멀」의 결과 화면을 따른다.
 // 순서: 유형 + 태그 → 축별 근거 → (후보 3개, 07) → (공유, 08·09) → 다시 하기 → 고지
-const props = defineProps<{ result: RiskProfileResult }>()
+// 비회원 결과·계정 결과(MVP-T06)가 함께 쓰는 값만 받는다
+const props = defineProps<{
+  result: Pick<RiskProfileResult, 'profileType' | 'investmentPeriod' | 'interestTopic' | 'axes'>
+  /** 저장된 문항 버전이 지금과 다르면 근거 자리에 다시 하기를 안내한다 (MVP-T06, 콘텐츠 5절) */
+  questionVersionChanged?: boolean
+  /** 회원이 계정에 저장하지 않은 탭의 결과를 보는 중이다 (MVP-T12 보충 5) */
+  unsaved?: boolean
+}>()
 
 const AXIS_ORDER = Object.keys(AXIS_LABELS) as RiskProfileAxis['axis'][]
 // 근거 카드 그림은 기준마다 결과를 가르는 돈 문항의 그림을 쓴다 (목업과 같음)
@@ -80,6 +87,13 @@ const axesWithPicks = computed(() => axes.value.filter((axis) => Array.isArray(a
           <span class="font-mono text-14 font-semibold tracking-wide text-ink-sub">{{
             result.profileType
           }}</span>
+        </p>
+        <p
+          v-if="unsaved"
+          data-testid="result-unsaved"
+          class="mt-3 inline-flex rounded-full bg-caution-soft px-3 py-1 text-13 font-semibold text-caution"
+        >
+          계정에 저장되지 않은 결과예요
         </p>
         <h1
           id="result-type-name"
@@ -164,6 +178,18 @@ const axesWithPicks = computed(() => axes.value.filter((axis) => Array.isArray(a
     </section>
 
     <section
+      v-if="questionVersionChanged"
+      data-testid="result-version-changed"
+      class="mt-14 flex flex-col items-start gap-4 rounded-2xl border-2 border-line bg-surface p-6 desktop:mt-22"
+    >
+      <p class="text-18 font-extrabold tracking-tight text-ink">
+        문항이 바뀌었어요, 다시 해볼래요?
+      </p>
+      <BaseButton data-testid="result-version-restart" to="/test">다시 하기</BaseButton>
+    </section>
+
+    <section
+      v-else
       data-testid="result-reasons"
       aria-labelledby="result-reasons-title"
       class="mt-14 desktop:mt-22"
@@ -214,7 +240,14 @@ const axesWithPicks = computed(() => axes.value.filter((axis) => Array.isArray(a
     <RiskProfileShareSection :result="result" />
 
     <div class="mt-12 flex flex-wrap items-center gap-3.5 border-t border-line pt-7">
-      <BaseButton data-testid="result-restart" variant="secondary" to="/test">다시 하기</BaseButton>
+      <!-- 문항 버전이 바뀐 결과는 위 안내 상자의 [다시 하기]만 둔다 -->
+      <BaseButton
+        v-if="!questionVersionChanged"
+        data-testid="result-restart"
+        variant="secondary"
+        to="/test"
+        >다시 하기</BaseButton
+      >
       <BaseButton variant="secondary" to="/">홈으로</BaseButton>
     </div>
 

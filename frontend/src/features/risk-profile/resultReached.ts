@@ -9,11 +9,16 @@ export function handOffResultReached(attemptId: string) {
   pending = attemptId
 }
 
-/** 결과 페이지가 결과를 그리면 부른다. 넘겨받은 시도가 있으면 결과 도달을 한 번 남긴다 */
-export function reportResultReached() {
+/** 결과 페이지가 이번 진입에서 기록할 시도를 한 번 가져간다 */
+export function takeResultReached() {
   const attemptId = pending
   pending = null
-  if (attemptId) void recordRiskProfileEvent({ eventType: 'result_reached', attemptId })
+  return attemptId
+}
+
+/** 결과 페이지가 넘겨받은 시도의 결과를 화면에 그렸을 때 부른다 */
+export function reportResultReached(attemptId: string) {
+  void recordRiskProfileEvent({ eventType: 'result_reached', attemptId })
 }
 
 /** 결과를 그리지 못했으면(이동 실패, 볼 결과 없음) 넘겨받은 시도를 버린다 */

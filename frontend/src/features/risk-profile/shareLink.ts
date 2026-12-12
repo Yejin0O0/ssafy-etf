@@ -40,6 +40,19 @@ export function buildSharePath(result: ShareSource, ref: ShareChannel): string {
   return `/share/${encodeURIComponent(result.profileType)}?${query}`
 }
 
+/**
+ * 보내는 사람이 미리보기로 연 공유 화면에 붙이는 화면 이동 상태.
+ * 주소에 넣지 않으므로 주소를 복사해 보내도 받는 사람의 조회는 그대로 센다 (MVP-T11)
+ */
+export const SHARE_PREVIEW_STATE = { sharePreview: true } as const
+
+/** 보내는 사람의 미리보기로 연 공유 화면인지. 화면 이동 상태로 판단한다 */
+export function isSharePreview(state: unknown): boolean {
+  return typeof state === 'object' && state !== null && 'sharePreview' in state
+    ? state.sharePreview === true
+    : false
+}
+
 /** 받는 사람이 보는 공유 화면 경로. 보내는 사람이 미리 볼 때 쓰므로 ref를 넣지 않는다 */
 export function buildSharedScreenPath(result: ShareSource): string {
   const query = tagQuery(result).toString()

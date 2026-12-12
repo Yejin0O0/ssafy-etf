@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
+import RiskProfileResultPage from '@/pages/RiskProfileResultPage.vue'
 import router from '@/router'
-import { ApiError } from '@/shared/api'
+import { ApiError, http } from '@/shared/api'
 import { useAuthStore } from './useAuthStore'
 import { refreshAccessToken } from '../api/authApi'
 import { onAuthSessionChange } from '../api/authSession'
@@ -82,6 +86,20 @@ describe('복원 중 라우터 가드', () => {
       expect(router.currentRoute.value.fullPath).toBe(path)
     },
   )
+  it.each(['/test/result', '/test/result?view=account'])(
+    '회원·비회원 결과를 고르는 %s는 복원을 기다린다 (MVP-T06)',
+    async (path) => {
+      setActivePinia(createPinia())
+      vi.mocked(onAuthSessionChange).mockImplementation(() => () => {})
+      vi.mocked(refreshAccessToken).mockResolvedValue({ accessToken: 'restored' })
+      const auth = useAuthStore()
+      void auth.restore()
+      const waiting = vi.spyOn(auth, 'whenRestored')
+      await router.push(path)
+      expect(waiting).toHaveBeenCalled()
+      waiting.mockRestore()
+    },
+  )
   it('새로고침 뒤 복원이 비회원으로 끝나면 /me는 로그인 화면으로 가고 돌아갈 곳을 /me로 둔다', async () => {
     setActivePinia(createPinia())
     vi.mocked(onAuthSessionChange).mockImplementation(() => () => {})
@@ -100,5 +118,54 @@ describe('복원 중 라우터 가드', () => {
     await navigation
     expect(router.currentRoute.value.path).toBe('/login')
     expect(router.currentRoute.value.query.returnTo).toBe('/me')
+  })
+})
+
+describe('결과 화면을 보는 중 다른 탭의 인증 복원', () => {
+  it.each([true, false])('인증 복원 결과에 따라 이동한다 (%s)', async (success) => {
+    setActivePinia(createPinia())
+    vi.mocked(onAuthSessionChange).mockImplementation(() => () => {})
+    useAuthStore().setAccessToken('test-access')
+    let finishRefresh!: () => void
+    vi.mocked(refreshAccessToken).mockImplementationOnce(
+      () =>
+        new Promise((resolve, reject) => {
+          finishRefresh = () => {
+            if (success) resolve({ accessToken: 'renewed-access' })
+            else reject(new ApiError(401, 'AUTH_REFRESH_INVALID', []))
+          }
+        }),
+    )
+    const get = vi.spyOn(http, 'get').mockImplementation(() => new Promise(() => {}))
+    const resultRouter = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/test', component: { render: () => null } },
+        { path: '/test/result', component: RiskProfileResultPage },
+      ],
+    })
+    const queryClient = new QueryClient()
+    await resultRouter.push('/test/result')
+    const wrapper = mount(RouterView, {
+      global: { plugins: [resultRouter, [VueQueryPlugin, { queryClient }]] },
+    })
+
+    try {
+      await flushPromises()
+      expect(get).toHaveBeenCalledTimes(1)
+      vi.mocked(onAuthSessionChange).mock.calls.at(-1)![0]()
+      await flushPromises()
+      expect(resultRouter.currentRoute.value.path).toBe('/test/result')
+      expect(wrapper.find('[data-testid="result-loading"]').exists()).toBe(true)
+
+      finishRefresh()
+      await flushPromises()
+      expect(resultRouter.currentRoute.value.path).toBe(success ? '/test/result' : '/test')
+      expect(get).toHaveBeenCalledTimes(success ? 2 : 1)
+    } finally {
+      wrapper.unmount()
+      queryClient.clear()
+      get.mockRestore()
+    }
   })
 })

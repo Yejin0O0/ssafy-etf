@@ -5,8 +5,7 @@ import { recordRiskProfileEvent } from '../api/riskProfileEvents'
 import { useRiskProfileQuestions } from '../api/useRiskProfileQuestions'
 import { useSubmitRiskProfileResult } from '../api/useSubmitRiskProfileResult'
 import { saveGuestResult } from '../guestResultStorage'
-import { rememberMemberResult } from '../memberResultMemory'
-import { buildSubmitRequest, type SubmitEntry } from '../submitRequest'
+import { buildSubmitRequest, HOME_ENTRY, type SubmitEntry } from '../submitRequest'
 import type { GuestRiskProfileResult, RiskProfileResult } from '../types'
 
 export type TestStep = 'start' | 'loading' | 'question' | 'submitting' | 'submitFailed'
@@ -105,7 +104,13 @@ export function useRiskProfileTest(readEntry?: () => SubmitEntry) {
     index.value = 0
     answers.value = {}
     submitFailure.value = null
-    void recordRiskProfileEvent({ eventType: 'test_start', attemptId: id, entryPath: 'home' })
+    const { entryPath, channel } = entry ?? HOME_ENTRY
+    void recordRiskProfileEvent({
+      eventType: 'test_start',
+      attemptId: id,
+      entryPath,
+      ...(channel ? { channel } : {}),
+    })
   }
 
   // [다시 하기]: 이 시도를 버리고 시작 화면으로 간다
@@ -144,8 +149,8 @@ export function useRiskProfileTest(readEntry?: () => SubmitEntry) {
       if (!isCurrent()) return null
       const result = await submission.mutateAsync(body)
       if (!isCurrent()) return null
+      // 회원 결과는 계정에 덮어써졌다. 결과 페이지가 계정 결과를 다시 읽는다 (MVP-T06)
       if (result.resultId) keepGuestResult({ ...result, resultId: result.resultId })
-      else rememberMemberResult(result, auth.generation)
       return result
     } catch (error) {
       if (isCurrent()) submitFailure.value = toSubmitFailure(error)
