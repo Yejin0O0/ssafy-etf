@@ -55,7 +55,7 @@ const holdings = computed(() => props.etf.topHoldings.join(' · '))
         {{ formatPercent(etf.totalFee) }}
       </dd>
       <dt class="text-ink-mute">구성종목</dt>
-      <dd data-holdings class="min-w-0 truncate text-ink-body">
+      <dd data-holdings class="min-w-0 break-words text-ink-body">
         <BaseTooltip v-if="!holdings" class="relative z-10" :text="MISSING_HINT">{{
           MISSING
         }}</BaseTooltip>
