@@ -31,6 +31,7 @@ import com.ssafy.etf.support.ApiSliceTest;
 class AiRecommendationCardControllerTest {
 
 	private static final String PATH = "/api/v1/etf-recommendations";
+	private static final String TEST_RESULT_PATH = "/api/v1/etf-recommendations/test-result";
 	private static final AiRecommendationCardResponse CARD = new AiRecommendationCardResponse(true, true,
 		SimilarityStatus.NO_INTEREST_ETF, List.of(new AiRecommendationCardItem("000001", "테스트ETF",
 			new BigDecimal("0.0005"), 4, "STOCK", "DOMESTIC", List.of("구성A"), LocalDate.parse("2026-12-10"),
@@ -108,5 +109,68 @@ class AiRecommendationCardControllerTest {
 			.andExpect(status().isUnauthorized())
 			.andExpect(jsonPath("$.code").value("AUTH_TOKEN_EXPIRED"));
 		then(cardService).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("테스트 결과 후보는 보낸 결과 값으로 고르고 items로 준다")
+	void testResultCandidates() throws Exception {
+		given(cardService.forTestResult("S-M-I", "3년+", "AI·기술"))
+			.willReturn(new TestResultEtfCandidatesResponse(CARD.items()));
+
+		mvc.perform(get(TEST_RESULT_PATH).param("profileType", "S-M-I")
+			.param("investmentPeriod", "3년+")
+			.param("interestTopic", "AI·기술"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.items[0].ticker").value("000001"))
+			.andExpect(jsonPath("$.items[0].riskLevel").value(4))
+			.andExpect(jsonPath("$.hasRecommendationFactor").doesNotExist());
+	}
+
+	@Test
+	@DisplayName("테스트 결과 후보는 토큰이 있어도 계정 결과가 아니라 보낸 값으로 고른다")
+	void testResultCandidatesIgnoreAccount() throws Exception {
+		given(loginTokenService.authenticate("valid")).willReturn(new AuthenticatedMember(7L, MemberRole.USER, "f"));
+		given(cardService.forTestResult("D-T-G", "1년 안", "상관없음"))
+			.willReturn(new TestResultEtfCandidatesResponse(CARD.items()));
+
+		mvc.perform(get(TEST_RESULT_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer valid")
+			.param("profileType", "D-T-G")
+			.param("investmentPeriod", "1년 안")
+			.param("interestTopic", "상관없음"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.items[0].ticker").value("000001"));
+		then(cardService).should(never()).forMember(anyLong());
+	}
+
+	@Test
+	@DisplayName("테스트 결과 후보의 값이 빠지거나 허용되지 않으면 400 INVALID_INPUT이다")
+	void testResultCandidatesInvalidInput() throws Exception {
+		mvc.perform(get(TEST_RESULT_PATH).param("profileType", "S-M-I"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+
+		given(cardService.forTestResult("X-X-X", "3년+", "AI·기술"))
+			.willThrow(new BusinessException(CommonErrorCode.INVALID_INPUT, "허용되지 않은 값"));
+		mvc.perform(get(TEST_RESULT_PATH).param("profileType", "X-X-X")
+			.param("investmentPeriod", "3년+")
+			.param("interestTopic", "AI·기술"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+	}
+
+	@Test
+	@DisplayName("테스트 결과 후보는 공개라 만료 토큰을 보내도 401이 아니라 보낸 값으로 답한다")
+	void testResultCandidatesArePublic() throws Exception {
+		given(loginTokenService.authenticate("expired"))
+			.willThrow(new BusinessException(AuthErrorCode.AUTH_TOKEN_EXPIRED, "만료"));
+		given(cardService.forTestResult("S-M-I", "3년+", "AI·기술"))
+			.willReturn(new TestResultEtfCandidatesResponse(CARD.items()));
+
+		mvc.perform(get(TEST_RESULT_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer expired")
+			.param("profileType", "S-M-I")
+			.param("investmentPeriod", "3년+")
+			.param("interestTopic", "AI·기술"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.items[0].ticker").value("000001"));
 	}
 }

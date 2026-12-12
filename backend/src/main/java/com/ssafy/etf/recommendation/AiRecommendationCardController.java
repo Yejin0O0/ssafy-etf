@@ -57,4 +57,26 @@ public class AiRecommendationCardController {
 		}
 		return cardService.forGuest(profileType, investmentPeriod, interestTopic);
 	}
+
+	// @formatter:off (설명과 오류 응답 명세가 한 줄 120자를 넘는다)
+	@Operation(operationId = "getTestResultEtfCandidates", summary = "테스트 결과 유형 기반 후보 조회",
+		description = "테스트 결과 페이지의 후보 최대 3개(MVP-T05·L06). 회원·비회원 모두 화면에 보이는 결과 세 값을 보내고, "
+			+ "로그인 여부와 상관없이 그 값으로만 고른다. 관심 ETF와 유사도는 쓰지 않고 성향 점수순이다. 입력은 저장하지 않는다")
+	@ApiResponse(responseCode = "200", description = "조회 성공")
+	@ApiResponse(responseCode = "400", description = "INVALID_INPUT(값이 빠졌거나 허용되지 않은 값)",
+		content = @Content(mediaType = MEDIA_TYPE, schema = @Schema(implementation = ProblemResponse.class)))
+	// @formatter:on
+	@GetMapping("/api/v1/etf-recommendations/test-result")
+	public TestResultEtfCandidatesResponse getTestResultCandidates(
+		@Parameter(description = "테스트 결과의 유형 코드(예: S-M-I)")
+		@RequestParam
+		String profileType,
+		@Parameter(description = "테스트 결과의 투자 기간")
+		@RequestParam
+		String investmentPeriod,
+		@Parameter(description = "테스트 결과의 관심 분야")
+		@RequestParam
+		String interestTopic) {
+		return cardService.forTestResult(profileType, investmentPeriod, interestTopic);
+	}
 }
