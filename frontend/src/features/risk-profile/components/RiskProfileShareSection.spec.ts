@@ -172,6 +172,13 @@ describe('결과 링크 공유 (MVP-T08)', () => {
   })
 })
 
+describe('결과 이미지 공유 (MVP-T07)', () => {
+  it('결과 하단과 화면 고정 두 곳에 [이미지 공유]가 있다', () => {
+    mountSection()
+    expect(wrapper.findAll('[data-testid="result-share-image"]')).toHaveLength(2)
+  })
+})
+
 describe('공유 클릭 기록 (MVP-T11)', () => {
   function stubShare(share: (data: ShareData) => Promise<void>) {
     const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue()

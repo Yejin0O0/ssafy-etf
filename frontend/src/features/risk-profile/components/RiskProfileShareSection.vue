@@ -14,7 +14,6 @@ import {
 import type { RiskProfileResult } from '../types'
 
 // 결과 링크 공유 (MVP-T08). 목업 결과 화면의 '결과 공유하기' 영역과 오른쪽 아래 고정 [공유하기]다.
-// 이미지 공유(MVP-T07)는 09에서 이 영역에 더한다
 // 회원의 계정 결과(MVP-T06)도 공유하므로 링크에 쓰는 세 값만 받는다
 const props = defineProps<{
   result: Pick<RiskProfileResult, 'profileType' | 'investmentPeriod' | 'interestTopic'>
@@ -73,6 +72,8 @@ async function shareLink() {
     await copyLink('공유창을 열 수 없어서 링크를 대신 복사했어요')
   }
 }
+
+async function shareImage() {}
 </script>
 
 <template>
@@ -108,28 +109,45 @@ async function shareLink() {
         <BaseButton data-testid="result-copy-link" variant="secondary" @click="copyLink()"
           >링크 복사</BaseButton
         >
+        <BaseButton data-testid="result-share-image" variant="secondary" @click="shareImage"
+          >이미지 공유</BaseButton
+        >
       </div>
     </div>
 
-    <!-- 화면 고정 공유 자리 (목업 오른쪽 아래 [공유하기]). 결과 화면에서만 그린다 -->
-    <button
-      data-testid="result-share"
-      type="button"
-      aria-label="결과 공유하기"
-      class="fixed right-4 bottom-4 z-10 inline-flex h-13 items-center gap-2 rounded-full bg-ink px-5.5 text-16 font-semibold text-white shadow-pop hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-focus desktop:right-7 desktop:bottom-7"
-      @click="shareLink"
+    <!-- 화면 고정 공유 자리 (목업 오른쪽 아래 [공유하기]). 결과 화면에서만 그린다.
+         이미지 공유(MVP-T07)도 화면 고정이라 [공유하기] 왼쪽에 둔다 -->
+    <div
+      class="fixed right-4 bottom-4 z-10 flex items-center gap-2 desktop:right-7 desktop:bottom-7"
     >
-      <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
-        <path
-          d="M10 13V3m-4 4 4-4 4 4M4 11v5h12v-5"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.8"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        />
-      </svg>
-      공유하기
-    </button>
+      <button
+        data-testid="result-share-image"
+        type="button"
+        aria-label="결과 이미지 공유"
+        class="inline-flex h-13 items-center rounded-full bg-surface px-5 text-16 font-semibold text-ink shadow-pop hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-focus"
+        @click="shareImage"
+      >
+        이미지 공유
+      </button>
+      <button
+        data-testid="result-share"
+        type="button"
+        aria-label="결과 공유하기"
+        class="inline-flex h-13 items-center gap-2 rounded-full bg-ink px-5.5 text-16 font-semibold text-white shadow-pop hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-focus"
+        @click="shareLink"
+      >
+        <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
+          <path
+            d="M10 13V3m-4 4 4-4 4 4M4 11v5h12v-5"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+        공유하기
+      </button>
+    </div>
   </section>
 </template>
