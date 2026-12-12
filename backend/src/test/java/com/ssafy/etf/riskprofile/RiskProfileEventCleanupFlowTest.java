@@ -20,6 +20,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import com.ssafy.etf.global.exception.BusinessException;
+import com.ssafy.etf.global.exception.CommonErrorCode;
 import com.ssafy.etf.support.DbTest;
 import com.ssafy.etf.support.MutableClock;
 
@@ -34,6 +36,8 @@ class RiskProfileEventCleanupFlowTest {
 	/** 한국 시각 2026-12-10 09:00 */
 	private static final Instant NOW = Instant.parse("2026-12-10T00:00:00Z");
 	private static final Duration RETENTION = Duration.ofDays(90);
+	private static final String ATTEMPT_ID = "6f1c2a4e-8b7d-4c3a-9e2f-1a2b3c4d5e6f";
+	private static final String IP = "203.0.113.10";
 
 	@Autowired
 	private RiskProfileEventService riskProfileEventService;
@@ -100,6 +104,48 @@ class RiskProfileEventCleanupFlowTest {
 
 		assertThat(riskProfileMetricsService.calculate(today.minusDays(60), today)).isEqualTo(before);
 		assertThat(before.completion().startCount()).isEqualTo(2);
+	}
+
+	@Test
+	@DisplayName("정리된 시도의 시작·결과 도달을 다시 보내면 INVALID_INPUT이고 현재 기간 집계가 바뀌지 않는다")
+	void resendOfCleanedAttemptDoesNotChangeMetrics() {
+		Instant submittedAt = NOW.minus(RETENTION).minusSeconds(1);
+		insertResponseLog(ATTEMPT_ID, submittedAt);
+		jdbc.update("INSERT INTO event_log (event_type, attempt_id, entry_path, created_at) "
+			+ "VALUES ('test_start', ?, 'home', ?)", ATTEMPT_ID, utc(submittedAt));
+		jdbc.update("INSERT INTO event_log (event_type, attempt_id, created_at) VALUES ('result_reached', ?, ?)",
+			ATTEMPT_ID, utc(submittedAt));
+		riskProfileEventService.cleanUpEvents();
+		LocalDate today = LocalDate.of(2026, 12, 10);
+		RiskProfileMetricsResponse before = riskProfileMetricsService.calculate(today.minusDays(60), today);
+
+		assertInvalidInput(RiskProfileEvent.resultReached(ATTEMPT_ID));
+		assertInvalidInput(RiskProfileEvent.testStart(ATTEMPT_ID, "home", null));
+
+		assertThat(ids()).isEmpty();
+		assertThat(riskProfileMetricsService.calculate(today.minusDays(60), today)).isEqualTo(before);
+	}
+
+	@Test
+	@DisplayName("제출한 지 90일이 안 된 시도의 결과 도달은 남는다")
+	void resultReachedWithinRetentionIsStored() {
+		insertResponseLog(ATTEMPT_ID, NOW.minus(RETENTION).plusSeconds(1));
+
+		riskProfileEventService.record(RiskProfileEvent.resultReached(ATTEMPT_ID), IP);
+
+		assertThat(ids()).hasSize(1);
+	}
+
+	private void assertInvalidInput(RiskProfileEvent event) {
+		assertThatThrownBy(() -> riskProfileEventService.record(event, IP))
+			.isInstanceOfSatisfying(BusinessException.class,
+				ex -> assertThat(ex.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT));
+	}
+
+	private void insertResponseLog(String attemptId, Instant createdAt) {
+		jdbc.update("INSERT INTO risk_profile_response_log (attempt_id, answers, profile_type, investment_period, "
+			+ "interest_topic, risk_limit, question_version, entry_path, created_at) "
+			+ "VALUES (?, '{}', 'S-M-I', '1년 안', '반도체', 4, 1, 'home', ?)", attemptId, utc(createdAt));
 	}
 
 	private long insert(String eventType, Instant createdAt) {

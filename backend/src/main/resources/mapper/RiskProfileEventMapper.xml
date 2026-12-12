@@ -10,8 +10,8 @@
 		ON DUPLICATE KEY UPDATE id = id
 	</insert>
 
-	<select id="existsResponseLog" resultType="boolean">
-		SELECT EXISTS (SELECT 1 FROM risk_profile_response_log WHERE attempt_id = #{attemptId})
+	<select id="findSubmittedAt" resultType="java.time.LocalDateTime">
+		SELECT created_at FROM risk_profile_response_log WHERE attempt_id = #{attemptId}
 	</select>
 
 	<select id="existsEtf" resultType="boolean">

@@ -38,13 +38,13 @@ public class RiskProfileEventService {
 	 * (MVP-T11 보충).
 	 *
 	 * @param clientIp 요청자 IP. 쓰기 한도를 센다
-	 * @throws BusinessException 제출하지 않은 시도의 결과 도달이거나 없는 종목의 후보 클릭이면 {@code INVALID_INPUT}
+	 * @throws BusinessException 제출하지 않은 시도의 결과 도달, 제출한 지 보관 기간(90일)이 지난 시도의 시작·결과 도달, 없는
+	 *         종목의 후보 클릭이면 {@code INVALID_INPUT}
 	 */
 	@Transactional
 	public void record(RiskProfileEvent event, String clientIp) {
-		if (RiskProfileEvent.RESULT_REACHED.equals(event.eventType())
-			&& !riskProfileEventMapper.existsResponseLog(event.attemptId())) {
-			throw new BusinessException(CommonErrorCode.INVALID_INPUT, "제출하지 않은 시도입니다.");
+		if (event.attemptId() != null) {
+			validateAttempt(event);
 		}
 		if (RiskProfileEvent.CANDIDATE_CLICK.equals(event.eventType())
 			&& !riskProfileEventMapper.existsEtf(event.etfTicker())) {
@@ -55,6 +55,28 @@ public class RiskProfileEventService {
 			return;
 		}
 		riskProfileEventMapper.insert(event, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
+	}
+
+	/**
+	 * 정리로 이벤트 행과 함께 시도별 중복 방지 키(UNIQUE)도 사라진다. 그래서 제출한 지 보관 기간이 지난 시도의 시작·결과 도달은
+	 * 받지 않아, 정리된 시도의 재전송이 지금 기간 집계에 다시 들어가지 않게 한다(MVP-T11 보충). 이벤트 행은 제출 뒤에 생기므로
+	 * 행이 정리된 시도는 늘 제출한 지 보관 기간이 지났다.
+	 */
+	private void validateAttempt(RiskProfileEvent event) {
+		LocalDateTime submittedAt = riskProfileEventMapper.findSubmittedAt(event.attemptId());
+		if (submittedAt == null) {
+			if (RiskProfileEvent.RESULT_REACHED.equals(event.eventType())) {
+				throw new BusinessException(CommonErrorCode.INVALID_INPUT, "제출하지 않은 시도입니다.");
+			}
+			return;
+		}
+		if (!submittedAt.isAfter(retentionCutoff())) {
+			throw new BusinessException(CommonErrorCode.INVALID_INPUT, "보관 기간이 지난 시도입니다.");
+		}
+	}
+
+	private LocalDateTime retentionCutoff() {
+		return LocalDateTime.ofInstant(clock.instant().minus(RETENTION), ZoneOffset.UTC);
 	}
 
 	/**
@@ -69,7 +91,7 @@ public class RiskProfileEventService {
 	 * 기다리지 않는다.
 	 */
 	void cleanUpEvents(int batchSize) {
-		LocalDateTime cutoff = LocalDateTime.ofInstant(clock.instant().minus(RETENTION), ZoneOffset.UTC);
+		LocalDateTime cutoff = retentionCutoff();
 		while (riskProfileEventMapper.deleteEventsBefore(cutoff, batchSize) == batchSize) {
 			// 남은 만료 행이 있을 수 있다
 		}
