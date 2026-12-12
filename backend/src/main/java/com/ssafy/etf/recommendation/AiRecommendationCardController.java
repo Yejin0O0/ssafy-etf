@@ -1,0 +1,60 @@
+package com.ssafy.etf.recommendation;
+
+import static com.ssafy.etf.global.exception.ProblemResponse.*;
+
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.ssafy.etf.auth.AuthenticatedMember;
+import com.ssafy.etf.global.exception.ProblemResponse;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
+@Tag(name = "recommendation")
+@RestController
+public class AiRecommendationCardController {
+
+	private final AiRecommendationCardService cardService;
+
+	public AiRecommendationCardController(AiRecommendationCardService cardService) {
+		this.cardService = cardService;
+	}
+
+	// @formatter:off (설명과 오류 응답 명세가 한 줄 120자를 넘는다)
+	@Operation(operationId = "getAiRecommendationCard", summary = "AI 추천 카드 조회",
+		description = "추천 점수 상위 최대 3개(MVP-L03~L06). 인증 선택이다. 회원은 계정의 테스트 결과와 관심 ETF를 쓰고 "
+			+ "비회원 입력은 무시한다. 비회원은 같은 탭의 테스트 결과 세 값을 보내고, 결과가 없으면 세 값을 모두 빼고 보낸다. "
+			+ "입력은 저장하지 않는다")
+	@ApiResponse(responseCode = "200", description = "조회 성공")
+	@ApiResponse(responseCode = "400", description = "INVALID_INPUT(비회원 입력이 일부만 있거나 허용되지 않은 값, 빈 문자열 포함)",
+		content = @Content(mediaType = MEDIA_TYPE, schema = @Schema(implementation = ProblemResponse.class)))
+	@ApiResponse(responseCode = "401", description = "AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID(토큰을 보냈을 때만)",
+		content = @Content(mediaType = MEDIA_TYPE, schema = @Schema(implementation = ProblemResponse.class)))
+	// @formatter:on
+	@GetMapping("/api/v1/etf-recommendations")
+	public AiRecommendationCardResponse get(
+		@Parameter(hidden = true)
+		@AuthenticationPrincipal
+		AuthenticatedMember member,
+		@Parameter(description = "비회원 테스트 결과의 유형 코드(예: S-M-I)")
+		@RequestParam(required = false)
+		String profileType,
+		@Parameter(description = "비회원 테스트 결과의 투자 기간")
+		@RequestParam(required = false)
+		String investmentPeriod,
+		@Parameter(description = "비회원 테스트 결과의 관심 분야")
+		@RequestParam(required = false)
+		String interestTopic) {
+		if (member != null) {
+			return cardService.forMember(member.memberId());
+		}
+		return cardService.forGuest(profileType, investmentPeriod, interestTopic);
+	}
+}
