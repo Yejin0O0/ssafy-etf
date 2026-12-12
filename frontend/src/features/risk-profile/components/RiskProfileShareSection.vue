@@ -8,7 +8,10 @@ import type { RiskProfileResult } from '../types'
 
 // 결과 링크 공유 (MVP-T08). 목업 결과 화면의 '결과 공유하기' 영역과 오른쪽 아래 고정 [공유하기]다.
 // 이미지 공유(MVP-T07)는 09에서 이 영역에 더한다
-const props = defineProps<{ result: RiskProfileResult }>()
+// 회원의 계정 결과(MVP-T06)도 공유하므로 링크에 쓰는 세 값만 받는다
+const props = defineProps<{
+  result: Pick<RiskProfileResult, 'profileType' | 'investmentPeriod' | 'interestTopic'>
+}>()
 const toast = useToast()
 
 const linkOf = (ref: ShareChannel) => window.location.origin + buildSharePath(props.result, ref)
