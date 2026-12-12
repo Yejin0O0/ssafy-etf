@@ -73,29 +73,27 @@ export function useAiRecommendationCard({
   // 기록 사이의 뒤로·앞으로가기만 그 기록의 카드를 쓴다. 정렬 변경(replace)은 같은 기록이라 카드를 그대로 둔다.
   // 쿼리가 새 키로 옮겨 가기 전에 지워야 해서 sync로 두고, 검색어와 기록은 마지막에 바꾼다
   const withoutHash = () => route.fullPath.replace(/#.*$/, '')
-  let seenEntry = entry.value
   let seenPath = withoutHash()
   watch(
     () => route.fullPath,
     () => {
       if (route.path !== pagePath) return
-      const nextEntry = toValue(historyEntryKey)
       const path = withoutHash()
       const pathChanged = path !== seenPath
       seenPath = path
-      if (nextEntry === seenEntry) return
-      seenEntry = nextEntry
-      // 해시만 바뀐 이동(본문 바로가기)은 추천 갱신이 아니다. 이전 기록을 믿을 수 없어 식별자가 새로 생겨도
-      // 지금 보는 기록으로 읽어 두기만 하고 카드는 그대로 둔다. 그래야 그 뒤 정렬만 바꿔도 카드를 다시 부르지 않는다
-      if (!pathChanged) return
-      const next = searchOf()
-      keepOnlyIfRestored(
-        recommendationKeys.aiCard(next, entryId(nextEntry)),
-        nextEntry,
-        isRestoring?.() ?? false,
-      )
+      const nextEntry = toValue(historyEntryKey)
+      if (nextEntry === entry.value) return
+      const nextKey = recommendationKeys.aiCard(searchOf(), entryId(nextEntry))
+      if (pathChanged) {
+        keepOnlyIfRestored(nextKey, nextEntry, isRestoring?.() ?? false)
+      } else {
+        // 해시만 바뀐 이동(본문 바로가기)은 추천 갱신이 아니다. 이전 기록을 믿을 수 없어 식별자가 새로 생기면
+        // 보이던 카드를 새 기록으로 옮긴다. 그 뒤 정렬만 바꾸거나 상세에서 돌아와도 이 카드를 그대로 쓴다
+        const shown = queryClient.getQueryData<FetchedCard>(queryKey.value)
+        if (shown) queryClient.setQueryData(nextKey, shown)
+      }
       entry.value = nextEntry
-      search.value = next
+      search.value = searchOf()
     },
     { flush: 'sync' },
   )

@@ -484,6 +484,35 @@ describe('AI 추천 카드 추천 갱신', () => {
       }
     })
 
+    it('본문 바로가기 뒤 정렬을 바꾸고 상세에 다녀와도 뒤로가기로 그 카드를 다시 조회하지 않고 보여 준다', async () => {
+      const previousUrl = window.location.href
+      const previousState = window.history.state
+      window.history.replaceState(null, '', '/etfs?q=AI')
+      const history = createWebHistory()
+      try {
+        const router = await render('/etfs?q=AI', history)
+        window.location.hash = 'main'
+        await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/etfs?q=AI#main'))
+        await flushPromises()
+        await router.replace('/etfs?q=AI&sort=totalFee,asc')
+        await flushPromises()
+        await router.push('/etf/000001')
+        await flushPromises()
+        nextCard = cardWith('테스트ETF 바뀐 추천')
+        router.back()
+        await vi.waitFor(() =>
+          expect(router.currentRoute.value.fullPath).toBe('/etfs?q=AI&sort=totalFee,asc'),
+        )
+        await flushPromises()
+        await flushPromises()
+        expect(cardCalls()).toHaveLength(1)
+        expect(cardText()).toContain('테스트ETF 첫 추천')
+      } finally {
+        history.destroy()
+        window.history.replaceState(previousState, '', previousUrl)
+      }
+    })
+
     it('정렬만 바꾸면 검색 중 카드를 다시 조회하지 않는다', async () => {
       const router = await render('/etfs?q=AI')
       await router.replace('/etfs?q=AI&sort=totalFee,asc')
