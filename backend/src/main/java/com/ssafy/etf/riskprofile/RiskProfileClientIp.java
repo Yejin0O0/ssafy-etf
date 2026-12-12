@@ -14,7 +14,9 @@ final class RiskProfileClientIp {
 
 	static final String FORWARDED_FOR = "X-Forwarded-For";
 
-	private RiskProfileClientIp() {}
+	private RiskProfileClientIp() {
+		// 인스턴스를 만들지 않는다
+	}
 
 	/**
 	 * 접속 주소가 사설·루프백(우리 프록시)이면 {@code X-Forwarded-For}의 마지막 주소를 쓴다. 마지막 주소는 프록시가 직접 붙인 값이라
