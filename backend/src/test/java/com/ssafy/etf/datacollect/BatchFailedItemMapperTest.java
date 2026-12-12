@@ -2,8 +2,8 @@ package com.ssafy.etf.datacollect;
 
 import static org.assertj.core.api.Assertions.*;
 
-import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -18,7 +18,7 @@ import com.ssafy.etf.support.DbTest;
 class BatchFailedItemMapperTest {
 
 	private static final LocalDate BASE_DATE = LocalDate.of(2026, 12, 4);
-	private static final Instant NOW = Instant.parse("2026-12-04T23:30:00Z");
+	private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 4, 23, 30);
 
 	@Autowired
 	private BatchFailedItemMapper mapper;
@@ -40,7 +40,7 @@ class BatchFailedItemMapperTest {
 	void failingAgainUpdatesSameRow() {
 		mapper.upsert(BatchJob.ETFRO_DAILY, BASE_DATE, "900001", BatchErrorType.TRANSIENT_CALL, "타임아웃", NOW);
 		mapper.upsert(BatchJob.ETFRO_DAILY, BASE_DATE, "900001", BatchErrorType.VALIDATION, "종목코드 불일치",
-			NOW.plusSeconds(60));
+			NOW.plusMinutes(1));
 
 		assertThat(mapper.findAll(BatchJob.ETFRO_DAILY, BASE_DATE)).containsExactly(
 			new BatchFailedItem("900001", BatchErrorType.VALIDATION, "종목코드 불일치"));
