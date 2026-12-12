@@ -15,6 +15,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -25,6 +26,7 @@ import com.ssafy.etf.support.ApiSliceTest;
  * 쓰기 한도에 걸린 지표 이벤트 요청도 화면 흐름을 막지 않는다 (MVP-T11 보충, Issue #166).
  */
 @ApiSliceTest(RiskProfileEventController.class)
+@TestPropertySource(properties = "etf.risk-profile.event.write-limit-per-minute=60")
 @Import({RiskProfileEventService.class, RiskProfileEventWriteLimiter.class,
 	RiskProfileEventWriteLimitApiTest.Config.class})
 class RiskProfileEventWriteLimitApiTest {

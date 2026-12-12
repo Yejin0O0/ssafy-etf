@@ -18,6 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import com.ssafy.etf.global.exception.BusinessException;
@@ -29,6 +30,7 @@ import com.ssafy.etf.support.MutableClock;
  * 지표 이벤트 기록을 실제 테이블로 확인한다 (MVP-T11, Issue #150).
  */
 @DbTest
+@TestPropertySource(properties = "etf.risk-profile.event.write-limit-per-minute=60")
 @Import({RiskProfileEventService.class, RiskProfileEventWriteLimiter.class, RiskProfileEventFlowTest.Config.class})
 class RiskProfileEventFlowTest {
 
