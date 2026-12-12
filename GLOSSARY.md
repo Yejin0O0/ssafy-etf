@@ -310,7 +310,7 @@ _Avoid_: 배치 락(한글 문서에서), 로그인 잠금(다른 기능)
 
 **수집 이력**:
 배치 작업(`BatchJob`)과 기준일마다 한 행으로 남기는 실행 결과. 상태(`RUNNING`·`SUCCESS`·`PARTIAL`·`FAILED`), 건수, 실패 유형·사유, heartbeat를 담고 재실행하면 같은 행을 갱신한다. 종목별 실패는 실패 종목으로 따로 남긴다([배치 설계](docs/design/data-pipeline.md#수집-이력)).
-코드: `batch_run_log` (실패 종목은 `batch_failed_item`), `BatchRunLogService`
+코드: `batch_run_log` (실패 종목은 `batch_failed_item`), 작업은 `BatchRunContext`로 남긴다
 _Avoid_: 배치 로그(애플리케이션 로그와 헷갈린다)
 
 **더미 데이터**:

@@ -7,11 +7,13 @@ import static org.mockito.Mockito.*;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -36,7 +38,10 @@ class BatchRunnerTest {
 	private static final Instant NOW = Instant.parse("2026-12-04T23:30:00Z");
 
 	/** 할 일이 없는 작업 */
-	private static final Runnable NO_WORK = BatchRunnerTest::doNothing;
+	private static final BatchWork NO_WORK = BatchRunnerTest::doNothing;
+
+	private static final BatchAttempt ATTEMPT = new BatchAttempt(BatchJob.RISK_CALC, LocalDate.of(2026, 12, 4),
+		LocalDateTime.of(2026, 12, 4, 23, 30));
 
 	private final MutableClock clock = new MutableClock(NOW);
 	private final BatchRunLogService logService = mock(BatchRunLogService.class);
@@ -50,6 +55,7 @@ class BatchRunnerTest {
 		executor = Executors.newSingleThreadExecutor();
 		doReturn(heartbeat).when(scheduler).scheduleAtFixedRate(any(Runnable.class), any(Instant.class),
 			any(Duration.class));
+		when(logService.start(BatchJob.RISK_CALC, BASE_DATE)).thenReturn(ATTEMPT);
 		runner = new BatchRunner(executor, scheduler, logService, clock);
 	}
 
@@ -64,9 +70,10 @@ class BatchRunnerTest {
 		CountDownLatch release = new CountDownLatch(1);
 		AtomicInteger secondRuns = new AtomicInteger();
 
-		BatchStartResult first = runner.start(BatchJob.DAILY_PUBLISH, BASE_DATE, () -> await(release));
+		BatchStartResult first = runner.start(BatchJob.DAILY_PUBLISH, BASE_DATE, context -> await(release));
 		clock.advance(Duration.ofMinutes(3));
-		BatchStartResult second = runner.start(BatchJob.INITIAL_LOAD, BASE_DATE, secondRuns::incrementAndGet);
+		BatchStartResult second = runner.start(BatchJob.INITIAL_LOAD, BASE_DATE,
+			context -> secondRuns.incrementAndGet());
 
 		assertThat(first).isEqualTo(new Started(new BatchRun(BatchJob.DAILY_PUBLISH, BASE_DATE, NOW)));
 		assertThat(second).isEqualTo(new AlreadyRunning(new BatchRun(BatchJob.DAILY_PUBLISH, BASE_DATE, NOW)));
@@ -87,7 +94,7 @@ class BatchRunnerTest {
 			for (int i = 0; i < 8; i++) {
 				futures.add(callers.submit(() -> {
 					ready.await();
-					return runner.start(BatchJob.KRX_DAILY, BASE_DATE, () -> await(release));
+					return runner.start(BatchJob.KRX_DAILY, BASE_DATE, context -> await(release));
 				}));
 			}
 			ready.countDown();
@@ -115,45 +122,49 @@ class BatchRunnerTest {
 	}
 
 	@Test
-	@DisplayName("작업이 예외로 끝나도 잠금이 풀려 다음 실행이 시작되고, 남은 RUNNING 이력은 FAILED와 사유로 남는다")
+	@DisplayName("작업이 예외로 끝나도 잠금이 풀려 다음 실행이 시작되고, 이 실행이 끝내지 못한 이력은 FAILED와 사유로 남는다")
 	void releasesLockAfterException() throws InterruptedException {
-		runner.start(BatchJob.RISK_CALC, BASE_DATE, () -> {
+		runner.start(BatchJob.RISK_CALC, BASE_DATE, context -> {
+			context.start(BatchJob.RISK_CALC, BASE_DATE);
 			throw new IllegalStateException("계산 오류");
 		});
 		awaitIdle();
 
 		assertThat(runner.start(BatchJob.RISK_CALC, BASE_DATE, NO_WORK)).isInstanceOf(Started.class);
-		verify(logService).failRunning("작업 예외로 중단: IllegalStateException: 계산 오류");
+		verify(logService).fail(ATTEMPT, "작업 예외로 중단: IllegalStateException: 계산 오류");
 	}
 
 	@Test
 	@DisplayName("메시지 없는 예외는 사유에 예외 이름만 남긴다")
 	void reasonWithoutMessage() throws InterruptedException {
-		runner.start(BatchJob.RISK_CALC, BASE_DATE, () -> {
+		runner.start(BatchJob.RISK_CALC, BASE_DATE, context -> {
+			context.start(BatchJob.RISK_CALC, BASE_DATE);
 			throw new IllegalStateException();
 		});
 		awaitIdle();
 
-		verify(logService).failRunning("작업 예외로 중단: IllegalStateException");
+		verify(logService).fail(ATTEMPT, "작업 예외로 중단: IllegalStateException");
 	}
 
 	@Test
 	@DisplayName("작업이 Error로 끝나도 잠금이 풀리고 남은 RUNNING 이력은 FAILED로 남는다")
 	void releasesLockAfterError() throws InterruptedException {
-		runner.start(BatchJob.RISK_CALC, BASE_DATE, () -> {
+		runner.start(BatchJob.RISK_CALC, BASE_DATE, context -> {
+			context.start(BatchJob.RISK_CALC, BASE_DATE);
 			throw new StackOverflowError();
 		});
 		awaitIdle();
 
 		assertThat(runner.start(BatchJob.RISK_CALC, BASE_DATE, NO_WORK)).isInstanceOf(Started.class);
-		verify(logService).failRunning("작업 예외로 중단: StackOverflowError");
+		verify(logService).fail(ATTEMPT, "작업 예외로 중단: StackOverflowError");
 	}
 
 	@Test
 	@DisplayName("예외 사유를 기록하다 실패해도 잠금은 풀린다")
 	void releasesLockEvenWhenRecordingFails() throws InterruptedException {
-		doThrow(new IllegalStateException("DB 오류")).when(logService).failRunning(anyString());
-		runner.start(BatchJob.RISK_CALC, BASE_DATE, () -> {
+		doThrow(new IllegalStateException("DB 오류")).when(logService).fail(any(), anyString());
+		runner.start(BatchJob.RISK_CALC, BASE_DATE, context -> {
+			context.start(BatchJob.RISK_CALC, BASE_DATE);
 			throw new IllegalStateException("계산 오류");
 		});
 		awaitIdle();
@@ -162,16 +173,30 @@ class BatchRunnerTest {
 	}
 
 	@Test
-	@DisplayName("실행 중에는 1분마다 heartbeat를 갱신하고, 실행이 끝나면 멈춘다")
+	@DisplayName("실행 중에는 1분마다 이 실행이 연 이력의 heartbeat만 갱신하고, 실행이 끝나면 멈춘다")
 	void heartbeatEveryMinuteWhileRunning() throws InterruptedException {
+		CountDownLatch started = new CountDownLatch(1);
+		CountDownLatch finish = new CountDownLatch(1);
 		CountDownLatch release = new CountDownLatch(1);
-		runner.start(BatchJob.ETFRO_DAILY, BASE_DATE, () -> await(release));
+		runner.start(BatchJob.RISK_CALC, BASE_DATE, context -> {
+			BatchAttempt attempt = context.start(BatchJob.RISK_CALC, BASE_DATE);
+			started.countDown();
+			await(finish);
+			context.finish(attempt, BatchResult.success(1, 1, 0));
+			await(release);
+		});
 
 		ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
 		verify(scheduler, timeout(1000)).scheduleAtFixedRate(task.capture(), eq(NOW.plus(Duration.ofMinutes(1))),
 			eq(Duration.ofMinutes(1)));
+		assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
 		task.getValue().run();
-		verify(logService).touchHeartbeat();
+		verify(logService).touchHeartbeat(List.of(ATTEMPT));
+
+		finish.countDown();
+		verify(logService, timeout(1000)).finish(ATTEMPT, BatchResult.success(1, 1, 0));
+		task.getValue().run();
+		verify(logService).touchHeartbeat(List.of());
 		verify(heartbeat, never()).cancel(anyBoolean());
 
 		release.countDown();
@@ -180,16 +205,32 @@ class BatchRunnerTest {
 	}
 
 	@Test
-	@DisplayName("실행기가 작업을 받지 못하면 잠금을 풀고 예외를 그대로 던진다")
+	@DisplayName("예외로 끝나도 이 실행이 이미 끝낸 이력은 FAILED로 바꾸지 않는다")
+	void exceptionDoesNotTouchFinishedAttempts() throws InterruptedException {
+		runner.start(BatchJob.RISK_CALC, BASE_DATE, context -> {
+			BatchAttempt attempt = context.start(BatchJob.RISK_CALC, BASE_DATE);
+			context.finish(attempt, BatchResult.success(1, 1, 0));
+			throw new IllegalStateException("후속 처리 오류");
+		});
+		awaitIdle();
+
+		verify(logService, never()).fail(any(), anyString());
+	}
+
+	@Test
+	@DisplayName("실행기가 작업을 받지 못하면 잠금을 풀고 예외를 그대로 던져, 같은 실행 잠금으로 다음 실행이 시작된다")
 	void releasesLockWhenExecutorRejects() {
-		BatchRunner rejecting = new BatchRunner(work -> {
-			throw new java.util.concurrent.RejectedExecutionException("가득 참");
+		AtomicInteger submissions = new AtomicInteger();
+		BatchRunner rejectingOnce = new BatchRunner(work -> {
+			if (submissions.getAndIncrement() == 0) {
+				throw new RejectedExecutionException("가득 참");
+			}
+			work.run();
 		}, scheduler, logService, clock);
 
-		assertThatThrownBy(() -> rejecting.start(BatchJob.KRX_DAILY, BASE_DATE, NO_WORK))
-			.isInstanceOf(java.util.concurrent.RejectedExecutionException.class);
-		BatchRunner accepting = new BatchRunner(Runnable::run, scheduler, logService, clock);
-		assertThat(accepting.start(BatchJob.KRX_DAILY, BASE_DATE, NO_WORK)).isInstanceOf(Started.class);
+		assertThatThrownBy(() -> rejectingOnce.start(BatchJob.KRX_DAILY, BASE_DATE, NO_WORK))
+			.isInstanceOf(RejectedExecutionException.class);
+		assertThat(rejectingOnce.start(BatchJob.KRX_DAILY, BASE_DATE, NO_WORK)).isInstanceOf(Started.class);
 	}
 
 	/** 단일 스레드 실행기에 빈 작업을 넣고 기다려, 앞선 작업이 끝났음을 확인한다 */
@@ -199,7 +240,7 @@ class BatchRunnerTest {
 		assertThat(done.await(5, TimeUnit.SECONDS)).isTrue();
 	}
 
-	private static void doNothing() {
+	private static void doNothing(BatchRunContext context) {
 		// 잠금만 확인하는 작업이다
 	}
 

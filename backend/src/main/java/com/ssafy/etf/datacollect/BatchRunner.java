@@ -20,7 +20,7 @@ import org.springframework.stereotype.Component;
  *   <li>잠금의 확인과 획득을 원자적으로 한다. {@code RUNNING} 이력 조회로 막지 않는다.</li>
  *   <li>이미 실행 중이면 시작하지 않고 현재 실행 정보를 돌려준다.</li>
  *   <li>작업은 배치 실행기에서 뒤에서 돌고, 성공·실패·예외 뒤 반드시 잠금을 푼다.</li>
- *   <li>실행 중에는 1분마다 {@code RUNNING} 이력의 heartbeat를 갱신한다.</li>
+ *   <li>실행 중에는 1분마다 이 실행이 시작한 {@code RUNNING} 이력의 heartbeat를 갱신한다. 예외로 끝나면 그 이력만 FAILED로 남긴다.</li>
  * </ul>
  * 단일 Spring Boot 인스턴스 전제다. 서버를 여러 대로 늘리면 인스턴스 간 잠금을 따로 정한다.
  */
@@ -49,12 +49,12 @@ public class BatchRunner {
 	}
 
 	/**
-	 * 잠금을 얻으면 {@code work}를 뒤에서 시작한다. 작업 안의 이력 기록({@link BatchRunLogService#start} 등)은 {@code work}가 한다.
+	 * 잠금을 얻으면 {@code work}를 뒤에서 시작한다. 작업 안의 이력 기록은 {@code work}가 받은 {@link BatchRunContext}로 한다.
 	 *
 	 * @param job 실행 요청의 대표 작업
 	 * @param baseDate 목표 거래일(초기 적재는 적재 시작일)
 	 */
-	public BatchStartResult start(BatchJob job, LocalDate baseDate, Runnable work) {
+	public BatchStartResult start(BatchJob job, LocalDate baseDate, BatchWork work) {
 		BatchRun run = new BatchRun(job, baseDate, clock.instant());
 		while (!current.compareAndSet(null, run)) {
 			BatchRun running = current.get();
@@ -72,17 +72,18 @@ public class BatchRunner {
 		return new BatchStartResult.Started(run);
 	}
 
-	private void runHoldingLock(BatchRun run, Runnable work) {
+	private void runHoldingLock(BatchRun run, BatchWork work) {
+		BatchRunContext context = new BatchRunContext(logService);
 		ScheduledFuture<?> heartbeat = null;
 		try {
-			heartbeat = scheduler.scheduleAtFixedRate(logService::touchHeartbeat,
+			heartbeat = scheduler.scheduleAtFixedRate(context::touchHeartbeat,
 				clock.instant().plus(HEARTBEAT_INTERVAL), HEARTBEAT_INTERVAL);
-			work.run();
+			work.run(context);
 		} catch (RuntimeException e) {
 			log.error("배치 작업 예외로 중단: job={}, baseDate={}", run.job(), run.baseDate(), e);
-			recordInterrupted(e);
+			recordInterrupted(context, e);
 		} catch (Error e) {
-			recordInterrupted(e);
+			recordInterrupted(context, e);
 			throw e;
 		} finally {
 			if (heartbeat != null) {
@@ -92,14 +93,17 @@ public class BatchRunner {
 		}
 	}
 
-	/** 작업이 끝내지 못한 RUNNING 이력을 FAILED로 남긴다. 기록이 실패해도 잠금은 풀어야 하므로 예외를 삼킨다 */
-	private void recordInterrupted(Throwable cause) {
+	/**
+	 * 이 실행이 끝내지 못한 RUNNING 이력을 FAILED로 남긴다. 기록이 실패해도 잠금은 풀어야 하므로 예외를 삼킨다.
+	 * 그 행은 다음 서버 시작 때 복구되고, 같은 키를 다시 실행하면 새 시도로 덮인다.
+	 */
+	private void recordInterrupted(BatchRunContext context, Throwable cause) {
 		String reason = "작업 예외로 중단: " + cause.getClass().getSimpleName();
 		if (cause.getMessage() != null) {
 			reason += ": " + cause.getMessage();
 		}
 		try {
-			logService.failRunning(reason);
+			context.failOpenAttempts(reason);
 		} catch (RuntimeException e) {
 			log.error("배치 작업 예외를 이력에 남기지 못했다", e);
 		}

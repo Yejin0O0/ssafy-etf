@@ -1,7 +1,7 @@
 package com.ssafy.etf.datacollect;
 
-import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 import org.apache.ibatis.annotations.Mapper;
@@ -26,7 +26,7 @@ public interface BatchFailedItemMapper {
 		@Param("errorMessage")
 		String errorMessage,
 		@Param("now")
-		Instant now);
+		LocalDateTime now);
 
 	/** 다시 받아 성공한 종목의 행을 지운다 */
 	void delete(

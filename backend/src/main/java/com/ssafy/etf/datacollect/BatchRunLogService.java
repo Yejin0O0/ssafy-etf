@@ -2,12 +2,17 @@ package com.ssafy.etf.datacollect;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.Collection;
 
 import org.springframework.stereotype.Service;
 
 /**
  * 수집 이력({@code batch_run_log})과 실패 종목({@code batch_failed_item})을 남긴다 (data-pipeline.md 수집 이력).
- * 이력은 (작업, 기준일)마다 한 행이고, 재실행하면 같은 행을 갱신한다.
+ * 이력은 (작업, 기준일)마다 한 행이고, 재실행하면 같은 행을 갱신한다. 배치 작업은 이 서비스를 직접 쓰지 않고
+ * {@link BatchRunContext}로 쓴다. 시각은 UTC로 저장한다(data-pipeline.md 시간대).
  */
 @Service
 public class BatchRunLogService {
@@ -28,40 +33,47 @@ public class BatchRunLogService {
 		this.clock = clock;
 	}
 
-	/** 작업을 RUNNING으로 남긴다. 공통 실행 잠금을 가진 실행 안에서만 부른다 */
-	public void start(BatchJob job, LocalDate baseDate) {
-		runLogMapper.start(job, baseDate, clock.instant());
+	BatchAttempt start(BatchJob job, LocalDate baseDate) {
+		LocalDateTime now = now();
+		runLogMapper.start(job, baseDate, now);
+		return new BatchAttempt(job, baseDate, now);
 	}
 
-	public void finish(BatchJob job, LocalDate baseDate, BatchResult result) {
+	/** 시도가 시작한 RUNNING 행이 없으면(다른 시도가 다시 시작했거나 이미 끝났으면) 기존 이력을 덮지 않고 예외를 던진다 */
+	void finish(BatchAttempt attempt, BatchResult result) {
 		BatchResult stored = new BatchResult(result.status(), result.totalCount(), result.successCount(),
 			result.failCount(), result.errorType(), truncate(result.errorMessage()));
-		if (runLogMapper.finish(job, baseDate, stored, clock.instant()) == 0) {
-			throw new IllegalStateException("시작 기록이 없는 작업은 끝낼 수 없다: " + job + ", " + baseDate);
+		if (runLogMapper.finish(attempt, stored, now()) == 0) {
+			throw new IllegalStateException("끝낼 RUNNING 이력이 없다: " + attempt);
 		}
 	}
 
-	public void recordFailedItem(BatchJob job, LocalDate baseDate, String ticker, BatchErrorType errorType,
+	void recordFailedItem(BatchJob job, LocalDate baseDate, String ticker, BatchErrorType errorType,
 		String errorMessage) {
-		failedItemMapper.upsert(job, baseDate, ticker, errorType, truncate(errorMessage), clock.instant());
+		failedItemMapper.upsert(job, baseDate, ticker, errorType, truncate(errorMessage), now());
 	}
 
-	/** 다시 받아 성공한 종목을 실패 종목에서 지운다 */
-	public void clearFailedItem(BatchJob job, LocalDate baseDate, String ticker) {
+	void clearFailedItem(BatchJob job, LocalDate baseDate, String ticker) {
 		failedItemMapper.delete(job, baseDate, ticker);
 	}
 
-	void touchHeartbeat() {
-		runLogMapper.touchHeartbeat(clock.instant());
+	void touchHeartbeat(Collection<BatchAttempt> attempts) {
+		LocalDateTime now = now();
+		attempts.forEach(attempt -> runLogMapper.touchHeartbeat(attempt, now));
 	}
 
-	/** 남은 RUNNING 이력을 모두 FAILED로 바꾼다 */
-	void failRunning(String reason) {
-		runLogMapper.failRunning(truncate(reason), clock.instant());
+	void fail(BatchAttempt attempt, String reason) {
+		runLogMapper.fail(attempt, truncate(reason), now());
 	}
 
+	/** 서버 시작 때 이전 프로세스가 남긴 RUNNING 이력을 모두 FAILED로 바꾼다 */
 	void recoverInterruptedRuns() {
-		failRunning(SERVER_SHUTDOWN_REASON);
+		runLogMapper.failAllRunning(SERVER_SHUTDOWN_REASON, now());
+	}
+
+	/** DATETIME(6)에 그대로 들어가도록 마이크로초까지 자른 UTC 벽시계 시각. 시도를 시작 시각으로 가르므로 저장값과 같아야 한다 */
+	private LocalDateTime now() {
+		return LocalDateTime.ofInstant(clock.instant().truncatedTo(ChronoUnit.MICROS), ZoneOffset.UTC);
 	}
 
 	private static String truncate(String message) {
