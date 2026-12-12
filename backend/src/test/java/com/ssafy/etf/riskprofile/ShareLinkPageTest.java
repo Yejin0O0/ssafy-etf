@@ -76,13 +76,15 @@ class ShareLinkPageTest {
 	}
 
 	@Test
-	@DisplayName("유형 한마디가 정해지지 않았으면 OG 설명은 '{이름}의 투자 스타일을 확인해 보세요.'다")
+	@DisplayName("유형 한마디가 정해지지 않았으면(null·빈 문자열) OG 설명은 '{이름}의 투자 스타일을 확인해 보세요.'다")
 	void ogDescriptionFallsBackWithoutTagline() {
-		RiskProfileTypes types = new RiskProfileTypes(
-			Map.of("S-M-I", new RiskProfileTypes.Type("차곡차곡 수집가", null, null)));
+		RiskProfileTypes types = new RiskProfileTypes(Map.of(
+			"S-M-I", new RiskProfileTypes.Type("차곡차곡 수집가", null, null),
+			"S-M-G", new RiskProfileTypes.Type("느린 완성가", " ", null)));
+		ShareLinkPage page = new ShareLinkPage(types, BASE);
 
-		String html = new ShareLinkPage(types, BASE).render("S-M-I", null, null, null);
-
-		assertThat(html).contains("<meta property=\"og:description\" content=\"차곡차곡 수집가의 투자 스타일을 확인해 보세요.\">");
+		assertThat(page.render("S-M-G", null, null, null))
+			.contains("<meta property=\"og:description\" content=\"느린 완성가의 투자 스타일을 확인해 보세요.\">");
+		assertThat(page.render("S-M-I", null, null, null)).contains("<meta property=\"og:description\" content=\"차곡차곡 수집가의 투자 스타일을 확인해 보세요.\">");
 	}
 }

@@ -54,9 +54,9 @@ class ShareLinkPage {
 		}
 	}
 
-	// 미리보기 설명은 유형 한마디다(MVP-T09). 한마디가 정해지지 않은 유형은 이름으로 만든 문장을 쓴다
+	// 미리보기 설명은 유형 한마디다(MVP-T09). 한마디가 정해지지 않은(null·빈 문자열) 유형은 이름으로 만든 문장을 쓴다
 	private static String descriptionOf(RiskProfileTypes.Type type) {
-		return type.tagline() == null ? type.name() + "의 투자 스타일을 확인해 보세요." : type.tagline();
+		return type.tagline() == null || type.tagline().isBlank() ? type.name() + "의 투자 스타일을 확인해 보세요." : type.tagline();
 	}
 
 	private static String imageOf(RiskProfileTypes.Type type) {
