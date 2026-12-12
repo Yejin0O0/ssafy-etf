@@ -153,6 +153,16 @@ describe('AI 추천 카드 추천 갱신', () => {
     expect(wrapper.find('[data-test-guide]').exists()).toBe(true)
   })
 
+  it('유형 반영 표시를 누르면 회원은 계정 결과, 비회원은 탭의 결과로 간다', async () => {
+    await render()
+    expect(wrapper.find('a[data-reflection]').attributes('href')).toBe('/test/result')
+    wrapper.unmount()
+    queries.clear()
+    useAuthStore().setAccessToken('member-access')
+    await render()
+    expect(wrapper.find('a[data-reflection]').attributes('href')).toBe('/test/result?view=account')
+  })
+
   it('정렬만 바꾸면 카드를 다시 조회하지 않는다', async () => {
     const router = await render()
     nextCard = cardWith('테스트ETF 바뀐 추천')
