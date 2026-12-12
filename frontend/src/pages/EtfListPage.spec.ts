@@ -7,6 +7,22 @@ import { ApiError, http } from '@/shared/api'
 import { trackHistoryRestore } from '@/shared/composables/useHistoryRestore'
 import EtfListPage from './EtfListPage.vue'
 
+// 목록 요청만 세도록 AI 추천 카드는 대역으로 둔다. 카드의 추천 갱신 규칙은 useAiRecommendationCard.spec.ts가 본다
+vi.mock('@/features/recommendation', async () => {
+  const { ref } = await import('vue')
+  return {
+    AiRecommendationCardSection: { render: () => null },
+    useAiRecommendationCard: () => ({
+      view: ref(null),
+      resultPath: ref('/test/result'),
+      isPending: ref(false),
+      isError: ref(false),
+      retry: () => {},
+      refresh: () => Promise.resolve(),
+    }),
+  }
+})
+
 /** jsdom에는 IntersectionObserver가 없다. 목록 끝 표지를 지켜보는 것만 흉내 낸다 */
 const watching = new Set<FakeIntersectionObserver>()
 class FakeIntersectionObserver {

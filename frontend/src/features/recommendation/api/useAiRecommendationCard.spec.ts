@@ -1,0 +1,187 @@
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
+import { createMemoryHistory, createRouter, type Router } from 'vue-router'
+import { useAuthStore } from '@/features/auth'
+import { clearGuestResult, saveGuestResult } from '@/features/risk-profile'
+import { http, syncQueriesWithAuth } from '@/shared/api'
+import { trackHistoryRestore } from '@/shared/composables/useHistoryRestore'
+import EtfListPage from '@/pages/EtfListPage.vue'
+
+/**
+ * AI 추천 카드의 추천 갱신 (MVP-L06, 용어집 추천 갱신). 실제 목록 화면에 붙여
+ * 목록 재진입·정렬 변경·뒤로가기·로그아웃·검색에서 카드를 언제 다시 조회하는지 본다.
+ */
+class FakeIntersectionObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+  takeRecords() {
+    return []
+  }
+}
+
+const CARD_PATH = '/api/v1/etf-recommendations'
+const item = (name: string) => ({
+  ticker: '000001',
+  name,
+  totalFee: 0.0005,
+  riskLevel: 4,
+  assetClass: 'STOCK',
+  region: 'DOMESTIC',
+  topHoldings: [],
+  dataBaseDate: '2026-12-10',
+  missingReasons: {},
+})
+const cardWith = (name: string) => ({
+  hasRecommendationFactor: true,
+  hasRiskProfile: true,
+  interestEtfStatus: 'NO_INTEREST_ETF',
+  items: [item(name)],
+})
+const testGuide = {
+  hasRecommendationFactor: false,
+  hasRiskProfile: false,
+  interestEtfStatus: 'NO_INTEREST_ETF',
+  items: [],
+}
+const emptyList = {
+  data: {
+    items: [],
+    baseDate: '2026-12-10',
+    page: { number: 0, size: 20, hasNext: false, totalCount: 0 },
+  },
+}
+
+let wrapper: VueWrapper
+let queries: QueryClient
+let stopSync: () => void
+/** 카드 응답. 테스트 중에 바꿔 '갱신됐는지'를 본다 */
+let nextCard: unknown
+let get: MockInstance<typeof http.get>
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  queries = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const auth = useAuthStore()
+  stopSync = syncQueriesWithAuth(queries, {
+    generation: () => auth.generation,
+    isLoggedIn: () => auth.isLoggedIn,
+  })
+  vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver)
+  nextCard = cardWith('테스트ETF 첫 추천')
+  get = vi
+    .spyOn(http, 'get')
+    .mockImplementation(async (url: string) => (url === CARD_PATH ? { data: nextCard } : emptyList))
+})
+afterEach(() => {
+  wrapper?.unmount()
+  stopSync()
+  queries.clear()
+  clearGuestResult()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+const cardCalls = () => get.mock.calls.filter((call) => call[0] === CARD_PATH)
+const cardText = () => wrapper.find('section[aria-label="AI 추천"]').text()
+
+async function render(path = '/etfs'): Promise<Router> {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/etfs', component: EtfListPage },
+      { path: '/etf/:ticker', component: { render: () => null } },
+      { path: '/test', component: { render: () => null } },
+    ],
+  })
+  trackHistoryRestore(router)
+  await router.push(path)
+  wrapper = mount(
+    { template: '<RouterView />' },
+    { global: { plugins: [router, [VueQueryPlugin, { queryClient: queries }]] } },
+  )
+  await flushPromises()
+  return router
+}
+
+describe('AI 추천 카드 추천 갱신', () => {
+  it('비회원이 탭에 결과가 없으면 값을 보내지 않고, 테스트 안내를 보여 준다', async () => {
+    nextCard = testGuide
+    await render()
+    expect(cardCalls()).toHaveLength(1)
+    expect(cardCalls()[0]![1]).toMatchObject({ params: {} })
+    expect(wrapper.find('[data-test-guide]').exists()).toBe(true)
+  })
+
+  it('비회원이 탭에 결과가 있으면 유형 코드·투자 기간·관심 분야를 실어 보낸다', async () => {
+    saveGuestResult({
+      resultId: 'r',
+      profileType: 'S-M-I',
+      investmentPeriod: '3년+',
+      interestTopic: 'AI·기술',
+      riskLimit: 2,
+      questionVersion: 1,
+      axes: [],
+    })
+    await render()
+    expect(cardCalls()[0]![1]).toMatchObject({
+      params: { profileType: 'S-M-I', investmentPeriod: '3년+', interestTopic: 'AI·기술' },
+    })
+  })
+
+  it('정렬만 바꾸면 카드를 다시 조회하지 않는다', async () => {
+    const router = await render()
+    nextCard = cardWith('테스트ETF 바뀐 추천')
+    await router.replace('/etfs?sort=totalFee,asc')
+    await flushPromises()
+    expect(cardCalls()).toHaveLength(1)
+    expect(cardText()).toContain('테스트ETF 첫 추천')
+  })
+
+  it('상세에서 찜한 뒤 뒤로가기로 돌아오면 카드는 이전 스냅샷 그대로다', async () => {
+    const router = await render()
+    await router.push('/etf/000001')
+    await flushPromises()
+    nextCard = cardWith('테스트ETF 찜 반영 추천')
+    router.back()
+    await flushPromises()
+    await flushPromises()
+    expect(cardCalls()).toHaveLength(1)
+    expect(cardText()).toContain('테스트ETF 첫 추천')
+  })
+
+  it('찜하거나 테스트를 다시 한 뒤 목록에 새로 들어오면 카드를 다시 조회해 갱신한다', async () => {
+    const router = await render()
+    await router.push('/test')
+    await flushPromises()
+    nextCard = cardWith('테스트ETF 새 추천')
+    await router.push('/etfs')
+    await flushPromises()
+    expect(cardCalls()).toHaveLength(2)
+    expect(cardText()).toContain('테스트ETF 새 추천')
+  })
+
+  it('로그아웃하면 비회원 기준으로 다시 조회하고, 탭에 결과가 없으면 테스트 안내를 보여 준다', async () => {
+    useAuthStore().setAccessToken('member-access')
+    await render()
+    expect(cardText()).toContain('테스트ETF 첫 추천')
+    nextCard = testGuide
+    useAuthStore().logout()
+    await flushPromises()
+    expect(cardCalls()).toHaveLength(2)
+    expect(cardCalls()[1]![1]).toMatchObject({ params: {} })
+    expect(wrapper.find('[data-test-guide]').exists()).toBe(true)
+  })
+
+  it('검색 중에는 카드를 보여 주지 않고, 검색을 풀면 다시 조회해 보여 준다', async () => {
+    const router = await render('/etfs?q=AI')
+    expect(cardCalls()).toHaveLength(0)
+    expect(wrapper.find('section[aria-label="AI 추천"]').exists()).toBe(false)
+    await router.push('/etfs')
+    await flushPromises()
+    expect(cardCalls()).toHaveLength(1)
+    expect(cardText()).toContain('테스트ETF 첫 추천')
+  })
+})
