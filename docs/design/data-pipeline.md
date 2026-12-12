@@ -170,7 +170,8 @@
 - `batch_run_log`: (job, 기준일)마다 한 행을 두고 재실행할 때 갱신
   - `job_name`: `KRX_DAILY`, `ETFRO_DAILY`, `KRX_BACKFILL`, `INITIAL_LOAD`, `RISK_CALC`, `DAILY_PUBLISH`, `EMBEDDING`
   - `base_date`, `status`: 아래 작업 상태 표를 따른다. 데이터 지연 여부는 `status`와 별도로 판단·표시한다.
-  - `total_count`, `success_count`, `fail_count`, `error_type`(재시도 표의 ①~⑤), `error_message`, `retry_count`
+  - `total_count`, `success_count`, `fail_count`, `error_type`(재시도 표의 ①~⑤), `error_message`, `retry_count`(같은 행을 다시 시작한 횟수)
+  - `error_type`은 ① `TRANSIENT_CALL`, ② `NOT_REFLECTED`, ③ `AUTH_REQUEST`, ④ `VALIDATION`, ⑤ `PARTIAL_FAILURE`로 저장한다. 서버 종료처럼 표에 없는 중단은 비워 두고 `error_message`에 사유를 남긴다
   - `started_at`, `heartbeat_at`(실행 중 1분마다 갱신), `finished_at`
   - `EMBEDDING`은 별도 작업의 성공·부분 실패와 실패 대상을 기록한다. `DAILY_PUBLISH`는 목표 거래일별 시세·상품 정보 공개 성공을 기록한다. KRX·ETFro·위험 계산의 개별 성공과 구분하며, 공개 기준일 전환과 전체 성공 기록을 일관되게 처리한다. 진행 중 작업은 13:00에도 `RUNNING`을 유지하고 지연 여부를 별도로 표시한다.
   - UNIQUE (`job_name`, `base_date`)
@@ -230,7 +231,7 @@
 - 정기 수집, 수동 갱신, 재시도, 누락분 채우기, 초기 적재, 임베딩 작업은 하나의 공통 실행 잠금을 사용한다. 단일 Spring Boot 인스턴스 안에서 잠금의 확인과 획득을 원자적으로 처리하고, 잠금 획득 뒤 수집을 시작한다. `RUNNING` 조회만으로 동시 실행을 막지 않는다.
 - 이미 실행 중이면 새 작업을 시작하지 않고 수동 요청에는 실행 중 상태와 현재 작업의 조회 정보를 반환한다. 자동 실행은 중복 실행을 건너뛴다.
 - 잠금은 성공·실패·예외 처리 후 반드시 해제한다. 일상 수집 안의 누락분 채우기 → KRX → ETFro → 위험 수준 계산은 한 실행이 잠금을 보유한 상태에서 순차 실행한다.
-- 실행 중인 job은 1분마다 `heartbeat_at`을 갱신한다. 단일 서버가 비정상 종료된 뒤 재시작하면 이전 프로세스의 남은 `RUNNING`을 `FAILED`로 바꾸고 서버 종료로 중단됐다는 사유를 기록한다. 10분 이상 heartbeat가 끊긴 기록은 장애 확인에 사용하되, 현재 실행의 생존 여부를 확인하지 않은 채 잠금을 빼앗거나 재실행하지 않는다. 이후 담당자가 수동 갱신해 성공한 단계는 유지하고 실패·미완료 단계를 재처리한다.
+- 실행 중인 job은 1분마다 `heartbeat_at`을 갱신한다. 실행 중 heartbeat와 예외 기록은 그 실행이 시작한 이력 행(같은 키를 다시 실행하면 시작 시각으로 가른다)에만 하고, 남은 `RUNNING`을 한꺼번에 바꾸는 일은 서버 시작 때만 한다. 예외 기록은 열린 이력마다 끝까지 시도하고, 쓰지 못한 이력은 오류 로그에 작업·기준일·시작 시각을 남긴다. 그 행은 다음 서버 시작 복구나 같은 키의 재실행 때 정리된다. 단일 서버가 비정상 종료된 뒤 재시작하면 이전 프로세스의 남은 `RUNNING`을 `FAILED`로 바꾸고 서버 종료로 중단됐다는 사유를 기록한다. 10분 이상 heartbeat가 끊긴 기록은 장애 확인에 사용하되, 현재 실행의 생존 여부를 확인하지 않은 채 잠금을 빼앗거나 재실행하지 않는다. 이후 담당자가 수동 갱신해 성공한 단계는 유지하고 실패·미완료 단계를 재처리한다.
 - 이 방식은 단일 인스턴스 전제다. 서버를 여러 대로 늘리면 인스턴스 간 원자적 잠금과 장애 복구 방식을 별도로 정한다.
 
 ## 호출 간격

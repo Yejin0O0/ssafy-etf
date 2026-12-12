@@ -170,13 +170,13 @@ erDiagram
   - 공개는 한 트랜잭션에서 준비 테이블을 공개 테이블로 옮기고 `etf_fee_change`와 `publish_state`를 함께 적는다. 공개 테이블에서 행을 지우지 않는다(`etf_holding`만 종목별로 통째로 바꾼다).
   - `etf_embedding`은 공개와 따로 돈다. 준비 테이블이 없다.
 
-## 8. 배치 운영 (초안)
+## 8. 배치 운영 (확정)
 
 규칙은 [data-pipeline.md](data-pipeline.md)의 수집 이력·휴장일·저장 방식이 기준이다.
 
 | 테이블 | 칼럼 | 제약 |
 | --- | --- | --- |
-| `batch_run_log` | `id`, `job_name`, `base_date`, `status`, `total_count`, `success_count`, `fail_count`, `error_type`, `error_message`, `retry_count`, `started_at`, `heartbeat_at`, `finished_at` | UNIQUE(`job_name`, `base_date`). 재실행하면 같은 행을 갱신한다. `INITIAL_LOAD`는 `base_date`에 적재 시작일을 넣는다 |
-| `batch_failed_item` | `job_name`, `base_date`, `ticker`, `error_type`, `error_message`, `created_at` | PK(`job_name`, `base_date`, `ticker`). 다시 받아 성공하면 행을 지운다. ④ 검증 제외와 임베딩 '생성 불가'는 확인용으로 남긴다 |
-| `market_holiday` | `holiday_date`(PK), `name` | KRX 휴장일 시드. 초기 적재 시작일부터 시연 기간까지 |
+| `batch_run_log` | `id`, `job_name`, `base_date`, `status`, `total_count`, `success_count`, `fail_count`, `error_type`, `error_message`, `retry_count`, `started_at`, `heartbeat_at`, `finished_at` | UNIQUE(`job_name`, `base_date`). 재실행하면 같은 행을 갱신한다. `INITIAL_LOAD`는 `base_date`에 적재 시작일을 넣는다. **확정**: `V12__create_batch_tables.sql`에 있다 |
+| `batch_failed_item` | `job_name`, `base_date`, `ticker`, `error_type`, `error_message`, `created_at` | PK(`job_name`, `base_date`, `ticker`). 다시 받아 성공하면 행을 지운다. ④ 검증 제외와 임베딩 '생성 불가'는 확인용으로 남긴다. **확정**: `V12__create_batch_tables.sql`에 있다 |
+| `market_holiday` | `holiday_date`(PK), `name` | KRX 휴장일 시드. 초기 적재 시작일부터 시연 기간까지. **확정**: `V12__create_batch_tables.sql`에 있다(시드는 따로 넣는다) |
 | `publish_state` | `id`(한 행), `published_base_date`, `published_at` | 공개 기준일. `id = 1` 한 행만 둔다(CHECK). 전체 공개가 성공하면 공개 트랜잭션 안에서 upsert한다([ADR 0030](../adr/0030-published-data-split-hybrid.md)). **확정**: `V5__create_etf_data_tables.sql`에 있다 |
