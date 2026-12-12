@@ -95,10 +95,18 @@ const TORN_TAPE = 'polygon(2% 8%,40% 0,98% 6%,100% 52%,97% 96%,55% 100%,3% 94%,0
               >{{ part }}</span
             >
           </h1>
-          <p v-if="content.tagline" class="mt-5 text-16 text-ink-body desktop:text-18">
+          <p
+            v-if="content.tagline"
+            data-testid="shared-tagline"
+            class="mt-5 text-16 text-ink-body desktop:text-18"
+          >
             {{ content.tagline }}
           </p>
-          <p v-if="content.description" class="mt-3 text-15 leading-relaxed text-ink-body">
+          <p
+            v-if="content.description"
+            data-testid="shared-description"
+            class="mt-3 text-15 leading-relaxed text-ink-body"
+          >
             {{ content.description }}
           </p>
           <ul

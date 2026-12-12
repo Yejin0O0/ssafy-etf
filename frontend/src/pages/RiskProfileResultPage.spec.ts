@@ -180,6 +180,15 @@ describe('투자 스타일 테스트 결과 (MVP-T05)', () => {
     expect(wrapper.findAll('[data-testid="result-reason"]')).toHaveLength(2)
   })
 
+  it('유형의 한마디와 ETF 성격 안내가 든 설명을 콘텐츠 3절 그대로 보여 준다', async () => {
+    saveGuestResult(GUEST_RESULT)
+    await mountAt('/test/result')
+    const content = findProfileTypeContent(GUEST_RESULT.profileType)!
+
+    expect(text('result-tagline')).toBe(content.tagline)
+    expect(text('result-description')).toBe(content.description)
+  })
+
   it('한마디·설명이 정해지지 않은 유형은 빈 줄 없이 이름과 태그만 나온다', async () => {
     vi.mocked(findProfileTypeContent).mockReturnValue({
       name: '테스트 유형',
