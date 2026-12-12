@@ -237,6 +237,16 @@ describe('공유 클릭 기록 (MVP-T11)', () => {
     expect(recorded()).toEqual([{ eventType: 'share_click', shareChannel: 'copy' }])
   })
 
+  it('대체 복사에서 클립보드 쓰기가 실패해도 copy 한 건으로 남긴다', async () => {
+    stubClipboard(vi.fn<(text: string) => Promise<void>>().mockRejectedValue(new Error('막힘')))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    mountSection()
+
+    await click('result-share')
+
+    expect(recorded()).toEqual([{ eventType: 'share_click', shareChannel: 'copy' }])
+  })
+
   it('기록이 끝나지 않아도 공유창을 연다', async () => {
     vi.mocked(recordRiskProfileEvent).mockReturnValueOnce(new Promise(() => {}))
     const share = vi.fn<(data: ShareData) => Promise<void>>().mockResolvedValue()
