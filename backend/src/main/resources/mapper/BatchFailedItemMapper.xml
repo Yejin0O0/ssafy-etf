@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.etf.datacollect.BatchFailedItemMapper">
+
+	<!-- created_at은 처음 실패한 시각으로 둔다 -->
+	<insert id="upsert">
+		INSERT INTO batch_failed_item (job_name, base_date, ticker, error_type, error_message, created_at)
+		VALUES (#{job}, #{baseDate}, #{ticker}, #{errorType}, #{errorMessage}, #{now})
+		ON DUPLICATE KEY UPDATE error_type = #{errorType}, error_message = #{errorMessage}
+	</insert>
+
+	<delete id="delete">
+		DELETE FROM batch_failed_item WHERE job_name = #{job} AND base_date = #{baseDate} AND ticker = #{ticker}
+	</delete>
+
+	<resultMap id="batchFailedItem" type="com.ssafy.etf.datacollect.BatchFailedItem">
+		<constructor>
+			<arg column="ticker" javaType="java.lang.String"/>
+			<arg column="error_type" javaType="com.ssafy.etf.datacollect.BatchErrorType"/>
+			<arg column="error_message" javaType="java.lang.String"/>
+		</constructor>
+	</resultMap>
+
+	<select id="findAll" resultMap="batchFailedItem">
+		SELECT ticker, error_type, error_message
+		FROM batch_failed_item
+		WHERE job_name = #{job} AND base_date = #{baseDate}
+		ORDER BY ticker
+	</select>
+</mapper>
