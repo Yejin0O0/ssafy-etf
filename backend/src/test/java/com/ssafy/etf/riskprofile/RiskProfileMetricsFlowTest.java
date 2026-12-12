@@ -19,7 +19,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 import com.ssafy.etf.global.exception.BusinessException;
 import com.ssafy.etf.global.exception.CommonErrorCode;
-import com.ssafy.etf.riskprofile.RiskProfileMetrics.Conversion;
+import com.ssafy.etf.riskprofile.RiskProfileMetricsResponse.RiskProfileConversionResponse;
 import com.ssafy.etf.support.DbTest;
 
 /**
@@ -61,7 +61,7 @@ class RiskProfileMetricsFlowTest {
 		start("home", null, FIRST.minusSeconds(1));
 		event("result_reached", null, null, LAST.plusSeconds(60));
 
-		RiskProfileMetrics metrics = riskProfileMetricsService.calculate(FROM, TO);
+		RiskProfileMetricsResponse metrics = riskProfileMetricsService.calculate(FROM, TO);
 
 		assertThat(metrics.completion().startCount()).isEqualTo(4);
 		assertThat(metrics.completion().reachedCount()).isEqualTo(3);
@@ -85,12 +85,13 @@ class RiskProfileMetricsFlowTest {
 		start("home", null, LAST);
 		event("share_click", null, null, LAST);
 
-		RiskProfileMetrics.ShareConversion conversion = riskProfileMetricsService.calculate(FROM, TO)
+		RiskProfileMetricsResponse.RiskProfileShareConversionResponse conversion = riskProfileMetricsService
+			.calculate(FROM, TO)
 			.shareConversion();
 
-		assertThat(conversion.all()).isEqualTo(new Conversion(8, 3, new BigDecimal("0.3750")));
-		assertThat(conversion.share()).isEqualTo(new Conversion(2, 1, new BigDecimal("0.5000")));
-		assertThat(conversion.copy()).isEqualTo(new Conversion(4, 1, new BigDecimal("0.2500")));
+		assertThat(conversion.all()).isEqualTo(new RiskProfileConversionResponse(8, 3, new BigDecimal("0.3750")));
+		assertThat(conversion.share()).isEqualTo(new RiskProfileConversionResponse(2, 1, new BigDecimal("0.5000")));
+		assertThat(conversion.copy()).isEqualTo(new RiskProfileConversionResponse(4, 1, new BigDecimal("0.2500")));
 	}
 
 	@Test
@@ -98,12 +99,13 @@ class RiskProfileMetricsFlowTest {
 	void zeroDenominator() {
 		event("share_view", null, "share", FIRST);
 
-		RiskProfileMetrics metrics = riskProfileMetricsService.calculate(FROM, TO);
+		RiskProfileMetricsResponse metrics = riskProfileMetricsService.calculate(FROM, TO);
 
 		assertThat(metrics.completion().startCount()).isZero();
 		assertThat(metrics.completion().rate()).isNull();
-		assertThat(metrics.shareConversion().share()).isEqualTo(new Conversion(1, 0, new BigDecimal("0.0000")));
-		assertThat(metrics.shareConversion().copy()).isEqualTo(new Conversion(0, 0, null));
+		assertThat(metrics.shareConversion().share())
+			.isEqualTo(new RiskProfileConversionResponse(1, 0, new BigDecimal("0.0000")));
+		assertThat(metrics.shareConversion().copy()).isEqualTo(new RiskProfileConversionResponse(0, 0, null));
 	}
 
 	@Test

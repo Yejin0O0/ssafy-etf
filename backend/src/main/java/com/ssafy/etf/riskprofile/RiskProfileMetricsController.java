@@ -45,7 +45,7 @@ public class RiskProfileMetricsController {
 		content = @Content(mediaType = MEDIA_TYPE, schema = @Schema(implementation = ProblemResponse.class)))
 	// @formatter:on
 	@GetMapping("/api/v1/admin/risk-profile-metrics")
-	public RiskProfileMetrics get(
+	public RiskProfileMetricsResponse get(
 		@Parameter(description = "시작일(한국 날짜, 포함)", example = "2026-12-01")
 		@RequestParam
 		LocalDate from,

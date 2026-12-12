@@ -1221,7 +1221,7 @@ export interface components {
             /** @description 가입 요청에 그대로 보낼 번호 */
             signupAttemptId: string;
         };
-        Completion: {
+        RiskProfileCompletionResponse: {
             /** Format: int64 */
             startCount?: number;
             /** Format: int64 */
@@ -1232,7 +1232,7 @@ export interface components {
              */
             rate?: number | null;
         };
-        Conversion: {
+        RiskProfileConversionResponse: {
             /** Format: int64 */
             viewCount?: number;
             /** Format: int64 */
@@ -1243,18 +1243,18 @@ export interface components {
              */
             rate?: number | null;
         };
-        RiskProfileMetrics: {
+        RiskProfileMetricsResponse: {
             /** Format: date */
             from?: string;
             /** Format: date */
             to?: string;
-            completion?: components["schemas"]["Completion"];
-            shareConversion?: components["schemas"]["ShareConversion"];
+            completion?: components["schemas"]["RiskProfileCompletionResponse"];
+            shareConversion?: components["schemas"]["RiskProfileShareConversionResponse"];
         };
-        ShareConversion: {
-            all?: components["schemas"]["Conversion"];
-            share?: components["schemas"]["Conversion"];
-            copy?: components["schemas"]["Conversion"];
+        RiskProfileShareConversionResponse: {
+            all?: components["schemas"]["RiskProfileConversionResponse"];
+            share?: components["schemas"]["RiskProfileConversionResponse"];
+            copy?: components["schemas"]["RiskProfileConversionResponse"];
         };
         WithdrawalRequest: {
             /** @description 탈퇴할 이메일 계정의 현재 비밀번호 */
@@ -2605,7 +2605,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["RiskProfileMetrics"];
+                    "*/*": components["schemas"]["RiskProfileMetricsResponse"];
                 };
             };
             /** @description INVALID_INPUT, MALFORMED_REQUEST */

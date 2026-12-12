@@ -20,9 +20,9 @@ import com.ssafy.etf.auth.LoginTokenService;
 import com.ssafy.etf.global.exception.BusinessException;
 import com.ssafy.etf.global.exception.CommonErrorCode;
 import com.ssafy.etf.member.MemberRole;
-import com.ssafy.etf.riskprofile.RiskProfileMetrics.Completion;
-import com.ssafy.etf.riskprofile.RiskProfileMetrics.Conversion;
-import com.ssafy.etf.riskprofile.RiskProfileMetrics.ShareConversion;
+import com.ssafy.etf.riskprofile.RiskProfileMetricsResponse.RiskProfileCompletionResponse;
+import com.ssafy.etf.riskprofile.RiskProfileMetricsResponse.RiskProfileConversionResponse;
+import com.ssafy.etf.riskprofile.RiskProfileMetricsResponse.RiskProfileShareConversionResponse;
 import com.ssafy.etf.support.ApiSliceTest;
 
 /**
@@ -46,11 +46,11 @@ class RiskProfileMetricsControllerTest {
 	@DisplayName("ADMIN은 기간의 완료율과 전체·share·copy 공유 전환율을 소수 비율로 받고, 분모가 0인 비율은 null이다")
 	void adminReadsMetrics() throws Exception {
 		given(loginTokenService.authenticate("admin")).willReturn(new AuthenticatedMember(1L, MemberRole.ADMIN, "f"));
-		given(riskProfileMetricsService.calculate(FROM, TO)).willReturn(new RiskProfileMetrics(FROM, TO,
-			new Completion(4, 3, new BigDecimal("0.7500")),
-			new ShareConversion(new Conversion(8, 3, new BigDecimal("0.3750")),
-				new Conversion(2, 1, new BigDecimal("0.5000")),
-				new Conversion(0, 0, null))));
+		given(riskProfileMetricsService.calculate(FROM, TO)).willReturn(new RiskProfileMetricsResponse(FROM, TO,
+			new RiskProfileCompletionResponse(4, 3, new BigDecimal("0.7500")),
+			new RiskProfileShareConversionResponse(new RiskProfileConversionResponse(8, 3, new BigDecimal("0.3750")),
+				new RiskProfileConversionResponse(2, 1, new BigDecimal("0.5000")),
+				new RiskProfileConversionResponse(0, 0, null))));
 
 		mvc.perform(get(PATH).param("from", "2026-12-01").param("to", "2026-12-10")
 			.header(HttpHeaders.AUTHORIZATION, "Bearer admin"))

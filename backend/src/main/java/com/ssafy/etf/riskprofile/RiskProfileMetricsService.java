@@ -12,9 +12,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.etf.global.exception.BusinessException;
 import com.ssafy.etf.global.exception.CommonErrorCode;
-import com.ssafy.etf.riskprofile.RiskProfileMetrics.Completion;
-import com.ssafy.etf.riskprofile.RiskProfileMetrics.Conversion;
-import com.ssafy.etf.riskprofile.RiskProfileMetrics.ShareConversion;
+import com.ssafy.etf.riskprofile.RiskProfileMetricsResponse.RiskProfileCompletionResponse;
+import com.ssafy.etf.riskprofile.RiskProfileMetricsResponse.RiskProfileConversionResponse;
+import com.ssafy.etf.riskprofile.RiskProfileMetricsResponse.RiskProfileShareConversionResponse;
 
 /**
  * 지표 이벤트로 기간의 테스트 완료율과 공유 전환율을 계산한다 (MVP-T11 보충). 이벤트 횟수 기준이고 사람 단위로 묶지 않는다.
@@ -40,7 +40,7 @@ public class RiskProfileMetricsService {
 	 * @throws BusinessException {@code from}이 {@code to}보다 늦으면 {@code INVALID_INPUT}
 	 */
 	@Transactional(readOnly = true)
-	public RiskProfileMetrics calculate(LocalDate from, LocalDate to) {
+	public RiskProfileMetricsResponse calculate(LocalDate from, LocalDate to) {
 		if (from.isAfter(to)) {
 			throw new BusinessException(CommonErrorCode.INVALID_INPUT, "시작일이 종료일보다 늦습니다.");
 		}
@@ -48,18 +48,18 @@ public class RiskProfileMetricsService {
 			utc(to.plusDays(1)));
 		long starts = sum(counts, c -> RiskProfileEvent.TEST_START.equals(c.eventType()));
 		long reached = sum(counts, c -> RiskProfileEvent.RESULT_REACHED.equals(c.eventType()));
-		ShareConversion conversion = new ShareConversion(conversion(counts, null), conversion(counts, SHARE),
-			conversion(counts, COPY));
-		return new RiskProfileMetrics(from, to, Completion.of(starts, reached), conversion);
+		RiskProfileShareConversionResponse conversion = new RiskProfileShareConversionResponse(
+			conversion(counts, null), conversion(counts, SHARE), conversion(counts, COPY));
+		return new RiskProfileMetricsResponse(from, to, RiskProfileCompletionResponse.of(starts, reached), conversion);
 	}
 
 	/** @param channel 유입 채널. null이면 전체 */
-	private static Conversion conversion(List<RiskProfileEventCount> counts, String channel) {
+	private static RiskProfileConversionResponse conversion(List<RiskProfileEventCount> counts, String channel) {
 		Predicate<RiskProfileEventCount> inChannel = c -> channel == null || channel.equals(c.channel());
 		long views = sum(counts, inChannel.and(c -> RiskProfileEvent.SHARE_VIEW.equals(c.eventType())));
 		long starts = sum(counts, inChannel.and(c -> RiskProfileEvent.TEST_START.equals(c.eventType())
 			&& SHARE.equals(c.entryPath())));
-		return Conversion.of(views, starts);
+		return RiskProfileConversionResponse.of(views, starts);
 	}
 
 	private static long sum(List<RiskProfileEventCount> counts, Predicate<RiskProfileEventCount> filter) {
