@@ -3,6 +3,7 @@ package com.ssafy.etf.riskprofile;
 import static org.assertj.core.api.Assertions.*;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -14,6 +15,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -26,7 +29,7 @@ import com.ssafy.etf.support.DbTest;
  * 완료율·공유 전환율 계산을 실제 테이블로 확인한다 (MVP-T11 보충, Issue #150).
  */
 @DbTest
-@Import(RiskProfileMetricsService.class)
+@Import({RiskProfileMetricsService.class, RiskProfileMetricsFlowTest.Config.class})
 class RiskProfileMetricsFlowTest {
 
 	private static final LocalDate FROM = LocalDate.of(2026, 12, 1);
@@ -35,6 +38,8 @@ class RiskProfileMetricsFlowTest {
 	private static final Instant FIRST = Instant.parse("2026-11-30T15:00:00Z");
 	/** 기간 마지막 순간 근처: 12월 10일 23시 59분(한국 시간) */
 	private static final Instant LAST = Instant.parse("2026-12-10T14:59:00Z");
+	/** 지금: 12월 11일 9시(한국 시간). 보관 기간(90일)은 9월 12일 9시(한국 시간)부터다 */
+	private static final Instant NOW = Instant.parse("2026-12-11T00:00:00Z");
 
 	@Autowired
 	private RiskProfileMetricsService riskProfileMetricsService;
@@ -143,5 +148,30 @@ class RiskProfileMetricsFlowTest {
 	/** 앱은 시각을 UTC로 넣는다(RiskProfileEventService) */
 	private static LocalDateTime utc(Instant at) {
 		return LocalDateTime.ofInstant(at, ZoneOffset.UTC);
+	}
+
+	@Test
+	@DisplayName("보관 기간(90일) 안에서 시작하는 기간은 계산한다")
+	void calculatesWithinRetention() {
+		LocalDate from = LocalDate.of(2026, 9, 13);
+
+		assertThat(riskProfileMetricsService.calculate(from, TO).from()).isEqualTo(from);
+	}
+
+	@Test
+	@DisplayName("시작일 0시가 보관 기간(90일)보다 앞서면 지워진 이벤트가 있을 수 있어 INVALID_INPUT이다")
+	void rejectsPeriodBeyondRetention() {
+		assertThatThrownBy(() -> riskProfileMetricsService.calculate(LocalDate.of(2026, 9, 12), TO))
+			.isInstanceOfSatisfying(BusinessException.class,
+				ex -> assertThat(ex.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT));
+	}
+
+	@TestConfiguration
+	static class Config {
+
+		@Bean
+		Clock clock() {
+			return Clock.fixed(NOW, ZoneOffset.UTC);
+		}
 	}
 }
