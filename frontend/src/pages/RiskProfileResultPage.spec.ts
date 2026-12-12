@@ -181,6 +181,14 @@ describe('투자 스타일 테스트 결과 (MVP-T05)', () => {
   })
 
   it('한마디·설명이 정해지지 않은 유형은 빈 줄 없이 이름과 태그만 나온다', async () => {
+    vi.mocked(findProfileTypeContent).mockReturnValue({
+      name: '테스트 유형',
+      tagline: null,
+      description: null,
+      number: '01',
+      image: '/test-type.webp',
+      tape: 'violet',
+    })
     saveGuestResult(GUEST_RESULT)
     await mountAt('/test/result')
 
