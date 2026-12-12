@@ -35,6 +35,9 @@ class BatchRunnerTest {
 	private static final LocalDate BASE_DATE = LocalDate.of(2026, 12, 4);
 	private static final Instant NOW = Instant.parse("2026-12-04T23:30:00Z");
 
+	/** 할 일이 없는 작업 */
+	private static final Runnable NO_WORK = BatchRunnerTest::doNothing;
+
 	private final MutableClock clock = new MutableClock(NOW);
 	private final BatchRunLogService logService = mock(BatchRunLogService.class);
 	private final TaskScheduler scheduler = mock(TaskScheduler.class);
@@ -105,12 +108,10 @@ class BatchRunnerTest {
 	@Test
 	@DisplayName("작업이 끝나면 잠금이 풀려 다음 실행이 시작된다")
 	void releasesLockAfterSuccess() throws InterruptedException {
-		runner.start(BatchJob.KRX_DAILY, BASE_DATE, () -> {
-		});
+		runner.start(BatchJob.KRX_DAILY, BASE_DATE, NO_WORK);
 		awaitIdle();
 
-		assertThat(runner.start(BatchJob.KRX_DAILY, BASE_DATE, () -> {
-		})).isInstanceOf(Started.class);
+		assertThat(runner.start(BatchJob.KRX_DAILY, BASE_DATE, NO_WORK)).isInstanceOf(Started.class);
 	}
 
 	@Test
@@ -121,8 +122,7 @@ class BatchRunnerTest {
 		});
 		awaitIdle();
 
-		assertThat(runner.start(BatchJob.RISK_CALC, BASE_DATE, () -> {
-		})).isInstanceOf(Started.class);
+		assertThat(runner.start(BatchJob.RISK_CALC, BASE_DATE, NO_WORK)).isInstanceOf(Started.class);
 		verify(logService).failRunning("작업 예외로 중단: IllegalStateException: 계산 오류");
 	}
 
@@ -135,8 +135,7 @@ class BatchRunnerTest {
 		});
 		awaitIdle();
 
-		assertThat(runner.start(BatchJob.RISK_CALC, BASE_DATE, () -> {
-		})).isInstanceOf(Started.class);
+		assertThat(runner.start(BatchJob.RISK_CALC, BASE_DATE, NO_WORK)).isInstanceOf(Started.class);
 	}
 
 	@Test
@@ -164,11 +163,10 @@ class BatchRunnerTest {
 			throw new java.util.concurrent.RejectedExecutionException("가득 참");
 		}, scheduler, logService, clock);
 
-		assertThatThrownBy(() -> rejecting.start(BatchJob.KRX_DAILY, BASE_DATE, () -> {
-		})).isInstanceOf(java.util.concurrent.RejectedExecutionException.class);
+		assertThatThrownBy(() -> rejecting.start(BatchJob.KRX_DAILY, BASE_DATE, NO_WORK))
+			.isInstanceOf(java.util.concurrent.RejectedExecutionException.class);
 		BatchRunner accepting = new BatchRunner(Runnable::run, scheduler, logService, clock);
-		assertThat(accepting.start(BatchJob.KRX_DAILY, BASE_DATE, () -> {
-		})).isInstanceOf(Started.class);
+		assertThat(accepting.start(BatchJob.KRX_DAILY, BASE_DATE, NO_WORK)).isInstanceOf(Started.class);
 	}
 
 	/** 단일 스레드 실행기에 빈 작업을 넣고 기다려, 앞선 작업이 끝났음을 확인한다 */
@@ -176,6 +174,10 @@ class BatchRunnerTest {
 		CountDownLatch done = new CountDownLatch(1);
 		executor.execute(done::countDown);
 		assertThat(done.await(5, TimeUnit.SECONDS)).isTrue();
+	}
+
+	private static void doNothing() {
+		// 잠금만 확인하는 작업이다
 	}
 
 	private static void await(CountDownLatch latch) {
