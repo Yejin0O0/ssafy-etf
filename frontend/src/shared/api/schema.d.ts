@@ -635,6 +635,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/etf-recommendations/test-result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 테스트 결과 유형 기반 후보 조회
+         * @description 테스트 결과 페이지의 후보 최대 3개(MVP-T05·L06). 회원·비회원 모두 화면에 보이는 결과 세 값을 보내고, 로그인 여부와 상관없이 그 값으로만 고른다. 관심 ETF와 유사도는 쓰지 않고 성향 점수순이다. 입력은 저장하지 않는다
+         */
+        get: operations["getTestResultEtfCandidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/nicknames/availability": {
         parameters: {
             query?: never;
@@ -1295,6 +1315,10 @@ export interface components {
              */
             interestEtfStatus: "NO_INTEREST_ETF" | "INTEREST_ETF_PENDING" | "REFLECTED";
             /** @description 추천 점수 상위 최대 3개 */
+            items: components["schemas"]["AiRecommendationCardItem"][];
+        };
+        TestResultEtfCandidatesResponse: {
+            /** @description 성향 점수 상위 최대 3개 */
             items: components["schemas"]["AiRecommendationCardItem"][];
         };
         NicknameAvailabilityResponse: {
@@ -2741,6 +2765,42 @@ export interface operations {
             };
             /** @description AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID(토큰을 보냈을 때만) */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    getTestResultEtfCandidates: {
+        parameters: {
+            query: {
+                /** @description 테스트 결과의 유형 코드(예: S-M-I) */
+                profileType: string;
+                /** @description 테스트 결과의 투자 기간 */
+                investmentPeriod: string;
+                /** @description 테스트 결과의 관심 분야 */
+                interestTopic: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 조회 성공 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TestResultEtfCandidatesResponse"];
+                };
+            };
+            /** @description INVALID_INPUT(값이 빠졌거나 허용되지 않은 값) */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

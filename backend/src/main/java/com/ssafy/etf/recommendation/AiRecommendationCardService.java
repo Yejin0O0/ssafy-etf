@@ -19,6 +19,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.etf.etf.EtfRowValues;
+import com.ssafy.etf.global.exception.BusinessException;
+import com.ssafy.etf.global.exception.CommonErrorCode;
 import com.ssafy.etf.interestetf.InterestEtfMapper;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -75,6 +77,25 @@ public class AiRecommendationCardService {
 			return card(profile, SimilarityScores.noInterestEtf(), List.of());
 		}
 		return card(profile, SimilarityScores.noInterestEtf(), candidates(profile, Set.of()));
+	}
+
+	/**
+	 * 테스트 결과 페이지의 유형 기반 후보 (MVP-T05). 회원·비회원 모두 화면에 보이는 결과의 세 값(유형 코드, 투자 기간, 관심 분야)을 보낸다.
+	 * 계정 결과와 관심 ETF, 유사도는 읽지 않고 성향 점수로만 정렬한다. 카드 제외 규칙과 카드 안전 필터는 AI 추천 카드와 같다.
+	 *
+	 * @throws com.ssafy.etf.global.exception.BusinessException 일부만 보냈거나 허용되지 않은 값이면 {@code INVALID_INPUT}. 컨트롤러는
+	 *     세 값을 필수로 받으므로 값이 하나도 없는 경우는 직접 부르는 쪽을 위한 방어다
+	 */
+	@Transactional(readOnly = true)
+	public TestResultEtfCandidatesResponse forTestResult(String profileType, String investmentPeriod,
+		String interestTopic) {
+		Optional<RecommendationRiskProfile> profile = riskProfileService.forGuest(profileType, investmentPeriod,
+			interestTopic);
+		if (profile.isEmpty()) {
+			throw new BusinessException(CommonErrorCode.INVALID_INPUT, "테스트 결과 값을 보내야 합니다.");
+		}
+		return new TestResultEtfCandidatesResponse(
+			card(profile, SimilarityScores.noInterestEtf(), candidates(profile, Set.of())).items());
 	}
 
 	/** 상장 ETF 중 이미 관심 등록한 ETF 자체와 카드 필수값·카드 안전 필터에 걸리는 ETF를 뺀다. 종목코드가 비거나 겹치면 하나만 남긴다 */

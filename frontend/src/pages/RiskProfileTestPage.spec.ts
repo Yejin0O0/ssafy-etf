@@ -113,10 +113,12 @@ async function clickStart() {
 const questionText = () => wrapper.get('[data-testid="question-text"]').text()
 
 const MY_RESULT_PATH = '/api/v1/members/me/risk-profile-result'
-/** 문항 조회와 계정 결과 조회를 주소로 나눠 답한다 */
+const CANDIDATES_PATH = '/api/v1/etf-recommendations/test-result'
+/** 문항 조회와 계정 결과 조회, 결과 페이지의 후보 조회(후보 없음)를 주소로 나눠 답한다 */
 function serveGets(myResult: () => Promise<unknown>) {
   return vi.spyOn(http, 'get').mockImplementation(async (url) => {
     if (url === MY_RESULT_PATH) return { data: await myResult() }
+    if (url === CANDIDATES_PATH) return { data: { items: [] } }
     return { data: questionList() }
   })
 }
@@ -467,7 +469,7 @@ describe('결과 페이지로 이어서 (MVP-T05)', () => {
   })
 
   it('결과 페이지에서 [다시 하기]를 누르면 시작 화면으로 가고, 다음 제출은 새 시도 ID다', async () => {
-    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    serveGets(() => Promise.reject(new Error('계정 결과를 부르지 않는다')))
     const post = vi.spyOn(http, 'post').mockResolvedValue({ data: GUEST_RESULT })
     await mountPage(RiskProfileResultPage)
     await runTest()
@@ -679,7 +681,7 @@ describe('지표 이벤트 (MVP-T11)', () => {
   })
 
   it('제출 뒤 결과 화면으로 이동하면 그 시도의 결과 도달을 한 번 남긴다', async () => {
-    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    serveGets(() => Promise.reject(new Error('계정 결과를 부르지 않는다')))
     const post = vi.spyOn(http, 'post').mockResolvedValue({ data: GUEST_RESULT })
     await mountPage(RiskProfileResultPage)
     await runTest()

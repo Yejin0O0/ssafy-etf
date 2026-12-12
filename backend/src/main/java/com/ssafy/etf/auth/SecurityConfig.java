@@ -27,6 +27,8 @@ import com.ssafy.etf.global.exception.ErrorCode;
  *       비회원으로 처리하고, 토큰이 있는데 만료·무효면 그 오류 코드로 401을 준다</li>
  *   <li>인증 선택: 투자성향 테스트 제출 {@code POST /api/v1/risk-profiles/results}</li>
  *   <li>인증 선택: AI 추천 카드 조회 {@code GET /api/v1/etf-recommendations}</li>
+ *   <li>공개: 테스트 결과 유형 기반 후보 {@code GET /api/v1/etf-recommendations/test-result}. 보낸 결과 값으로만 고르고 토큰을 읽지
+ *       않는다. 위 AI 추천 카드 규칙은 이 경로에 걸리지 않는다</li>
  *   <li>ADMIN만: {@code /api/v1/admin/**}</li>
  *   <li>그 밖은 공개. 다른 경로의 회원 전용 API는 그 기능을 만들 때 여기에 더한다</li>
  * </ul>
