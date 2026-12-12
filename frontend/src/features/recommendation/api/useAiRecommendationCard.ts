@@ -17,6 +17,8 @@ type FetchedCard = { card: AiRecommendationCardResponse; isLoggedIn: boolean }
  * 정렬 변경은 카드를 바꾸지 않고, 뒤로·앞으로가기(`restore`)는 그 기록에서 받은 카드를 그대로 쓴다.
  * 관심 ETF 등록·삭제와 테스트 재응시는 다음 추천 갱신 때 반영된다.
  *
+ * 검색 중에는 검색어를 실어 그 검색어에 맞는 ETF 안에서 고른 카드를 받는다(MVP-S02). 카드는 검색어마다 따로 남긴다.
+ *
  * 회원은 서버가 계정의 테스트 결과와 관심 ETF를 읽고, 비회원은 같은 탭에 보관한 결과를 실어 보낸다.
  * 로그인 상태가 바뀌면 인증 동기화(syncQueriesWithAuth)가 카드를 지우고 새 인증 기준으로 다시 부른다.
  */
@@ -31,67 +33,66 @@ export function useAiRecommendationCard({
   isRestoring?: () => boolean
   /** 지금 기록의 식별자. 검색 실행·해제로 새 기록을 쌓으면 바뀐다 */
   historyEntryKey?: MaybeRefOrGetter<symbol | undefined>
-  /** 검색어. 검색 실행·해제는 추천 갱신이다. 검색 중에는 이 카드를 부르지 않는다(검색어 반영은 09) */
+  /** 검색어. 검색 실행·해제는 추천 갱신이다 */
   q?: MaybeRefOrGetter<string | undefined>
 } = {}) {
   const auth = useAuthStore()
   const queryClient = useQueryClient()
-  const queryKey = recommendationKeys.aiCard()
   const route = useRoute()
   const pagePath = route.path
 
-  const search = computed(() => toValue(q) || undefined)
-  const cachedEntryKey = () =>
-    queryClient.getQueryCache().find({ queryKey, exact: true })?.meta?.historyEntryKey
+  const searchOf = () => toValue(q) || undefined
+  // 이 화면에 있는 동안의 검색어. 다른 화면으로 떠나며 검색어가 사라진 것은 검색 해제가 아니므로 따라가지 않는다
+  const search = shallowRef(searchOf())
+  const queryKey = computed(() => recommendationKeys.aiCard(search.value))
 
   // 그 기록에서 지금과 같은 로그인 상태로 받은 카드가 아니면 버리고 새로 받는다.
-  // 같은 세대로 로그인이 복원되면(다른 탭 알림 뒤 재발급) 화면 밖의 카드는 인증 동기화가 다시 부르지 않으므로 여기서 거른다.
-  // 검색 중에는 카드를 부르지 않으므로 손대지 않는다. 검색 전 기록의 카드를 남겨야 뒤로가기로 돌아왔을 때 복원한다
-  function keepOnlyIfSameEntry(restoring: boolean) {
-    if (search.value !== undefined) return
+  // 같은 세대로 로그인이 복원되면(다른 탭 알림 뒤 재발급) 화면 밖의 카드는 인증 동기화가 다시 부르지 않으므로 여기서 거른다
+  function keepOnlyIfSameEntry(key: readonly unknown[], restoring: boolean) {
     const entryKey = toValue(historyEntryKey)
-    const isSameEntry = !!entryKey && cachedEntryKey() === entryKey
-    const cached = queryClient.getQueryData<FetchedCard>(queryKey)
+    const cachedEntryKey = queryClient.getQueryCache().find({ queryKey: key, exact: true })
+      ?.meta?.historyEntryKey
+    const isSameEntry = !!entryKey && cachedEntryKey === entryKey
+    const cached = queryClient.getQueryData<FetchedCard>(key)
     if (!(restoring && isSameEntry && cached?.isLoggedIn === auth.isLoggedIn)) {
-      queryClient.removeQueries({ queryKey, exact: true })
+      queryClient.removeQueries({ queryKey: key, exact: true })
     }
   }
-  keepOnlyIfSameEntry(restore)
-  // 카드를 받은 기록. 검색 중에는 남겨 둔 카드의 기록을 그대로 둔다
-  const historyKey = shallowRef(
-    search.value === undefined ? toValue(historyEntryKey) : cachedEntryKey(),
-  )
+  keepOnlyIfSameEntry(queryKey.value, restore)
+  // 카드를 받은 기록
+  const historyKey = shallowRef(toValue(historyEntryKey))
   // 검색 실행·해제는 같은 화면에서 새 기록을 쌓는 추천 갱신이다. 기록 사이의 뒤로·앞으로가기만 그 기록의 카드를 쓴다.
   // 기록 식별자가 아니라 검색어를 지켜본다. 상세로 떠날 때도 주소가 먼저 바뀌어 식별자가 바뀌기 때문이다.
-  // 같은 이유로 다른 화면으로 떠나며 검색어가 사라진 것은 검색 해제가 아니다.
-  // 쿼리가 다시 켜지기 전에 지워야 해서 sync로 둔다
+  // 쿼리가 새 검색어로 옮겨 가기 전에 지워야 해서 sync로 두고, 검색어는 마지막에 바꾼다
   watch(
-    search,
-    () => {
-      if (search.value !== undefined || route.path !== pagePath) return
-      keepOnlyIfSameEntry(isRestoring?.() ?? false)
+    searchOf,
+    (next) => {
+      if (route.path !== pagePath) return
+      keepOnlyIfSameEntry(recommendationKeys.aiCard(next), isRestoring?.() ?? false)
       historyKey.value = toValue(historyEntryKey)
+      search.value = next
     },
     { flush: 'sync' },
   )
 
   const query = useQuery({
     queryKey,
-    enabled: computed(() => search.value === undefined),
     meta: computed(() => ({ historyEntryKey: historyKey.value })),
     // 응답에 요청할 때의 로그인 상태를 함께 남긴다. 나중에 로그인 상태가 바뀌어도 이 값은 바뀌지 않는다
-    queryFn: async ({ signal }): Promise<FetchedCard> => {
+    queryFn: async ({ queryKey: [, , keyword], signal }): Promise<FetchedCard> => {
+      const searchInput = keyword ? { q: keyword } : {}
       if (auth.isLoggedIn) {
-        return { card: await fetchAiRecommendationCard({}, signal), isLoggedIn: true }
+        return { card: await fetchAiRecommendationCard(searchInput, signal), isLoggedIn: true }
       }
       const input = guestCardInput(readGuestResult())
       try {
-        return { card: await fetchAiRecommendationCard(input, signal), isLoggedIn: false }
+        const card = await fetchAiRecommendationCard({ ...input, ...searchInput }, signal)
+        return { card, isLoggedIn: false }
       } catch (error) {
         // 탭의 결과를 서버가 받지 않으면(허용 값이 바뀐 옛 결과 등) 다시 시도해도 같다. 결과가 없는 것으로 보고 테스트 안내를 받는다
         const rejected = error instanceof ApiError && error.code === 'INVALID_INPUT'
         if (rejected && Object.keys(input).length > 0) {
-          return { card: await fetchAiRecommendationCard({}, signal), isLoggedIn: false }
+          return { card: await fetchAiRecommendationCard(searchInput, signal), isLoggedIn: false }
         }
         throw error
       }
