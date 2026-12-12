@@ -13,7 +13,7 @@ import java.util.Optional;
  * @param similarityStatus 관심 ETF 반영 상태. {@link SimilarityStatus#INTEREST_ETF_PENDING}이면 반영 대기 안내를 함께 보여 준다
  * @param scores 추천 점수가 높은 순. 추천 요소가 없으면 비어 있다
  */
-public record RecommendationRanking(boolean hasRecommendationFactor, SimilarityStatus similarityStatus,
+record RecommendationRanking(boolean hasRecommendationFactor, SimilarityStatus similarityStatus,
 	List<RecommendationScore> scores) {
 
 	/** 추천 점수 높은 순 → 순자산총액 큰 순(결측은 뒤) → 종목코드 문자열 오름차순 */
@@ -22,7 +22,7 @@ public record RecommendationRanking(boolean hasRecommendationFactor, SimilarityS
 		.thenComparing(RecommendationScore::netAssets, Comparator.nullsLast(Comparator.reverseOrder()))
 		.thenComparing(RecommendationScore::ticker);
 
-	public RecommendationRanking {
+	RecommendationRanking {
 		scores = List.copyOf(scores);
 	}
 
@@ -37,7 +37,7 @@ public record RecommendationRanking(boolean hasRecommendationFactor, SimilarityS
 	 * @param similarity {@link SimilarityScoreService} 결과
 	 * @param candidates 점수를 매길 후보 ETF
 	 */
-	public static RecommendationRanking rank(Optional<RecommendationRiskProfile> profile, SimilarityScores similarity,
+	static RecommendationRanking rank(Optional<RecommendationRiskProfile> profile, SimilarityScores similarity,
 		Collection<RecommendationCandidate> candidates) {
 		boolean similarityReflected = similarity.status() == SimilarityStatus.REFLECTED;
 		if (profile.isEmpty() && !similarityReflected) {

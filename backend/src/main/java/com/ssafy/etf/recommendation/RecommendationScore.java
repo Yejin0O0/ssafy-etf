@@ -5,6 +5,8 @@ import java.math.RoundingMode;
 
 /**
  * ETF 하나의 추천 점수 (MVP-L05). 합산에 쓴 성향 점수와 유사도 점수를 반올림하지 않은 채 함께 남긴다.
+ * <p>
+ * 패키지 밖에서 임의의 점수로 만들지 못하게 공개하지 않는다. 점수는 {@link #of}로만 만든다.
  *
  * @param ticker 종목코드
  * @param netAssets 순자산총액(원). {@code null}은 결측
@@ -12,7 +14,7 @@ import java.math.RoundingMode;
  * @param similarityScore 유사도 점수. 관심 ETF를 반영하지 않았으면 {@code null}
  * @param value 추천 점수. 소수 넷째 자리까지 HALF_UP으로 반올림한 값이고 정렬은 이 값으로 비교한다
  */
-public record RecommendationScore(String ticker, Long netAssets, ProfileScore profileScore,
+record RecommendationScore(String ticker, Long netAssets, ProfileScore profileScore,
 	SimilarityScore similarityScore, BigDecimal value) {
 
 	static final int SCALE = 4;

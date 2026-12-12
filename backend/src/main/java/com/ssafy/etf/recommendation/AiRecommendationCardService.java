@@ -1,0 +1,154 @@
+package com.ssafy.etf.recommendation;
+
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.Set;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.ssafy.etf.etf.EtfRowValues;
+import com.ssafy.etf.interestetf.InterestEtfMapper;
+
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * AI 추천 카드 (MVP-L03~L06). 상장 ETF에서 카드 제외 규칙(이미 관심 등록한 ETF 자체, 카드 필수값, 카드 안전 필터)을 통과한 후보를 추천 점수순으로
+ * 정렬해 상위 3개를 고른다. 같은 기초지수라는 이유로 빼거나 묶지 않는다. 추천 입력은 저장하지 않는다.
+ */
+@Service
+public class AiRecommendationCardService {
+
+	static final int CARD_SIZE = 3;
+
+	private static final Logger log = LoggerFactory.getLogger(AiRecommendationCardService.class);
+	private static final JsonMapper JSON = JsonMapper.builder().build();
+	private static final TypeReference<List<String>> STRING_LIST = new TypeReference<>() {
+	};
+
+	private final AiRecommendationCardMapper cardMapper;
+	private final InterestEtfMapper interestEtfMapper;
+	private final RecommendationRiskProfileService riskProfileService;
+	private final SimilarityScoreService similarityScoreService;
+	private final Clock clock;
+
+	public AiRecommendationCardService(AiRecommendationCardMapper cardMapper, InterestEtfMapper interestEtfMapper,
+		RecommendationRiskProfileService riskProfileService, SimilarityScoreService similarityScoreService,
+		Clock clock) {
+		this.cardMapper = cardMapper;
+		this.interestEtfMapper = interestEtfMapper;
+		this.riskProfileService = riskProfileService;
+		this.similarityScoreService = similarityScoreService;
+		this.clock = clock;
+	}
+
+	/** 회원은 계정의 테스트 결과와 관심 ETF를 읽는다. 읽기 전용 트랜잭션 하나로 같은 스냅샷에서 읽는다 */
+	@Transactional(readOnly = true)
+	public AiRecommendationCardResponse forMember(long memberId) {
+		Optional<RecommendationRiskProfile> profile = riskProfileService.forMember(memberId);
+		Set<String> interestTickers = Set.copyOf(interestEtfMapper.findTickers(memberId));
+		List<AiRecommendationCardCandidate> candidates = candidates(profile, interestTickers);
+		SimilarityScores similarity = similarityScoreService.calculate(memberId,
+			candidates.stream().map(AiRecommendationCardCandidate::ticker).toList());
+		return card(profile, similarity, candidates);
+	}
+
+	/**
+	 * 비회원은 요청에 실어 보낸 탭의 결과 다섯 값(유형 코드에 세 축)을 쓴다. 관심 ETF는 없다.
+	 *
+	 * @throws com.ssafy.etf.global.exception.BusinessException 일부만 보냈거나 허용되지 않은 값이면 {@code INVALID_INPUT}
+	 */
+	@Transactional(readOnly = true)
+	public AiRecommendationCardResponse forGuest(String profileType, String investmentPeriod, String interestTopic) {
+		Optional<RecommendationRiskProfile> profile = riskProfileService.forGuest(profileType, investmentPeriod,
+			interestTopic);
+		if (profile.isEmpty()) {
+			return card(profile, SimilarityScores.noInterestEtf(), List.of());
+		}
+		return card(profile, SimilarityScores.noInterestEtf(), candidates(profile, Set.of()));
+	}
+
+	/** 상장 ETF 중 이미 관심 등록한 ETF 자체와 카드 필수값·카드 안전 필터에 걸리는 ETF를 뺀다. 종목코드가 비거나 겹치면 하나만 남긴다 */
+	private List<AiRecommendationCardCandidate> candidates(Optional<RecommendationRiskProfile> profile,
+		Set<String> interestTickers) {
+		OptionalInt riskLimit = profile.map(present -> OptionalInt.of(present.riskLimit())).orElseGet(OptionalInt::empty);
+		CardSafetyFilter filter = new CardSafetyFilter(riskLimit, ExpectedBaseDate.at(clock.instant()));
+		Map<String, AiRecommendationCardCandidate> byTicker = new LinkedHashMap<>();
+		for (AiRecommendationCardCandidate candidate : cardMapper.findCandidates()) {
+			if (candidate.ticker() != null && !interestTickers.contains(candidate.ticker())
+				&& filter.passes(candidate)) {
+				byTicker.putIfAbsent(candidate.ticker(), candidate);
+			}
+		}
+		return List.copyOf(byTicker.values());
+	}
+
+	private AiRecommendationCardResponse card(Optional<RecommendationRiskProfile> profile,
+		SimilarityScores similarity, List<AiRecommendationCardCandidate> candidates) {
+		Map<String, AiRecommendationCardCandidate> byTicker = new HashMap<>();
+		candidates.forEach(candidate -> byTicker.put(candidate.ticker(), candidate));
+		RecommendationRanking ranking = RecommendationRanking.rank(profile, similarity,
+			candidates.stream().map(AiRecommendationCardService::toRankingCandidate).toList());
+		List<AiRecommendationCardCandidate> top = ranking.scores()
+			.stream()
+			.limit(CARD_SIZE)
+			.map(score -> byTicker.get(score.ticker()))
+			.toList();
+		Map<String, List<String>> holdings = topHoldings(top.stream().map(AiRecommendationCardCandidate::ticker).toList());
+		List<AiRecommendationCardItem> items = top.stream()
+			.map(candidate -> toItem(candidate, holdings.getOrDefault(candidate.ticker(), List.of())))
+			.toList();
+		return new AiRecommendationCardResponse(ranking.hasRecommendationFactor(), profile.isPresent(),
+			ranking.similarityStatus(), items);
+	}
+
+	private Map<String, List<String>> topHoldings(Collection<String> tickers) {
+		if (tickers.isEmpty()) {
+			return Map.of();
+		}
+		Map<String, List<String>> result = new HashMap<>();
+		for (AiRecommendationCardHolding holding : cardMapper.findHoldings(tickers)) {
+			List<String> names = result.computeIfAbsent(holding.ticker(), ticker -> new ArrayList<>());
+			if (holding.name() != null && names.size() < CARD_SIZE) {
+				names.add(holding.name());
+			}
+		}
+		return result;
+	}
+
+	private static RecommendationCandidate toRankingCandidate(AiRecommendationCardCandidate candidate) {
+		return new RecommendationCandidate(candidate.ticker(), candidate.netAssets(),
+			new ProfileScoreEtf(candidate.name(), candidate.riskLevel(), candidate.isMarketRepresentative(),
+				themes(candidate.ticker(), candidate.themes()), candidate.distributionFrequency()));
+	}
+
+	/** 테마 JSON 배열. 비었거나 읽을 수 없으면 {@code null}(미확인)로 보고 관심 분야 조건을 불충족으로 둔다 (MVP-L03) */
+	private static List<String> themes(String ticker, String json) {
+		if (json == null) {
+			return null;
+		}
+		try {
+			return JSON.readValue(json, STRING_LIST).stream().filter(Objects::nonNull).toList();
+		} catch (RuntimeException exception) {
+			log.warn("테마 JSON을 읽지 못해 미확인으로 본다: ticker={}", ticker, exception);
+			return null;
+		}
+	}
+
+	private static AiRecommendationCardItem toItem(AiRecommendationCardCandidate candidate, List<String> topHoldings) {
+		return new AiRecommendationCardItem(candidate.ticker(), candidate.name(), EtfRowValues.ratio(candidate.totalFee()),
+			candidate.riskLevel(), candidate.assetClass(), candidate.region(), topHoldings,
+			candidate.cardDataBaseDate(), EtfRowValues.missingReasons(candidate.riskLevel(), null));
+	}
+}
