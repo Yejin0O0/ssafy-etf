@@ -164,6 +164,18 @@ describe('공유 화면 조회 기록 (MVP-T11)', () => {
     expect(router.currentRoute.value.fullPath).toBe('/test')
   })
 
+  it('미리보기에서 받는 사람의 공유 화면으로 옮기면 [나도 하러 가기]도 공유에서 온 시작이 된다', async () => {
+    await openAt('/test/shared/S-M-I', SHARE_PREVIEW_STATE)
+
+    await router.push('/test/shared/D-T-G?ref=copy')
+    await flushPromises()
+    await wrapper.get('[data-testid="shared-start"]').trigger('click')
+    await flushPromises()
+
+    expect(recorded()).toEqual([{ eventType: 'share_view', channel: 'copy' }])
+    expect(router.currentRoute.value.fullPath).toBe('/test?entry=share&ref=copy')
+  })
+
   it('공유 화면에서 다른 공유 화면으로 옮기면 그 화면의 조회도 남긴다', async () => {
     await openAt('/test/shared/S-M-I?ref=share')
 

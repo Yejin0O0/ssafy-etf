@@ -44,13 +44,16 @@ const tags = computed(() => {
   ].filter((tag): tag is string => !!tag)
 })
 
-// 보내는 사람의 미리보기인지. 화면 이동 상태로 판단한다 (MVP-T11)
-const isPreview = () => isSharePreview(router.options.history.state)
+// 보내는 사람의 미리보기인지. 화면 이동 상태로 판단하고, 같은 화면을 다시 쓰는 이동마다 새로 읽는다 (MVP-T11)
+const isPreview = computed(() => {
+  void route.fullPath
+  return isSharePreview(router.options.history.state)
+})
 
 // [나도 하러 가기]: 이 시작은 진입 경로 share이고, 링크의 ref를 유입 채널로 넘긴다 (MVP-T10).
 // 보내는 사람의 미리보기에서 시작하면 홈에서 온 시작이다 (MVP-T11)
 const startTo = computed(() => {
-  if (isPreview()) return { path: '/test' }
+  if (isPreview.value) return { path: '/test' }
   const channel = toChannel(route.query.ref)
   return { path: '/test', query: channel ? { entry: 'share', ref: channel } : { entry: 'share' } }
 })
@@ -65,7 +68,7 @@ watch(
       void router.replace('/test')
       return
     }
-    if (isPreview()) return
+    if (isPreview.value) return
     const channel = toChannel(route.query.ref)
     void recordRiskProfileEvent({ eventType: 'share_view', ...(channel ? { channel } : {}) })
   },
