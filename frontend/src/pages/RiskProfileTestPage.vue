@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { authPagePath, useAuthStore } from '@/features/auth'
+import { ApiError, isRequestCanceled, NetworkError } from '@/shared/api'
 import AppLayout from '@/shared/components/AppLayout.vue'
 import {
   rememberMemberSubmission,
@@ -93,8 +94,11 @@ async function start() {
     isRestoring.value = true
     try {
       await auth.refresh()
-    } catch {
-      // 복원 실패(로그인 끝남·통신 오류)는 예상한 결과다. 고를 수 있게 안내한다
+    } catch (error) {
+      // 그 사이 로그인·로그아웃으로 복원이 취소됐으면 바뀐 로그인 상태를 따르고, 다시 누르게 둔다
+      if (isRequestCanceled(error) || auth.isLoggedIn) return
+      // 로그인 끝남(401)·통신 오류는 예상한 실패다. 그 밖의 오류만 남기고 둘 다 고를 수 있게 안내한다
+      if (!(error instanceof ApiError) && !(error instanceof NetworkError)) console.error(error)
       needsLoginChoice.value = true
       return
     } finally {
@@ -109,6 +113,7 @@ function loginToContinue() {
 }
 
 function continueAsGuest() {
+  if (!needsLoginChoice.value) return
   continuesAsGuest.value = true
   needsLoginChoice.value = false
   test.start()

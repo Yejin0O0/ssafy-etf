@@ -880,6 +880,31 @@ describe('시작 화면에서 로그인이 지워진 뒤 (#153)', () => {
     expect(post).not.toHaveBeenCalled()
   })
 
+  it('복원하는 사이 다른 로그인으로 복원이 취소되면 선택 안내 없이 회원으로 다시 시작할 수 있다', async () => {
+    const auth = await mountWithLostLogin()
+    vi.spyOn(auth, 'refresh').mockImplementation(async () => {
+      auth.setAccessToken('other-tab-access')
+      throw createAuthCanceledError()
+    })
+
+    await clickStart()
+
+    expect(loginChoice().exists()).toBe(false)
+    expect(buttonByText('시작하기')!.attributes('disabled')).toBeUndefined()
+  })
+
+  it('예상하지 못한 복원 오류는 남기고, 선택 안내를 보인다', async () => {
+    const auth = await mountWithLostLogin()
+    const unexpected = new TypeError('테스트 오류')
+    vi.spyOn(auth, 'refresh').mockRejectedValue(unexpected)
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    await clickStart()
+
+    expect(logged).toHaveBeenCalledWith(unexpected)
+    expect(loginChoice().exists()).toBe(true)
+  })
+
   it('[로그인 후 진행]은 로그인 뒤 이 시작 화면(공유 진입 쿼리 포함)으로 돌아오게 로그인 화면으로 간다', async () => {
     const auth = await mountWithLostLogin('/test?entry=share&ref=copy')
     vi.spyOn(auth, 'refresh').mockRejectedValue(new ApiError(401, 'AUTH_REFRESH_INVALID', []))

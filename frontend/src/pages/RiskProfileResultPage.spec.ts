@@ -648,7 +648,7 @@ describe('다시 보기 중 로그인이 지워지면 (#153)', () => {
     await flushPromises()
 
     expect(router.currentRoute.value.fullPath).toBe('/test/result?view=account')
-    expect(get).toHaveBeenCalledTimes(2)
+    expect(myResultCalls(get)).toBe(2)
     expect(text('result-type-name')).toBe('차곡차곡 수집가')
   })
 
@@ -668,7 +668,7 @@ describe('다시 보기 중 로그인이 지워지면 (#153)', () => {
     await router.push(String(router.currentRoute.value.query.returnTo))
     await flushPromises()
 
-    expect(get).toHaveBeenCalledTimes(1)
+    expect(myResultCalls(get)).toBe(1)
     expect(text('result-type-name')).toBe(findProfileTypeContent('D-T-G')!.name)
   })
 

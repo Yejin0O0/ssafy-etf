@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { authPagePath, useAuthStore } from '@/features/auth'
 import {
@@ -93,15 +93,15 @@ function selectCandidate(etfTicker: string) {
 // 로그인 뒤에는 계정 결과 주소로 돌아와 새로 읽는다. 방금 제출 응답(submitted)은 이전 로그인 것이라 넘기지 않는다 (#153)
 const lostLogin = useLostLogin()
 const ACCOUNT_RESULT_PATH = '/test/result?view=account'
-let showsAccount = false
+const showsAccount = ref(false)
 watch(
   source,
   (value) => {
-    if (auth.isLoggedIn) showsAccount = value === 'account'
+    if (auth.isLoggedIn) showsAccount.value = value === 'account'
   },
   { immediate: true },
 )
-const needsLogin = computed(() => lostLogin.value && showsAccount)
+const needsLogin = computed(() => lostLogin.value && showsAccount.value)
 watch(needsLogin, (value) => {
   if (value) void router.replace(authPagePath('/login', ACCOUNT_RESULT_PATH))
 })
