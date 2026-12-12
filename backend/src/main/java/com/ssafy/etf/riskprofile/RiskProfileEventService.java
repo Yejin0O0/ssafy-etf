@@ -17,21 +17,29 @@ import com.ssafy.etf.global.exception.CommonErrorCode;
 public class RiskProfileEventService {
 
 	private final RiskProfileEventMapper riskProfileEventMapper;
+	private final RiskProfileEventWriteLimiter writeLimiter;
 	private final Clock clock;
 
-	public RiskProfileEventService(RiskProfileEventMapper riskProfileEventMapper, Clock clock) {
+	public RiskProfileEventService(RiskProfileEventMapper riskProfileEventMapper,
+		RiskProfileEventWriteLimiter writeLimiter, Clock clock) {
 		this.riskProfileEventMapper = riskProfileEventMapper;
+		this.writeLimiter = writeLimiter;
 		this.clock = clock;
 	}
 
 	/**
 	 * 이벤트를 남긴다. 같은 시도의 시작·결과 도달이 이미 있으면 새 행 없이 성공한다. 로그인 없이 부를 수 있어 지표를 부풀리지
-	 * 못하게, 결과 도달은 제출한 시도에만, ETF 후보 클릭은 있는 종목에만 남긴다.
+	 * 못하게, 결과 도달은 제출한 시도에만, ETF 후보 클릭은 있는 종목에만 남긴다. 요청자의 쓰기 한도를 넘으면 남기지 않고 성공한다
+	 * (MVP-T11 보충).
 	 *
+	 * @param clientIp 요청자 IP. 쓰기 한도를 센다
 	 * @throws BusinessException 제출하지 않은 시도의 결과 도달이거나 없는 종목의 후보 클릭이면 {@code INVALID_INPUT}
 	 */
 	@Transactional
-	public void record(RiskProfileEvent event) {
+	public void record(RiskProfileEvent event, String clientIp) {
+		if (!writeLimiter.tryAcquire(clientIp, event)) {
+			return;
+		}
 		if (RiskProfileEvent.RESULT_REACHED.equals(event.eventType())
 			&& !riskProfileEventMapper.existsResponseLog(event.attemptId())) {
 			throw new BusinessException(CommonErrorCode.INVALID_INPUT, "제출하지 않은 시도입니다.");

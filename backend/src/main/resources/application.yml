@@ -59,3 +59,7 @@ etf:
     # 모델이 돌려주는 벡터 차원. 모델을 바꾸면 함께 바꾼다
     dimensions: ${EMBEDDING_DIMENSIONS:1536}
     api-key: ${GMS_API_KEY:}
+  risk-profile:
+    event:
+      # 지표 이벤트 쓰기 한도 (MVP-T11 보충). 요청자 IP마다 1분에 남기는 건수. 같은 공인 IP를 여럿이 쓰는 시연장에서는 올린다
+      write-limit-per-minute: ${RISK_PROFILE_EVENT_WRITE_LIMIT_PER_MINUTE:60}

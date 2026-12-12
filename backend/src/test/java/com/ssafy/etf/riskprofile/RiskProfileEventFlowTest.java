@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import javax.sql.DataSource;
 
@@ -28,11 +29,13 @@ import com.ssafy.etf.support.MutableClock;
  * 지표 이벤트 기록을 실제 테이블로 확인한다 (MVP-T11, Issue #150).
  */
 @DbTest
-@Import({RiskProfileEventService.class, RiskProfileEventFlowTest.Config.class})
+@Import({RiskProfileEventService.class, RiskProfileEventWriteLimiter.class, RiskProfileEventFlowTest.Config.class})
 class RiskProfileEventFlowTest {
 
 	private static final Instant NOW = Instant.parse("2026-12-10T00:00:00Z");
 	private static final String ATTEMPT_ID = "6f1c2a4e-8b7d-4c3a-9e2f-1a2b3c4d5e6f";
+	/** 쓰기 한도는 컨텍스트에 남으니 테스트마다 다른 요청자 IP를 쓴다 */
+	private static final AtomicInteger IPS = new AtomicInteger();
 
 	@Autowired
 	private RiskProfileEventService riskProfileEventService;
@@ -40,6 +43,7 @@ class RiskProfileEventFlowTest {
 	private DataSource dataSource;
 
 	private JdbcTemplate jdbc;
+	private final String ip = "198.51.100." + IPS.incrementAndGet();
 
 	@BeforeEach
 	void setUp() {
@@ -49,7 +53,7 @@ class RiskProfileEventFlowTest {
 	@Test
 	@DisplayName("테스트 시작은 시도 ID·진입 경로·유입 채널을 담아 한 행 남는다")
 	void testStart() {
-		riskProfileEventService.record(RiskProfileEvent.testStart(ATTEMPT_ID, "share", "copy"));
+		riskProfileEventService.record(RiskProfileEvent.testStart(ATTEMPT_ID, "share", "copy"), ip);
 
 		assertThat(rows()).singleElement().satisfies(row -> assertThat(row)
 			.containsEntry("event_type", "test_start")
@@ -63,8 +67,8 @@ class RiskProfileEventFlowTest {
 	@Test
 	@DisplayName("같은 시도의 시작을 두 번 보내도 행은 하나이고 두 번째도 성공한다")
 	void testStartTwice() {
-		riskProfileEventService.record(RiskProfileEvent.testStart(ATTEMPT_ID, "home", null));
-		riskProfileEventService.record(RiskProfileEvent.testStart(ATTEMPT_ID, "home", null));
+		riskProfileEventService.record(RiskProfileEvent.testStart(ATTEMPT_ID, "home", null), ip);
+		riskProfileEventService.record(RiskProfileEvent.testStart(ATTEMPT_ID, "home", null), ip);
 
 		assertThat(rows()).hasSize(1);
 	}
@@ -72,8 +76,8 @@ class RiskProfileEventFlowTest {
 	@Test
 	@DisplayName("공유 클릭의 공유 방식은 share_channel에 들어가고 시도 ID 없이 여러 번 남는다")
 	void shareClickRepeats() {
-		riskProfileEventService.record(RiskProfileEvent.shareClick("share"));
-		riskProfileEventService.record(RiskProfileEvent.shareClick("copy"));
+		riskProfileEventService.record(RiskProfileEvent.shareClick("share"), ip);
+		riskProfileEventService.record(RiskProfileEvent.shareClick("copy"), ip);
 
 		assertThat(rows()).extracting(row -> row.get("share_channel")).containsExactly("share", "copy");
 		assertThat(rows()).allSatisfy(row -> assertThat(row)
@@ -85,8 +89,8 @@ class RiskProfileEventFlowTest {
 	@Test
 	@DisplayName("공유 화면 조회는 유입 채널을 담고, 유입 채널이 없어도 시도 ID 없이 여러 번 남는다")
 	void shareViewRepeats() {
-		riskProfileEventService.record(RiskProfileEvent.shareView("share"));
-		riskProfileEventService.record(RiskProfileEvent.shareView(null));
+		riskProfileEventService.record(RiskProfileEvent.shareView("share"), ip);
+		riskProfileEventService.record(RiskProfileEvent.shareView(null), ip);
 
 		assertThat(rows()).extracting(row -> row.get("ref")).containsExactly("share", null);
 		assertThat(rows()).allSatisfy(row -> assertThat(row)
@@ -97,7 +101,7 @@ class RiskProfileEventFlowTest {
 	@Test
 	@DisplayName("기록 시각은 서버 시계다")
 	void createdAtIsServerClock() {
-		riskProfileEventService.record(RiskProfileEvent.shareView(null));
+		riskProfileEventService.record(RiskProfileEvent.shareView(null), ip);
 
 		assertThat(jdbc.queryForObject("SELECT created_at FROM event_log", LocalDateTime.class))
 			.isEqualTo(LocalDateTime.of(2026, 12, 10, 0, 0));
@@ -108,8 +112,8 @@ class RiskProfileEventFlowTest {
 	void resultReachedOfSubmittedAttempt() {
 		insertResponseLog(ATTEMPT_ID);
 
-		riskProfileEventService.record(RiskProfileEvent.resultReached(ATTEMPT_ID));
-		riskProfileEventService.record(RiskProfileEvent.resultReached(ATTEMPT_ID));
+		riskProfileEventService.record(RiskProfileEvent.resultReached(ATTEMPT_ID), ip);
+		riskProfileEventService.record(RiskProfileEvent.resultReached(ATTEMPT_ID), ip);
 
 		assertThat(rows()).singleElement().satisfies(row -> assertThat(row)
 			.containsEntry("event_type", "result_reached")
@@ -119,7 +123,7 @@ class RiskProfileEventFlowTest {
 	@Test
 	@DisplayName("제출하지 않은 시도의 결과 도달은 INVALID_INPUT이고 남지 않는다")
 	void resultReachedOfUnsubmittedAttempt() {
-		assertThatThrownBy(() -> riskProfileEventService.record(RiskProfileEvent.resultReached(ATTEMPT_ID)))
+		assertThatThrownBy(() -> riskProfileEventService.record(RiskProfileEvent.resultReached(ATTEMPT_ID), ip))
 			.isInstanceOfSatisfying(BusinessException.class,
 				ex -> assertThat(ex.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT));
 		assertThat(rows()).isEmpty();
@@ -130,8 +134,8 @@ class RiskProfileEventFlowTest {
 	void candidateClickRepeats() {
 		insertEtf("0091P0");
 
-		riskProfileEventService.record(RiskProfileEvent.candidateClick("0091P0"));
-		riskProfileEventService.record(RiskProfileEvent.candidateClick("0091P0"));
+		riskProfileEventService.record(RiskProfileEvent.candidateClick("0091P0"), ip);
+		riskProfileEventService.record(RiskProfileEvent.candidateClick("0091P0"), ip);
 
 		assertThat(rows()).hasSize(2).allSatisfy(row -> assertThat(row)
 			.containsEntry("event_type", "candidate_click")
@@ -142,10 +146,32 @@ class RiskProfileEventFlowTest {
 	@Test
 	@DisplayName("없는 종목코드의 ETF 후보 클릭은 INVALID_INPUT이고 남지 않는다")
 	void candidateClickOfUnknownTicker() {
-		assertThatThrownBy(() -> riskProfileEventService.record(RiskProfileEvent.candidateClick("000000")))
+		assertThatThrownBy(() -> riskProfileEventService.record(RiskProfileEvent.candidateClick("000000"), ip))
 			.isInstanceOfSatisfying(BusinessException.class,
 				ex -> assertThat(ex.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT));
 		assertThat(rows()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("같은 요청자가 1분에 61건을 보내면 60건만 남고, 다른 요청자는 그대로 남는다")
+	void overLimitEventsAreNotStored() {
+		for (int i = 0; i < 61; i++) {
+			riskProfileEventService.record(RiskProfileEvent.shareClick("share"), ip);
+		}
+		riskProfileEventService.record(RiskProfileEvent.shareClick("copy"), "203.0.113.20");
+
+		assertThat(rows()).hasSize(61);
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM event_log WHERE share_channel = 'share'", Long.class))
+			.isEqualTo(60L);
+	}
+
+	@Test
+	@DisplayName("같은 요청자의 같은 유입 채널 공유 화면 조회를 10초 안에 다시 보내면 한 행만 남는다")
+	void repeatedShareViewIsStoredOnce() {
+		riskProfileEventService.record(RiskProfileEvent.shareView("share"), ip);
+		riskProfileEventService.record(RiskProfileEvent.shareView("share"), ip);
+
+		assertThat(rows()).hasSize(1);
 	}
 
 	private List<Map<String, Object>> rows() {
