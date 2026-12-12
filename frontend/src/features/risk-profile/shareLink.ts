@@ -40,10 +40,21 @@ export function buildSharePath(result: ShareSource, ref: ShareChannel): string {
   return `/share/${encodeURIComponent(result.profileType)}?${query}`
 }
 
-/** 받는 사람이 보는 공유 화면 경로. 보내는 사람이 미리 볼 때 쓰므로 ref를 넣지 않는다 */
+const PREVIEW_QUERY = 'preview'
+
+/**
+ * 받는 사람이 보는 공유 화면 경로. 보내는 사람이 미리 볼 때 쓰므로 ref 대신 미리보기 표시를 넣는다.
+ * 미리보기는 공유 화면 조회로 세지 않는다 (MVP-T11)
+ */
 export function buildSharedScreenPath(result: ShareSource): string {
-  const query = tagQuery(result).toString()
-  return `/test/shared/${encodeURIComponent(result.profileType)}${query ? `?${query}` : ''}`
+  const query = tagQuery(result)
+  query.set(PREVIEW_QUERY, '1')
+  return `/test/shared/${encodeURIComponent(result.profileType)}?${query}`
+}
+
+/** 보내는 사람의 미리보기로 연 공유 화면인지 */
+export function isSharePreview(query: Record<string, unknown>): boolean {
+  return query[PREVIEW_QUERY] === '1'
 }
 
 export type SharedResult = {

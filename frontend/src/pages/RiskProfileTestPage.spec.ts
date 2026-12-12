@@ -660,4 +660,31 @@ describe('지표 이벤트 (MVP-T11)', () => {
     expect(wrapper.get('[data-testid="result-type-name"]').text()).toBe('차곡차곡 수집가')
     expect(recorded()).toEqual([])
   })
+
+  it('공유 화면에서 온 시작은 진입 경로 share와 링크의 ref를 유입 채널로 남긴다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    await mountPage(Blank, '/test?entry=share&ref=copy')
+
+    await clickStart()
+
+    expect(recorded().filter((e) => e.eventType === 'test_start')).toEqual([
+      {
+        eventType: 'test_start',
+        attemptId: expect.any(String),
+        entryPath: 'share',
+        channel: 'copy',
+      },
+    ])
+  })
+
+  it('공유 화면에서 왔지만 ref가 없거나 모르는 값이면 유입 채널 없이 진입 경로 share로 남긴다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList() })
+    await mountPage(Blank, '/test?entry=share&ref=kakao')
+
+    await clickStart()
+
+    expect(recorded().filter((e) => e.eventType === 'test_start')).toEqual([
+      { eventType: 'test_start', attemptId: expect.any(String), entryPath: 'share' },
+    ])
+  })
 })

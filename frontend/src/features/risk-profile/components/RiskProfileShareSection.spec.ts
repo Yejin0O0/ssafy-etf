@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { useToast } from '@/shared/composables/useToast'
-import type { RiskProfileResult } from '../types'
+import { recordRiskProfileEvent } from '../api/riskProfileEvents'
+import type { RiskProfileEventRequest, RiskProfileResult } from '../types'
 import RiskProfileShareSection from './RiskProfileShareSection.vue'
 
 const RESULT: RiskProfileResult = {
@@ -15,6 +16,13 @@ const RESULT: RiskProfileResult = {
   axes: [],
 }
 const ORIGIN = window.location.origin
+
+vi.mock('../api/riskProfileEvents', () => ({
+  recordRiskProfileEvent: vi.fn<(body: RiskProfileEventRequest) => Promise<void>>(() =>
+    Promise.resolve(),
+  ),
+}))
+const recorded = () => vi.mocked(recordRiskProfileEvent).mock.calls.map((c) => c[0])
 
 let wrapper: VueWrapper
 
@@ -41,6 +49,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   useToast().clear()
+  vi.mocked(recordRiskProfileEvent).mockClear()
 })
 
 describe('결과 링크 공유 (MVP-T08)', () => {
@@ -139,5 +148,82 @@ describe('결과 링크 공유 (MVP-T08)', () => {
     const url = wrapper.get('[data-testid="result-share-url"]').text()
     expect(url).toBe(`${ORIGIN}/share/S-T-I?period=1to3y&topic=semiconductor&ref=copy`)
     expect(url).not.toContain(RESULT.resultId)
+  })
+})
+
+describe('공유 클릭 기록 (MVP-T11)', () => {
+  function stubShare(share: (data: ShareData) => Promise<void>) {
+    const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue()
+    vi.stubGlobal('navigator', { ...navigator, share, clipboard: { writeText } })
+  }
+
+  async function click(testId: string) {
+    await wrapper.get(`[data-testid="${testId}"]`).trigger('click')
+    await flushPromises()
+  }
+
+  it('공유창을 열면 공유 방식 share로 공유 클릭을 남긴다', async () => {
+    stubShare(vi.fn<(data: ShareData) => Promise<void>>().mockResolvedValue())
+    mountSection()
+
+    await click('result-share')
+
+    expect(recorded()).toEqual([{ eventType: 'share_click', shareChannel: 'share' }])
+  })
+
+  it('공유창을 쓸 수 없어 링크를 대신 복사하면 copy로 남긴다', async () => {
+    stubClipboard()
+    mountSection()
+
+    await click('result-share')
+
+    expect(recorded()).toEqual([{ eventType: 'share_click', shareChannel: 'copy' }])
+  })
+
+  it('[링크 복사]를 누르면 copy로 남긴다', async () => {
+    stubClipboard()
+    mountSection()
+
+    await click('result-copy-link')
+
+    expect(recorded()).toEqual([{ eventType: 'share_click', shareChannel: 'copy' }])
+  })
+
+  it('공유창을 열었다가 닫아도(AbortError) share 한 건이다', async () => {
+    stubShare(
+      vi
+        .fn<(data: ShareData) => Promise<void>>()
+        .mockRejectedValue(new DOMException('취소', 'AbortError')),
+    )
+    mountSection()
+
+    await click('result-share')
+
+    expect(recorded()).toEqual([{ eventType: 'share_click', shareChannel: 'share' }])
+  })
+
+  it('공유창이 실패해 복사로 넘어가면 copy 한 건만 남긴다', async () => {
+    stubShare(
+      vi
+        .fn<(data: ShareData) => Promise<void>>()
+        .mockRejectedValue(new DOMException('막힘', 'NotAllowedError')),
+    )
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    mountSection()
+
+    await click('result-share')
+
+    expect(recorded()).toEqual([{ eventType: 'share_click', shareChannel: 'copy' }])
+  })
+
+  it('기록이 끝나지 않아도 공유창을 연다', async () => {
+    vi.mocked(recordRiskProfileEvent).mockReturnValueOnce(new Promise(() => {}))
+    const share = vi.fn<(data: ShareData) => Promise<void>>().mockResolvedValue()
+    stubShare(share)
+    mountSection()
+
+    await click('result-share')
+
+    expect(share).toHaveBeenCalledOnce()
   })
 })

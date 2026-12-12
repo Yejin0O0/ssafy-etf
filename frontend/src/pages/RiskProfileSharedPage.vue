@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import {
   findProfileTypeContent,
+  isSharePreview,
   periodTag,
   readSharedResult,
+  recordRiskProfileEvent,
   RESULT_DISCLAIMER,
   RiskProfileQuestionScreen,
   toChannel,
@@ -56,6 +58,14 @@ watch(
   },
   { immediate: true },
 )
+
+// 공유 화면이 뜨면 조회를 남긴다. 링크의 ref가 유입 채널이고, 없거나 모르면 전체 집계에만 든다.
+// 시작 화면으로 돌려보낼 때와 보내는 사람의 미리보기는 세지 않는다 (MVP-T11)
+onMounted(() => {
+  if (!shared.value || isSharePreview(route.query)) return
+  const channel = toChannel(route.query.ref)
+  void recordRiskProfileEvent({ eventType: 'share_view', ...(channel ? { channel } : {}) })
+})
 
 const TORN_TAPE = 'polygon(2% 8%,40% 0,98% 6%,100% 52%,97% 96%,55% 100%,3% 94%,0 48%)'
 </script>

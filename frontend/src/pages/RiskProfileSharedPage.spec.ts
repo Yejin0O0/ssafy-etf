@@ -1,8 +1,16 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createMemoryHistory, createRouter, RouterView, type Router } from 'vue-router'
+import { recordRiskProfileEvent, type RiskProfileEventRequest } from '@/features/risk-profile'
 import RiskProfileSharedPage from './RiskProfileSharedPage.vue'
+
+vi.mock('@/features/risk-profile/api/riskProfileEvents', () => ({
+  recordRiskProfileEvent: vi.fn<(body: RiskProfileEventRequest) => Promise<void>>(() =>
+    Promise.resolve(),
+  ),
+}))
+const recorded = () => vi.mocked(recordRiskProfileEvent).mock.calls.map((c) => c[0])
 
 // 공유 화면 (MVP-T09). 보낸 사람의 유형과 태그만 링크로 정해진다
 const Start = defineComponent({
@@ -12,7 +20,10 @@ const Start = defineComponent({
 let wrapper: VueWrapper
 let router: Router
 
-afterEach(() => wrapper?.unmount())
+afterEach(() => {
+  wrapper?.unmount()
+  vi.mocked(recordRiskProfileEvent).mockClear()
+})
 
 async function openAt(path: string) {
   router = createRouter({
@@ -97,5 +108,33 @@ describe('공유 화면 (MVP-T09)', () => {
     await flushPromises()
 
     expect(router.currentRoute.value.fullPath).toBe('/test?entry=share')
+  })
+})
+
+describe('공유 화면 조회 기록 (MVP-T11)', () => {
+  it('공유 화면이 뜨면 링크의 ref를 유입 채널로 공유 화면 조회를 한 번 남긴다', async () => {
+    await openAt('/test/shared/S-M-I?period=lt1y&topic=ai&ref=share')
+
+    expect(recorded()).toEqual([{ eventType: 'share_view', channel: 'share' }])
+  })
+
+  it('ref가 없거나 모르는 값이면 유입 채널 없이 남긴다', async () => {
+    await openAt('/test/shared/S-M-I?ref=kakao')
+
+    expect(recorded()).toEqual([{ eventType: 'share_view' }])
+  })
+
+  it('유형 코드가 잘못되어 시작 화면으로 보내면 남기지 않는다', async () => {
+    await openAt('/test/shared/X-Y-Z?ref=share')
+
+    expect(router.currentRoute.value.path).toBe('/test')
+    expect(recorded()).toEqual([])
+  })
+
+  it('보내는 사람이 미리보기로 열면 남기지 않는다', async () => {
+    await openAt('/test/shared/S-M-I?period=lt1y&topic=ai&preview=1')
+
+    expect(text('shared-type-name')).not.toBe('')
+    expect(recorded()).toEqual([])
   })
 })

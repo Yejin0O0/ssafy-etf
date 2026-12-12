@@ -11,6 +11,7 @@ export { AXIS_LABELS } from './axisLabels'
 export { readSubmitEntry, type SubmitEntry } from './submitRequest'
 export {
   buildSharePath,
+  isSharePreview,
   readSharedResult,
   toChannel,
   type ShareChannel,

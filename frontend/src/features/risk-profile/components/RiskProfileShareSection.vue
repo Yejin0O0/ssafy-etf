@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import { useToast } from '@/shared/composables/useToast'
+import { recordRiskProfileEvent } from '../api/riskProfileEvents'
 import { findProfileTypeContent } from '../profileTypeContent'
 import { buildSharedScreenPath, buildSharePath, type ShareChannel } from '../shareLink'
 import type { RiskProfileResult } from '../types'
@@ -23,7 +24,13 @@ function shareTitle() {
   return `나는 ${name}${hasFinal ? '이래' : '래'}!`
 }
 
+// 공유 클릭은 사용자가 받은 링크의 ref로 한 번 남긴다. 기록은 기다리지 않는다 (MVP-T11)
+function recordShareClick(shareChannel: ShareChannel) {
+  void recordRiskProfileEvent({ eventType: 'share_click', shareChannel })
+}
+
 async function copyLink(message = '링크를 복사했어요') {
+  recordShareClick('copy')
   try {
     await navigator.clipboard.writeText(linkOf('copy'))
     toast.show(message)
@@ -34,7 +41,7 @@ async function copyLink(message = '링크를 복사했어요') {
 }
 
 // 공유창을 열 수 있으면 공유창(ref=share), 아니면 링크 복사(ref=copy)다.
-// 사용자가 공유창을 닫으면(AbortError) 아무것도 하지 않는다
+// 사용자가 공유창을 닫으면(AbortError) 아무것도 하지 않는다. 공유창을 열었으므로 share 클릭으로 센다
 async function shareLink() {
   if (typeof navigator.share !== 'function') {
     await copyLink('공유창을 열 수 없어서 링크를 대신 복사했어요')
@@ -42,8 +49,12 @@ async function shareLink() {
   }
   try {
     await navigator.share({ title: shareTitle(), url: linkOf('share') })
+    recordShareClick('share')
   } catch (error) {
-    if (error instanceof DOMException && error.name === 'AbortError') return
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      recordShareClick('share')
+      return
+    }
     console.error(error)
     await copyLink('공유창을 열 수 없어서 링크를 대신 복사했어요')
   }
