@@ -1,5 +1,6 @@
 package com.ssafy.etf.riskprofile;
 
+import java.net.Inet6Address;
 import java.net.InetAddress;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -33,9 +34,14 @@ final class RiskProfileClientIp {
 	private static boolean isProxy(String address) {
 		try {
 			InetAddress inet = InetAddress.ofLiteral(address);
-			return inet.isSiteLocalAddress() || inet.isLoopbackAddress();
+			return inet.isSiteLocalAddress() || inet.isLoopbackAddress() || isUniqueLocalIpv6(inet);
 		} catch (IllegalArgumentException ex) {
 			return false;
 		}
+	}
+
+	/** IPv6 사설 주소(fc00::/7). Docker 네트워크가 IPv6면 Nginx 주소가 여기에 든다 */
+	private static boolean isUniqueLocalIpv6(InetAddress inet) {
+		return inet instanceof Inet6Address && (inet.getAddress()[0] & 0xFE) == 0xFC;
 	}
 }

@@ -174,6 +174,31 @@ class RiskProfileEventFlowTest {
 		assertThat(rows()).hasSize(1);
 	}
 
+	@Test
+	@DisplayName("INVALID_INPUT으로 거절한 이벤트는 쓰기 한도를 쓰지 않는다")
+	void rejectedEventsDoNotUseLimit() {
+		for (int i = 0; i < 60; i++) {
+			assertThatThrownBy(() -> riskProfileEventService.record(RiskProfileEvent.candidateClick("000000"), ip))
+				.isInstanceOf(BusinessException.class);
+		}
+
+		riskProfileEventService.record(RiskProfileEvent.shareClick("share"), ip);
+
+		assertThat(rows()).hasSize(1);
+	}
+
+	@Test
+	@DisplayName("쓰기 한도를 넘은 요청자라도 제출하지 않은 시도의 결과 도달은 INVALID_INPUT이다")
+	void validatesEvenOverLimit() {
+		for (int i = 0; i < 60; i++) {
+			riskProfileEventService.record(RiskProfileEvent.shareClick("share"), ip);
+		}
+
+		assertThatThrownBy(() -> riskProfileEventService.record(RiskProfileEvent.resultReached(ATTEMPT_ID), ip))
+			.isInstanceOfSatisfying(BusinessException.class,
+				ex -> assertThat(ex.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT));
+	}
+
 	private List<Map<String, Object>> rows() {
 		return jdbc.queryForList("SELECT event_type, attempt_id, entry_path, ref, share_channel, etf_ticker "
 			+ "FROM event_log ORDER BY id");

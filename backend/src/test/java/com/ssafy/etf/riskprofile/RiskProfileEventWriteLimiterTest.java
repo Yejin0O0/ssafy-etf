@@ -82,6 +82,12 @@ class RiskProfileEventWriteLimiterTest {
 		assertThat(limiter.trackedKeys()).isEqualTo(1);
 	}
 
+	@Test
+	@DisplayName("한도를 1보다 작게 설정하면 서버가 뜨지 않는다(모든 이벤트를 몰래 버리지 않게)")
+	void rejectsLimitBelowOne() {
+		assertThatIllegalArgumentException().isThrownBy(() -> new RiskProfileEventWriteLimiter(clock, 0));
+	}
+
 	private static RiskProfileEvent shareClick() {
 		return RiskProfileEvent.shareClick("share");
 	}

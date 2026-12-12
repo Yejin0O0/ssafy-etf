@@ -18,7 +18,7 @@ import com.ssafy.etf.global.exception.CommonErrorCode;
 public class RiskProfileEventService {
 
 	/** 보관 기간 (MVP-T11 보충). 지표는 이 기간 안에서 계산한다 */
-	static final Duration RETENTION = Duration.ofDays(90);
+	public static final Duration RETENTION = Duration.ofDays(90);
 	private static final int CLEANUP_BATCH_SIZE = 1000;
 
 	private final RiskProfileEventMapper riskProfileEventMapper;
@@ -42,9 +42,6 @@ public class RiskProfileEventService {
 	 */
 	@Transactional
 	public void record(RiskProfileEvent event, String clientIp) {
-		if (!writeLimiter.tryAcquire(clientIp, event)) {
-			return;
-		}
 		if (RiskProfileEvent.RESULT_REACHED.equals(event.eventType())
 			&& !riskProfileEventMapper.existsResponseLog(event.attemptId())) {
 			throw new BusinessException(CommonErrorCode.INVALID_INPUT, "제출하지 않은 시도입니다.");
@@ -52,6 +49,10 @@ public class RiskProfileEventService {
 		if (RiskProfileEvent.CANDIDATE_CLICK.equals(event.eventType())
 			&& !riskProfileEventMapper.existsEtf(event.etfTicker())) {
 			throw new BusinessException(CommonErrorCode.INVALID_INPUT, "없는 종목코드입니다.");
+		}
+		// 거절할 요청이 한도를 쓰지 않게 검증 뒤에 센다
+		if (!writeLimiter.tryAcquire(clientIp, event)) {
+			return;
 		}
 		riskProfileEventMapper.insert(event, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
 	}

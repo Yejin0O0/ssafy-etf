@@ -30,6 +30,15 @@ class RiskProfileClientIpTest {
 	}
 
 	@Test
+	@DisplayName("IPv6 사설 주소(fd00::/8)의 프록시를 거친 요청도 X-Forwarded-For의 마지막 주소로 센다")
+	void usesForwardedAddressBehindIpv6PrivateProxy() {
+		MockHttpServletRequest request = request("fd12:3456::5");
+		request.addHeader("X-Forwarded-For", "203.0.113.10");
+
+		assertThat(RiskProfileClientIp.of(request)).isEqualTo("203.0.113.10");
+	}
+
+	@Test
 	@DisplayName("밖에서 바로 온 요청은 X-Forwarded-For를 무시하고 접속 주소로 센다")
 	void ignoresForwardedHeaderFromPublicAddress() {
 		MockHttpServletRequest request = request("198.51.100.7");

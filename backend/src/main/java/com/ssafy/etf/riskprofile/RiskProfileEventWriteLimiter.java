@@ -32,6 +32,10 @@ public class RiskProfileEventWriteLimiter {
 	public RiskProfileEventWriteLimiter(Clock clock,
 		@Value("${etf.risk-profile.event.write-limit-per-minute:60}")
 		int limitPerMinute) {
+		if (limitPerMinute < 1) {
+			// 0이나 음수면 모든 이벤트를 204로 버려 지표가 몰래 0이 된다
+			throw new IllegalArgumentException("지표 이벤트 쓰기 한도는 1 이상이어야 합니다: " + limitPerMinute);
+		}
 		this.clock = clock;
 		this.limitPerMinute = limitPerMinute;
 	}
