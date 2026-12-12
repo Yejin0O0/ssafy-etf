@@ -127,9 +127,9 @@ class AiRecommendationCardControllerTest {
 	}
 
 	@Test
-	@DisplayName("테스트 결과 후보는 토큰이 있어도 계정 결과가 아니라 보낸 값으로 고른다")
+	@DisplayName("테스트 결과 후보는 Bearer 헤더가 있어도 인증 서비스를 호출하지 않고 보낸 값으로 고른다")
 	void testResultCandidatesIgnoreAccount() throws Exception {
-		given(loginTokenService.authenticate("valid")).willReturn(new AuthenticatedMember(7L, MemberRole.USER, "f"));
+		given(loginTokenService.authenticate("valid")).willThrow(new IllegalStateException("인증 저장소 장애"));
 		given(cardService.forTestResult("D-T-G", "1년 안", "상관없음"))
 			.willReturn(new TestResultEtfCandidatesResponse(CARD.items()));
 
@@ -139,6 +139,7 @@ class AiRecommendationCardControllerTest {
 			.param("interestTopic", "상관없음"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.items[0].ticker").value("000001"));
+		then(loginTokenService).shouldHaveNoInteractions();
 		then(cardService).should(never()).forMember(anyLong());
 	}
 
