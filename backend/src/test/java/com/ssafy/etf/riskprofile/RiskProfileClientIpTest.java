@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.*;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 /**
@@ -55,6 +57,16 @@ class RiskProfileClientIpTest {
 
 		assertThat(RiskProfileClientIp.of(request("172.18.0.5"))).isEqualTo("172.18.0.5");
 		assertThat(RiskProfileClientIp.of(blank)).isEqualTo("172.18.0.5");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {",", "203.0.113.10,", "203.0.113.10, "})
+	@DisplayName("전달 헤더의 마지막 주소가 비었으면 접속 주소로 센다")
+	void fallsBackToRemoteAddressWithoutLastForwardedAddress(String forwardedFor) {
+		MockHttpServletRequest request = request("172.18.0.5");
+		request.addHeader("X-Forwarded-For", forwardedFor);
+
+		assertThat(RiskProfileClientIp.of(request)).isEqualTo("172.18.0.5");
 	}
 
 	private static MockHttpServletRequest request(String remoteAddress) {

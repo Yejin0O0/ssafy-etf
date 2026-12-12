@@ -28,8 +28,7 @@ final class RiskProfileClientIp {
 		if (forwardedFor == null || forwardedFor.isBlank() || !isProxy(remoteAddress)) {
 			return remoteAddress;
 		}
-		String[] addresses = forwardedFor.split(",");
-		String last = addresses[addresses.length - 1].strip();
+		String last = forwardedFor.substring(forwardedFor.lastIndexOf(',') + 1).strip();
 		return last.isEmpty() ? remoteAddress : last;
 	}
 
