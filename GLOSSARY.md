@@ -303,6 +303,16 @@ _Avoid_: 상폐(줄임말), 비상장
 코드: `<테이블>_staging`
 _Avoid_: 임시 테이블(MySQL `TEMPORARY TABLE`과 다르다)
 
+**실행 잠금**:
+정기 수집·수동 갱신·재시도·누락분 채우기·초기 적재·임베딩 작업이 함께 쓰는 잠금 하나. 먼저 얻은 실행만 돌고, 이미 실행 중이면 새 실행을 시작하지 않고 현재 실행 정보를 돌려준다. 단일 서버 안에서 확인과 획득을 한 번에 하며, `RUNNING` 이력 조회로 대신하지 않는다([배치 설계](docs/design/data-pipeline.md#동시-실행-방지)).
+코드: `BatchRunner`
+_Avoid_: 배치 락(한글 문서에서), 로그인 잠금(다른 기능)
+
+**수집 이력**:
+배치 작업(`BatchJob`)과 기준일마다 한 행으로 남기는 실행 결과. 상태(`RUNNING`·`SUCCESS`·`PARTIAL`·`FAILED`), 건수, 실패 유형·사유, heartbeat를 담고 재실행하면 같은 행을 갱신한다. 종목별 실패는 실패 종목으로 따로 남긴다([배치 설계](docs/design/data-pipeline.md#수집-이력)).
+코드: `batch_run_log` (실패 종목은 `batch_failed_item`), `BatchRunLogService`
+_Avoid_: 배치 로그(애플리케이션 로그와 헷갈린다)
+
 **더미 데이터**:
 배치 없이 화면을 개발하려고 손으로 지어 쓴 가짜 데이터. 실제 KRX·ETFro 값과 실제 종목명·종목코드를 쓰지 않는다. 실제 데이터를 넣으면 제3자 제공 금지를 어기므로, Issue·PR·문서 스크린샷은 더미 데이터 화면에서만 찍는다. 운영 DB(`etf`)와 떨어진 더미 DB(`etf_dummy`)에만 넣는다. 더미 DB와 `dummy` 프로필은 한 묶음이라 따로 쓰지 않는다. `dummy` 프로필로 켤 때 `backend/dummy-data/`의 repeatable 마이그레이션(`R__*.sql`)으로 들어간다. DB 덤프가 아니다([ADR 0031](docs/adr/0031-separate-dummy-db.md)).
 코드: `dummy` (프로필·DB·폴더 이름에만 쓴다. 운영 코드 `src/main/java`에는 쓰지 않는다)

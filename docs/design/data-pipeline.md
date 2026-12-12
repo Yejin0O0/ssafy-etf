@@ -170,7 +170,8 @@
 - `batch_run_log`: (job, 기준일)마다 한 행을 두고 재실행할 때 갱신
   - `job_name`: `KRX_DAILY`, `ETFRO_DAILY`, `KRX_BACKFILL`, `INITIAL_LOAD`, `RISK_CALC`, `DAILY_PUBLISH`, `EMBEDDING`
   - `base_date`, `status`: 아래 작업 상태 표를 따른다. 데이터 지연 여부는 `status`와 별도로 판단·표시한다.
-  - `total_count`, `success_count`, `fail_count`, `error_type`(재시도 표의 ①~⑤), `error_message`, `retry_count`
+  - `total_count`, `success_count`, `fail_count`, `error_type`(재시도 표의 ①~⑤), `error_message`, `retry_count`(같은 행을 다시 시작한 횟수)
+  - `error_type`은 ① `TRANSIENT_CALL`, ② `NOT_REFLECTED`, ③ `AUTH_REQUEST`, ④ `VALIDATION`, ⑤ `PARTIAL_FAILURE`로 저장한다. 서버 종료처럼 표에 없는 중단은 비워 두고 `error_message`에 사유를 남긴다
   - `started_at`, `heartbeat_at`(실행 중 1분마다 갱신), `finished_at`
   - `EMBEDDING`은 별도 작업의 성공·부분 실패와 실패 대상을 기록한다. `DAILY_PUBLISH`는 목표 거래일별 시세·상품 정보 공개 성공을 기록한다. KRX·ETFro·위험 계산의 개별 성공과 구분하며, 공개 기준일 전환과 전체 성공 기록을 일관되게 처리한다. 진행 중 작업은 13:00에도 `RUNNING`을 유지하고 지연 여부를 별도로 표시한다.
   - UNIQUE (`job_name`, `base_date`)
