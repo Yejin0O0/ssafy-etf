@@ -203,8 +203,13 @@ describe('결과 이미지 공유 (MVP-T07)', () => {
     vi.stubGlobal('navigator', { ...navigator, share, canShare })
   }
 
-  async function clickImageShare() {
-    await wrapper.get('[data-testid="result-share-image"]').trigger('click')
+  async function clickImageShare(warm = true) {
+    const button = wrapper.get('[data-testid="result-share-image"]')
+    if (warm) {
+      await button.trigger('pointerdown')
+      await flushPromises()
+    }
+    await button.trigger('click')
     await flushPromises()
   }
 
@@ -227,6 +232,53 @@ describe('결과 이미지 공유 (MVP-T07)', () => {
     expect(files).toHaveLength(1)
     expect(files[0]!.name).toBe('S-T-I.png')
     expect(files[0]!.type).toBe('image/png')
+    expect(downloads).toEqual([])
+  })
+
+  it('첫 클릭에 PNG가 늦으면 저장하지 않고 다음 클릭의 즉시 공유를 안내한다', async () => {
+    let finishImage!: (blob: Blob) => void
+    vi.mocked(renderShareImage).mockImplementationOnce(
+      () => new Promise<Blob>((resolve) => (finishImage = resolve)),
+    )
+    const share = vi.fn<(data: ShareData) => Promise<void>>().mockResolvedValue()
+    stubFileShare(share)
+    const downloads = spyDownload()
+    mountSection()
+
+    await clickImageShare(false)
+    finishImage(new Blob(['png'], { type: 'image/png' }))
+    await flushPromises()
+
+    expect(share).not.toHaveBeenCalled()
+    expect(downloads).toEqual([])
+    expect(toastMessages()).toContain('이미지가 준비됐어요. 이미지 공유를 한 번 더 눌러 주세요.')
+
+    const button = wrapper.get('[data-testid="result-share-image"]').element as HTMLButtonElement
+    button.click()
+    expect(share).toHaveBeenCalledOnce()
+    expect(downloads).toEqual([])
+    await flushPromises()
+  })
+
+  it('이전 PNG가 생성 중이어도 새 결과의 공유를 시작할 수 있다', async () => {
+    let finishOldImage!: (blob: Blob) => void
+    vi.mocked(renderShareImage).mockImplementationOnce(
+      () => new Promise<Blob>((resolve) => (finishOldImage = resolve)),
+    )
+    const share = vi.fn<(data: ShareData) => Promise<void>>().mockResolvedValue()
+    stubFileShare(share)
+    const downloads = spyDownload()
+    mountSection()
+
+    await clickImageShare(false)
+    await wrapper.setProps({ result: { ...RESULT, profileType: 'D-M-I' } })
+    await clickImageShare()
+
+    expect(share).toHaveBeenCalledOnce()
+    expect(share.mock.calls[0]?.[0].files?.[0]?.name).toBe('D-M-I.png')
+    finishOldImage(new Blob(['png'], { type: 'image/png' }))
+    await flushPromises()
+    expect(share).toHaveBeenCalledOnce()
     expect(downloads).toEqual([])
   })
 
@@ -298,7 +350,7 @@ describe('결과 이미지 공유 (MVP-T07)', () => {
       const downloads = spyDownload()
       mountSection()
 
-      await clickImageShare()
+      await clickImageShare(false)
       if (event === '화면을 떠나면') wrapper.unmount()
       else await wrapper.setProps({ result: { ...RESULT, profileType: 'D-M-I' } })
       finishImage(new Blob(['png'], { type: 'image/png' }))
@@ -335,7 +387,7 @@ describe('결과 이미지 공유 (MVP-T07)', () => {
     const downloads = spyDownload()
     mountSection()
 
-    await clickImageShare()
+    await clickImageShare(false)
 
     expect(downloads).toEqual([])
     expect(toastMessages()).toEqual(['이미지를 만들지 못했어요. 다시 해 주세요'])

@@ -89,28 +89,33 @@ function saveImage(file: File) {
   )
 }
 
-// 공유창은 클릭 직후(사용자 활성화 안)에 열어야 해서, 버튼을 누르기 시작하거나(pointerdown) 포커스하면 미리 그려 둔다.
-// 같은 유형이면 한 번만 그리고, 실패하면 다음 클릭에서 다시 그린다
-let pendingImage: { profileType: string; file: Promise<File> } | null = null
-function prepareImage(): Promise<File> {
+// 먼저 그려 둔 파일은 다음 클릭의 사용자 활성화 안에서 바로 공유할 수 있다.
+let pendingImage: { profileType: string; file: Promise<File>; ready?: File } | null = null
+function prepareImage() {
   const { profileType } = props.result
   if (pendingImage?.profileType !== profileType) {
     const file = renderShareImage(profileType, window.location.host).then(
       (blob) => new File([blob], shareImageFileName(profileType), { type: 'image/png' }),
     )
-    file.catch(() => {
-      if (pendingImage?.file === file) pendingImage = null
-    })
-    pendingImage = { profileType, file }
+    const image: NonNullable<typeof pendingImage> = { profileType, file }
+    void file.then(
+      (ready) => {
+        image.ready = ready
+      },
+      () => {
+        if (pendingImage === image) pendingImage = null
+      },
+    )
+    pendingImage = image
   }
-  return pendingImage.file
+  return pendingImage
 }
 function warmImage() {
-  void prepareImage()
+  prepareImage()
 }
 
-// 공유창이 열려 있는 동안 다시 누르면 두 번째 share()가 실패해 저장으로 넘어가므로, 끝날 때까지 무시한다
 let sharing = false
+let preparingVersion: number | undefined
 let resultVersion = 0
 function invalidateImageShare() {
   resultVersion += 1
@@ -128,38 +133,48 @@ watch(
 onBeforeUnmount(invalidateImageShare)
 
 async function shareImage() {
-  if (sharing) return
-  sharing = true
-  try {
-    await shareOrSaveImage(resultVersion)
-  } finally {
-    sharing = false
-  }
-}
-
-async function shareOrSaveImage(version: number) {
-  let file: File
-  try {
-    file = await prepareImage()
-  } catch (error) {
-    if (version !== resultVersion) return
-    console.error(error)
-    toast.show('이미지를 만들지 못했어요. 다시 해 주세요')
-    return
+  const version = resultVersion
+  if (sharing || preparingVersion === version) return
+  const image = prepareImage()
+  let file = image.ready
+  const wasReady = file !== undefined
+  if (!file) {
+    preparingVersion = version
+    try {
+      file = await image.file
+    } catch (error) {
+      if (version !== resultVersion) return
+      console.error(error)
+      toast.show('이미지를 만들지 못했어요. 다시 해 주세요')
+      return
+    } finally {
+      if (preparingVersion === version) preparingVersion = undefined
+    }
   }
   if (version !== resultVersion) return
-  if (typeof navigator.canShare !== 'function' || !navigator.canShare({ files: [file] })) {
+  if (
+    typeof navigator.share !== 'function' ||
+    typeof navigator.canShare !== 'function' ||
+    !navigator.canShare({ files: [file] })
+  ) {
     saveImage(file)
     return
   }
+  if (!wasReady) {
+    toast.show('이미지가 준비됐어요. 이미지 공유를 한 번 더 눌러 주세요.')
+    return
+  }
+
+  sharing = true
   try {
     await navigator.share({ files: [file] })
   } catch (error) {
     if (version !== resultVersion) return
-    // 사용자가 공유창을 닫은 것(AbortError)은 그대로 둔다
     if (error instanceof DOMException && error.name === 'AbortError') return
     console.error(error)
     saveImage(file)
+  } finally {
+    sharing = false
   }
 }
 </script>
