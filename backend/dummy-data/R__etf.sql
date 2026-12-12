@@ -19,6 +19,7 @@
 
 DROP TEMPORARY TABLE IF EXISTS dummy_etf_seed;
 DROP TEMPORARY TABLE IF EXISTS dummy_etf_market_seed;
+DROP TEMPORARY TABLE IF EXISTS dummy_holding_group_seed;
 
 -- 기본 정보와 분류 값
 CREATE TEMPORARY TABLE dummy_etf_seed (
@@ -298,6 +299,26 @@ SELECT m.ticker,
 FROM dummy_etf_market_seed m
 JOIN etf e ON e.ticker = m.ticker;
 
+-- 구성종목명 묶음. 같은 묶음 ETF끼리 구성종목이 겹쳐 추천의 유사도 점수가 높게 나온다(Issue #177)
+-- 주식은 테마별로, 채권(기타 포함)과 실물(원자재·통화)은 자산군별로 나눈다. 순위 순 11개
+CREATE TEMPORARY TABLE dummy_holding_group_seed (
+	holding_group VARCHAR(20) NOT NULL PRIMARY KEY,
+	names         JSON        NOT NULL
+);
+
+INSERT INTO dummy_holding_group_seed
+VALUES ('KR_MARKET', '["더미전자", "더미반도체소재", "더미화학", "더미자동차", "더미금융지주", "더미바이오", "더미소프트웨어", "더미통신", "더미건설", "더미식품", "더미유통"]'),
+       ('GLOBAL_MARKET', '["더미글로벌플랫폼", "더미글로벌소비재", "더미글로벌헬스케어", "더미글로벌에너지", "더미글로벌은행", "더미글로벌보험", "더미글로벌통신", "더미글로벌유틸리티", "더미글로벌산업재", "더미글로벌소재", "더미글로벌리테일"]'),
+       ('SEMICONDUCTOR', '["더미메모리칩", "더미파운드리", "더미반도체장비", "더미웨이퍼", "더미반도체패키징", "더미설계자산", "더미반도체검사", "더미전력반도체", "더미식각장비", "더미증착장비", "더미반도체가스"]'),
+       ('AI_TECH', '["더미클라우드", "더미AI플랫폼", "더미검색포털", "더미데이터센터", "더미보안소프트웨어", "더미로봇", "더미자율주행", "더미전자결제", "더미게임", "더미메신저", "더미협업툴"]'),
+       ('BATTERY', '["더미배터리셀", "더미양극재", "더미음극재", "더미전해액", "더미분리막", "더미리튬", "더미니켈제련", "더미배터리장비", "더미동박", "더미전고체소재", "더미배터리재활용"]'),
+       ('DIVIDEND', '["더미고배당은행", "더미고배당증권", "더미고배당보험", "더미담배", "더미가스공사", "더미전력공사", "더미정유", "더미통신배당", "더미철강", "더미지주회사", "더미해운"]'),
+       ('CONSUMER', '["더미식품제조", "더미대형마트", "더미화장품", "더미의류", "더미주류", "더미면세점", "더미홈쇼핑", "더미여행", "더미가전", "더미제과", "더미음료"]'),
+       ('BIO', '["더미제약", "더미의료기기", "더미진단키트", "더미백신", "더미위탁생산", "더미신약개발", "더미병원정보", "더미치과재료", "더미헬스케어", "더미임상대행", "더미바이오시밀러"]'),
+       ('REIT', '["더미오피스리츠", "더미물류리츠", "더미리테일리츠", "더미호텔리츠", "더미주거리츠", "더미데이터센터리츠", "더미인프라리츠", "더미해외리츠", "더미주유소리츠", "더미헬스케어리츠", "더미복합리츠"]'),
+       ('BOND', '["더미국고채 2029-06", "더미국고채 2031-12", "더미통안채 2027-03", "더미국고채 2028-09", "더미산금채 2027-11", "더미국고채 2033-06", "더미통안채 2027-09", "더미국고채 2030-03", "더미중기채 2028-03", "더미국고채 2034-12", "더미통안채 2027-12"]'),
+       ('REAL', '["더미 기초자산 근월물", "더미 기초자산 차월물", "더미 기초자산 3월물", "더미 기초자산 6월물", "더미 기초자산 9월물", "더미 기초자산 12월물", "더미 실물 보관분 A", "더미 실물 보관분 B", "더미 실물 보관분 C", "더미 실물 보관분 D", "더미 실물 보관분 E"]');
+
 -- 구성종목. 종목 11개와 현금 1행. 전체 보기(10개 초과)가 나오게 12행이다
 -- 비중은 현금을 뺀 퍼센트이고, D00030은 비중을 주지 않은 경우(미공개)다
 INSERT INTO etf_holding (ticker, holding_rank, name, name_ko, symbol, code, market, weight, evaluation_amount, unit_per_cu,
@@ -315,30 +336,25 @@ SELECT e.ticker,
        h.is_cash
 FROM etf e
 JOIN dummy_etf_market_seed m ON m.ticker = e.ticker
-JOIN (SELECT n.holding_rank,
-             n.weight,
-             n.holding_rank = 12 AS is_cash,
-             g.asset_group,
-             CASE g.asset_group WHEN 'BOND' THEN n.bond_name WHEN 'REAL' THEN n.real_name ELSE n.stock_name END
-                 AS holding_name
-      FROM (VALUES ROW (1, 20, '더미전자', '더미국고채 2029-06', '더미 기초자산 근월물'),
-                   ROW (2, 15, '더미반도체소재', '더미국고채 2031-12', '더미 기초자산 차월물'),
-                   ROW (3, 12, '더미화학', '더미통안채 2027-03', '더미 기초자산 3월물'),
-                   ROW (4, 10, '더미자동차', '더미국고채 2028-09', '더미 기초자산 6월물'),
-                   ROW (5, 9, '더미금융지주', '더미산금채 2027-11', '더미 기초자산 9월물'),
-                   ROW (6, 8, '더미바이오', '더미국고채 2033-06', '더미 기초자산 12월물'),
-                   ROW (7, 7, '더미소프트웨어', '더미통안채 2027-09', '더미 실물 보관분 A'),
-                   ROW (8, 6, '더미통신', '더미국고채 2030-03', '더미 실물 보관분 B'),
-                   ROW (9, 5, '더미건설', '더미중기채 2028-03', '더미 실물 보관분 C'),
-                   ROW (10, 4, '더미식품', '더미국고채 2034-12', '더미 실물 보관분 D'),
-                   ROW (11, 4, '더미유통', '더미통안채 2027-12', '더미 실물 보관분 E'),
-                   ROW (12, NULL, '원화예금', '원화예금', '원화예금'))
-               AS n (holding_rank, weight, stock_name, bond_name, real_name)
-      CROSS JOIN (VALUES ROW ('STOCK'), ROW ('BOND'), ROW ('REAL')) AS g (asset_group)) AS h
-     ON h.asset_group = CASE
-                            WHEN e.asset_class IN ('BOND', 'OTHER') THEN 'BOND'
-                            WHEN e.asset_class IN ('COMMODITY', 'CURRENCY') THEN 'REAL'
-                            ELSE 'STOCK' END
+JOIN (SELECT g.holding_group, n.holding_rank, n.holding_name, w.weight, n.holding_rank = 12 AS is_cash
+      FROM dummy_holding_group_seed g
+      CROSS JOIN JSON_TABLE(JSON_ARRAY_APPEND(g.names, '$', '원화예금'), '$[*]'
+                            COLUMNS (holding_rank FOR ORDINALITY, holding_name VARCHAR(100) PATH '$')) AS n
+      JOIN (VALUES ROW (1, 20), ROW (2, 15), ROW (3, 12), ROW (4, 10), ROW (5, 9), ROW (6, 8), ROW (7, 7), ROW (8, 6),
+                   ROW (9, 5), ROW (10, 4), ROW (11, 4), ROW (12, NULL)) AS w (holding_rank, weight)
+           ON w.holding_rank = n.holding_rank) AS h
+     ON h.holding_group = CASE
+                              WHEN e.ticker IN ('D00007', 'D00010', 'D00011', 'D00032') THEN 'SEMICONDUCTOR'
+                              WHEN e.ticker IN ('D00008', 'D00012') THEN 'AI_TECH'
+                              WHEN e.ticker IN ('D00009', 'D00028') THEN 'BATTERY'
+                              WHEN e.ticker IN ('D00026', 'D00027') THEN 'DIVIDEND'
+                              WHEN e.ticker IN ('D00003', 'D00004', 'D00005', 'D00006', 'D00015') THEN 'GLOBAL_MARKET'
+                              WHEN e.ticker = 'D00031' THEN 'CONSUMER'
+                              WHEN e.ticker = 'D00033' THEN 'BIO'
+                              WHEN e.asset_class = 'REAL_ESTATE' THEN 'REIT'
+                              WHEN e.asset_class IN ('BOND', 'OTHER') THEN 'BOND'
+                              WHEN e.asset_class IN ('COMMODITY', 'CURRENCY') THEN 'REAL'
+                              ELSE 'KR_MARKET' END
 WHERE e.ticker LIKE 'D%';
 
 -- 상위 10종목 스냅샷. 구성 기준일 하루치만 둔다
@@ -405,3 +421,4 @@ FROM (SELECT m.ticker,
 
 DROP TEMPORARY TABLE dummy_etf_seed;
 DROP TEMPORARY TABLE dummy_etf_market_seed;
+DROP TEMPORARY TABLE dummy_holding_group_seed;
