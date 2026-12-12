@@ -31,6 +31,7 @@ class AccessTokenAuthenticationFilter extends OncePerRequestFilter {
 	static final String AUTH_ERROR_ATTRIBUTE = AccessTokenAuthenticationFilter.class.getName() + ".AUTH_ERROR";
 	private static final String BEARER_PREFIX = "Bearer ";
 	private static final String RISK_PROFILE_EVENT_PATH = "/api/v1/risk-profiles/events";
+	private static final String TEST_RESULT_CANDIDATES_PATH = "/api/v1/etf-recommendations/test-result";
 
 	private static final Logger log = LoggerFactory.getLogger(AccessTokenAuthenticationFilter.class);
 
@@ -43,12 +44,13 @@ class AccessTokenAuthenticationFilter extends OncePerRequestFilter {
 	}
 
 	/**
-	 * 지표 이벤트 기록은 회원을 남기지 않으므로 토큰을 확인하지 않는다. 인증 확인 오류로 이벤트를 잃지 않는다 (MVP-T11)
+	 * 지표 이벤트는 회원을 기록하지 않고, 테스트 결과 후보는 요청 값만 쓴다. 두 경로는 토큰을 확인하지 않는다 (MVP-T11·T05).
 	 */
 	@Override
 	protected boolean shouldNotFilter(HttpServletRequest request) {
-		return HttpMethod.POST.matches(request.getMethod())
-			&& RISK_PROFILE_EVENT_PATH.equals(request.getRequestURI().substring(request.getContextPath().length()));
+		String path = request.getRequestURI().substring(request.getContextPath().length());
+		return (HttpMethod.POST.matches(request.getMethod()) && RISK_PROFILE_EVENT_PATH.equals(path))
+			|| (HttpMethod.GET.matches(request.getMethod()) && TEST_RESULT_CANDIDATES_PATH.equals(path));
 	}
 
 	@Override

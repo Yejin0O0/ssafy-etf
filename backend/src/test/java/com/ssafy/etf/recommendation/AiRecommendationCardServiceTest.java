@@ -22,6 +22,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import com.ssafy.etf.datacollect.DistributionFrequency;
+import com.ssafy.etf.global.exception.BusinessException;
+import com.ssafy.etf.global.exception.CommonErrorCode;
 import com.ssafy.etf.interestetf.InterestEtfMapper;
 
 /**
@@ -302,6 +304,92 @@ class AiRecommendationCardServiceTest {
 	}
 
 	@Test
+	@DisplayName("테스트 결과 후보는 성향 점수 상위 3개를 점수순으로 준다")
+	void testResultShowsTopThreeByProfileScore() {
+		givenTestResult();
+		candidates.add(etf("000001").riskLevel(4).build()); // 4/4
+		candidates.add(etf("000002").riskLevel(3).build()); // 3/4
+		candidates.add(etf("000003").riskLevel(3).distribution(DistributionFrequency.ANNUAL).build()); // 2/4
+		candidates.add(etf("000005").riskLevel(5).themes("[]").build()); // 3/4, 순자산총액이 커서 000002보다 앞
+
+		TestResultEtfCandidatesResponse response = service.forTestResult("S-M-I", "3년+", "AI·기술");
+
+		assertThat(response.items()).extracting(AiRecommendationCardItem::ticker)
+			.containsExactly("000001", "000005", "000002");
+	}
+
+	@Test
+	@DisplayName("테스트 결과 후보는 관심 ETF와 유사도를 읽지 않아 관심 등록한 ETF도 나온다")
+	void testResultIgnoresInterestEtf() {
+		givenTestResult();
+		when(interestEtfMapper.findTickers(anyLong())).thenReturn(List.of("000001"));
+		candidates.add(etf("000001").build());
+
+		TestResultEtfCandidatesResponse response = service.forTestResult("S-M-I", "3년+", "AI·기술");
+
+		assertThat(response.items()).extracting(AiRecommendationCardItem::ticker).containsExactly("000001");
+		verifyNoInteractions(interestEtfMapper, similarityScoreService);
+	}
+
+	@Test
+	@DisplayName("테스트 결과 후보도 카드 필수값·카드 안전 필터에 걸리면 점수가 높아도 빠진다")
+	void testResultAppliesCardSafetyFilter() {
+		givenTestResult();
+		candidates.add(etf("000001").riskLevel(1).build()); // 위험 한도 2 초과
+		candidates.add(etf("000002").yieldMultiple("2").build()); // 레버리지
+		candidates.add(etf("000003").yieldMultiple("-1").build()); // 인버스
+		candidates.add(etf("000004").shortTermCash(true).build()); // 단기 자금용
+		candidates.add(etf("000005").priceBaseDate(EXPECTED.minusDays(7)).build()); // 5거래일 이상 오래됨
+		candidates.add(etf("000006").totalFee(null).build()); // 총보수 없음
+		candidates.add(etf("000007").riskLevel(3).build());
+
+		TestResultEtfCandidatesResponse response = service.forTestResult("S-M-I", "3년+", "AI·기술");
+
+		assertThat(response.items()).extracting(AiRecommendationCardItem::ticker).containsExactly("000007");
+	}
+
+	@Test
+	@DisplayName("테스트 결과 후보가 3개 미만이면 있는 만큼, 없으면 빈 목록이다")
+	void testResultShowsFewerOrNone() {
+		givenTestResult();
+		candidates.add(etf("000001").build());
+		candidates.add(etf("000002").build());
+
+		assertThat(service.forTestResult("S-M-I", "3년+", "AI·기술").items()).hasSize(2);
+
+		candidates.clear();
+		assertThat(service.forTestResult("S-M-I", "3년+", "AI·기술").items()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("테스트 결과 후보는 점수가 같으면 순자산총액 큰 순, 그다음 종목코드 순이다")
+	void testResultBreaksTies() {
+		givenTestResult();
+		candidates.add(etf("000002").netAssets(100L).build());
+		candidates.add(etf("000001").netAssets(100L).build());
+		candidates.add(etf("000003").netAssets(500L).build());
+
+		assertThat(service.forTestResult("S-M-I", "3년+", "AI·기술").items())
+			.extracting(AiRecommendationCardItem::ticker)
+			.containsExactly("000003", "000001", "000002");
+	}
+
+	@Test
+	@DisplayName("테스트 결과 값을 하나도 보내지 않으면 INVALID_INPUT이고 후보를 읽지 않는다")
+	void testResultRequiresValues() {
+		when(riskProfileService.forGuest(null, null, null)).thenReturn(Optional.empty());
+
+		assertThatThrownBy(() -> service.forTestResult(null, null, null))
+			.isInstanceOfSatisfying(BusinessException.class,
+				exception -> assertThat(exception.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT));
+		verifyNoInteractions(cardMapper);
+	}
+
+	private void givenTestResult() {
+		when(riskProfileService.forGuest("S-M-I", "3년+", "AI·기술")).thenReturn(Optional.of(PROFILE));
+	}
+
+	@Test
 	@DisplayName("추천 입력을 저장하지 않는다(읽기만 한다)")
 	void doesNotStoreInput() {
 		when(riskProfileService.forGuest("S-M-I", "3년+", "AI·기술")).thenReturn(Optional.of(PROFILE));
@@ -384,6 +472,11 @@ class AiRecommendationCardServiceTest {
 
 		CandidateBuilder totalFee(String value) {
 			totalFee = value == null ? null : new BigDecimal(value);
+			return this;
+		}
+
+		CandidateBuilder netAssets(Long value) {
+			netAssets = value;
 			return this;
 		}
 

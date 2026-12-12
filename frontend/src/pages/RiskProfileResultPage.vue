@@ -3,9 +3,15 @@ import { computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { authPagePath, useAuthStore } from '@/features/auth'
 import {
+  TestResultEtfCandidatesSection,
+  useTestResultEtfCandidates,
+} from '@/features/recommendation'
+import {
+  findProfileTypeContent,
   isNoResult,
   pickResultSource,
   readGuestResult,
+  recordRiskProfileEvent,
   reportResultReached,
   takeMemberSubmission,
   takeResultReached,
@@ -72,6 +78,16 @@ const shown = computed(() => {
   return result ? { result, questionVersionChanged: result.questionVersionChanged } : null
 })
 
+// 유형 기반 후보는 화면에 보이는 결과의 값으로 고른다. 회원이어도 계정 결과를 다시 읽지 않는다 (MVP-T05)
+const candidates = useTestResultEtfCandidates(() => shown.value?.result ?? null)
+const typeName = computed(() => {
+  const profileType = shown.value?.result.profileType ?? ''
+  return findProfileTypeContent(profileType)?.name ?? profileType
+})
+function selectCandidate(etfTicker: string) {
+  void recordRiskProfileEvent({ eventType: 'candidate_click', etfTicker })
+}
+
 // 볼 결과가 없으면(탭에 결과가 없거나, 계정에 결과가 없거나, 보는 중에 로그인 상태가 바뀌면) 시작 화면으로 보낸다.
 // 계정 결과 없음(RISK_PROFILE_RESULT_NOT_FOUND)은 오류가 아니라서 안내 없이 보낸다
 const hasNothing = computed(() => {
@@ -133,7 +149,18 @@ watch([shown, hasNothing, () => route.fullPath, () => auth.generation], reportWh
       :result="shown.result"
       :question-version-changed="shown.questionVersionChanged"
       :unsaved="source === 'unsavedGuest'"
-    />
+    >
+      <template #candidates>
+        <TestResultEtfCandidatesSection
+          :type-name="typeName"
+          :items="candidates.items.value"
+          :is-pending="candidates.isPending.value"
+          :is-error="candidates.isError.value"
+          @retry="candidates.retry()"
+          @select="selectCandidate"
+        />
+      </template>
+    </RiskProfileResultView>
     <BaseErrorState
       v-else-if="accountFailure"
       class="mt-10"

@@ -235,7 +235,8 @@ const axesWithPicks = computed(() => axes.value.filter((axis) => Array.isArray(a
       </div>
     </section>
 
-    <!-- 유형 기반 후보 3개(MVP-L06 카드, 07)는 이 자리에 넣는다 -->
+    <!-- 유형 기반 후보 3개(MVP-L06 카드). 추천 도메인의 카드라 페이지가 채운다 -->
+    <slot name="candidates" />
 
     <RiskProfileShareSection :result="result" />
 

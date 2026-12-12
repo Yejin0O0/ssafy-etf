@@ -71,6 +71,11 @@ let queries: QueryClient
 beforeEach(() => {
   setActivePinia(createPinia())
   queries = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  answerCandidates = async () => ({ items: [] })
+  // 결과가 보이면 후보를 부른다. 계정 결과를 정하지 않은 테스트에서 계정 결과 조회는 실패로 둔다
+  serveMyResult(async () => {
+    throw new Error('계정 결과를 정하지 않았다')
+  })
 })
 afterEach(async () => {
   wrapper?.unmount()
@@ -104,13 +109,35 @@ async function mountAt(path: string, page = RiskProfileResultPage) {
 const text = (testId: string) => wrapper.get(`[data-testid="${testId}"]`).text()
 const exists = (testId: string) => wrapper.find(`[data-testid="${testId}"]`).exists()
 
-/** 계정 결과 조회 응답을 정한다. 부를 때마다 answer를 다시 부른다 */
+const CANDIDATES_PATH = '/api/v1/etf-recommendations/test-result'
+const candidate = (ticker: string) => ({
+  ticker,
+  name: `후보ETF ${ticker}`,
+  totalFee: 0.0005,
+  riskLevel: 4,
+  assetClass: 'STOCK',
+  region: 'DOMESTIC',
+  topHoldings: ['구성A'],
+  dataBaseDate: '2026-12-10',
+  missingReasons: {},
+})
+/** 결과 페이지 후보 응답. 테스트마다 바꿀 수 있다 */
+let answerCandidates: () => Promise<unknown>
+
+/** 계정 결과 조회 응답을 정한다. 부를 때마다 answer를 다시 부른다. 후보 조회는 answerCandidates로 답한다 */
 function serveMyResult(answer: () => Promise<unknown>) {
   return vi.spyOn(http, 'get').mockImplementation(async (url) => {
     if (url === MY_RESULT_PATH) return { data: await answer() }
+    if (url === CANDIDATES_PATH) return { data: await answerCandidates() }
     throw new Error(`예상하지 못한 조회: ${String(url)}`)
   })
 }
+/** 계정 결과 조회 횟수. 후보 조회는 세지 않는다 */
+const myResultCalls = (spy: ReturnType<typeof serveMyResult>) =>
+  spy.mock.calls.filter(([url]) => url === MY_RESULT_PATH).length
+/** 후보 조회에 실린 화면 결과 값들 */
+const candidateRequests = (spy: ReturnType<typeof serveMyResult>) =>
+  spy.mock.calls.filter(([url]) => url === CANDIDATES_PATH).map(([, config]) => config)
 const loginAsMember = () => useAuthStore().setAccessToken('test-access')
 
 describe('투자 스타일 테스트 결과 (MVP-T05)', () => {
@@ -509,7 +536,7 @@ describe('진입별 결과 (MVP-T06 표, MVP-T12 보충 5)', () => {
 
     expect(text('result-type-name')).toBe(findProfileTypeContent('D-T-G')!.name)
     expect(text('result-unsaved')).toBe('계정에 저장되지 않은 결과예요')
-    expect(get).not.toHaveBeenCalled()
+    expect(myResultCalls(get)).toBe(0)
   })
 
   it('탭의 비회원 결과가 정리된 뒤 로그인 상태가 바뀌면 탭 결과 대신 계정 결과를 다시 고른다', async () => {
@@ -534,7 +561,7 @@ describe('진입별 결과 (MVP-T06 표, MVP-T12 보충 5)', () => {
 
     expect(text('result-type-name')).toBe(findProfileTypeContent('D-T-G')!.name)
     expect(exists('result-unsaved')).toBe(false)
-    expect(get).not.toHaveBeenCalled()
+    expect(myResultCalls(get)).toBe(0)
   })
 
   it('비회원이 탭에 결과 없이 view=account로 오면 시작 화면으로 간다', async () => {
@@ -568,7 +595,128 @@ describe('진입별 결과 (MVP-T06 표, MVP-T12 보충 5)', () => {
     auth.setAccessToken('second-member-access')
     await flushPromises()
 
-    expect(get).toHaveBeenCalledTimes(2)
+    expect(myResultCalls(get)).toBe(2)
     expect(text('result-type-name')).toBe(findProfileTypeContent('D-T-G')!.name)
+  })
+})
+
+describe('유형 기반 후보 (MVP-T05·L06)', () => {
+  const SOURCE = '출처: 한국거래소 통계정보, 제로인(ETFro)'
+  const candidateCards = () => wrapper.findAll('[data-testid="result-candidates"] li')
+
+  it('비회원은 화면 결과의 세 값으로 후보를 받아 근거 다음 자리에 카드로 보여 준다', async () => {
+    answerCandidates = async () => ({
+      items: [candidate('000001'), candidate('000002'), candidate('000003')],
+    })
+    const get = serveMyResult(async () => MEMBER_RESULT)
+    saveGuestResult(GUEST_RESULT)
+    await mountAt('/test/result')
+
+    expect(candidateRequests(get)).toEqual([
+      expect.objectContaining({
+        params: { profileType: 'D-T-G', investmentPeriod: '3년+', interestTopic: '반도체' },
+      }),
+    ])
+    expect(candidateCards().map((li) => li.find('a').text())).toEqual([
+      '후보ETF 000001',
+      '후보ETF 000002',
+      '후보ETF 000003',
+    ])
+    expect(text('result-candidates')).toContain('느긋한 탐험가 스타일 ETF')
+    expect(wrapper.text().split(SOURCE)).toHaveLength(2)
+    const html = wrapper.html()
+    expect(html.indexOf('data-testid="result-reasons"')).toBeLessThan(
+      html.indexOf('data-testid="result-candidates"'),
+    )
+  })
+
+  it('회원이 저장하지 않은 탭 결과를 보면 계정 결과가 아니라 화면의 결과로 후보를 고른다', async () => {
+    loginAsMember()
+    const get = serveMyResult(async () => MEMBER_RESULT)
+    saveGuestResult(GUEST_RESULT)
+    await mountAt('/test/result')
+
+    expect(exists('result-unsaved')).toBe(true)
+    expect(candidateRequests(get)).toEqual([
+      expect.objectContaining({
+        params: { profileType: 'D-T-G', investmentPeriod: '3년+', interestTopic: '반도체' },
+      }),
+    ])
+  })
+
+  it('결과 다시 보기(view=account)에서도 계정 결과 값으로 같은 자리에 후보가 나온다', async () => {
+    answerCandidates = async () => ({ items: [candidate('000009')] })
+    loginAsMember()
+    const get = serveMyResult(async () => MEMBER_RESULT)
+    await mountAt('/test/result?view=account')
+
+    expect(candidateRequests(get)).toEqual([
+      expect.objectContaining({
+        params: { profileType: 'S-M-I', investmentPeriod: '1년 안', interestTopic: 'AI·기술' },
+      }),
+    ])
+    expect(candidateCards().map((li) => li.find('a').text())).toEqual(['후보ETF 000009'])
+  })
+
+  it('후보 조회는 로그인과 상관없이 토큰을 싣지 않는다', async () => {
+    loginAsMember()
+    const get = serveMyResult(async () => MEMBER_RESULT)
+    await mountAt('/test/result?view=account')
+
+    expect(candidateRequests(get)[0]).toEqual(expect.objectContaining({ authIndependent: true }))
+  })
+
+  it('후보가 없으면 후보 영역과 출처가 없다', async () => {
+    serveMyResult(async () => MEMBER_RESULT)
+    saveGuestResult(GUEST_RESULT)
+    await mountAt('/test/result')
+
+    expect(exists('result-candidates')).toBe(false)
+    expect(wrapper.text()).not.toContain(SOURCE)
+  })
+
+  it('서버가 결과 값을 받지 않으면(INVALID_INPUT) 오류 대신 후보 영역을 숨긴다', async () => {
+    answerCandidates = async () => {
+      throw new ApiError(400, 'INVALID_INPUT', [])
+    }
+    serveMyResult(async () => MEMBER_RESULT)
+    saveGuestResult(GUEST_RESULT)
+    await mountAt('/test/result')
+
+    expect(exists('result-candidates')).toBe(false)
+  })
+
+  it('후보를 불러오지 못하면 다시 시도할 수 있고, 다시 받으면 카드가 나온다', async () => {
+    let fail = true
+    answerCandidates = async () => {
+      if (fail) throw new NetworkError('timeout')
+      return { items: [candidate('000001')] }
+    }
+    serveMyResult(async () => MEMBER_RESULT)
+    saveGuestResult(GUEST_RESULT)
+    await mountAt('/test/result')
+
+    expect(text('result-candidates')).toContain('후보를 불러오지 못했어요')
+    fail = false
+    await wrapper.get('[data-testid="result-candidates"] button').trigger('click')
+    await flushPromises()
+    expect(candidateCards()).toHaveLength(1)
+  })
+
+  it('카드를 누르면 그 ETF 상세로 가고 ETF 후보 클릭 이벤트가 하나 남는다', async () => {
+    answerCandidates = async () => ({ items: [candidate('000001'), candidate('000002')] })
+    serveMyResult(async () => MEMBER_RESULT)
+    const post = vi.spyOn(http, 'post').mockResolvedValue({ data: undefined })
+    saveGuestResult(GUEST_RESULT)
+    await mountAt('/test/result')
+
+    await candidateCards()[1]!.find('a').trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.path).toBe('/etf/000002')
+    const events = post.mock.calls.filter(([url]) => url === '/api/v1/risk-profiles/events')
+    expect(events.map(([, body]) => body)).toEqual([
+      { eventType: 'candidate_click', etfTicker: '000002' },
+    ])
   })
 })
