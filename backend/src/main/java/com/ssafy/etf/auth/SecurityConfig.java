@@ -26,6 +26,7 @@ import com.ssafy.etf.global.exception.ErrorCode;
  *       {@code GET /api/v1/posts/{postId}}, 댓글 목록 {@code GET /api/v1/posts/{postId}/comments}. 토큰이 없으면
  *       비회원으로 처리하고, 토큰이 있는데 만료·무효면 그 오류 코드로 401을 준다</li>
  *   <li>인증 선택: 투자성향 테스트 제출 {@code POST /api/v1/risk-profiles/results}</li>
+ *   <li>인증 선택: AI 추천 카드 조회 {@code GET /api/v1/etf-recommendations}</li>
  *   <li>ADMIN만: {@code /api/v1/admin/**}</li>
  *   <li>그 밖은 공개. 다른 경로의 회원 전용 API는 그 기능을 만들 때 여기에 더한다</li>
  * </ul>
@@ -41,6 +42,7 @@ public class SecurityConfig {
 	private static final String POST_DETAIL_PATH = "/api/v1/posts/*";
 	private static final String COMMENT_LIST_PATH = "/api/v1/posts/*/comments";
 	private static final String RISK_PROFILE_RESULT_PATH = "/api/v1/risk-profiles/results";
+	private static final String AI_RECOMMENDATION_CARD_PATH = "/api/v1/etf-recommendations";
 
 	@Bean
 	SecurityFilterChain securityFilterChain(HttpSecurity http, LoginTokenService loginTokenService,
@@ -65,6 +67,8 @@ public class SecurityConfig {
 				.requestMatchers(HttpMethod.GET, POST_DETAIL_PATH, COMMENT_LIST_PATH).access(optionalAuthentication())
 				// 투자성향 테스트 제출은 비회원도 하고, 회원이면 결과를 저장해 인증 선택이다(MVP-T04·T12)
 				.requestMatchers(HttpMethod.POST, RISK_PROFILE_RESULT_PATH).access(optionalAuthentication())
+				// AI 추천 카드는 회원이면 계정의 추천 요소를 읽어 인증 선택이다(MVP-L03, API 규약 9절)
+				.requestMatchers(HttpMethod.GET, AI_RECOMMENDATION_CARD_PATH).access(optionalAuthentication())
 				.requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
 				.anyRequest().permitAll())
 			.exceptionHandling(handling -> handling

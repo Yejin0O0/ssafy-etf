@@ -1,0 +1,112 @@
+package com.ssafy.etf.recommendation;
+
+import static org.mockito.BDDMockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import com.ssafy.etf.auth.AuthErrorCode;
+import com.ssafy.etf.auth.AuthenticatedMember;
+import com.ssafy.etf.auth.LoginTokenService;
+import com.ssafy.etf.global.exception.BusinessException;
+import com.ssafy.etf.global.exception.CommonErrorCode;
+import com.ssafy.etf.member.MemberRole;
+import com.ssafy.etf.support.ApiSliceTest;
+
+/**
+ * AI 추천 카드 API의 인증 선택·비회원 입력·응답 모양 (MVP-L03·L06, Issue #175).
+ */
+@ApiSliceTest(AiRecommendationCardController.class)
+class AiRecommendationCardControllerTest {
+
+	private static final String PATH = "/api/v1/etf-recommendations";
+	private static final AiRecommendationCardResponse CARD = new AiRecommendationCardResponse(true, true,
+		SimilarityStatus.NO_INTEREST_ETF, List.of(new AiRecommendationCardItem("000001", "테스트ETF",
+			new BigDecimal("0.0005"), 4, "STOCK", "DOMESTIC", List.of("구성A"), LocalDate.parse("2026-12-10"),
+			Map.of())));
+
+	@Autowired
+	private MockMvc mvc;
+	@MockitoBean
+	private AiRecommendationCardService cardService;
+	@Autowired
+	private LoginTokenService loginTokenService;
+
+	@Test
+	@DisplayName("비회원은 탭의 테스트 결과를 쿼리로 보내 카드를 받는다")
+	void guestSendsResult() throws Exception {
+		given(cardService.forGuest("S-M-I", "3년+", "AI·기술")).willReturn(CARD);
+
+		mvc.perform(get(PATH).param("profileType", "S-M-I")
+			.param("investmentPeriod", "3년+")
+			.param("interestTopic", "AI·기술"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.hasRecommendationFactor").value(true))
+			.andExpect(jsonPath("$.hasRiskProfile").value(true))
+			.andExpect(jsonPath("$.interestEtfStatus").value("NO_INTEREST_ETF"))
+			.andExpect(jsonPath("$.items[0].ticker").value("000001"))
+			.andExpect(jsonPath("$.items[0].totalFee").value(0.0005))
+			.andExpect(jsonPath("$.items[0].riskLevel").value(4))
+			.andExpect(jsonPath("$.items[0].topHoldings[0]").value("구성A"))
+			.andExpect(jsonPath("$.items[0].dataBaseDate").value("2026-12-10"))
+			.andExpect(jsonPath("$.items[0].missingReasons").isMap());
+	}
+
+	@Test
+	@DisplayName("결과가 없는 비회원은 값을 보내지 않고, 서버는 null로 받는다")
+	void guestWithoutResult() throws Exception {
+		given(cardService.forGuest(null, null, null))
+			.willReturn(new AiRecommendationCardResponse(false, false, SimilarityStatus.NO_INTEREST_ETF, List.of()));
+
+		mvc.perform(get(PATH))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.hasRecommendationFactor").value(false))
+			.andExpect(jsonPath("$.items").isEmpty());
+	}
+
+	@Test
+	@DisplayName("비회원 입력이 허용되지 않은 값이면 400 INVALID_INPUT이다")
+	void invalidGuestInput() throws Exception {
+		given(cardService.forGuest("", null, null))
+			.willThrow(new BusinessException(CommonErrorCode.INVALID_INPUT, "허용되지 않은 값"));
+
+		mvc.perform(get(PATH).param("profileType", ""))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+	}
+
+	@Test
+	@DisplayName("회원은 계정의 결과로 카드를 받고, 쿼리의 비회원 입력은 쓰지 않는다")
+	void memberUsesAccount() throws Exception {
+		given(loginTokenService.authenticate("valid")).willReturn(new AuthenticatedMember(7L, MemberRole.USER, "f"));
+		given(cardService.forMember(7L)).willReturn(CARD);
+
+		mvc.perform(get(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer valid").param("profileType", "D-T-G"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.items[0].ticker").value("000001"));
+		then(cardService).should(never()).forGuest(any(), any(), any());
+	}
+
+	@Test
+	@DisplayName("만료 토큰이면 비회원으로 넘기지 않고 401 AUTH_TOKEN_EXPIRED다")
+	void expiredToken() throws Exception {
+		given(loginTokenService.authenticate("expired"))
+			.willThrow(new BusinessException(AuthErrorCode.AUTH_TOKEN_EXPIRED, "만료"));
+
+		mvc.perform(get(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer expired"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.code").value("AUTH_TOKEN_EXPIRED"));
+		then(cardService).shouldHaveNoInteractions();
+	}
+}

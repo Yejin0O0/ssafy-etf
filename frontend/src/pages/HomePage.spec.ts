@@ -9,6 +9,9 @@ import BaseButton from '@/shared/components/BaseButton.vue'
 import HomePage from './HomePage.vue'
 import source from './HomePage.vue?raw'
 
+// 이 화면의 테스트는 /etfs로 가는지만 본다. 목록 화면(AI 추천 카드 포함)을 불러오느라 이동 확인이 늦어지지 않게 비운다
+vi.mock('@/pages/EtfListPage.vue', () => ({ default: { render: () => null } }))
+
 // 테스트용 오늘의 INDEX 세트 (features/etf 안쪽 파일이라 페이지 테스트에서는 같은 모양을 따로 둔다)
 const item = (
   homeIndex: string,

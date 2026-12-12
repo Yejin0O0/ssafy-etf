@@ -12,6 +12,7 @@ import {
   useEtfList,
   type EtfListSort,
 } from '@/features/etf'
+import { AiRecommendationCardSection, useAiRecommendationCard } from '@/features/recommendation'
 import AppLayout from '@/shared/components/AppLayout.vue'
 import { isBlankSearch } from '@/shared/format'
 import {
@@ -53,18 +54,39 @@ function clearSearch() {
 
 // 뒤로·앞으로가기면 불러온 목록을 그대로 쓰고, 그 밖에 들어오면 첫 페이지부터 다시 조회한다.
 // 검색은 같은 화면에서 기록을 하나 쌓으므로, 목록이 기억하는 기록 식별자도 주소를 따라간다
-const list = useEtfList(sort, {
-  restore: useHistoryRestore(),
-  isRestoring: useHistoryRestoreReader(),
-  historyEntryKey: useCurrentHistoryEntryKey(),
+const restore = useHistoryRestore()
+const isRestoring = useHistoryRestoreReader()
+const historyEntryKey = useCurrentHistoryEntryKey()
+const list = useEtfList(sort, { restore, isRestoring, historyEntryKey, q })
+
+// AI 추천 카드는 추천 갱신에만 다시 조회한다. 정렬 변경으로는 바뀌지 않는다 (MVP-L06).
+// 검색 중 카드(검색어로 후보를 좁히기)는 아직 없어 검색 중에는 숨기고, 검색을 풀면 다시 조회한다
+const card = useAiRecommendationCard({
+  restore,
+  isRestoring,
+  historyEntryKey,
   q,
 })
+
+// 새 종가 '새로 보기'는 목록과 추천을 함께 처음부터 다시 조회한다 (MVP-L01·L02·L06·L08 공통)
+function reload() {
+  list.reload()
+  if (!searching.value) void card.refresh()
+}
 </script>
 
 <template>
   <AppLayout :nav="NAV" tone="page">
     <template #search><EtfSearchBox /></template>
     <h1 class="mb-4 text-24 font-black text-ink">ETF 목록</h1>
+    <AiRecommendationCardSection
+      v-if="!searching"
+      :view="card.view.value"
+      :is-pending="card.isPending.value"
+      :is-error="card.isError.value"
+      :result-path="card.resultPath.value"
+      @retry="card.retry()"
+    />
     <EtfSearchStatus v-if="q" :q="q" :total-count="list.totalCount.value" @clear="clearSearch" />
     <EtfListSortPicker v-model="sort" :searching="searching" />
     <EtfList
@@ -82,7 +104,7 @@ const list = useEtfList(sort, {
       @retry="list.retry()"
       @load-more="list.loadMore()"
       @retry-load-more="list.retryLoadMore()"
-      @reload="list.reload()"
+      @reload="reload()"
     />
   </AppLayout>
 </template>

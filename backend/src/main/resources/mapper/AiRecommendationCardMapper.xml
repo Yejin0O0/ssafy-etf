@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.etf.recommendation.AiRecommendationCardMapper">
+
+	<!-- 상장 ETF만 읽는다. 상장폐지 ETF는 카드 후보가 아니다 (MVP-L06).
+	     칼럼 순서는 AiRecommendationCardCandidate 생성자 순서와 같다 -->
+	<select id="findCandidates" resultType="com.ssafy.etf.recommendation.AiRecommendationCardCandidate">
+		SELECT e.ticker, e.name, e.asset_class, e.region, e.themes,
+		       e.is_market_representative, e.is_short_term_cash, e.yield_multiple, e.distribution_frequency,
+		       r.risk_level, f.total_fee, p.net_assets, p.price_base_date, e.etfro_last_success_date
+		FROM etf e
+		LEFT JOIN etf_current_price p ON p.ticker = e.ticker
+		LEFT JOIN etf_fee f ON f.ticker = e.ticker
+		LEFT JOIN etf_risk_level r ON r.ticker = e.ticker
+		WHERE e.listing_status = 'LISTED'
+	</select>
+
+	<!-- 현금·파생 행을 빼고 순위대로 읽는다. 이름은 한글명을 먼저 쓴다(임베딩 입력 텍스트와 같다) -->
+	<select id="findHoldings" resultType="com.ssafy.etf.recommendation.AiRecommendationCardHolding">
+		SELECT h.ticker, COALESCE(NULLIF(TRIM(h.name_ko), ''), h.name) AS name
+		FROM etf_holding h
+		WHERE h.is_cash_or_derivative = FALSE
+		  AND h.ticker IN
+		<foreach collection="tickers" item="ticker" open="(" separator="," close=")">#{ticker}</foreach>
+		ORDER BY h.ticker, h.holding_rank
+	</select>
+</mapper>

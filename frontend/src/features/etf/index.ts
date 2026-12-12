@@ -12,6 +12,7 @@ export {
   etfListSorts,
   parseEtfListSort,
 } from './etfListSorts'
+export { etfClassTag } from './etfRowLabels'
 export { useEtfList } from './api/useEtfList'
 export { useHomeEtfIndex } from './api/useHomeEtfIndex'
 export type {
