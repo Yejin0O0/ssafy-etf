@@ -1,5 +1,7 @@
 package com.ssafy.etf.recommendation;
 
+import static io.swagger.v3.oas.annotations.media.Schema.RequiredMode.*;
+
 import java.util.List;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -13,10 +15,15 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * </ul>
  */
 public record AiRecommendationCardResponse(
-	@Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "추천 요소(테스트 결과, 임베딩이 있는 관심 ETF)가 하나라도 있는지") boolean hasRecommendationFactor,
-	@Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "투자 성향 테스트 결과를 반영했는지") boolean hasRiskProfile,
-	@Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "관심 ETF 반영 상태") SimilarityStatus interestEtfStatus,
-	@Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "추천 점수 상위 최대 3개") List<AiRecommendationCardItem> items) {
+	@Schema(requiredMode = REQUIRED, description = HAS_FACTOR) boolean hasRecommendationFactor,
+	@Schema(requiredMode = REQUIRED, description = HAS_RISK_PROFILE) boolean hasRiskProfile,
+	@Schema(requiredMode = REQUIRED, description = INTEREST_STATUS) SimilarityStatus interestEtfStatus,
+	@Schema(requiredMode = REQUIRED, description = ITEMS) List<AiRecommendationCardItem> items) {
+
+	static final String HAS_FACTOR = "추천 요소(테스트 결과, 임베딩이 있는 관심 ETF)가 하나라도 있는지";
+	static final String HAS_RISK_PROFILE = "투자 성향 테스트 결과를 반영했는지";
+	static final String INTEREST_STATUS = "관심 ETF 반영 상태";
+	static final String ITEMS = "추천 점수 상위 최대 3개";
 
 	public AiRecommendationCardResponse {
 		items = List.copyOf(items);

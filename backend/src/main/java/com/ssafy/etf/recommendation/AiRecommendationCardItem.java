@@ -21,9 +21,12 @@ public record AiRecommendationCardItem(
 		"STOCK", "BOND", "COMMODITY", "REAL_ESTATE", "CURRENCY", "MIXED", "OTHER"}) String assetClass,
 	@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "투자 지역 코드", allowableValues = {
 		"DOMESTIC", "US", "OTHER_OVERSEAS"}) String region,
-	@Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "현금·파생을 뺀 상위 구성종목명. 최대 3개") List<String> topHoldings,
-	@Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "카드 데이터 기준일(가격 기준일과 ETFro 마지막 성공 수집일 중 오래된 날)") LocalDate dataBaseDate,
+	@Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = TOP_HOLDINGS) List<String> topHoldings,
+	@Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = DATA_BASE_DATE) LocalDate dataBaseDate,
 	@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Map<String, MissingReason> missingReasons) {
+
+	static final String TOP_HOLDINGS = "현금·파생을 뺀 상위 구성종목명. 최대 3개";
+	static final String DATA_BASE_DATE = "카드 데이터 기준일(가격 기준일과 ETFro 마지막 성공 수집일 중 오래된 날)";
 
 	public AiRecommendationCardItem {
 		topHoldings = List.copyOf(topHoldings);

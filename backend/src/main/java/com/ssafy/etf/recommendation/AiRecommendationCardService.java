@@ -2,6 +2,7 @@ package com.ssafy.etf.recommendation;
 
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -20,7 +21,6 @@ import org.springframework.transaction.annotation.Transactional;
 import com.ssafy.etf.etf.EtfRowValues;
 import com.ssafy.etf.interestetf.InterestEtfMapper;
 
-import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -34,7 +34,6 @@ public class AiRecommendationCardService {
 
 	private static final Logger log = LoggerFactory.getLogger(AiRecommendationCardService.class);
 	private static final JsonMapper JSON = JsonMapper.builder().build();
-	private static final TypeReference<List<String>> STRING_LIST = new TypeReference<>() {};
 
 	private final AiRecommendationCardMapper cardMapper;
 	private final InterestEtfMapper interestEtfMapper;
@@ -140,7 +139,7 @@ public class AiRecommendationCardService {
 			return null;
 		}
 		try {
-			return JSON.readValue(json, STRING_LIST).stream().filter(Objects::nonNull).toList();
+			return Arrays.stream(JSON.readValue(json, String[].class)).filter(Objects::nonNull).toList();
 		} catch (RuntimeException exception) {
 			log.warn("테마 JSON을 읽지 못해 미확인으로 본다: ticker={}", ticker, exception);
 			return null;

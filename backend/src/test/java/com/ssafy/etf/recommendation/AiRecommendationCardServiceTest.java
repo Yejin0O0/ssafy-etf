@@ -68,7 +68,8 @@ class AiRecommendationCardServiceTest {
 		candidates.add(etf("000001").riskLevel(4).build()); // 4/4
 		candidates.add(etf("000002").riskLevel(3).build()); // 3/4
 		candidates.add(etf("000003").riskLevel(3).distribution(DistributionFrequency.ANNUAL).build()); // 2/4
-		candidates.add(etf("000004").riskLevel(3).distribution(DistributionFrequency.ANNUAL).themes("[]").build()); // 1/4
+		// 1/4
+		candidates.add(etf("000004").riskLevel(3).distribution(DistributionFrequency.ANNUAL).themes("[]").build());
 		candidates.add(etf("000005").riskLevel(5).themes("[]").build()); // 3/4, 순자산총액이 커서 000002보다 앞
 
 		AiRecommendationCardResponse card = service.forMember(MEMBER_ID);
