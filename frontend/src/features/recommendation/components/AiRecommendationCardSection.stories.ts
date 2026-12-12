@@ -63,3 +63,8 @@ export const TestGuide: Story = {
 }
 export const Loading: Story = { name: '불러오는 중', args: { view: null, isPending: true } }
 export const Failed: Story = { name: '실패', args: { view: null, isError: true } }
+export const Searching: Story = { name: '검색 중', args: { q: 'KODEX' } }
+export const SearchingTestGuide: Story = {
+  name: '검색 중 테스트 안내',
+  args: { ...TestGuide.args, q: 'KODEX' },
+}

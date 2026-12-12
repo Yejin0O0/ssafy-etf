@@ -2,7 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
-import { createMemoryHistory, createRouter, type Router } from 'vue-router'
+import {
+  createMemoryHistory,
+  createRouter,
+  createWebHistory,
+  type Router,
+  type RouterHistory,
+} from 'vue-router'
 import { useAuthStore } from '@/features/auth'
 import { clearGuestResult, saveGuestResult } from '@/features/risk-profile'
 import { ApiError, http, syncQueriesWithAuth } from '@/shared/api'
@@ -86,10 +92,14 @@ afterEach(() => {
 
 const cardCalls = () => get.mock.calls.filter((call) => call[0] === CARD_PATH)
 const cardText = () => wrapper.find('section[aria-label="AI 추천"]').text()
+const cardTitle = () => wrapper.find('section[aria-label="AI 추천"] h2').text()
 
-async function render(path = '/etfs'): Promise<Router> {
+async function render(
+  path = '/etfs',
+  history: RouterHistory = createMemoryHistory(),
+): Promise<Router> {
   const router = createRouter({
-    history: createMemoryHistory(),
+    history,
     routes: [
       { path: '/etfs', component: EtfListPage },
       { path: '/etf/:ticker', component: { render: () => null } },
@@ -192,7 +202,8 @@ describe('AI 추천 카드 추천 갱신', () => {
     router.back()
     await flushPromises()
     await flushPromises()
-    expect(cardCalls()).toHaveLength(1)
+    expect(cardCalls()).toHaveLength(2)
+    expect(cardTitle()).toBe('AI 추천')
     expect(cardText()).toContain('테스트ETF 첫 추천')
   })
 
@@ -209,7 +220,7 @@ describe('AI 추천 카드 추천 갱신', () => {
     router.back()
     await flushPromises()
     await flushPromises()
-    expect(cardCalls()).toHaveLength(1)
+    expect(cardCalls()).toHaveLength(2)
     expect(cardText()).toContain('테스트ETF 첫 추천')
   })
 
@@ -220,7 +231,8 @@ describe('AI 추천 카드 추천 갱신', () => {
     nextCard = cardWith('테스트ETF 바뀐 추천')
     await router.push('/etfs')
     await flushPromises()
-    expect(cardCalls()).toHaveLength(2)
+    expect(cardCalls()).toHaveLength(3)
+    expect(cardCalls()[2]![1]).toMatchObject({ params: {} })
     expect(cardText()).toContain('테스트ETF 바뀐 추천')
   })
 
@@ -252,7 +264,8 @@ describe('AI 추천 카드 추천 갱신', () => {
     router.back()
     await flushPromises()
     await flushPromises()
-    expect(cardCalls()).toHaveLength(2)
+    // 검색 전 카드, 검색 중 카드, 로그인 복원 뒤 검색 중 카드, 돌아온 검색 전 카드
+    expect(cardCalls()).toHaveLength(4)
     expect(cardText()).toContain('테스트ETF 회원 추천')
   })
 
@@ -296,13 +309,215 @@ describe('AI 추천 카드 추천 갱신', () => {
     expect(wrapper.find('[data-test-guide]').exists()).toBe(true)
   })
 
-  it('검색 중에는 카드를 보여 주지 않고, 검색을 풀면 다시 조회해 보여 준다', async () => {
-    const router = await render('/etfs?q=AI')
-    expect(cardCalls()).toHaveLength(0)
-    expect(wrapper.find('section[aria-label="AI 추천"]').exists()).toBe(false)
-    await router.push('/etfs')
-    await flushPromises()
-    expect(cardCalls()).toHaveLength(1)
-    expect(cardText()).toContain('테스트ETF 첫 추천')
+  describe('검색 중 (MVP-L06·S02)', () => {
+    const guestResult = {
+      resultId: 'r',
+      profileType: 'S-M-I',
+      investmentPeriod: '3년+',
+      interestTopic: 'AI·기술',
+      riskLimit: 2,
+      questionVersion: 1,
+      axes: [],
+    }
+
+    it('검색 중이면 검색어를 실어 카드를 조회하고 제목에 검색어를 넣어 보여 준다', async () => {
+      await render('/etfs?q=AI')
+      expect(cardCalls()).toHaveLength(1)
+      expect(cardCalls()[0]![1]).toMatchObject({ params: { q: 'AI' } })
+      expect(cardTitle()).toBe("'AI' 중 나에게 맞는 ETF")
+      expect(cardText()).toContain('테스트ETF 첫 추천')
+    })
+
+    it('비회원은 탭의 테스트 결과와 검색어를 함께 실어 보낸다', async () => {
+      saveGuestResult(guestResult)
+      await render('/etfs?q=AI')
+      expect(cardCalls()[0]![1]).toMatchObject({
+        params: {
+          profileType: 'S-M-I',
+          investmentPeriod: '3년+',
+          interestTopic: 'AI·기술',
+          q: 'AI',
+        },
+      })
+    })
+
+    it('서버가 탭의 결과를 받지 않아 다시 조회할 때도 검색어는 남긴다', async () => {
+      saveGuestResult({ ...guestResult, profileType: 'X-X-X' })
+      get.mockImplementation(async (url: string, config?: Parameters<typeof http.get>[1]) => {
+        if (url !== CARD_PATH) return emptyList
+        if ((config?.params as Record<string, unknown>)?.profileType)
+          throw new ApiError(400, 'INVALID_INPUT', [])
+        return { data: testGuide }
+      })
+      await render('/etfs?q=AI')
+      expect(cardCalls()).toHaveLength(2)
+      expect(cardCalls()[1]![1]).toMatchObject({ params: { q: 'AI' } })
+      expect(wrapper.find('[data-search-test-guide]').exists()).toBe(true)
+    })
+
+    it('추천 요소가 없으면 검색어가 들어간 한 줄 문구를 보여 주고, 검색을 풀면 평소 테스트 안내로 돌아온다', async () => {
+      nextCard = testGuide
+      const router = await render('/etfs?q=AI')
+      expect(wrapper.find('[data-search-test-guide]').text()).toContain("'AI' 중 나에게 맞는 ETF")
+      expect(wrapper.find('[data-test-guide]').exists()).toBe(false)
+      await router.push('/etfs')
+      await flushPromises()
+      expect(cardCalls()).toHaveLength(2)
+      expect(wrapper.find('[data-search-test-guide]').exists()).toBe(false)
+      expect(wrapper.find('[data-test-guide]').exists()).toBe(true)
+    })
+
+    it('검색을 풀면 검색어 없이 다시 조회해 평소 카드로 돌아온다', async () => {
+      const router = await render('/etfs?q=AI')
+      nextCard = cardWith('테스트ETF 평소 추천')
+      await router.push('/etfs')
+      await flushPromises()
+      expect(cardCalls()).toHaveLength(2)
+      expect(cardCalls()[1]![1]).toMatchObject({ params: {} })
+      expect(cardTitle()).toBe('AI 추천')
+      expect(cardText()).toContain('테스트ETF 평소 추천')
+    })
+
+    it('검색어를 바꾸면 새 검색어로 다시 조회하고, 뒤로가기로 이전 검색에 돌아오면 그 기록의 카드를 다시 조회하지 않는다', async () => {
+      const router = await render('/etfs?q=AI')
+      nextCard = cardWith('테스트ETF 반도체 추천')
+      await router.push('/etfs?q=반도체')
+      await flushPromises()
+      expect(cardCalls()).toHaveLength(2)
+      expect(cardCalls()[1]![1]).toMatchObject({ params: { q: '반도체' } })
+      expect(cardText()).toContain('테스트ETF 반도체 추천')
+      nextCard = cardWith('테스트ETF 바뀐 추천')
+      router.back()
+      await flushPromises()
+      await flushPromises()
+      expect(cardCalls()).toHaveLength(2)
+      expect(cardTitle()).toBe("'AI' 중 나에게 맞는 ETF")
+      expect(cardText()).toContain('테스트ETF 첫 추천')
+    })
+
+    it('검색 중 상세에 다녀와 뒤로가기로 돌아오면 검색 중 카드를 다시 조회하지 않는다', async () => {
+      const router = await render('/etfs?q=AI')
+      await router.push('/etf/000001')
+      await flushPromises()
+      nextCard = cardWith('테스트ETF 바뀐 추천')
+      router.back()
+      await flushPromises()
+      await flushPromises()
+      expect(cardCalls()).toHaveLength(1)
+      expect(cardText()).toContain('테스트ETF 첫 추천')
+    })
+
+    it('같은 검색어로 다시 검색하면 새 기록이므로 카드를 다시 조회한다', async () => {
+      const router = await render('/etfs?q=AI')
+      await router.push('/etfs')
+      await flushPromises()
+      nextCard = cardWith('테스트ETF 다시 검색 추천')
+      await router.push('/etfs?q=AI')
+      await flushPromises()
+      expect(cardCalls()).toHaveLength(3)
+      expect(cardText()).toContain('테스트ETF 다시 검색 추천')
+    })
+
+    it('AI → 반도체 → AI로 검색한 뒤 두 번 뒤로가면 첫 AI 기록의 카드를 다시 조회하지 않고 보여 준다', async () => {
+      const router = await render('/etfs?q=AI')
+      nextCard = cardWith('테스트ETF 반도체 추천')
+      await router.push('/etfs?q=반도체')
+      await flushPromises()
+      nextCard = cardWith('테스트ETF 두 번째 AI 추천')
+      await router.push('/etfs?q=AI')
+      await flushPromises()
+      expect(cardCalls()).toHaveLength(3)
+      nextCard = cardWith('테스트ETF 바뀐 추천')
+      router.back()
+      await flushPromises()
+      await flushPromises()
+      router.back()
+      await flushPromises()
+      await flushPromises()
+      expect(cardCalls()).toHaveLength(3)
+      expect(cardText()).toContain('테스트ETF 첫 추천')
+      router.forward()
+      await flushPromises()
+      await flushPromises()
+      router.forward()
+      await flushPromises()
+      await flushPromises()
+      expect(cardCalls()).toHaveLength(3)
+      expect(cardText()).toContain('테스트ETF 두 번째 AI 추천')
+    })
+
+    it('정렬을 바꾼 검색 중에 같은 검색어로 다시 검색하면 새 기록이므로 카드를 다시 조회하고, 뒤로가면 이전 카드를 보여 준다', async () => {
+      const router = await render('/etfs?q=AI')
+      await router.replace('/etfs?q=AI&sort=totalFee,asc')
+      await flushPromises()
+      nextCard = cardWith('테스트ETF 다시 검색 추천')
+      // 검색창은 새 검색에서 정렬을 빼고 기록을 쌓는다
+      await router.push('/etfs?q=AI')
+      await flushPromises()
+      expect(cardCalls()).toHaveLength(2)
+      expect(cardText()).toContain('테스트ETF 다시 검색 추천')
+      router.back()
+      await flushPromises()
+      await flushPromises()
+      expect(cardCalls()).toHaveLength(2)
+      expect(cardText()).toContain('테스트ETF 첫 추천')
+    })
+
+    it('본문 바로가기(네이티브 해시 이동) 뒤에 정렬만 바꿔도 카드를 다시 조회하지 않는다', async () => {
+      const previousUrl = window.location.href
+      const previousState = window.history.state
+      window.history.replaceState(null, '', '/etfs?q=AI')
+      const history = createWebHistory()
+      try {
+        const router = await render('/etfs?q=AI', history)
+        window.location.hash = 'main'
+        await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/etfs?q=AI#main'))
+        await flushPromises()
+        nextCard = cardWith('테스트ETF 바뀐 추천')
+        await router.replace('/etfs?q=AI&sort=totalFee,asc')
+        await flushPromises()
+        expect(cardCalls()).toHaveLength(1)
+        expect(cardText()).toContain('테스트ETF 첫 추천')
+      } finally {
+        history.destroy()
+        window.history.replaceState(previousState, '', previousUrl)
+      }
+    })
+
+    it('본문 바로가기 뒤 정렬을 바꾸고 상세에 다녀와도 뒤로가기로 그 카드를 다시 조회하지 않고 보여 준다', async () => {
+      const previousUrl = window.location.href
+      const previousState = window.history.state
+      window.history.replaceState(null, '', '/etfs?q=AI')
+      const history = createWebHistory()
+      try {
+        const router = await render('/etfs?q=AI', history)
+        window.location.hash = 'main'
+        await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/etfs?q=AI#main'))
+        await flushPromises()
+        await router.replace('/etfs?q=AI&sort=totalFee,asc')
+        await flushPromises()
+        await router.push('/etf/000001')
+        await flushPromises()
+        nextCard = cardWith('테스트ETF 바뀐 추천')
+        router.back()
+        await vi.waitFor(() =>
+          expect(router.currentRoute.value.fullPath).toBe('/etfs?q=AI&sort=totalFee,asc'),
+        )
+        await flushPromises()
+        await flushPromises()
+        expect(cardCalls()).toHaveLength(1)
+        expect(cardText()).toContain('테스트ETF 첫 추천')
+      } finally {
+        history.destroy()
+        window.history.replaceState(previousState, '', previousUrl)
+      }
+    })
+
+    it('정렬만 바꾸면 검색 중 카드를 다시 조회하지 않는다', async () => {
+      const router = await render('/etfs?q=AI')
+      await router.replace('/etfs?q=AI&sort=totalFee,asc')
+      await flushPromises()
+      expect(cardCalls()).toHaveLength(1)
+    })
   })
 })

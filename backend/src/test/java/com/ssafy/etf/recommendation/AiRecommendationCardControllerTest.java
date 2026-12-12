@@ -19,6 +19,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import com.ssafy.etf.auth.AuthErrorCode;
 import com.ssafy.etf.auth.AuthenticatedMember;
 import com.ssafy.etf.auth.LoginTokenService;
+import com.ssafy.etf.etf.SearchKeyword;
 import com.ssafy.etf.global.exception.BusinessException;
 import com.ssafy.etf.global.exception.CommonErrorCode;
 import com.ssafy.etf.member.MemberRole;
@@ -46,7 +47,7 @@ class AiRecommendationCardControllerTest {
 	@Test
 	@DisplayName("비회원은 탭의 테스트 결과를 쿼리로 보내 카드를 받는다")
 	void guestSendsResult() throws Exception {
-		given(cardService.forGuest("S-M-I", "3년+", "AI·기술")).willReturn(CARD);
+		given(cardService.forGuest("S-M-I", "3년+", "AI·기술", null)).willReturn(CARD);
 
 		mvc.perform(get(PATH).param("profileType", "S-M-I")
 			.param("investmentPeriod", "3년+")
@@ -66,7 +67,7 @@ class AiRecommendationCardControllerTest {
 	@Test
 	@DisplayName("결과가 없는 비회원은 값을 보내지 않고, 서버는 null로 받는다")
 	void guestWithoutResult() throws Exception {
-		given(cardService.forGuest(null, null, null))
+		given(cardService.forGuest(null, null, null, null))
 			.willReturn(new AiRecommendationCardResponse(false, false, SimilarityStatus.NO_INTEREST_ETF, List.of()));
 
 		mvc.perform(get(PATH))
@@ -78,7 +79,7 @@ class AiRecommendationCardControllerTest {
 	@Test
 	@DisplayName("비회원 입력이 허용되지 않은 값이면 400 INVALID_INPUT이다")
 	void invalidGuestInput() throws Exception {
-		given(cardService.forGuest("", null, null))
+		given(cardService.forGuest("", null, null, null))
 			.willThrow(new BusinessException(CommonErrorCode.INVALID_INPUT, "허용되지 않은 값"));
 
 		mvc.perform(get(PATH).param("profileType", ""))
@@ -90,12 +91,12 @@ class AiRecommendationCardControllerTest {
 	@DisplayName("회원은 계정의 결과로 카드를 받고, 쿼리의 비회원 입력은 쓰지 않는다")
 	void memberUsesAccount() throws Exception {
 		given(loginTokenService.authenticate("valid")).willReturn(new AuthenticatedMember(7L, MemberRole.USER, "f"));
-		given(cardService.forMember(7L)).willReturn(CARD);
+		given(cardService.forMember(7L, null)).willReturn(CARD);
 
 		mvc.perform(get(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer valid").param("profileType", "D-T-G"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.items[0].ticker").value("000001"));
-		then(cardService).should(never()).forGuest(any(), any(), any());
+		then(cardService).should(never()).forGuest(any(), any(), any(), any());
 	}
 
 	@Test
@@ -107,6 +108,52 @@ class AiRecommendationCardControllerTest {
 		mvc.perform(get(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer expired"))
 			.andExpect(status().isUnauthorized())
 			.andExpect(jsonPath("$.code").value("AUTH_TOKEN_EXPIRED"));
+		then(cardService).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("검색어를 q로 받아 정규화한 뒤 카드 후보를 좁히게 넘긴다")
+	void passesSearchKeyword() throws Exception {
+		given(cardService.forGuest("S-M-I", "3년+", "AI·기술", new SearchKeyword("kodex200"))).willReturn(CARD);
+
+		mvc.perform(get(PATH).param("profileType", "S-M-I")
+			.param("investmentPeriod", "3년+")
+			.param("interestTopic", "AI·기술")
+			.param("q", " Kodex 200 "))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.items[0].ticker").value("000001"));
+	}
+
+	@Test
+	@DisplayName("회원도 검색어로 카드 후보를 좁힌다")
+	void memberPassesSearchKeyword() throws Exception {
+		given(loginTokenService.authenticate("valid")).willReturn(new AuthenticatedMember(7L, MemberRole.USER, "f"));
+		given(cardService.forMember(7L, new SearchKeyword("kodex"))).willReturn(CARD);
+
+		mvc.perform(get(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer valid").param("q", "KODEX"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.items[0].ticker").value("000001"));
+	}
+
+	@Test
+	@DisplayName("공백뿐인 검색어는 검색어 없음으로 본다")
+	void blankSearchKeywordIsNoKeyword() throws Exception {
+		given(cardService.forGuest(null, null, null, null))
+			.willReturn(new AiRecommendationCardResponse(false, false, SimilarityStatus.NO_INTEREST_ETF, List.of()));
+
+		mvc.perform(get(PATH).param("q", "\u3000 "))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.hasRecommendationFactor").value(false));
+	}
+
+	@Test
+	@DisplayName("검색어가 50자를 넘으면 400 INVALID_INPUT(q, TOO_LONG)이고 카드를 고르지 않는다")
+	void tooLongSearchKeyword() throws Exception {
+		mvc.perform(get(PATH).param("q", "가".repeat(51)))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+			.andExpect(jsonPath("$.errors[0].field").value("q"))
+			.andExpect(jsonPath("$.errors[0].code").value("TOO_LONG"));
 		then(cardService).shouldHaveNoInteractions();
 	}
 }

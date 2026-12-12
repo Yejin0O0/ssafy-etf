@@ -60,7 +60,7 @@ const historyEntryKey = useCurrentHistoryEntryKey()
 const list = useEtfList(sort, { restore, isRestoring, historyEntryKey, q })
 
 // AI 추천 카드는 추천 갱신에만 다시 조회한다. 정렬 변경으로는 바뀌지 않는다 (MVP-L06).
-// 검색 중 카드(검색어로 후보를 좁히기)는 아직 없어 검색 중에는 숨기고, 검색을 풀면 다시 조회한다
+// 검색 중에는 검색어에 맞는 ETF 안에서 고르고, 검색 실행·해제 때 다시 조회한다 (MVP-S02)
 const card = useAiRecommendationCard({
   restore,
   isRestoring,
@@ -71,7 +71,7 @@ const card = useAiRecommendationCard({
 // 새 종가 '새로 보기'는 목록과 추천을 함께 처음부터 다시 조회한다 (MVP-L01·L02·L06·L08 공통)
 function reload() {
   list.reload()
-  if (!searching.value) void card.refresh()
+  void card.refresh()
 }
 </script>
 
@@ -80,11 +80,11 @@ function reload() {
     <template #search><EtfSearchBox /></template>
     <h1 class="mb-4 text-24 font-black text-ink">ETF 목록</h1>
     <AiRecommendationCardSection
-      v-if="!searching"
       :view="card.view.value"
       :is-pending="card.isPending.value"
       :is-error="card.isError.value"
       :result-path="card.resultPath.value"
+      :q="q"
       @retry="card.retry()"
     />
     <EtfSearchStatus v-if="q" :q="q" :total-count="list.totalCount.value" @clear="clearSearch" />

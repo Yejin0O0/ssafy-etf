@@ -21,7 +21,8 @@ public record SearchKeyword(String value) {
 
 	/** 앞뒤 공백을 뺀 뒤 코드 포인트로 센 최대 길이 */
 	public static final int MAX_LENGTH = 50;
-	static final String PARAM = "q";
+	/** 검색어 요청 파라미터 이름 */
+	public static final String PARAM = "q";
 
 	/**
 	 * 요청 값을 검색어로 바꾼다.

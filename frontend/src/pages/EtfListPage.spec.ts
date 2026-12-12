@@ -8,6 +8,7 @@ import { trackHistoryRestore } from '@/shared/composables/useHistoryRestore'
 import EtfListPage from './EtfListPage.vue'
 
 // 목록 요청만 세도록 AI 추천 카드는 대역으로 둔다. 카드의 추천 갱신 규칙은 useAiRecommendationCard.spec.ts가 본다
+const refreshCard = vi.hoisted(() => vi.fn<() => Promise<unknown>>(() => Promise.resolve()))
 vi.mock('@/features/recommendation', async () => {
   const { ref } = await import('vue')
   return {
@@ -18,7 +19,7 @@ vi.mock('@/features/recommendation', async () => {
       isPending: ref(false),
       isError: ref(false),
       retry: () => {},
-      refresh: () => Promise.resolve(),
+      refresh: refreshCard,
     }),
   }
 })
@@ -766,6 +767,17 @@ describe('ETF 목록 화면', () => {
       })
       expect(router.currentRoute.value.query).toEqual({ q: '테스트' })
       expect(wrapper.text()).toContain('12월 5일 종가 기준')
+    })
+
+    it("검색 중 '새로 보기'는 AI 추천 카드도 함께 다시 조회한다 (MVP-L06)", async () => {
+      const { publish } = server()
+      await render(`/etfs?q=${encodeURIComponent('테스트')}`)
+      refreshCard.mockClear()
+      publish('2026-12-05')
+      await reachListEnd()
+      await newPriceNotice().get('button').trigger('click')
+      await flushPromises()
+      expect(refreshCard).toHaveBeenCalledTimes(1)
     })
 
     // 목록 갱신 (MVP-L01·L02·L06·L08 공통: 화면 유지와 갱신)

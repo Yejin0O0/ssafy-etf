@@ -624,7 +624,7 @@ export interface paths {
         };
         /**
          * AI 추천 카드 조회
-         * @description 추천 점수 상위 최대 3개(MVP-L03~L06). 인증 선택이다. 회원은 계정의 테스트 결과와 관심 ETF를 쓰고 비회원 입력은 무시한다. 비회원은 같은 탭의 테스트 결과 세 값을 보내고, 결과가 없으면 세 값을 모두 빼고 보낸다. 입력은 저장하지 않는다
+         * @description 추천 점수 상위 최대 3개(MVP-L03~L06). 인증 선택이다. 회원은 계정의 테스트 결과와 관심 ETF를 쓰고 비회원 입력은 무시한다. 비회원은 같은 탭의 테스트 결과 세 값을 보내고, 결과가 없으면 세 값을 모두 빼고 보낸다. 검색 중이면 q로 종목명·종목코드가 검색어에 맞는 ETF 안에서 고른다. 입력과 검색어는 저장하지 않는다
          */
         get: operations["getAiRecommendationCard"];
         put?: never;
@@ -2714,6 +2714,8 @@ export interface operations {
                 investmentPeriod?: string;
                 /** @description 비회원 테스트 결과의 관심 분야 */
                 interestTopic?: string;
+                /** @description 검색어. 검색 중 목록과 같은 규칙으로 정규화해 카드 후보를 좁힌다. 앞뒤 공백을 뺀 50자 이하, 정규화해 비면 검색어 없음 */
+                q?: string;
             };
             header?: never;
             path?: never;
@@ -2730,7 +2732,7 @@ export interface operations {
                     "*/*": components["schemas"]["AiRecommendationCardResponse"];
                 };
             };
-            /** @description INVALID_INPUT(비회원 입력이 일부만 있거나 허용되지 않은 값, 빈 문자열 포함) */
+            /** @description INVALID_INPUT(비회원 입력이 일부만 있거나 허용되지 않은 값, 빈 문자열 포함. 검색어가 50자를 넘으면 q·TOO_LONG) */
             400: {
                 headers: {
                     [name: string]: unknown;

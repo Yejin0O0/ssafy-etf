@@ -19,6 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.etf.etf.EtfRowValues;
+import com.ssafy.etf.etf.SearchKeyword;
 import com.ssafy.etf.interestetf.InterestEtfMapper;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -26,6 +27,8 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * AI 추천 카드 (MVP-L03~L06). 상장 ETF에서 카드 제외 규칙(이미 관심 등록한 ETF 자체, 카드 필수값, 카드 안전 필터)을 통과한 후보를 추천 점수순으로
  * 정렬해 상위 3개를 고른다. 같은 기초지수라는 이유로 빼거나 묶지 않는다. 추천 입력은 저장하지 않는다.
+ * <p>
+ * 검색 중에는 종목명·종목코드가 검색어에 맞는 ETF(검색 중 목록과 같은 매칭 규칙)로 후보만 좁히고 점수는 새로 섞지 않는다 (MVP-L06·S02).
  */
 @Service
 public class AiRecommendationCardService {
@@ -51,12 +54,16 @@ public class AiRecommendationCardService {
 		this.clock = clock;
 	}
 
-	/** 회원은 계정의 테스트 결과와 관심 ETF를 읽는다. 읽기 전용 트랜잭션 하나로 같은 스냅샷에서 읽는다 */
+	/**
+	 * 회원은 계정의 테스트 결과와 관심 ETF를 읽는다. 읽기 전용 트랜잭션 하나로 같은 스냅샷에서 읽는다
+	 *
+	 * @param keyword 검색어. 검색 중이 아니면 {@code null}
+	 */
 	@Transactional(readOnly = true)
-	public AiRecommendationCardResponse forMember(long memberId) {
+	public AiRecommendationCardResponse forMember(long memberId, SearchKeyword keyword) {
 		Optional<RecommendationRiskProfile> profile = riskProfileService.forMember(memberId);
 		Set<String> interestTickers = Set.copyOf(interestEtfMapper.findTickers(memberId));
-		List<AiRecommendationCardCandidate> candidates = candidates(profile, interestTickers);
+		List<AiRecommendationCardCandidate> candidates = candidates(profile, interestTickers, keyword);
 		SimilarityScores similarity = similarityScoreService.calculate(memberId,
 			candidates.stream().map(AiRecommendationCardCandidate::ticker).toList());
 		return card(profile, similarity, candidates);
@@ -65,32 +72,41 @@ public class AiRecommendationCardService {
 	/**
 	 * 비회원은 요청에 실어 보낸 탭의 결과 다섯 값(유형 코드에 세 축)을 쓴다. 관심 ETF는 없다.
 	 *
+	 * @param keyword 검색어. 검색 중이 아니면 {@code null}
 	 * @throws com.ssafy.etf.global.exception.BusinessException 일부만 보냈거나 허용되지 않은 값이면 {@code INVALID_INPUT}
 	 */
 	@Transactional(readOnly = true)
-	public AiRecommendationCardResponse forGuest(String profileType, String investmentPeriod, String interestTopic) {
+	public AiRecommendationCardResponse forGuest(String profileType, String investmentPeriod, String interestTopic,
+		SearchKeyword keyword) {
 		Optional<RecommendationRiskProfile> profile = riskProfileService.forGuest(profileType, investmentPeriod,
 			interestTopic);
 		if (profile.isEmpty()) {
 			return card(profile, SimilarityScores.noInterestEtf(), List.of());
 		}
-		return card(profile, SimilarityScores.noInterestEtf(), candidates(profile, Set.of()));
+		return card(profile, SimilarityScores.noInterestEtf(), candidates(profile, Set.of(), keyword));
 	}
 
-	/** 상장 ETF 중 이미 관심 등록한 ETF 자체와 카드 필수값·카드 안전 필터에 걸리는 ETF를 뺀다. 종목코드가 비거나 겹치면 하나만 남긴다 */
+	/**
+	 * 상장 ETF 중 이미 관심 등록한 ETF 자체와 카드 필수값·카드 안전 필터에 걸리는 ETF를 뺀다. 검색어가 있으면 맞는 ETF만 남긴다.
+	 * 종목코드가 비거나 겹치면 하나만 남긴다
+	 */
 	private List<AiRecommendationCardCandidate> candidates(Optional<RecommendationRiskProfile> profile,
-		Set<String> interestTickers) {
+		Set<String> interestTickers, SearchKeyword keyword) {
 		OptionalInt riskLimit = profile.map(present -> OptionalInt.of(present.riskLimit()))
 			.orElseGet(OptionalInt::empty);
 		CardSafetyFilter filter = new CardSafetyFilter(riskLimit, ExpectedBaseDate.at(clock.instant()));
 		Map<String, AiRecommendationCardCandidate> byTicker = new LinkedHashMap<>();
 		for (AiRecommendationCardCandidate candidate : cardMapper.findCandidates()) {
 			if (candidate.ticker() != null && !interestTickers.contains(candidate.ticker())
-				&& filter.passes(candidate)) {
+				&& matches(keyword, candidate) && filter.passes(candidate)) {
 				byTicker.putIfAbsent(candidate.ticker(), candidate);
 			}
 		}
 		return List.copyOf(byTicker.values());
+	}
+
+	private static boolean matches(SearchKeyword keyword, AiRecommendationCardCandidate candidate) {
+		return keyword == null || keyword.match(candidate.name(), candidate.ticker()).isPresent();
 	}
 
 	private AiRecommendationCardResponse card(Optional<RecommendationRiskProfile> profile,

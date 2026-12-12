@@ -22,6 +22,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import com.ssafy.etf.datacollect.DistributionFrequency;
+import com.ssafy.etf.etf.SearchKeyword;
 import com.ssafy.etf.interestetf.InterestEtfMapper;
 
 /**
@@ -72,7 +73,7 @@ class AiRecommendationCardServiceTest {
 		candidates.add(etf("000004").riskLevel(3).distribution(DistributionFrequency.ANNUAL).themes("[]").build());
 		candidates.add(etf("000005").riskLevel(5).themes("[]").build()); // 3/4, 순자산총액이 커서 000002보다 앞
 
-		AiRecommendationCardResponse card = service.forMember(MEMBER_ID);
+		AiRecommendationCardResponse card = service.forMember(MEMBER_ID, null);
 
 		assertThat(card.hasRecommendationFactor()).isTrue();
 		assertThat(card.items()).extracting(AiRecommendationCardItem::ticker)
@@ -85,7 +86,7 @@ class AiRecommendationCardServiceTest {
 		candidates.add(etf("000001").build());
 		candidates.add(etf("000002").build());
 
-		assertThat(service.forMember(MEMBER_ID).items()).hasSize(2);
+		assertThat(service.forMember(MEMBER_ID, null).items()).hasSize(2);
 	}
 
 	@Test
@@ -95,7 +96,7 @@ class AiRecommendationCardServiceTest {
 		candidates.add(etf("000002").build());
 		when(interestEtfMapper.findTickers(MEMBER_ID)).thenReturn(List.of("000001"));
 
-		AiRecommendationCardResponse card = service.forMember(MEMBER_ID);
+		AiRecommendationCardResponse card = service.forMember(MEMBER_ID, null);
 
 		assertThat(card.items()).extracting(AiRecommendationCardItem::ticker).containsExactly("000002");
 		verify(similarityScoreService).calculate(MEMBER_ID, List.of("000002"));
@@ -112,7 +113,7 @@ class AiRecommendationCardServiceTest {
 		when(similarityScoreService.calculate(eq(MEMBER_ID), any())).thenReturn(reflected(Map.of("000001", "0.99",
 			"000002", "0.99", "000003", "0.10")));
 
-		assertThat(service.forMember(MEMBER_ID).items()).extracting(AiRecommendationCardItem::ticker)
+		assertThat(service.forMember(MEMBER_ID, null).items()).extracting(AiRecommendationCardItem::ticker)
 			.containsExactly("000002", "000001", "000003");
 	}
 
@@ -149,7 +150,7 @@ class AiRecommendationCardServiceTest {
 		candidates.add(excluded.build());
 		candidates.add(etf("000002").riskLevel(3).themes("[]").build());
 
-		assertThat(service.forMember(MEMBER_ID).items()).extracting(AiRecommendationCardItem::ticker)
+		assertThat(service.forMember(MEMBER_ID, null).items()).extracting(AiRecommendationCardItem::ticker)
 			.as(reason)
 			.containsExactly("000002");
 	}
@@ -159,7 +160,7 @@ class AiRecommendationCardServiceTest {
 	void keepsWithinLimitAndFourTradingDaysOld() {
 		candidates.add(etf("000001").riskLevel(2).priceBaseDate(LocalDate.parse("2026-12-04")).build());
 
-		assertThat(service.forMember(MEMBER_ID).items()).extracting(AiRecommendationCardItem::ticker)
+		assertThat(service.forMember(MEMBER_ID, null).items()).extracting(AiRecommendationCardItem::ticker)
 			.containsExactly("000001");
 	}
 
@@ -168,7 +169,7 @@ class AiRecommendationCardServiceTest {
 	void emptyWhenAllExcluded() {
 		candidates.add(etf("000001").yieldMultiple("2").build());
 
-		AiRecommendationCardResponse card = service.forMember(MEMBER_ID);
+		AiRecommendationCardResponse card = service.forMember(MEMBER_ID, null);
 
 		assertThat(card.hasRecommendationFactor()).isTrue();
 		assertThat(card.items()).isEmpty();
@@ -184,7 +185,7 @@ class AiRecommendationCardServiceTest {
 		candidates.add(etf("000001").riskLevel(1).build());
 		candidates.add(etf("000002").riskLevel(1).shortTermCash(true).build());
 
-		AiRecommendationCardResponse card = service.forMember(MEMBER_ID);
+		AiRecommendationCardResponse card = service.forMember(MEMBER_ID, null);
 
 		assertThat(card.hasRiskProfile()).isFalse();
 		assertThat(card.interestEtfStatus()).isEqualTo(SimilarityStatus.REFLECTED);
@@ -199,7 +200,7 @@ class AiRecommendationCardServiceTest {
 		candidates.add(etf("000001").riskLevel(3).themes("[]").build());
 		candidates.add(etf("000002").build());
 
-		AiRecommendationCardResponse card = service.forMember(MEMBER_ID);
+		AiRecommendationCardResponse card = service.forMember(MEMBER_ID, null);
 
 		assertThat(card.interestEtfStatus()).isEqualTo(SimilarityStatus.INTEREST_ETF_PENDING);
 		assertThat(card.hasRiskProfile()).isTrue();
@@ -214,7 +215,7 @@ class AiRecommendationCardServiceTest {
 		when(similarityScoreService.calculate(eq(MEMBER_ID), any())).thenReturn(SimilarityScores.interestEtfPending());
 		candidates.add(etf("000001").build());
 
-		AiRecommendationCardResponse card = service.forMember(MEMBER_ID);
+		AiRecommendationCardResponse card = service.forMember(MEMBER_ID, null);
 
 		assertThat(card.hasRecommendationFactor()).isFalse();
 		assertThat(card.interestEtfStatus()).isEqualTo(SimilarityStatus.INTEREST_ETF_PENDING);
@@ -227,7 +228,7 @@ class AiRecommendationCardServiceTest {
 		when(riskProfileService.forMember(MEMBER_ID)).thenReturn(Optional.empty());
 		candidates.add(etf("000001").build());
 
-		AiRecommendationCardResponse card = service.forMember(MEMBER_ID);
+		AiRecommendationCardResponse card = service.forMember(MEMBER_ID, null);
 
 		assertThat(card.hasRecommendationFactor()).isFalse();
 		assertThat(card.items()).isEmpty();
@@ -240,7 +241,7 @@ class AiRecommendationCardServiceTest {
 		candidates.add(etf("000001").build());
 		candidates.add(etf("000002").riskLevel(1).build());
 
-		AiRecommendationCardResponse card = service.forGuest("S-M-I", "3년+", "AI·기술");
+		AiRecommendationCardResponse card = service.forGuest("S-M-I", "3년+", "AI·기술", null);
 
 		assertThat(card.hasRiskProfile()).isTrue();
 		assertThat(card.interestEtfStatus()).isEqualTo(SimilarityStatus.NO_INTEREST_ETF);
@@ -253,7 +254,7 @@ class AiRecommendationCardServiceTest {
 	void guestWithoutResultShowsTestGuide() {
 		when(riskProfileService.forGuest(null, null, null)).thenReturn(Optional.empty());
 
-		AiRecommendationCardResponse card = service.forGuest(null, null, null);
+		AiRecommendationCardResponse card = service.forGuest(null, null, null, null);
 
 		assertThat(card.hasRecommendationFactor()).isFalse();
 		assertThat(card.items()).isEmpty();
@@ -273,7 +274,7 @@ class AiRecommendationCardServiceTest {
 		holdings.add(new AiRecommendationCardHolding("000001", "구성C"));
 		holdings.add(new AiRecommendationCardHolding("000001", "구성D"));
 
-		List<AiRecommendationCardItem> items = service.forMember(MEMBER_ID).items();
+		List<AiRecommendationCardItem> items = service.forMember(MEMBER_ID, null).items();
 
 		AiRecommendationCardItem first = items.get(0);
 		assertThat(first.totalFee()).isEqualByComparingTo("0.0005");
@@ -297,7 +298,7 @@ class AiRecommendationCardServiceTest {
 		candidates.add(etf("000001").build());
 		candidates.add(etf("000001").build());
 
-		assertThat(service.forMember(MEMBER_ID).items()).extracting(AiRecommendationCardItem::ticker)
+		assertThat(service.forMember(MEMBER_ID, null).items()).extracting(AiRecommendationCardItem::ticker)
 			.containsExactly("000001");
 	}
 
@@ -307,13 +308,139 @@ class AiRecommendationCardServiceTest {
 		when(riskProfileService.forGuest("S-M-I", "3년+", "AI·기술")).thenReturn(Optional.of(PROFILE));
 		candidates.add(etf("000001").build());
 
-		service.forGuest("S-M-I", "3년+", "AI·기술");
+		service.forGuest("S-M-I", "3년+", "AI·기술", null);
 
 		verify(cardMapper).findCandidates();
 		verify(cardMapper).findHoldings(any());
 		verifyNoMoreInteractions(cardMapper);
 		verify(riskProfileService).forGuest("S-M-I", "3년+", "AI·기술");
 		verifyNoMoreInteractions(riskProfileService);
+	}
+
+	@Test
+	@DisplayName("검색 중에는 종목명·종목코드가 검색어에 맞는 ETF만 카드에 나온다")
+	void searchKeepsOnlyMatchingEtfs() {
+		candidates.add(etf("000001").name("KODEX 200").build());
+		candidates.add(etf("000002").name("TIGER 미국S&P500").build());
+		candidates.add(etf("069500").name("KODEX 코스닥150").build());
+		candidates.add(etf("102110").name("TIGER 200").build());
+
+		assertThat(service.forMember(MEMBER_ID, keyword("ＫＯＤＥＸ　２００")).items())
+			.extracting(AiRecommendationCardItem::ticker)
+			.containsExactly("000001");
+		assertThat(service.forMember(MEMBER_ID, keyword("0695")).items()).extracting(AiRecommendationCardItem::ticker)
+			.containsExactly("069500");
+	}
+
+	@Test
+	@DisplayName("검색 중에도 검색어에 맞는 후보를 추천 점수순으로 정렬해 상위 3개만 보여 준다")
+	void searchRanksMatchingByRecommendationScore() {
+		candidates.add(etf("000001").name("KODEX AI").riskLevel(3).themes("[]").build()); // 2/4
+		candidates.add(etf("000002").name("KODEX AI반도체").build()); // 4/4
+		candidates.add(etf("000003").name("KODEX AI전력").riskLevel(3).build()); // 3/4
+		candidates.add(etf("000004").name("KODEX AI테크").riskLevel(3).build()); // 3/4, 순자산총액이 커서 앞
+		candidates.add(etf("000005").name("TIGER 200").build()); // 4/4지만 검색어에 맞지 않음
+
+		assertThat(service.forMember(MEMBER_ID, keyword("kodex ai")).items())
+			.extracting(AiRecommendationCardItem::ticker)
+			.containsExactly("000002", "000004", "000003");
+	}
+
+	@Test
+	@DisplayName("검색 중에도 이미 관심 등록한 ETF 자체는 빠지고, 같은 기초지수인 ETF는 빠지지 않는다")
+	void searchExcludesInterestEtfItselfButKeepsSameIndex() {
+		candidates.add(etf("000001").name("KODEX 200").build());
+		candidates.add(etf("000002").name("KODEX 200TR").build());
+		when(interestEtfMapper.findTickers(MEMBER_ID)).thenReturn(List.of("000001"));
+
+		AiRecommendationCardResponse card = service.forMember(MEMBER_ID, keyword("KODEX 200"));
+
+		assertThat(card.items()).extracting(AiRecommendationCardItem::ticker).containsExactly("000002");
+		verify(similarityScoreService).calculate(MEMBER_ID, List.of("000002"));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', value = {
+		"위험 수준 없음|riskLevel",
+		"총보수 없음|totalFee",
+		"위험 한도 초과|overRiskLimit",
+		"단기 자금용|shortTermCash",
+		"레버리지|leverage",
+		"인버스|inverse",
+		"단기 자금용 미확인|shortTermCashUnknown",
+		"추종 배수 미확인|yieldMultipleUnknown",
+		"가격 기준일이 5거래일 전|priceStale"})
+	@DisplayName("검색 중에도 카드 필수값이 비거나 카드 안전 필터에 걸리면 검색어에 맞아도 나오지 않는다")
+	void searchAppliesSafetyFilter(String reason, String kind) {
+		CandidateBuilder excluded = etf("000001").name("KODEX 레버리지");
+		switch (kind) {
+			case "riskLevel" -> excluded.riskLevel(null);
+			case "totalFee" -> excluded.totalFee(null);
+			case "overRiskLimit" -> excluded.riskLevel(1);
+			case "shortTermCash" -> excluded.shortTermCash(true);
+			case "leverage" -> excluded.yieldMultiple("2");
+			case "inverse" -> excluded.yieldMultiple("-1");
+			case "shortTermCashUnknown" -> excluded.shortTermCash(null);
+			case "yieldMultipleUnknown" -> excluded.yieldMultiple(null);
+			case "priceStale" -> excluded.priceBaseDate(LocalDate.parse("2026-12-03"));
+			default -> throw new IllegalArgumentException(kind);
+		}
+		candidates.add(excluded.build());
+		candidates.add(etf("000002").name("KODEX 200").riskLevel(3).themes("[]").build());
+
+		assertThat(service.forMember(MEMBER_ID, keyword("KODEX")).items()).extracting(AiRecommendationCardItem::ticker)
+			.as(reason)
+			.containsExactly("000002");
+	}
+
+	@Test
+	@DisplayName("검색 중 남은 후보가 1~2개면 있는 만큼만 보여 준다")
+	void searchShowsFewerWhenMatchingAreFew() {
+		candidates.add(etf("000001").name("KODEX 200").build());
+		candidates.add(etf("000002").name("KODEX 200TR").build());
+		candidates.add(etf("000003").name("TIGER 미국S&P500").build());
+
+		assertThat(service.forMember(MEMBER_ID, keyword("kodex")).items()).hasSize(2);
+	}
+
+	@Test
+	@DisplayName("검색 중 남은 후보가 없으면 카드 항목이 비고 테스트 안내 대상도 아니다")
+	void searchEmptyWhenNothingMatches() {
+		candidates.add(etf("000001").name("KODEX 200").build());
+
+		AiRecommendationCardResponse card = service.forMember(MEMBER_ID, keyword("없는검색어"));
+
+		assertThat(card.hasRecommendationFactor()).isTrue();
+		assertThat(card.items()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("추천 요소가 없으면 검색 중에도 ETF 대신 테스트 안내다")
+	void searchWithoutFactorShowsTestGuide() {
+		when(riskProfileService.forMember(MEMBER_ID)).thenReturn(Optional.empty());
+		candidates.add(etf("000001").name("KODEX 200").build());
+
+		AiRecommendationCardResponse card = service.forMember(MEMBER_ID, keyword("KODEX"));
+
+		assertThat(card.hasRecommendationFactor()).isFalse();
+		assertThat(card.items()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("비회원도 요청의 테스트 결과로 검색어에 맞는 ETF 안에서 카드를 받는다")
+	void guestSearchUsesRequestValues() {
+		when(riskProfileService.forGuest("S-M-I", "3년+", "AI·기술")).thenReturn(Optional.of(PROFILE));
+		candidates.add(etf("000001").name("KODEX 200").build());
+		candidates.add(etf("000002").name("TIGER 200").build());
+
+		AiRecommendationCardResponse card = service.forGuest("S-M-I", "3년+", "AI·기술", keyword("tiger"));
+
+		assertThat(card.hasRiskProfile()).isTrue();
+		assertThat(card.items()).extracting(AiRecommendationCardItem::ticker).containsExactly("000002");
+	}
+
+	private static SearchKeyword keyword(String raw) {
+		return SearchKeyword.from(raw).orElseThrow();
 	}
 
 	private static SimilarityScores reflected(Map<String, String> values) {
@@ -329,6 +456,7 @@ class AiRecommendationCardServiceTest {
 
 	private static final class CandidateBuilder {
 		private final String ticker;
+		private String name;
 		private String assetClass = "STOCK";
 		private String region = "DOMESTIC";
 		private String themes = "[\"AI·기술\"]";
@@ -343,8 +471,14 @@ class AiRecommendationCardServiceTest {
 
 		CandidateBuilder(String ticker) {
 			this.ticker = ticker;
+			this.name = "테스트ETF" + ticker;
 			// 동점이면 종목코드가 작은 쪽이 앞서지 않도록 종목코드가 클수록 순자산총액이 크게 둔다
 			this.netAssets = ticker == null ? null : Long.parseLong(ticker) * 100;
+		}
+
+		CandidateBuilder name(String value) {
+			name = value;
+			return this;
 		}
 
 		CandidateBuilder assetClass(String value) {
@@ -398,7 +532,7 @@ class AiRecommendationCardServiceTest {
 		}
 
 		AiRecommendationCardCandidate build() {
-			return new AiRecommendationCardCandidate(ticker, "테스트ETF" + ticker, assetClass, region, themes, true,
+			return new AiRecommendationCardCandidate(ticker, name, assetClass, region, themes, true,
 				shortTermCash, yieldMultiple, distribution, riskLevel, totalFee, netAssets, priceBaseDate,
 				etfroLastSuccessDate);
 		}
