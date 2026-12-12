@@ -214,6 +214,23 @@ describe('AI 추천 카드 추천 갱신', () => {
     expect(cardText()).toContain('테스트ETF 바뀐 추천')
   })
 
+  it('비회원으로 받은 카드는 목록을 떠난 사이 같은 세대로 로그인이 복원되면 뒤로가기로 돌아와도 다시 조회한다', async () => {
+    const auth = useAuthStore()
+    const router = await render()
+    await router.push('/etf/000001')
+    await flushPromises()
+    // 다른 탭 알림 뒤 같은 회원으로 재발급되면 세대는 그대로 두고 토큰만 채운다
+    const generation = auth.generation
+    auth.accessToken = 'member-access'
+    expect(auth.generation).toBe(generation)
+    nextCard = cardWith('테스트ETF 회원 추천')
+    router.back()
+    await flushPromises()
+    await flushPromises()
+    expect(cardCalls()).toHaveLength(2)
+    expect(cardText()).toContain('테스트ETF 회원 추천')
+  })
+
   it('찜하거나 테스트를 다시 한 뒤 목록에 새로 들어오면 카드를 다시 조회해 갱신한다', async () => {
     const router = await render()
     await router.push('/test')

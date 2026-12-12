@@ -37,15 +37,18 @@ export function useAiRecommendationCard({
   const pagePath = route.path
 
   const search = computed(() => toValue(q) || undefined)
-  const cachedEntryKey = () =>
-    queryClient.getQueryCache().find({ queryKey, exact: true })?.meta?.historyEntryKey
+  const cachedMeta = () => queryClient.getQueryCache().find({ queryKey, exact: true })?.meta
+  const cachedEntryKey = () => cachedMeta()?.historyEntryKey
 
-  // 그 기록에서 받은 카드가 아니면 버리고 새로 받는다.
+  // 그 기록에서 지금과 같은 로그인 상태로 받은 카드가 아니면 버리고 새로 받는다.
+  // 같은 세대로 로그인이 복원되면(다른 탭 알림 뒤 재발급) 화면 밖의 카드는 인증 동기화가 다시 부르지 않으므로 여기서 거른다.
   // 검색 중에는 카드를 부르지 않으므로 손대지 않는다. 검색 전 기록의 카드를 남겨야 뒤로가기로 돌아왔을 때 복원한다
   function keepOnlyIfSameEntry(restoring: boolean) {
     if (search.value !== undefined) return
     const entryKey = toValue(historyEntryKey)
-    if (!(restoring && entryKey && cachedEntryKey() === entryKey)) {
+    const meta = cachedMeta()
+    const isSameEntry = !!entryKey && meta?.historyEntryKey === entryKey
+    if (!(restoring && isSameEntry && meta?.isLoggedIn === auth.isLoggedIn)) {
       queryClient.removeQueries({ queryKey, exact: true })
     }
   }
@@ -71,7 +74,8 @@ export function useAiRecommendationCard({
   const query = useQuery({
     queryKey,
     enabled: computed(() => search.value === undefined),
-    meta: computed(() => ({ historyEntryKey: historyKey.value })),
+    // 받은 카드의 로그인 상태. 화면에 있는 동안 로그인이 바뀌면 인증 동기화가 다시 불러 맞춘다
+    meta: computed(() => ({ historyEntryKey: historyKey.value, isLoggedIn: auth.isLoggedIn })),
     queryFn: async ({ signal }) => {
       if (auth.isLoggedIn) return fetchAiRecommendationCard({}, signal)
       const input = guestCardInput(readGuestResult())
