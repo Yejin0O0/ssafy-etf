@@ -5,7 +5,7 @@
 소분류: "일별 시세"
 기능: "KRX 일별 시세 수집과 누락분 채우기"
 기능 설명: "KRX 일별 시세를 기준일 단위로 받아 검증하고 etf_price_daily에 쌓는다. 최근 20거래일 안의 빠진 날짜도 오래된 순서로 채운다."
-제한사항: "기준일 하나가 한 트랜잭션이다. 검증에서 제외한 종목은 저장하지 않는다. 가짜 시세 행을 만들지 않는다. 신규 상장 종목은 준비 테이블(etf_staging)에 추가하고, 공개 전이라 etf에 없어도 시세 행은 저장한다(etf_price_daily·etf_holding_top10_snapshot의 etf FK를 마이그레이션으로 없앤다, ADR 0030 2026-12-12 개정). 상장폐지 감지는 etf-recommendation/01이 맡는다. 실제 API로 받은 KRX·ETFro 값은 코드·테스트·커밋·Issue·PR·리뷰에 표시하지 않는다. 테스트는 가짜 응답으로 만든다(CONTRIBUTING '스크린샷과 데이터')."
+제한사항: "기준일 하나가 한 트랜잭션이다. 검증에서 제외한 종목은 저장하지 않는다. 가짜 시세 행을 만들지 않는다. 신규 상장 종목은 준비 테이블(etf_staging)에 추가하고, 공개 전이라 etf에 없어도 시세 행은 저장한다(etf_price_daily·etf_holding_top10_snapshot의 etf FK를 마이그레이션으로 없앤다, ADR 0030 2026-12-12 개정). 상장폐지 감지는 etf-recommendation/01이 맡는다. 실제 API로 받은 KRX·ETFro 수치와 응답 내용은 코드·테스트·커밋·Issue·PR·리뷰에 표시하지 않는다. 테스트는 가짜 응답으로 만든다(CONTRIBUTING '스크린샷과 데이터')."
 접근권한: "시스템(내부 데이터)"
 기획범위: "MVP"
 _status: ready-for-human
