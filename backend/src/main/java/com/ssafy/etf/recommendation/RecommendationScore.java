@@ -16,26 +16,35 @@ public record RecommendationScore(String ticker, Long netAssets, ProfileScore pr
 	SimilarityScore similarityScore, BigDecimal value) {
 
 	static final int SCALE = 4;
-	private static final BigDecimal HALF = new BigDecimal("0.5");
+	private static final BigDecimal TWO = BigDecimal.valueOf(2);
 
 	/**
 	 * 두 점수가 모두 있으면 0.5 × 성향 점수 + 0.5 × 유사도 점수, 한쪽만 있으면 그 점수다. 중간값은 반올림하지 않고 마지막에만 반올림한다.
+	 * <p>
+	 * 성향 점수는 2/3처럼 나누어떨어지지 않을 수 있어 {@link ProfileScore#value()}(유효숫자 16자리) 대신 분수로 계산한다. 두 점수가 있으면
+	 * (충족 조건 수 + 유사도 점수 × 조건 수) ÷ (2 × 조건 수)를 한 번만 나눈다.
 	 *
 	 * @throws IllegalArgumentException 두 점수가 모두 없으면
 	 */
 	static RecommendationScore of(RecommendationCandidate candidate, ProfileScore profileScore,
 		SimilarityScore similarityScore) {
-		BigDecimal raw;
-		if (profileScore != null && similarityScore != null) {
-			raw = HALF.multiply(profileScore.value()).add(HALF.multiply(similarityScore.value()));
-		} else if (profileScore != null) {
-			raw = profileScore.value();
+		BigDecimal numerator;
+		BigDecimal denominator;
+		if (profileScore != null) {
+			BigDecimal conditions = BigDecimal.valueOf(profileScore.conditions());
+			numerator = BigDecimal.valueOf(profileScore.matchedConditions());
+			denominator = conditions;
+			if (similarityScore != null) {
+				numerator = numerator.add(similarityScore.value().multiply(conditions));
+				denominator = conditions.multiply(TWO);
+			}
 		} else if (similarityScore != null) {
-			raw = similarityScore.value();
+			numerator = similarityScore.value();
+			denominator = BigDecimal.ONE;
 		} else {
 			throw new IllegalArgumentException("추천 요소 점수가 없다: " + candidate.ticker());
 		}
 		return new RecommendationScore(candidate.ticker(), candidate.netAssets(), profileScore, similarityScore,
-			raw.setScale(SCALE, RoundingMode.HALF_UP));
+			numerator.divide(denominator, SCALE, RoundingMode.HALF_UP));
 	}
 }

@@ -99,6 +99,18 @@ class RecommendationRankingTest {
 	}
 
 	@Test
+	@DisplayName("나누어떨어지지 않는 성향 점수도 분수 그대로 합산해 마지막에만 반올림한다")
+	void combinesNonTerminatingProfileScoreAsExactFraction() {
+		RecommendationCandidate etf = candidate("000001", "AI 알파", 4, DistributionFrequency.MONTHLY, List.of(), 1L);
+
+		// 2/3을 유효숫자 16자리로 먼저 나타내면 0.5 × 0.6666666666666667 + 0.5 × 0.3332333333333333 = 0.49995 → 0.5000이 된다
+		RecommendationScore score = RecommendationScore.of(etf, new ProfileScore(2, 3),
+			new SimilarityScore(new BigDecimal("0.3332333333333333")));
+
+		assertThat(score.value()).isEqualTo(new BigDecimal("0.4999"));
+	}
+
+	@Test
 	@DisplayName("반올림한 추천 점수가 같으면 순자산총액이 큰 순이고 결측은 실제 값 뒤에 놓인다")
 	void breaksTieByNetAssetsWithMissingLast() {
 		RecommendationCandidate smaller = candidate("000001", "알파", 4, null, List.of(), 100L);
