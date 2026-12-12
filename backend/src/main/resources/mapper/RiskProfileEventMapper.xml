@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.etf.riskprofile.RiskProfileEventMapper">
+
+	<!-- 같은 시도의 시작·결과 도달 재전송은 UNIQUE(attempt_id, event_type)에 걸려 새 행을 만들지 않는다(MVP-T11 보충) -->
+	<insert id="insert">
+		INSERT INTO event_log (event_type, attempt_id, entry_path, ref, share_channel, etf_ticker, created_at)
+		VALUES (#{event.eventType}, #{event.attemptId}, #{event.entryPath}, #{event.channel}, #{event.shareChannel},
+			#{event.etfTicker}, #{createdAt})
+		ON DUPLICATE KEY UPDATE id = id
+	</insert>
+
+	<select id="existsResponseLog" resultType="boolean">
+		SELECT EXISTS (SELECT 1 FROM risk_profile_response_log WHERE attempt_id = #{attemptId})
+	</select>
+
+	<select id="existsEtf" resultType="boolean">
+		SELECT EXISTS (SELECT 1 FROM etf WHERE ticker = #{etfTicker})
+	</select>
+
+	<!-- idx_event_log_event_created로 종류별 기간만 읽는다 -->
+	<select id="countMetricEvents" resultType="com.ssafy.etf.riskprofile.RiskProfileEventCount">
+		SELECT event_type, entry_path, ref AS channel, COUNT(*) AS count
+		FROM event_log
+		WHERE event_type IN ('test_start', 'result_reached', 'share_view')
+			AND created_at &gt;= #{start} AND created_at &lt; #{end}
+		GROUP BY event_type, entry_path, ref
+	</select>
+</mapper>

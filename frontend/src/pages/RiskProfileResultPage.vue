@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { authPagePath, useAuthStore } from '@/features/auth'
 import {
+  dropResultReached,
   readGuestResult,
   readMemberResult,
+  reportResultReached,
   RiskProfileQuestionScreen,
   RiskProfileResultView,
 } from '@/features/risk-profile'
@@ -38,6 +40,9 @@ watch(
   },
   { immediate: true },
 )
+
+// 테스트 화면에서 방금 넘어와 결과를 그렸을 때만 결과 도달을 남긴다 (MVP-T11 보충)
+onMounted(() => (result.value ? reportResultReached() : dropResultReached()))
 </script>
 
 <template>

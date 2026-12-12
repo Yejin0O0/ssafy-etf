@@ -7,6 +7,8 @@ import {
   RiskProfileQuestionStep,
   RiskProfileSubmitFailure,
   RiskProfileSubmitLoading,
+  dropResultReached,
+  handOffResultReached,
   type RiskProfileResult,
   readSubmitEntry,
   RiskProfileTestStart,
@@ -27,16 +29,20 @@ async function submit() {
   received.value = await test.submit()
 }
 
-// 비회원은 탭에 둔 결과를, 회원은 방금 덮어쓴 계정 결과를 본다 (routes.md /test/result)
+// 비회원은 탭에 둔 결과를, 회원은 방금 덮어쓴 계정 결과를 본다 (routes.md /test/result).
+// 결과 도달은 이 시도 ID를 넘겨받은 결과 페이지가 결과를 그릴 때 남긴다 (MVP-T11)
 async function showResult() {
   const result = received.value
-  if (!result) return
+  const attemptId = test.attemptId.value
+  if (!result || !attemptId) return
+  handOffResultReached(attemptId)
   const failure = await router
     .push(result.resultId ? '/test/result' : { path: '/test/result', query: { view: 'account' } })
     .catch((error: unknown) => error)
   // 이동하지 못하면 로딩을 걷어 마지막 문항으로 돌아간다. 다시 보내면 같은 결과가 온다
   if (failure) {
     console.error(failure)
+    dropResultReached()
     received.value = null
   }
 }
