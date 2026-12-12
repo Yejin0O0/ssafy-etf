@@ -15,6 +15,11 @@
 		SELECT created_at FROM interest_etf WHERE member_id = #{memberId} AND etf_ticker = #{ticker}
 	</select>
 
+	<!-- 추천의 유사도 점수 입력. 상장폐지 ETF도 그대로 읽는다 (MVP-L04) -->
+	<select id="findTickers" resultType="string">
+		SELECT etf_ticker FROM interest_etf WHERE member_id = #{memberId} ORDER BY etf_ticker
+	</select>
+
 	<!-- READ COMMITTED에서 최신 커밋 상태를 센다. 다른 회원의 간격을 잠그지 않는다 -->
 	<select id="countByMember" resultType="int">
 		SELECT COUNT(*) FROM interest_etf WHERE member_id = #{memberId}

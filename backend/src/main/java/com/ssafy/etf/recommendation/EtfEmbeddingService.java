@@ -21,7 +21,8 @@ import org.springframework.stereotype.Service;
  *   <li>API 호출이 실패하면 그 종목만 실패로 남기고 다음 종목으로 넘어간다. 기존 임베딩은 덮어쓰지 않는다. 다음 배치에서 해시가 여전히 다르거나
  *   임베딩이 없으므로 다시 시도된다.</li>
  * </ul>
- * 상장폐지 ETF는 다루지 않는다. 마지막 임베딩과 입력 텍스트를 그대로 둔다.
+ * 상장폐지 ETF는 다루지 않는다. 마지막 임베딩과 입력 텍스트를 그대로 둔다. 끝나면 메모리의 임베딩({@link EtfEmbeddingIndex})을 다시 읽어 다음 추천
+ * 갱신부터 반영한다.
  */
 @Service
 public class EtfEmbeddingService {
@@ -30,11 +31,14 @@ public class EtfEmbeddingService {
 	private final EtfEmbeddingMapper mapper;
 	private final EmbeddingClient client;
 	private final Clock clock;
+	private final EtfEmbeddingIndex index;
 
-	public EtfEmbeddingService(EtfEmbeddingMapper mapper, EmbeddingClient client, Clock clock) {
+	public EtfEmbeddingService(EtfEmbeddingMapper mapper, EmbeddingClient client, Clock clock,
+		EtfEmbeddingIndex index) {
 		this.mapper = mapper;
 		this.client = client;
 		this.clock = clock;
+		this.index = index;
 	}
 
 	/**
@@ -77,6 +81,7 @@ public class EtfEmbeddingService {
 				updated++;
 			}
 		}
+		index.reload();
 		EtfEmbeddingBatchResult result = new EtfEmbeddingBatchResult(created, updated, reused, missingInput, failed);
 		log.info("임베딩 생성 배치 완료. created={}, updated={}, reused={}, missingInput={}, failed={}", created, updated,
 			reused, missingInput.size(), failed.size());
