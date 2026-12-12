@@ -81,6 +81,9 @@ public class BatchRunner {
 		} catch (RuntimeException e) {
 			log.error("배치 작업 예외로 중단: job={}, baseDate={}", run.job(), run.baseDate(), e);
 			recordInterrupted(e);
+		} catch (Error e) {
+			recordInterrupted(e);
+			throw e;
 		} finally {
 			if (heartbeat != null) {
 				heartbeat.cancel(false);
@@ -90,9 +93,13 @@ public class BatchRunner {
 	}
 
 	/** 작업이 끝내지 못한 RUNNING 이력을 FAILED로 남긴다. 기록이 실패해도 잠금은 풀어야 하므로 예외를 삼킨다 */
-	private void recordInterrupted(RuntimeException cause) {
+	private void recordInterrupted(Throwable cause) {
+		String reason = "작업 예외로 중단: " + cause.getClass().getSimpleName();
+		if (cause.getMessage() != null) {
+			reason += ": " + cause.getMessage();
+		}
 		try {
-			logService.failRunning("작업 예외로 중단: " + cause.getClass().getSimpleName() + ": " + cause.getMessage());
+			logService.failRunning(reason);
 		} catch (RuntimeException e) {
 			log.error("배치 작업 예외를 이력에 남기지 못했다", e);
 		}

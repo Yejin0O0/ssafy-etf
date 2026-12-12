@@ -21,7 +21,8 @@ public interface BatchRunLogMapper {
 		@Param("now")
 		Instant now);
 
-	void finish(
+	/** 바꾼 행 수. 시작 기록이 없으면 0이다 */
+	int finish(
 		@Param("job")
 		BatchJob job,
 		@Param("baseDate")

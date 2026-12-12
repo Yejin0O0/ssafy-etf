@@ -1,5 +1,6 @@
 package com.ssafy.etf.datacollect;
 
+import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
@@ -44,6 +45,7 @@ class BatchRunLogServiceTest {
 	@DisplayName("실패 사유는 칼럼 길이(1,000자)에 맞춰 자른다")
 	void truncatesLongErrorMessage() {
 		String longMessage = "가".repeat(1200);
+		when(runLogMapper.finish(any(), any(), any(), any())).thenReturn(1);
 
 		service.finish(BatchJob.RISK_CALC, BASE_DATE, BatchResult.failed(null, longMessage));
 		service.recordFailedItem(BatchJob.ETFRO_DAILY, BASE_DATE, "900001", BatchErrorType.TRANSIENT_CALL,
@@ -55,6 +57,15 @@ class BatchRunLogServiceTest {
 		verify(failedItemMapper).upsert(BatchJob.ETFRO_DAILY, BASE_DATE, "900001", BatchErrorType.TRANSIENT_CALL,
 			"가".repeat(1000), NOW);
 		verify(runLogMapper).failRunning(eq("가".repeat(1000)), eq(NOW));
+	}
+
+	@Test
+	@DisplayName("시작 기록이 없는 작업을 끝내려 하면 결과를 버리지 않고 예외를 던진다")
+	void finishWithoutStartFails() {
+		BatchResult result = BatchResult.success(1, 1, 0);
+
+		assertThatThrownBy(() -> service.finish(BatchJob.KRX_DAILY, BASE_DATE, result))
+			.isInstanceOf(IllegalStateException.class);
 	}
 
 	@Test

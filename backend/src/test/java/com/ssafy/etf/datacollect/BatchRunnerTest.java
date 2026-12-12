@@ -127,6 +127,29 @@ class BatchRunnerTest {
 	}
 
 	@Test
+	@DisplayName("메시지 없는 예외는 사유에 예외 이름만 남긴다")
+	void reasonWithoutMessage() throws InterruptedException {
+		runner.start(BatchJob.RISK_CALC, BASE_DATE, () -> {
+			throw new IllegalStateException();
+		});
+		awaitIdle();
+
+		verify(logService).failRunning("작업 예외로 중단: IllegalStateException");
+	}
+
+	@Test
+	@DisplayName("작업이 Error로 끝나도 잠금이 풀리고 남은 RUNNING 이력은 FAILED로 남는다")
+	void releasesLockAfterError() throws InterruptedException {
+		runner.start(BatchJob.RISK_CALC, BASE_DATE, () -> {
+			throw new StackOverflowError();
+		});
+		awaitIdle();
+
+		assertThat(runner.start(BatchJob.RISK_CALC, BASE_DATE, NO_WORK)).isInstanceOf(Started.class);
+		verify(logService).failRunning("작업 예외로 중단: StackOverflowError");
+	}
+
+	@Test
 	@DisplayName("예외 사유를 기록하다 실패해도 잠금은 풀린다")
 	void releasesLockEvenWhenRecordingFails() throws InterruptedException {
 		doThrow(new IllegalStateException("DB 오류")).when(logService).failRunning(anyString());

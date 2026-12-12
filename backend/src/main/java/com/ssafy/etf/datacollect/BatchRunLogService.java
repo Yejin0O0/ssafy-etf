@@ -36,7 +36,9 @@ public class BatchRunLogService {
 	public void finish(BatchJob job, LocalDate baseDate, BatchResult result) {
 		BatchResult stored = new BatchResult(result.status(), result.totalCount(), result.successCount(),
 			result.failCount(), result.errorType(), truncate(result.errorMessage()));
-		runLogMapper.finish(job, baseDate, stored, clock.instant());
+		if (runLogMapper.finish(job, baseDate, stored, clock.instant()) == 0) {
+			throw new IllegalStateException("시작 기록이 없는 작업은 끝낼 수 없다: " + job + ", " + baseDate);
+		}
 	}
 
 	public void recordFailedItem(BatchJob job, LocalDate baseDate, String ticker, BatchErrorType errorType,
