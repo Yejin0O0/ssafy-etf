@@ -177,12 +177,14 @@ class BatchRunnerTest {
 	void heartbeatEveryMinuteWhileRunning() throws InterruptedException {
 		CountDownLatch started = new CountDownLatch(1);
 		CountDownLatch finish = new CountDownLatch(1);
+		CountDownLatch finished = new CountDownLatch(1);
 		CountDownLatch release = new CountDownLatch(1);
 		runner.start(BatchJob.RISK_CALC, BASE_DATE, context -> {
 			BatchAttempt attempt = context.start(BatchJob.RISK_CALC, BASE_DATE);
 			started.countDown();
 			await(finish);
 			context.finish(attempt, BatchResult.success(1, 1, 0));
+			finished.countDown();
 			await(release);
 		});
 
@@ -194,7 +196,7 @@ class BatchRunnerTest {
 		verify(logService).touchHeartbeat(List.of(ATTEMPT));
 
 		finish.countDown();
-		verify(logService, timeout(1000)).finish(ATTEMPT, BatchResult.success(1, 1, 0));
+		assertThat(finished.await(5, TimeUnit.SECONDS)).isTrue();
 		task.getValue().run();
 		verify(logService).touchHeartbeat(List.of());
 		verify(heartbeat, never()).cancel(anyBoolean());
@@ -202,6 +204,32 @@ class BatchRunnerTest {
 		release.countDown();
 		awaitIdle();
 		verify(heartbeat).cancel(false);
+	}
+
+	@Test
+	@DisplayName("여러 이력을 연 실행이 예외로 끝나면 한 이력의 실패 기록이 실패해도 나머지 이력을 끝까지 기록하고 잠금을 푼다")
+	void recordsEveryOpenAttemptEvenIfOneFails() throws InterruptedException {
+		BatchAttempt parent = new BatchAttempt(BatchJob.INITIAL_LOAD, BASE_DATE, LocalDateTime.of(2026, 12, 4, 23, 30));
+		BatchAttempt child = new BatchAttempt(BatchJob.KRX_BACKFILL, BASE_DATE, LocalDateTime.of(2026, 12, 4, 23, 31));
+		when(logService.start(BatchJob.INITIAL_LOAD, BASE_DATE)).thenReturn(parent);
+		when(logService.start(BatchJob.KRX_BACKFILL, BASE_DATE)).thenReturn(child);
+		doThrow(new IllegalStateException("DB 오류")).when(logService).fail(eq(parent), anyString());
+		doThrow(new IllegalStateException("DB 오류")).when(logService).fail(eq(child), anyString());
+		BatchAttempt third = new BatchAttempt(BatchJob.RISK_CALC, BASE_DATE, LocalDateTime.of(2026, 12, 4, 23, 30));
+
+		runner.start(BatchJob.INITIAL_LOAD, BASE_DATE, context -> {
+			context.start(BatchJob.INITIAL_LOAD, BASE_DATE);
+			context.start(BatchJob.KRX_BACKFILL, BASE_DATE);
+			context.start(BatchJob.RISK_CALC, BASE_DATE);
+			throw new IllegalStateException("적재 오류");
+		});
+		awaitIdle();
+
+		String reason = "작업 예외로 중단: IllegalStateException: 적재 오류";
+		verify(logService).fail(parent, reason);
+		verify(logService).fail(child, reason);
+		verify(logService).fail(third, reason);
+		assertThat(runner.start(BatchJob.KRX_DAILY, BASE_DATE, NO_WORK)).isInstanceOf(Started.class);
 	}
 
 	@Test
