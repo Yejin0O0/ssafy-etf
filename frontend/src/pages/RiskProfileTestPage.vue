@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useAuthStore } from '@/features/auth'
+import { authPagePath, useAuthStore } from '@/features/auth'
 import AppLayout from '@/shared/components/AppLayout.vue'
 import {
   rememberMemberSubmission,
@@ -15,6 +15,7 @@ import {
   type RiskProfileResult,
   readSubmitEntry,
   RiskProfileTestStart,
+  useLostLogin,
   useMyRiskProfileResult,
   useRiskProfileTest,
 } from '@/features/risk-profile'
@@ -71,16 +72,61 @@ async function showResult() {
 const myResult = useMyRiskProfileResult(computed(() => test.step.value === 'start'))
 const hasAccountResult = computed(() => myResult.data.value != null)
 
+// 이 화면에서 로그인이 지워진 회원은 [시작하기] 전에 복원을 먼저 시도한다 (#153).
+// 복원하지 못하면 사용자가 고르기 전에는 비회원으로 시작하지 않는다
+const lostLogin = useLostLogin()
+const isRestoring = ref(false)
+const needsLoginChoice = ref(false)
+const continuesAsGuest = ref(false)
+watch(
+  () => auth.isLoggedIn,
+  (loggedIn) => {
+    if (!loggedIn) return
+    needsLoginChoice.value = false
+    continuesAsGuest.value = false
+  },
+)
+
+async function start() {
+  if (isRestoring.value) return
+  if (lostLogin.value && !continuesAsGuest.value) {
+    isRestoring.value = true
+    try {
+      await auth.refresh()
+    } catch {
+      // 복원 실패(로그인 끝남·통신 오류)는 예상한 결과다. 고를 수 있게 안내한다
+      needsLoginChoice.value = true
+      return
+    } finally {
+      isRestoring.value = false
+    }
+  }
+  test.start()
+}
+
+function loginToContinue() {
+  void router.push(authPagePath('/login', route.fullPath))
+}
+
+function continueAsGuest() {
+  continuesAsGuest.value = true
+  needsLoginChoice.value = false
+  test.start()
+}
+
 const { step, startError, items, index, current, isLast, answers, isComplete, submitFailure } = test
 </script>
 
 <template>
   <AppLayout v-if="step === 'start' || step === 'loading'" :nav="NAV" fill>
     <RiskProfileTestStart
-      :is-loading="step === 'loading'"
+      :is-loading="step === 'loading' || isRestoring"
       :error-message="startError"
       :has-account-result="hasAccountResult"
-      @start="test.start"
+      :needs-login-choice="needsLoginChoice"
+      @start="start"
+      @login="loginToContinue"
+      @continue-as-guest="continueAsGuest"
     />
   </AppLayout>
 

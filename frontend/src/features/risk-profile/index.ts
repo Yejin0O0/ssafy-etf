@@ -36,6 +36,7 @@ export {
   takeResultReached,
 } from './resultReached'
 export { useRiskProfileTest } from './composables/useRiskProfileTest'
+export { useLostLogin } from './composables/useLostLogin'
 export { default as RiskProfileTestStart } from './components/RiskProfileTestStart.vue'
 export { default as RiskProfileQuestionScreen } from './components/RiskProfileQuestionScreen.vue'
 export { default as RiskProfileQuestionStep } from './components/RiskProfileQuestionStep.vue'
