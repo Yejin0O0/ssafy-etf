@@ -9,7 +9,7 @@
 접근권한: "전체 사용자"
 기획범위: "MVP"
 _status: needs-triage
-_blocked_by: ["market_holiday 테이블·시드"]
+_blocked_by: ["etf-data/03"]
 ---
 
 # 기대 기준일·거래일 수에 휴장일 반영
@@ -30,3 +30,4 @@ _blocked_by: ["market_holiday 테이블·시드"]
 ## Comments
 
 - 2026-12-12: PR #176 리뷰(P2)에서 나왔다. 07은 평일 근사로 두고 이 초안에서 추적한다.
+- 선행: `etf-data/03-market-holiday-trading-day`(PR #174의 초안). 휴장일 시드와 거래일 판정이 그쪽에서 생기면 카드가 같은 판정을 쓴다.
