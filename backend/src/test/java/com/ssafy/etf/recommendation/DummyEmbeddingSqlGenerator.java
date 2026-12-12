@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.*;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
@@ -19,6 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.transaction.TestTransaction;
 
 import com.ssafy.etf.support.DbTest;
 
@@ -32,7 +35,8 @@ import com.ssafy.etf.support.DbTest;
  *   ./mvnw test -Dtest=DummyEmbeddingSqlGenerator -Dsurefire.failIfNoSpecifiedTests=false
  * </pre>
  *
- * 더미 스크립트를 테스트 트랜잭션 안에서 실행해 입력 텍스트를 만들고 롤백한다. GMS에는 지어낸 기초지수명과 구성종목명만 보낸다. 키는 파일·로그에 남기지 않는다.
+ * 더미 스크립트를 테스트 트랜잭션 안에서 실행해 입력 텍스트를 만들고, GMS를 부르기 전에 롤백한다(응답을 기다리는 동안 로컬 DB 행을 잠그지 않는다).
+ * 모든 응답을 받은 뒤 임시 파일에 써서 한 번에 바꾼다(중간에 멈춰도 이전 파일이 남는다). GMS에는 지어낸 기초지수명과 구성종목명만 보낸다. 키는 파일·로그에 남기지 않는다.
  */
 @DbTest
 @EnabledIfEnvironmentVariable(named = "DUMMY_EMBEDDING_GENERATE", matches = "true")
@@ -51,6 +55,8 @@ class DummyEmbeddingSqlGenerator {
 		DummyEmbeddingInputs.runScript(dataSource, DummyEmbeddingInputs.ETF_SCRIPT);
 		Map<String, String> texts = DummyEmbeddingInputs.texts(new JdbcTemplate(dataSource));
 		texts.keySet().removeAll(DummyEmbeddingInputs.WITHOUT_EMBEDDING);
+		TestTransaction.flagForRollback();
+		TestTransaction.end();
 		EtfEmbeddingProperties properties = Binder.get(environment)
 			.bindOrCreate("etf.embedding", EtfEmbeddingProperties.class);
 		// dummy 프로필은 기본 모델의 임베딩만 읽는다
@@ -62,10 +68,11 @@ class DummyEmbeddingSqlGenerator {
 			HexFormat.of().withUpperCase().formatHex(EtfEmbeddingVector.toBytes(client.embed(text))),
 			text.replace("'", "''").replace("\n", "\\n"), EtfEmbeddingText.hash(text), client.model(), CREATED_AT)));
 
-		Files.writeString(DummyEmbeddingInputs.EMBEDDING_SCRIPT,
-			header(texts.size()) + String.join(",\n       ", rows) + ";\n",
-			StandardCharsets.UTF_8);
 		assertThat(rows).isNotEmpty();
+		Path target = DummyEmbeddingInputs.EMBEDDING_SCRIPT.toAbsolutePath();
+		Path temp = Files.createTempFile(target.getParent(), "R__etf_embedding", ".tmp");
+		Files.writeString(temp, header(texts.size()) + String.join(",\n       ", rows) + ";\n", StandardCharsets.UTF_8);
+		Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
 	}
 
 	private static String header(int count) {
