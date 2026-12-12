@@ -30,4 +30,11 @@ public interface RiskProfileEventMapper {
 		LocalDateTime start,
 		@Param("end")
 		LocalDateTime end);
+
+	/** 시각이 {@code cutoff} 이하인 이벤트를 {@code limit}건까지 지운다 */
+	int deleteEventsBefore(
+		@Param("cutoff")
+		LocalDateTime cutoff,
+		@Param("limit")
+		int limit);
 }

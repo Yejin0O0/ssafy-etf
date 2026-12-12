@@ -1,6 +1,7 @@
 package com.ssafy.etf.riskprofile;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 
@@ -15,6 +16,10 @@ import com.ssafy.etf.global.exception.CommonErrorCode;
  */
 @Service
 public class RiskProfileEventService {
+
+	/** 보관 기간 (MVP-T11 보충). 지표는 이 기간 안에서 계산한다 */
+	static final Duration RETENTION = Duration.ofDays(90);
+	private static final int CLEANUP_BATCH_SIZE = 1000;
 
 	private final RiskProfileEventMapper riskProfileEventMapper;
 	private final RiskProfileEventWriteLimiter writeLimiter;
@@ -49,5 +54,23 @@ public class RiskProfileEventService {
 			throw new BusinessException(CommonErrorCode.INVALID_INPUT, "없는 종목코드입니다.");
 		}
 		riskProfileEventMapper.insert(event, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
+	}
+
+	/**
+	 * 하루 한 번 정리 (MVP-T11 보충). 기록한 지 90일이 지난 이벤트를 지운다. 응답 로그는 지우지 않는다(MVP-T10).
+	 */
+	public void cleanUpEvents() {
+		cleanUpEvents(CLEANUP_BATCH_SIZE);
+	}
+
+	/**
+	 * 한 트랜잭션으로 묶지 않고 {@code batchSize}건씩 나눠 지운다. DELETE 하나가 끝날 때마다 잠금이 풀려 그 사이 이벤트 기록이
+	 * 기다리지 않는다.
+	 */
+	void cleanUpEvents(int batchSize) {
+		LocalDateTime cutoff = LocalDateTime.ofInstant(clock.instant().minus(RETENTION), ZoneOffset.UTC);
+		while (riskProfileEventMapper.deleteEventsBefore(cutoff, batchSize) == batchSize) {
+			// 남은 만료 행이 있을 수 있다
+		}
 	}
 }

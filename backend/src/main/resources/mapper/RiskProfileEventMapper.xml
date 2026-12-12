@@ -26,4 +26,11 @@
 			AND created_at &gt;= #{start} AND created_at &lt; #{end}
 		GROUP BY event_type, entry_path, ref
 	</select>
+
+	<!-- 보관 기간이 지난 행 정리(MVP-T11 보충). idx_event_log_created로 범위만 읽는다 -->
+	<delete id="deleteEventsBefore">
+		DELETE FROM event_log
+		WHERE created_at &lt;= #{cutoff}
+		LIMIT #{limit}
+	</delete>
 </mapper>
