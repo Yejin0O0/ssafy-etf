@@ -4,6 +4,30 @@
  */
 
 export interface paths {
+    "/api/v1/auth/kakao/unlink-callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 카카오 연결 끊기 알림
+         * @description 카카오 개발자 콘솔의 연결 해제 웹훅 주소. 사용자가 카카오 쪽에서 우리 앱과의 연결을 끊으면 카카오 서버가 부른다. Authorization: KakaoAK <대표 어드민 키>가 맞으면 회원 탈퇴와 같이 지우고 카카오에 연결 끊기를 다시 요청하지 않는다. 카카오는 GET(쿼리)이나 POST(form)로 보낸다. 없는 회원번호(이미 탈퇴함, 같은 알림 반복)여도 200이다.
+         */
+        get: operations["unlinkCallback"];
+        put?: never;
+        /**
+         * 카카오 연결 끊기 알림
+         * @description 카카오 개발자 콘솔의 연결 해제 웹훅 주소. 사용자가 카카오 쪽에서 우리 앱과의 연결을 끊으면 카카오 서버가 부른다. Authorization: KakaoAK <대표 어드민 키>가 맞으면 회원 탈퇴와 같이 지우고 카카오에 연결 끊기를 다시 요청하지 않는다. 카카오는 GET(쿼리)이나 POST(form)로 보낸다. 없는 회원번호(이미 탈퇴함, 같은 알림 반복)여도 200이다.
+         */
+        post: operations["unlinkCallback_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/members/{memberId}/follow": {
         parameters: {
             query?: never;
@@ -583,6 +607,26 @@ export interface paths {
          * @description 상장 ETF를 q로 좁히고(MVP-S02) page/size로 나눈다(ADR 0013)
          */
         get: operations["listEtfs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/etf-recommendations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * AI 추천 카드 조회
+         * @description 추천 점수 상위 최대 3개(MVP-L03~L06). 인증 선택이다. 회원은 계정의 테스트 결과와 관심 ETF를 쓰고 비회원 입력은 무시한다. 비회원은 같은 탭의 테스트 결과 세 값을 보내고, 결과가 없으면 세 값을 모두 빼고 보낸다. 입력은 저장하지 않는다
+         */
+        get: operations["getAiRecommendationCard"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1209,6 +1253,50 @@ export interface components {
             baseDate: string | null;
             page: components["schemas"]["PageInfo"];
         };
+        AiRecommendationCardItem: {
+            ticker: string;
+            name: string;
+            /** @description 총보수(비율) */
+            totalFee: number;
+            /**
+             * Format: int32
+             * @description 위험 수준. 1이 가장 위험하다
+             */
+            riskLevel: number;
+            /**
+             * @description 자산 유형 코드
+             * @enum {string|null}
+             */
+            assetClass: "STOCK" | "BOND" | "COMMODITY" | "REAL_ESTATE" | "CURRENCY" | "MIXED" | "OTHER" | null;
+            /**
+             * @description 투자 지역 코드
+             * @enum {string|null}
+             */
+            region: "DOMESTIC" | "US" | "OTHER_OVERSEAS" | null;
+            /** @description 현금·파생을 뺀 상위 구성종목명. 최대 3개 */
+            topHoldings: string[];
+            /**
+             * Format: date
+             * @description 카드 데이터 기준일(가격 기준일과 ETFro 마지막 성공 수집일 중 오래된 날)
+             */
+            dataBaseDate: string;
+            missingReasons: {
+                [key: string]: "UNDISCLOSED" | "NOT_APPLICABLE" | "CHECKING";
+            };
+        };
+        AiRecommendationCardResponse: {
+            /** @description 추천 요소(테스트 결과, 임베딩이 있는 관심 ETF)가 하나라도 있는지 */
+            hasRecommendationFactor: boolean;
+            /** @description 투자 성향 테스트 결과를 반영했는지 */
+            hasRiskProfile: boolean;
+            /**
+             * @description 관심 ETF 반영 상태
+             * @enum {string}
+             */
+            interestEtfStatus: "NO_INTEREST_ETF" | "INTEREST_ETF_PENDING" | "REFLECTED";
+            /** @description 추천 점수 상위 최대 3개 */
+            items: components["schemas"]["AiRecommendationCardItem"][];
+        };
         NicknameAvailabilityResponse: {
             available?: boolean;
             /**
@@ -1269,6 +1357,66 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    unlinkCallback: {
+        parameters: {
+            query?: {
+                /** @description 카카오 회원번호 */
+                user_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 처리 완료(지울 회원이 없어도 200) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description UNAUTHORIZED(인증 헤더가 없거나 맞지 않음, 서버에 어드민 키 미설정) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    unlinkCallback_1: {
+        parameters: {
+            query?: {
+                /** @description 카카오 회원번호 */
+                user_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 처리 완료(지울 회원이 없어도 200) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description UNAUTHORIZED(인증 헤더가 없거나 맞지 않음, 서버에 어드민 키 미설정) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
     follow: {
         parameters: {
             query?: never;
@@ -2548,6 +2696,51 @@ export interface operations {
             };
             /** @description ETF_LIST_BASE_DATE_CHANGED(baseDate가 서버 기준일과 다름) */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    getAiRecommendationCard: {
+        parameters: {
+            query?: {
+                /** @description 비회원 테스트 결과의 유형 코드(예: S-M-I) */
+                profileType?: string;
+                /** @description 비회원 테스트 결과의 투자 기간 */
+                investmentPeriod?: string;
+                /** @description 비회원 테스트 결과의 관심 분야 */
+                interestTopic?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 조회 성공 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AiRecommendationCardResponse"];
+                };
+            };
+            /** @description INVALID_INPUT(비회원 입력이 일부만 있거나 허용되지 않은 값, 빈 문자열 포함) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID(토큰을 보냈을 때만) */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
