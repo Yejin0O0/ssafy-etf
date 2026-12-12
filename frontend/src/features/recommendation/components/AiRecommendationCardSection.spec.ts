@@ -28,7 +28,7 @@ const card = (
   ...overrides,
 })
 
-function render(response: AiRecommendationCardResponse) {
+function render(response: AiRecommendationCardResponse, q?: string) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: '/:p(.*)*', component: { template: '<div />' } }],
@@ -39,6 +39,7 @@ function render(response: AiRecommendationCardResponse) {
       isPending: false,
       isError: false,
       resultPath: '/test/result',
+      q,
     },
     global: { plugins: [router] },
   })
@@ -138,5 +139,60 @@ describe('AI 추천 카드 영역', () => {
   it("'관심 ETF를 반영했어요'만 있으면 눌러도 이동하지 않는다", () => {
     const wrapper = render(card({ hasRiskProfile: false, interestEtfStatus: 'REFLECTED' }))
     expect(wrapper.find('[data-reflection]').element.tagName).toBe('SPAN')
+  })
+
+  describe('검색 중 (MVP-L06·S02)', () => {
+    it("제목이 ''OO' 중 나에게 맞는 ETF'로 바뀐다", () => {
+      const wrapper = render(card(), 'KODEX 200')
+      expect(wrapper.find('h2').text()).toBe("'KODEX 200' 중 나에게 맞는 ETF")
+      expect(cards(wrapper)).toHaveLength(3)
+    })
+
+    it('검색 중이 아니면 제목은 AI 추천이다', () => {
+      expect(render(card()).find('h2').text()).toBe('AI 추천')
+    })
+
+    it('남은 후보가 1~2개면 그만큼만 보인다', () => {
+      expect(cards(render(card({ items: [etf('000001'), etf('000002')] }), 'KODEX'))).toHaveLength(
+        2,
+      )
+      expect(cards(render(card({ items: [etf('000001')] }), 'KODEX'))).toHaveLength(1)
+    })
+
+    it('남은 후보가 없으면 카드 자리에 아무것도 없다', () => {
+      expect(
+        render(card({ items: [] }), 'KODEX')
+          .find('section')
+          .exists(),
+      ).toBe(false)
+    })
+
+    it('추천 요소가 없으면 큰 테스트 안내 대신 검색어가 들어간 한 줄 테스트 문구를 보여 준다', () => {
+      const wrapper = render(
+        card({ hasRecommendationFactor: false, hasRiskProfile: false, items: [] }),
+        'KODEX',
+      )
+      const line = wrapper.find('[data-search-test-guide]')
+      expect(line.text()).toBe(
+        "투자 성향 테스트를 하면 'KODEX' 중 나에게 맞는 ETF를 골라 드려요 · 테스트하기",
+      )
+      expect(line.find('a').attributes('href')).toBe('/test')
+      expect(wrapper.find('[data-test-guide]').exists()).toBe(false)
+      expect(wrapper.find('h2').exists()).toBe(false)
+    })
+
+    it('추천 요소가 없고 관심 ETF가 반영 대기이면 한 줄 문구와 반영 대기 안내를 함께 보여 준다', () => {
+      const wrapper = render(
+        card({
+          hasRecommendationFactor: false,
+          hasRiskProfile: false,
+          interestEtfStatus: 'INTEREST_ETF_PENDING',
+          items: [],
+        }),
+        'KODEX',
+      )
+      expect(wrapper.find('[data-search-test-guide]').exists()).toBe(true)
+      expect(wrapper.find('[data-pending]').exists()).toBe(true)
+    })
   })
 })
