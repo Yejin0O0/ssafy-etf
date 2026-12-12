@@ -300,13 +300,21 @@ describe('결과 이미지 공유 (MVP-T07)', () => {
     expect(downloads).toEqual(['S-T-I.png'])
   })
 
-  it('공유창을 클릭 직후 열 수 있게 결과를 보여 줄 때 이미지를 미리 한 번 그려 둔다', async () => {
-    const share = vi.fn<(data: ShareData) => Promise<void>>().mockResolvedValue()
-    stubFileShare(share)
+  it('화면을 열기만 해서는 이미지를 그리지 않는다', async () => {
     vi.mocked(renderShareImage).mockClear()
     mountSection()
     await flushPromises()
 
+    expect(vi.mocked(renderShareImage)).not.toHaveBeenCalled()
+  })
+
+  it('누르기 시작하면(pointerdown) 미리 그려 두고, 같은 유형은 한 번만 그린다', async () => {
+    const share = vi.fn<(data: ShareData) => Promise<void>>().mockResolvedValue()
+    stubFileShare(share)
+    vi.mocked(renderShareImage).mockClear()
+    mountSection()
+
+    await wrapper.get('[data-testid="result-share-image"]').trigger('pointerdown')
     expect(vi.mocked(renderShareImage)).toHaveBeenCalledOnce()
 
     await clickImageShare()
@@ -314,6 +322,24 @@ describe('결과 이미지 공유 (MVP-T07)', () => {
 
     expect(vi.mocked(renderShareImage)).toHaveBeenCalledOnce()
     expect(share).toHaveBeenCalledTimes(2)
+  })
+
+  it('공유창이 열려 있는 동안 다시 눌러도 공유창을 또 열거나 저장하지 않는다', async () => {
+    let close!: () => void
+    const share = vi
+      .fn<(data: ShareData) => Promise<void>>()
+      .mockImplementationOnce(() => new Promise<void>((resolve) => (close = resolve)))
+    stubFileShare(share)
+    const downloads = spyDownload()
+    mountSection()
+
+    await clickImageShare()
+    await clickImageShare()
+    close()
+    await flushPromises()
+
+    expect(share).toHaveBeenCalledOnce()
+    expect(downloads).toEqual([])
   })
 
   it('공유창으로 보내도 이벤트를 남기지 않는다 (MVP-T11)', async () => {

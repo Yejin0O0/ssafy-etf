@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import { useToast } from '@/shared/composables/useToast'
@@ -87,8 +87,8 @@ function saveImage(file: File) {
   toast.show('이미지를 저장했어요. 인스타 스토리에 올려 보세요')
 }
 
-// 공유창은 클릭 직후(사용자 활성화 안)에 열어야 해서, 이미지는 결과를 보여 줄 때 미리 그려 둔다.
-// 실패하면 다음 클릭에서 다시 그린다
+// 공유창은 클릭 직후(사용자 활성화 안)에 열어야 해서, 버튼을 누르기 시작하거나(pointerdown) 포커스하면 미리 그려 둔다.
+// 같은 유형이면 한 번만 그리고, 실패하면 다음 클릭에서 다시 그린다
 let pendingImage: { profileType: string; file: Promise<File> } | null = null
 function prepareImage(): Promise<File> {
   const { profileType } = props.result
@@ -103,9 +103,24 @@ function prepareImage(): Promise<File> {
   }
   return pendingImage.file
 }
-onMounted(() => void prepareImage())
+function warmImage() {
+  void prepareImage()
+}
+
+// 공유창이 열려 있는 동안 다시 누르면 두 번째 share()가 실패해 저장으로 넘어가므로, 끝날 때까지 무시한다
+let sharing = false
 
 async function shareImage() {
+  if (sharing) return
+  sharing = true
+  try {
+    await shareOrSaveImage()
+  } finally {
+    sharing = false
+  }
+}
+
+async function shareOrSaveImage() {
   let file: File
   try {
     file = await prepareImage()
@@ -162,7 +177,12 @@ async function shareImage() {
         <BaseButton data-testid="result-copy-link" variant="secondary" @click="copyLink()"
           >링크 복사</BaseButton
         >
-        <BaseButton data-testid="result-share-image" variant="secondary" @click="shareImage"
+        <BaseButton
+          data-testid="result-share-image"
+          variant="secondary"
+          @pointerdown="warmImage"
+          @focus="warmImage"
+          @click="shareImage"
           >이미지 공유</BaseButton
         >
       </div>
@@ -178,6 +198,8 @@ async function shareImage() {
         type="button"
         aria-label="결과 이미지 공유"
         class="inline-flex h-13 items-center rounded-full border-2 border-brand-line bg-surface px-5 text-16 font-semibold text-ink shadow-pop hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-focus"
+        @pointerdown="warmImage"
+        @focus="warmImage"
         @click="shareImage"
       >
         이미지 공유

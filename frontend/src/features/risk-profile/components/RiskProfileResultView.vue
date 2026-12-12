@@ -72,8 +72,8 @@ const axesWithPicks = computed(() => axes.value.filter((axis) => Array.isArray(a
 </script>
 
 <template>
-  <div data-testid="result-page" class="flex flex-col pb-16">
-    <!-- 아래 여백(pb-16): 화면 고정 [공유하기]가 맨 끝 고지를 가리지 않게 한다 -->
+  <div data-testid="result-page" class="flex flex-col pb-24">
+    <!-- 아래 여백(pb-24): 화면 고정 [이미지 공유]·[공유하기] 줄(아래 16px + 높이 52px)이 맨 끝 고지를 가리지 않게 한다 -->
     <section
       aria-labelledby="result-type-name"
       class="mt-6 grid items-center gap-6 desktop:mt-10 desktop:grid-cols-2 desktop:gap-14"
