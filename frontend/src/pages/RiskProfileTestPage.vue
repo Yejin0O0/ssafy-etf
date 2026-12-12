@@ -57,13 +57,13 @@ async function showResult() {
           },
     )
     .catch((error: unknown) => error)
-  if (carrySubmission && (failure || router.currentRoute.value.path !== '/test/result')) {
-    takeMemberSubmission(receivedGeneration)
+  if (failure || router.currentRoute.value.path !== '/test/result') {
+    if (carrySubmission) takeMemberSubmission(receivedGeneration)
+    dropResultReached()
   }
   // 이동하지 못하면 로딩을 걷어 마지막 문항으로 돌아간다. 다시 보내면 같은 결과가 온다
   if (failure) {
     console.error(failure)
-    dropResultReached()
     received.value = null
   }
 }

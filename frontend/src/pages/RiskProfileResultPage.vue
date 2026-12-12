@@ -3,12 +3,12 @@ import { computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { authPagePath, useAuthStore } from '@/features/auth'
 import {
-  dropResultReached,
   isNoResult,
   pickResultSource,
   readGuestResult,
   reportResultReached,
   takeMemberSubmission,
+  takeResultReached,
   RiskProfileQuestionScreen,
   RiskProfileResultView,
   useMyRiskProfileResult,
@@ -94,8 +94,28 @@ const headerAccount = computed(() =>
 )
 
 // 테스트 화면에서 방금 넘어와 결과를 그렸을 때만 결과 도달을 남긴다 (MVP-T11 보충).
-// 제출 직후 결과(탭의 비회원 결과, 메모리의 회원 제출 응답)는 마운트 때 이미 그려진다
-onMounted(() => (shown.value ? reportResultReached() : dropResultReached()))
+// 계정 결과를 다시 읽는 동안에는 이 화면이 시도 ID를 보관한다. 화면을 나가면 함께 사라진다.
+let reachedAttempt = takeResultReached()
+const reachedPath = route.fullPath
+function reportWhenShown() {
+  if (!reachedAttempt) return
+  if (
+    hasNothing.value ||
+    route.fullPath !== reachedPath ||
+    auth.generation !== submissionGeneration
+  ) {
+    reachedAttempt = null
+    return
+  }
+  if (shown.value) {
+    reportResultReached(reachedAttempt)
+    reachedAttempt = null
+  }
+}
+onMounted(reportWhenShown)
+watch([shown, hasNothing, () => route.fullPath, () => auth.generation], reportWhenShown, {
+  flush: 'post',
+})
 </script>
 
 <template>

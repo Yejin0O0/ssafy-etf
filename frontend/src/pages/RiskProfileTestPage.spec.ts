@@ -79,7 +79,11 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-async function mountPage(resultPage: Component = Blank, startPath = '/test') {
+async function mountPage(
+  resultPage: Component = Blank,
+  startPath = '/test',
+  loading: Component = InstantLoading,
+) {
   router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -92,7 +96,7 @@ async function mountPage(resultPage: Component = Blank, startPath = '/test') {
   wrapper = mount(defineComponent({ render: () => h(RouterView) }), {
     global: {
       plugins: [router, [VueQueryPlugin, { queryClient: queries }]],
-      stubs: { RiskProfileSubmitLoading: InstantLoading },
+      stubs: { RiskProfileSubmitLoading: loading },
     },
   })
   await flushPromises()
@@ -684,6 +688,46 @@ describe('지표 이벤트 (MVP-T11)', () => {
     expect(recorded().filter((e) => e.eventType === 'result_reached')).toEqual([
       { eventType: 'result_reached', attemptId: bodies(post)[0]!.attemptId },
     ])
+  })
+
+  it('같은 계정의 로그인 세대가 바뀌면 계정 결과가 표시된 뒤에만 결과 도달을 남긴다', async () => {
+    const auth = useAuthStore()
+    auth.setAccessToken('test-access')
+    const saved = { ...MEMBER_RESULT, questionVersionChanged: false }
+    let respond!: (result: typeof saved) => void
+    const waiting = new Promise<typeof saved>((resolve) => (respond = resolve))
+    serveGets(() =>
+      router.currentRoute.value.path === '/test/result' ? waiting : Promise.resolve(saved),
+    )
+    const post = vi.spyOn(http, 'post').mockResolvedValue({ data: MEMBER_RESULT })
+    const loading = defineComponent({
+      props: { result: Object },
+      emits: ['done'],
+      template: '<button v-if="result" @click="$emit(\'done\')">결과로 이동</button>',
+    })
+    await mountPage(RiskProfileResultPage, '/test', loading)
+    await runTest()
+
+    auth.setAccessToken('test-access')
+    await buttonByText('결과로 이동')!.trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.fullPath).toBe('/test/result?view=account')
+    expect(wrapper.find('[data-testid="result-loading"]').exists()).toBe(true)
+    const reached = () => recorded().filter((event) => event.eventType === 'result_reached')
+    expect(reached()).toEqual([])
+
+    respond(saved)
+    await flushPromises()
+    expect(wrapper.get('[data-testid="result-type-name"]').text()).toBe('차곡차곡 수집가')
+    expect(reached()).toEqual([
+      { eventType: 'result_reached', attemptId: bodies(post)[0]!.attemptId },
+    ])
+
+    await router.push('/')
+    await router.push('/test/result?view=account')
+    await flushPromises()
+    expect(reached()).toHaveLength(1)
   })
 
   it('회원 결과로 가는 사이 로그아웃되어 결과 없이 시작 화면으로 돌아가면 결과 도달을 남기지 않는다', async () => {
