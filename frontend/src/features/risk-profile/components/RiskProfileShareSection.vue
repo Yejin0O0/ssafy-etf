@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import { useToast } from '@/shared/composables/useToast'
 import { recordRiskProfileEvent } from '../api/riskProfileEvents'
 import { findProfileTypeContent } from '../profileTypeContent'
+import { renderShareImage, shareImageFileName } from '../shareImage'
 import {
   buildSharedScreenPath,
   buildSharePath,
@@ -13,8 +14,7 @@ import {
 } from '../shareLink'
 import type { RiskProfileResult } from '../types'
 
-// 결과 링크 공유 (MVP-T08). 목업 결과 화면의 '결과 공유하기' 영역과 오른쪽 아래 고정 [공유하기]다.
-// 이미지 공유(MVP-T07)는 09에서 이 영역에 더한다
+// 결과 링크 공유 (MVP-T08)와 이미지 공유 (MVP-T07). 목업 결과 화면의 '결과 공유하기' 영역과 오른쪽 아래 화면 고정 자리다.
 // 회원의 계정 결과(MVP-T06)도 공유하므로 링크에 쓰는 세 값만 받는다
 const props = defineProps<{
   result: Pick<RiskProfileResult, 'profileType' | 'investmentPeriod' | 'interestTopic'>
@@ -73,6 +73,110 @@ async function shareLink() {
     await copyLink('공유창을 열 수 없어서 링크를 대신 복사했어요')
   }
 }
+
+// 결과 이미지 공유 (MVP-T07). 파일 공유를 지원하면 공유창(인스타 선택 가능), 아니면 저장하고 인스타 스토리를 안내한다.
+// 인스타 이미지 공유 경로는 링크가 없어 측정하지 않으므로 이벤트를 남기지 않는다 (MVP-T11)
+function saveImage(file: File) {
+  const url = URL.createObjectURL(file)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = file.name
+  link.click()
+  // 바로 해제하면 저장이 취소되는 브라우저가 있어 조금 뒤에 해제한다
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  toast.show(
+    '다운로드를 요청했어요. 파일이 보이면 인스타 스토리에 올려 보세요. 없으면 이미지 공유를 다시 눌러 주세요.',
+  )
+}
+
+// 먼저 그려 둔 파일은 다음 클릭의 사용자 활성화 안에서 바로 공유할 수 있다.
+let pendingImage: { profileType: string; file: Promise<File>; ready?: File } | null = null
+function prepareImage() {
+  const { profileType } = props.result
+  if (pendingImage?.profileType !== profileType) {
+    const file = renderShareImage(profileType, window.location.host).then(
+      (blob) => new File([blob], shareImageFileName(profileType), { type: 'image/png' }),
+    )
+    const image: NonNullable<typeof pendingImage> = { profileType, file }
+    void file.then(
+      (ready) => {
+        image.ready = ready
+      },
+      () => {
+        if (pendingImage === image) pendingImage = null
+      },
+    )
+    pendingImage = image
+  }
+  return pendingImage
+}
+function warmImage() {
+  prepareImage()
+}
+
+let sharing = false
+let preparingVersion: number | undefined
+let resultVersion = 0
+function invalidateImageShare() {
+  resultVersion += 1
+}
+watch(
+  () => [
+    props.result,
+    props.result.profileType,
+    props.result.investmentPeriod,
+    props.result.interestTopic,
+  ],
+  invalidateImageShare,
+  { flush: 'sync' },
+)
+onBeforeUnmount(invalidateImageShare)
+
+async function shareImage() {
+  const version = resultVersion
+  if (sharing || preparingVersion === version) return
+  const image = prepareImage()
+  let file = image.ready
+  const wasReady = file !== undefined
+  if (!file) {
+    preparingVersion = version
+    try {
+      file = await image.file
+    } catch (error) {
+      if (version !== resultVersion) return
+      console.error(error)
+      toast.show('이미지를 만들지 못했어요. 다시 해 주세요')
+      return
+    } finally {
+      if (preparingVersion === version) preparingVersion = undefined
+    }
+  }
+  if (version !== resultVersion) return
+  if (
+    typeof navigator.share !== 'function' ||
+    typeof navigator.canShare !== 'function' ||
+    !navigator.canShare({ files: [file] })
+  ) {
+    saveImage(file)
+    return
+  }
+  if (!wasReady) {
+    toast.show('이미지가 준비됐어요. 이미지 공유를 한 번 더 눌러 주세요.')
+    return
+  }
+
+  sharing = true
+  try {
+    await navigator.share({ files: [file] })
+  } catch (error) {
+    if (version !== resultVersion) return
+    if (error instanceof DOMException && error.name === 'AbortError') return
+    console.error(error)
+    saveImage(file)
+  } finally {
+    sharing = false
+  }
+}
 </script>
 
 <template>
@@ -108,28 +212,52 @@ async function shareLink() {
         <BaseButton data-testid="result-copy-link" variant="secondary" @click="copyLink()"
           >링크 복사</BaseButton
         >
+        <BaseButton
+          data-testid="result-share-image"
+          variant="secondary"
+          @pointerdown="warmImage"
+          @focus="warmImage"
+          @click="shareImage"
+          >이미지 공유</BaseButton
+        >
       </div>
     </div>
 
-    <!-- 화면 고정 공유 자리 (목업 오른쪽 아래 [공유하기]). 결과 화면에서만 그린다 -->
-    <button
-      data-testid="result-share"
-      type="button"
-      aria-label="결과 공유하기"
-      class="fixed right-4 bottom-4 z-10 inline-flex h-13 items-center gap-2 rounded-full bg-ink px-5.5 text-16 font-semibold text-white shadow-pop hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-focus desktop:right-7 desktop:bottom-7"
-      @click="shareLink"
+    <!-- 화면 고정 공유 자리 (목업 오른쪽 아래 [공유하기]). 결과 화면에서만 그린다.
+         이미지 공유(MVP-T07)도 화면 고정이라 [공유하기] 왼쪽에 둔다 -->
+    <div
+      class="fixed right-4 bottom-4 z-10 flex items-center gap-2 desktop:right-7 desktop:bottom-7"
     >
-      <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
-        <path
-          d="M10 13V3m-4 4 4-4 4 4M4 11v5h12v-5"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.8"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        />
-      </svg>
-      공유하기
-    </button>
+      <button
+        data-testid="result-share-image"
+        type="button"
+        aria-label="결과 이미지 공유"
+        class="inline-flex h-13 items-center rounded-full border-2 border-brand-line bg-surface px-5 text-16 font-semibold text-ink shadow-pop hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-focus"
+        @pointerdown="warmImage"
+        @focus="warmImage"
+        @click="shareImage"
+      >
+        이미지 공유
+      </button>
+      <button
+        data-testid="result-share"
+        type="button"
+        aria-label="결과 공유하기"
+        class="inline-flex h-13 items-center gap-2 rounded-full bg-ink px-5.5 text-16 font-semibold text-white shadow-pop hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-focus"
+        @click="shareLink"
+      >
+        <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
+          <path
+            d="M10 13V3m-4 4 4-4 4 4M4 11v5h12v-5"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+        공유하기
+      </button>
+    </div>
   </section>
 </template>
