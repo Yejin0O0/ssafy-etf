@@ -975,6 +975,36 @@ describe('시작 화면에서 로그인이 지워진 뒤 (#153)', () => {
     expect(readGuestResult()).toEqual(GUEST_RESULT)
   })
 
+  it('비회원 선택 후 문항 버전 변경으로 다시 시작해도 탭에만 저장한다', async () => {
+    const auth = await mountWithLostLogin()
+    vi.spyOn(auth, 'refresh').mockRejectedValue(new ApiError(401, 'AUTH_REFRESH_INVALID', []))
+    const post = vi
+      .spyOn(http, 'post')
+      .mockRejectedValueOnce(new ApiError(409, 'RISK_PROFILE_QUESTION_VERSION_CHANGED', []))
+      .mockResolvedValue({ data: GUEST_RESULT })
+
+    await clickStart()
+    await buttonByText('비회원으로 계속')!.trigger('click')
+    await flushPromises()
+    await answerFirst(ORDER.length)
+    await submit()
+    await buttonByText('다시 하기')!.trigger('click')
+    await flushPromises()
+    await clickStart()
+
+    auth.setAccessToken('restored-access')
+    await flushPromises()
+    await answerFirst(ORDER.length)
+    await submit()
+
+    expect(post).toHaveBeenCalledTimes(2)
+    const [first, second] = bodies(post)
+    expect(second!.attemptId).not.toBe(first!.attemptId)
+    expect(post.mock.calls[1]![2]).toMatchObject({ authIndependent: true, skipAuthRefresh: true })
+    expect(router.currentRoute.value.fullPath).toBe('/test/result')
+    expect(readGuestResult()).toEqual(GUEST_RESULT)
+  })
+
   it('[비회원으로 계속]을 고른 시도는 다시 보내기도 비회원으로 저장한다', async () => {
     const auth = await mountWithLostLogin()
     vi.spyOn(auth, 'refresh').mockRejectedValue(new ApiError(401, 'AUTH_REFRESH_INVALID', []))

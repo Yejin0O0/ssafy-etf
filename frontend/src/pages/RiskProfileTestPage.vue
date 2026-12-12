@@ -113,7 +113,7 @@ async function start() {
       isRestoring.value = false
     }
   }
-  test.start()
+  test.start({ asGuest: continuesAsGuest.value })
 }
 
 function loginToContinue() {
