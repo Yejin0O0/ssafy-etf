@@ -9,6 +9,14 @@ import { fetchAiRecommendationCard } from './recommendationApi'
 import { recommendationKeys } from './recommendationKeys'
 import type { AiRecommendationCardResponse } from '../types'
 
+/** 기록 식별자(symbol)는 조회 키에 넣을 수 없어 번호로 바꾼다. 같은 기록은 화면을 다시 만들어도 같은 번호다 */
+const entryIds = new Map<symbol, number>()
+function entryId(entryKey: symbol | undefined): number {
+  if (!entryKey) return 0
+  if (!entryIds.has(entryKey)) entryIds.set(entryKey, entryIds.size + 1)
+  return entryIds.get(entryKey)!
+}
+
 /** 받은 카드와 요청할 때의 로그인 상태 */
 type FetchedCard = { card: AiRecommendationCardResponse; isLoggedIn: boolean }
 
@@ -42,34 +50,41 @@ export function useAiRecommendationCard({
   const pagePath = route.path
 
   const searchOf = () => toValue(q) || undefined
-  // 이 화면에 있는 동안의 검색어. 다른 화면으로 떠나며 검색어가 사라진 것은 검색 해제가 아니므로 따라가지 않는다
+  // 이 화면에 있는 동안의 검색어와 카드를 받은 기록. 다른 화면으로 떠나며 주소가 바뀐 것은 검색 해제가 아니므로 따라가지 않는다
   const search = shallowRef(searchOf())
-  const queryKey = computed(() => recommendationKeys.aiCard(search.value))
+  const entry = shallowRef(toValue(historyEntryKey))
+  // 카드는 기록마다 따로 남긴다. 같은 검색어로 다시 검색해도 이전 기록의 카드를 지우지 않아 뒤로가기로 그대로 복원한다
+  const queryKey = computed(() => recommendationKeys.aiCard(search.value, entryId(entry.value)))
 
   // 그 기록에서 지금과 같은 로그인 상태로 받은 카드가 아니면 버리고 새로 받는다.
   // 같은 세대로 로그인이 복원되면(다른 탭 알림 뒤 재발급) 화면 밖의 카드는 인증 동기화가 다시 부르지 않으므로 여기서 거른다
-  function keepOnlyIfSameEntry(key: readonly unknown[], restoring: boolean) {
-    const entryKey = toValue(historyEntryKey)
-    const cachedEntryKey = queryClient.getQueryCache().find({ queryKey: key, exact: true })
-      ?.meta?.historyEntryKey
-    const isSameEntry = !!entryKey && cachedEntryKey === entryKey
+  function keepOnlyIfRestored(
+    key: readonly unknown[],
+    entryKey: symbol | undefined,
+    restoring: boolean,
+  ) {
     const cached = queryClient.getQueryData<FetchedCard>(key)
-    if (!(restoring && isSameEntry && cached?.isLoggedIn === auth.isLoggedIn)) {
+    if (!(restoring && entryKey && cached?.isLoggedIn === auth.isLoggedIn)) {
       queryClient.removeQueries({ queryKey: key, exact: true })
     }
   }
-  keepOnlyIfSameEntry(queryKey.value, restore)
-  // 카드를 받은 기록
-  const historyKey = shallowRef(toValue(historyEntryKey))
-  // 검색 실행·해제는 같은 화면에서 새 기록을 쌓는 추천 갱신이다. 기록 사이의 뒤로·앞으로가기만 그 기록의 카드를 쓴다.
-  // 기록 식별자가 아니라 검색어를 지켜본다. 상세로 떠날 때도 주소가 먼저 바뀌어 식별자가 바뀌기 때문이다.
-  // 쿼리가 새 검색어로 옮겨 가기 전에 지워야 해서 sync로 두고, 검색어는 마지막에 바꾼다
+  keepOnlyIfRestored(queryKey.value, entry.value, restore)
+  // 검색 실행·해제는 같은 화면에서 새 기록을 쌓는 추천 갱신이다. 같은 검색어로 다시 검색해도(정렬을 바꾼 뒤) 새 기록이다.
+  // 기록 사이의 뒤로·앞으로가기만 그 기록의 카드를 쓴다. 정렬 변경(replace)은 같은 기록이라 카드를 그대로 둔다.
+  // 해시만 바뀐 이동은 추천 갱신이 아니므로 해시를 뺀 주소가 바뀔 때만 본다.
+  // 쿼리가 새 키로 옮겨 가기 전에 지워야 해서 sync로 두고, 검색어와 기록은 마지막에 바꾼다
   watch(
-    searchOf,
-    (next) => {
-      if (route.path !== pagePath) return
-      keepOnlyIfSameEntry(recommendationKeys.aiCard(next), isRestoring?.() ?? false)
-      historyKey.value = toValue(historyEntryKey)
+    () => route.fullPath.replace(/#.*$/, ''),
+    () => {
+      const nextEntry = toValue(historyEntryKey)
+      if (route.path !== pagePath || nextEntry === entry.value) return
+      const next = searchOf()
+      keepOnlyIfRestored(
+        recommendationKeys.aiCard(next, entryId(nextEntry)),
+        nextEntry,
+        isRestoring?.() ?? false,
+      )
+      entry.value = nextEntry
       search.value = next
     },
     { flush: 'sync' },
@@ -77,7 +92,6 @@ export function useAiRecommendationCard({
 
   const query = useQuery({
     queryKey,
-    meta: computed(() => ({ historyEntryKey: historyKey.value })),
     // 응답에 요청할 때의 로그인 상태를 함께 남긴다. 나중에 로그인 상태가 바뀌어도 이 값은 바뀌지 않는다
     queryFn: async ({ queryKey: [, , keyword], signal }): Promise<FetchedCard> => {
       const searchInput = keyword ? { q: keyword } : {}
