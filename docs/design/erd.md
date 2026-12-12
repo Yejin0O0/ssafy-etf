@@ -32,12 +32,12 @@ erDiagram
     etf ||--o{ etf_rating : ""
     etf ||--o{ etf_rating_demo : ""
     etf |o--o{ post : "ETF 태그"
-    etf ||--o{ etf_price_daily : ""
+    etf ||--o{ etf_price_daily : "FK 없음"
     etf ||--o| etf_current_price : ""
     etf ||--o| etf_fee : ""
     etf ||--o{ etf_fee_change : ""
     etf ||--o{ etf_holding : ""
-    etf ||--o{ etf_holding_top10_snapshot : ""
+    etf ||--o{ etf_holding_top10_snapshot : "FK 없음"
     etf ||--o{ etf_distribution : ""
     etf ||--o| etf_risk_level : ""
     etf ||--o| etf_embedding : ""
@@ -151,7 +151,7 @@ erDiagram
 | `etf_risk_level` | `ticker`(PK), `risk_level`(1~6, NULL 허용), `volatility`, `calc_base_date`, `method`(표준/대체 기준), `weeks_used`, `missing_reason`(NULL 허용) | 수집이 끝난 뒤 계산해 덮어쓴다. 계산할 수 없으면 `risk_level`이 `null`이고 사유를 둔다([risk-level.md](risk-level.md)). 계산 작업이 실패하면 이전 값을 유지한다 |
 | `etf_embedding` | `ticker`(PK), `vector`(BLOB), `input_text`, `text_hash`, `model`, `created_at` | [ADR 0024](../adr/0024-embedding-mysql-in-memory-gms.md). 갱신에 실패하면 마지막 성공 벡터와 그때의 해시·모델·생성 시각을 유지한다. 상장폐지 뒤 재생성할 수 있게 `input_text`를 보존한다. 실패·생성 불가는 `batch_failed_item`에 남긴다 |
 
-- `etf`를 뺀 공개 테이블은 `ticker`로 `etf`를 가리킨다(FK, 삭제 동작 없음. `etf` 행은 지우지 않는다).
+- `etf`를 뺀 공개 테이블은 `ticker`로 `etf`를 가리킨다(FK, 삭제 동작 없음. `etf` 행은 지우지 않는다). 기준일별로 쌓는 `etf_price_daily`·`etf_holding_top10_snapshot`은 예외로 FK를 두지 않는다. 공개 전 신규 상장 종목의 행을 써야 하기 때문이다([ADR 0030](../adr/0030-published-data-split-hybrid.md) 2026-12-12 개정). 지금 V5에는 FK가 있고 `etf-data/04` 작업에서 없앤다.
 - 분류·상태 칼럼에 넣는 코드 값은 아래와 같다. `null`은 미확인이다. 코드의 enum 이름도 같게 둔다.
 
   | 칼럼 | 코드 값 |

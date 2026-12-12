@@ -28,6 +28,7 @@
 - **데이터**: `backend/dummy-data/`에 repeatable 마이그레이션(`R__*.sql`)으로 둔다. dummy 프로필의 `spring.flyway.locations`만 이 폴더를 더한다. 스키마는 운영과 같은 `db/migration`을 쓴다. 다시 적용돼도 안전하게 `INSERT ... ON DUPLICATE KEY UPDATE`로 쓴다.
 - **패키지**: `dummy-data/`는 `src/main/resources` 밖에 두어 jar와 Docker 이미지에 들어가지 않는다.
 - **코드**: 운영 코드(`src/main/java`)는 더미를 알지 않는다. 배치 같은 동작은 프로필 이름이 아니라 설정값(`etf.batch.enabled`)으로 켜고 끈다.
+- **유지**: 화면이나 API가 새 ETF 값을 읽게 되면 같은 PR에서 `dummy-data/`에도 그 값을 채운다. 배치가 만드는 값(위험 수준, 임베딩, 현재 시세, `publish_state` 등)도 더미 데이터가 직접 넣는다. `dummy` 프로필은 배치를 끄므로, 더미 데이터가 비어 있으면 더미 DB에서 그 화면을 확인할 수 없고 스크린샷도 찍을 수 없다.
 - 손으로 지어 쓴 더미 데이터 SQL은 [ADR 0029](0029-no-db-dump-restore.md)가 금지한 DB 덤프 복원이 아니다. 실제 데이터를 뜬 상태가 아니고, 실제 KRX·ETFro 값과 실제 종목명·종목코드를 담지 않으며, 리뷰를 거쳐 Git에서 관리한다.
 
 ## 검토한 선택지
@@ -54,3 +55,4 @@
 
 - 2026-12-08: 작성
 - 2026-12-12: 더미 DB와 `dummy` 프로필을 한 묶음으로 정리하고 목적(화면 선행 개발, 가짜 데이터만, 스크린샷)을 적었다. 이전: 배치가 생기면 `dummy` 프로필과 `dummy-data/`를 없앨지 정한다
+- 2026-12-12: 더미 데이터 유지 규칙을 더했다(새 ETF 값을 읽는 화면·API와 같은 PR에서 더미 데이터를 채운다)
