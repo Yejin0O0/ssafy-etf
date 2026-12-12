@@ -6,3 +6,8 @@ export type AiRecommendationCardItem = components['schemas']['AiRecommendationCa
 export type GuestCardInput = NonNullable<
   operations['getAiRecommendationCard']['parameters']['query']
 >
+export type TestResultEtfCandidatesResponse =
+  components['schemas']['TestResultEtfCandidatesResponse']
+/** 결과 페이지 후보 요청에 싣는 화면 결과의 세 값 (MVP-T05) */
+export type TestResultCandidatesInput =
+  operations['getTestResultEtfCandidates']['parameters']['query']
