@@ -85,7 +85,7 @@ describe('유형별 ETF 성격 안내', () => {
   })
 })
 
-// 공유 링크 미리보기(OG)는 BE 리소스의 유형 이름을 쓴다. 한쪽만 고치면 미리보기와 화면 이름이 달라진다
+// 공유 링크 미리보기(OG)는 BE 리소스의 유형 이름·한마디를 쓴다. 한쪽만 고치면 미리보기와 화면 이름이 달라진다
 describe('BE 유형 이름 리소스', () => {
   it('BE profile-types.json의 유형 코드와 이름이 이 콘텐츠와 같다', () => {
     // 테스트는 frontend 폴더에서 돈다
@@ -100,6 +100,20 @@ describe('BE 유형 이름 리소스', () => {
     expect(Object.keys(types)).toHaveLength(8)
     for (const [code, { name }] of Object.entries(types)) {
       expect(findProfileTypeContent(code)?.name).toBe(name)
+    }
+  })
+
+  it('BE profile-types.json의 한마디가 이 콘텐츠와 같다 (공유 링크 미리보기 OG 설명)', () => {
+    const file = resolve(
+      process.cwd(),
+      '../backend/src/main/resources/riskprofile/profile-types.json',
+    )
+    const { types } = JSON.parse(readFileSync(file, 'utf-8')) as {
+      types: Record<string, { tagline: string | null }>
+    }
+
+    for (const [code, { tagline }] of Object.entries(types)) {
+      expect(tagline).toBe(findProfileTypeContent(code)?.tagline)
     }
   })
 })
