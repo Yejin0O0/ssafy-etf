@@ -95,7 +95,7 @@ erDiagram
 | 테이블 | 칼럼 | 제약 |
 | --- | --- | --- |
 | `risk_profile_response_log` | `id`, `attempt_id`, `member_id`(FK → member, NULL 허용), `result_id`(NULL 허용), `answers`, `profile_type`, `investment_period`, `interest_topic`, `risk_limit`, `question_version`, `entry_path`(홈/공유), `channel`(유입 채널), `created_at` | 완료한 시도마다 1건(MVP-T10). `attempt_id` UNIQUE로 같은 시도의 재전송은 새 행을 만들지 않고, 이 행에 저장한 첫 채점 값(유형·투자 기간·관심 분야·위험 한도)과 `result_id`(비회원 임시 결과의 ID, 회원이면 비움)를 그대로 돌려준다(MVP-T04 보충). 그사이 문항이 바뀌어도 다시 채점하지 않는다. `result_id`는 FK로 잇지 않는다(임시 결과는 24시간 뒤 지워진다). 비회원은 `member_id`가 비어 있다. 탈퇴하면 `member_id`만 비운다(`ON DELETE SET NULL`). 프로젝트 기간 동안 지우지 않는다 |
-| `event_log` | `id`, `event_type`, `attempt_id`(NULL 허용), `entry_path`(NULL 허용), `ref`(`share`/`copy`, NULL 허용), `share_channel`(NULL 허용), `etf_ticker`(NULL 허용), `created_at` | 테스트 시작, 결과 도달, 공유 클릭, 공유 화면 조회, ETF 후보 클릭(MVP-T11). UNIQUE(`attempt_id`, `event_type`)로 시작·결과 도달을 시도마다 한 번만 남긴다. `attempt_id`는 시작·결과 도달에만 채운다. 공유 클릭·공유 화면 조회·ETF 후보 클릭은 한 시도에서 여러 번 생길 수 있어 비워 두고, 그래서 이 제약에 걸리지 않는다. 회원 ID를 두지 않는다(사람 단위로 묶지 않고 공유자를 추적하지 않음). 프로젝트 기간 동안 지우지 않는다 |
+| `event_log` | `id`, `event_type`, `attempt_id`(NULL 허용), `entry_path`(NULL 허용), `ref`(`share`/`copy`, NULL 허용), `share_channel`(NULL 허용), `etf_ticker`(NULL 허용), `created_at` | 테스트 시작, 결과 도달, 공유 클릭, 공유 화면 조회, ETF 후보 클릭(MVP-T11). UNIQUE(`attempt_id`, `event_type`)로 시작·결과 도달을 시도마다 한 번만 남긴다. `attempt_id`는 시작·결과 도달에만 채운다. 공유 클릭·공유 화면 조회·ETF 후보 클릭은 한 시도에서 여러 번 생길 수 있어 비워 두고, 그래서 이 제약에 걸리지 않는다. 회원 ID를 두지 않는다(사람 단위로 묶지 않고 공유자를 추적하지 않음). 쓰기 한도를 넘은 요청은 행을 만들지 않는다. 하루 한 번 정리한다: `created_at`에서 90일이 지난 행을 지운다(MVP-T11 보충) |
 
 ## 4. 관심 ETF (확정)
 
