@@ -47,7 +47,8 @@ class ShareLinkPageTest {
 
 		String html = new ShareLinkPage(types, "http://x/\"><script>").render("S-M-I", null, null, null);
 
-		assertThat(html).doesNotContain("<b>").doesNotContain("<i>").doesNotContain("<script>").doesNotContain("\"&수집가");
+		assertThat(html).doesNotContain("<b>").doesNotContain("<i>").doesNotContain("<script>")
+			.doesNotContain("\"&수집가");
 		assertThat(html).contains("&lt;b&gt;&quot;&amp;수집가");
 	}
 
@@ -85,6 +86,7 @@ class ShareLinkPageTest {
 
 		assertThat(page.render("S-M-G", null, null, null))
 			.contains("<meta property=\"og:description\" content=\"느린 완성가의 투자 스타일을 확인해 보세요.\">");
-		assertThat(page.render("S-M-I", null, null, null)).contains("<meta property=\"og:description\" content=\"차곡차곡 수집가의 투자 스타일을 확인해 보세요.\">");
+		assertThat(page.render("S-M-I", null, null, null))
+			.contains("<meta property=\"og:description\" content=\"차곡차곡 수집가의 투자 스타일을 확인해 보세요.\">");
 	}
 }
