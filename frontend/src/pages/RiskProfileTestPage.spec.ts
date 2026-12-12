@@ -835,6 +835,22 @@ describe('시작 화면에서 로그인이 지워진 뒤 (#153)', () => {
     expect(wrapper.find('[data-testid="question-text"]').exists()).toBe(false)
   })
 
+  it('복원 중 홈으로 떠나면 성공한 뒤에도 시작 이벤트를 보내지 않는다', async () => {
+    const auth = await mountWithLostLogin('/test?entry=share&ref=copy')
+    let finishRefresh!: (token: string) => void
+    vi.spyOn(auth, 'refresh').mockImplementation(
+      () => new Promise<string>((resolve) => (finishRefresh = resolve)),
+    )
+    await clickStart()
+    await router.push('/')
+    auth.setAccessToken('restored-access')
+    finishRefresh('restored-access')
+    await flushPromises()
+
+    expect(router.currentRoute.value.path).toBe('/')
+    expect(recorded()).toEqual([])
+  })
+
   it('복원에 성공하면 회원으로 제출되고 계정 결과 화면으로 간다', async () => {
     const auth = await mountWithLostLogin()
     vi.spyOn(auth, 'refresh').mockImplementation(async () => {
@@ -875,6 +891,7 @@ describe('시작 화면에서 로그인이 지워진 뒤 (#153)', () => {
 
     expect(loginChoice().text()).toContain('로그인 후 진행')
     expect(loginChoice().text()).toContain('비회원으로 계속')
+    expect(buttonByText('시작하기')).toBeUndefined()
     expect(wrapper.find('[data-testid="question-text"]').exists()).toBe(false)
     expect(recorded()).toEqual([])
     expect(post).not.toHaveBeenCalled()

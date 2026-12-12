@@ -71,7 +71,12 @@ const AXES = Object.values(AXIS_LABELS)
         </div>
       </div>
       <div class="mt-9 flex flex-wrap gap-3">
-        <BaseButton size="lg" :disabled="isLoading || needsLoginChoice" @click="$emit('start')">
+        <BaseButton
+          v-if="!needsLoginChoice"
+          size="lg"
+          :disabled="isLoading"
+          @click="$emit('start')"
+        >
           {{ isLoading ? '불러오는 중…' : '시작하기 →' }}
         </BaseButton>
         <BaseButton

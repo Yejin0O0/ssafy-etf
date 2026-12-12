@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { authPagePath, useAuthStore } from '@/features/auth'
 import { ApiError, isRequestCanceled, NetworkError } from '@/shared/api'
@@ -88,13 +88,21 @@ watch(
   },
 )
 
+let hasUnmounted = false
+onBeforeUnmount(() => {
+  hasUnmounted = true
+})
+
 async function start() {
   if (isRestoring.value) return
   if (lostLogin.value && !continuesAsGuest.value) {
+    const startPath = route.fullPath
     isRestoring.value = true
     try {
       await auth.refresh()
+      if (hasUnmounted || route.fullPath !== startPath) return
     } catch (error) {
+      if (hasUnmounted || route.fullPath !== startPath) return
       // 그 사이 로그인·로그아웃으로 복원이 취소됐으면 바뀐 로그인 상태를 따르고, 다시 누르게 둔다
       if (isRequestCanceled(error) || auth.isLoggedIn) return
       // 로그인 끝남(401)·통신 오류는 예상한 실패다. 그 밖의 오류만 남기고 둘 다 고를 수 있게 안내한다
