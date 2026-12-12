@@ -19,8 +19,8 @@ public interface RiskProfileEventMapper {
 		@Param("createdAt")
 		LocalDateTime createdAt);
 
-	/** 시도를 제출한 시각(응답 로그의 {@code created_at}, UTC). 제출하지 않은 시도면 null */
-	LocalDateTime findSubmittedAt(String attemptId);
+	/** 제출한 시도인지. 응답 로그에 그 시도 ID가 있는지 본다 */
+	boolean existsResponseLog(String attemptId);
 
 	boolean existsEtf(String etfTicker);
 
@@ -31,8 +31,8 @@ public interface RiskProfileEventMapper {
 		@Param("end")
 		LocalDateTime end);
 
-	/** 시각이 {@code cutoff} 이하인 이벤트를 {@code limit}건까지 지운다 */
-	int deleteEventsBefore(
+	/** 시각이 {@code cutoff} 이하인 시도 ID 없는 이벤트를 {@code limit}건까지 지운다 */
+	int deleteRepeatableEventsBefore(
 		@Param("cutoff")
 		LocalDateTime cutoff,
 		@Param("limit")

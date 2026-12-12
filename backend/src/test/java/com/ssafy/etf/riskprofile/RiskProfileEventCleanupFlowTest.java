@@ -20,8 +20,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-import com.ssafy.etf.global.exception.BusinessException;
-import com.ssafy.etf.global.exception.CommonErrorCode;
 import com.ssafy.etf.support.DbTest;
 import com.ssafy.etf.support.MutableClock;
 
@@ -107,39 +105,64 @@ class RiskProfileEventCleanupFlowTest {
 	}
 
 	@Test
-	@DisplayName("정리된 시도의 시작·결과 도달을 다시 보내면 INVALID_INPUT이고 현재 기간 집계가 바뀌지 않는다")
-	void resendOfCleanedAttemptDoesNotChangeMetrics() {
-		Instant submittedAt = NOW.minus(RETENTION).minusSeconds(1);
+	@DisplayName("시도 ID가 있는 시작·결과 도달은 90일이 지나도 지우지 않는다")
+	void keepsAttemptEventsAfter90Days() {
+		Instant startedAt = NOW.minus(RETENTION).minus(Duration.ofDays(1));
+		insertAttemptEvent("test_start", ATTEMPT_ID, startedAt);
+		insertAttemptEvent("result_reached", ATTEMPT_ID, startedAt.plus(Duration.ofMinutes(2)));
+
+		riskProfileEventService.cleanUpEvents();
+
+		assertThat(ids()).hasSize(2);
+	}
+
+	@Test
+	@DisplayName("시작 뒤 90일이 지나 정리한 시도의 시작·결과 도달을 다시 보내도 새로 남지 않고 현재 기간 집계가 같다(시작과 제출 시각이 달라도)")
+	void resendAfterCleanUpDoesNotChangeMetrics() {
+		Instant startedAt = NOW.minus(RETENTION).minus(Duration.ofMinutes(1));
+		Instant submittedAt = startedAt.plus(Duration.ofMinutes(2));
+		insertAttemptEvent("test_start", ATTEMPT_ID, startedAt);
 		insertResponseLog(ATTEMPT_ID, submittedAt);
-		jdbc.update("INSERT INTO event_log (event_type, attempt_id, entry_path, created_at) "
-			+ "VALUES ('test_start', ?, 'home', ?)", ATTEMPT_ID, utc(submittedAt));
-		jdbc.update("INSERT INTO event_log (event_type, attempt_id, created_at) VALUES ('result_reached', ?, ?)",
-			ATTEMPT_ID, utc(submittedAt));
+		insertAttemptEvent("result_reached", ATTEMPT_ID, submittedAt);
 		riskProfileEventService.cleanUpEvents();
 		LocalDate today = LocalDate.of(2026, 12, 10);
 		RiskProfileMetricsResponse before = riskProfileMetricsService.calculate(today.minusDays(60), today);
 
-		assertInvalidInput(RiskProfileEvent.resultReached(ATTEMPT_ID));
-		assertInvalidInput(RiskProfileEvent.testStart(ATTEMPT_ID, "home", null));
+		riskProfileEventService.record(RiskProfileEvent.testStart(ATTEMPT_ID, "share", "share"), IP);
+		riskProfileEventService.record(RiskProfileEvent.resultReached(ATTEMPT_ID), IP);
 
-		assertThat(ids()).isEmpty();
+		assertThat(ids()).hasSize(2);
 		assertThat(riskProfileMetricsService.calculate(today.minusDays(60), today)).isEqualTo(before);
 	}
 
 	@Test
-	@DisplayName("제출한 지 90일이 안 된 시도의 결과 도달은 남는다")
-	void resultReachedWithinRetentionIsStored() {
-		insertResponseLog(ATTEMPT_ID, NOW.minus(RETENTION).plusSeconds(1));
+	@DisplayName("제출 없이 이탈한 시도의 시작은 90일이 지나 정리한 뒤 다시 보내도 새로 남지 않는다")
+	void resendOfAbandonedAttemptAfterCleanUpIsIgnored() {
+		Instant startedAt = NOW.minus(RETENTION).minus(Duration.ofDays(1));
+		insertAttemptEvent("test_start", ATTEMPT_ID, startedAt);
+		riskProfileEventService.cleanUpEvents();
 
-		riskProfileEventService.record(RiskProfileEvent.resultReached(ATTEMPT_ID), IP);
+		riskProfileEventService.record(RiskProfileEvent.testStart(ATTEMPT_ID, "home", null), IP);
 
-		assertThat(ids()).hasSize(1);
+		assertThat(jdbc.queryForList("SELECT created_at FROM event_log", LocalDateTime.class))
+			.containsExactly(utc(startedAt));
 	}
 
-	private void assertInvalidInput(RiskProfileEvent event) {
-		assertThatThrownBy(() -> riskProfileEventService.record(event, IP))
-			.isInstanceOfSatisfying(BusinessException.class,
-				ex -> assertThat(ex.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT));
+	@Test
+	@DisplayName("정리 뒤에도 새 시도의 첫 시작은 남는다")
+	void newAttemptStartIsStoredAfterCleanUp() {
+		insertAttemptEvent("test_start", ATTEMPT_ID, NOW.minus(RETENTION).minus(Duration.ofDays(1)));
+		riskProfileEventService.cleanUpEvents();
+
+		riskProfileEventService.record(
+			RiskProfileEvent.testStart("7a2d3b5f-9c8e-4d4b-8f3a-2b3c4d5e6f7a", "home", null), IP);
+
+		assertThat(ids()).hasSize(2);
+	}
+
+	private void insertAttemptEvent(String eventType, String attemptId, Instant createdAt) {
+		jdbc.update("INSERT INTO event_log (event_type, attempt_id, entry_path, created_at) VALUES (?, ?, ?, ?)",
+			eventType, attemptId, "test_start".equals(eventType) ? "home" : null, utc(createdAt));
 	}
 
 	private void insertResponseLog(String attemptId, Instant createdAt) {

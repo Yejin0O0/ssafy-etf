@@ -10,8 +10,8 @@
 		ON DUPLICATE KEY UPDATE id = id
 	</insert>
 
-	<select id="findSubmittedAt" resultType="java.time.LocalDateTime">
-		SELECT created_at FROM risk_profile_response_log WHERE attempt_id = #{attemptId}
+	<select id="existsResponseLog" resultType="boolean">
+		SELECT EXISTS (SELECT 1 FROM risk_profile_response_log WHERE attempt_id = #{attemptId})
 	</select>
 
 	<select id="existsEtf" resultType="boolean">
@@ -27,10 +27,11 @@
 		GROUP BY event_type, entry_path, ref
 	</select>
 
-	<!-- 보관 기간이 지난 행 정리(MVP-T11 보충). idx_event_log_created로 범위만 읽는다 -->
-	<delete id="deleteEventsBefore">
+	<!-- 보관 기간이 지난 행 정리(MVP-T11 보충). idx_event_log_created로 범위만 읽는다.
+		시작·결과 도달(attempt_id 있음)은 UNIQUE로 재전송을 막아야 해 지우지 않는다 -->
+	<delete id="deleteRepeatableEventsBefore">
 		DELETE FROM event_log
-		WHERE created_at &lt;= #{cutoff}
+		WHERE attempt_id IS NULL AND created_at &lt;= #{cutoff}
 		LIMIT #{limit}
 	</delete>
 </mapper>
