@@ -23,6 +23,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 import com.ssafy.etf.global.exception.BusinessException;
 import com.ssafy.etf.global.exception.ErrorCode;
+import com.ssafy.etf.member.MemberErrorCode;
 import com.ssafy.etf.support.DbTest;
 import com.ssafy.etf.support.MutableClock;
 
@@ -70,7 +71,8 @@ class RiskProfileClaimFlowTest {
 		assertThat(claim.get("claimed_member_id")).isEqualTo(memberId);
 		assertThat(((LocalDateTime)claim.get("claimed_at"))).isEqualTo(LocalDateTime.parse("2026-12-10T00:03:00"));
 		assertThat(jdbc.queryForObject("SELECT answers FROM risk_profile_result WHERE member_id = ?", String.class,
-			memberId)).isEqualTo(jdbc.queryForObject("SELECT answers FROM risk_profile_guest_result WHERE result_id = ?",
+			memberId))
+			.isEqualTo(jdbc.queryForObject("SELECT answers FROM risk_profile_guest_result WHERE result_id = ?",
 				String.class, resultId));
 	}
 
@@ -189,6 +191,20 @@ class RiskProfileClaimFlowTest {
 
 		assertThat(errorCodeOf(() -> riskProfileResultService.claimGuestResult(memberId,
 			UUID.randomUUID().toString(), null))).isEqualTo(RiskProfileErrorCode.RISK_PROFILE_GUEST_RESULT_UNAVAILABLE);
+	}
+
+	@Test
+	@DisplayName("탈퇴한 회원이 남은 토큰으로 이전하면 MEMBER_NOT_FOUND이고 임시 결과는 이전되지 않는다")
+	void withdrawnMemberCannotClaim() {
+		String resultId = submitAsGuest(2, 3);
+		long memberId = insertMember("투자자1");
+		jdbc.update("DELETE FROM member WHERE id = ?", memberId);
+
+		assertThat(errorCodeOf(() -> riskProfileResultService.claimGuestResult(memberId, resultId, null)))
+			.isEqualTo(MemberErrorCode.MEMBER_NOT_FOUND);
+		assertThat(errorCodeOf(() -> riskProfileResultService.claimGuestResult(memberId, resultId, 1L)))
+			.isEqualTo(MemberErrorCode.MEMBER_NOT_FOUND);
+		assertThat(claimedMemberOf(resultId)).isNull();
 	}
 
 	@Test

@@ -101,7 +101,7 @@ class RiskProfileClaimControllerTest {
 	}
 
 	@Test
-	@DisplayName("계정 결과가 바뀌었으면 409 RISK_PROFILE_RESULT_VERSION_CHANGED, 이전할 수 없으면 410 RISK_PROFILE_GUEST_RESULT_UNAVAILABLE이다")
+	@DisplayName("계정 결과가 바뀌었으면 409 RISK_PROFILE_RESULT_VERSION_CHANGED, 이전할 수 없으면 410 GUEST_RESULT_UNAVAILABLE이다")
 	void mapsClaimErrors() throws Exception {
 		authenticate();
 		given(riskProfileResultService.claimGuestResult(eq(7L), eq(RESULT_ID), any()))

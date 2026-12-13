@@ -120,11 +120,16 @@ public class RiskProfileResultService {
 	 *
 	 * @param expectedVersion 사용자가 확인한 계정 결과의 버전. 결과가 없었으면 null
 	 * @return 이전한 뒤 계정 결과
-	 * @throws BusinessException 확인한 뒤 계정 결과가 바뀌었으면 {@code RISK_PROFILE_RESULT_VERSION_CHANGED}, 임시 결과가
-	 *     없거나 만료됐거나 다른 계정이 옮겼으면 {@code RISK_PROFILE_GUEST_RESULT_UNAVAILABLE}
+	 * @throws BusinessException 회원이 없으면 {@code MEMBER_NOT_FOUND}, 확인한 뒤 계정 결과가 바뀌었으면
+	 *     {@code RISK_PROFILE_RESULT_VERSION_CHANGED}, 임시 결과가 없거나 만료됐거나 다른 계정이 옮겼으면
+	 *     {@code RISK_PROFILE_GUEST_RESULT_UNAVAILABLE}
 	 */
 	@Transactional
 	public RiskProfileMemberResult claimGuestResult(long memberId, String resultId, Long expectedVersion) {
+		// 탈퇴한 회원의 남은 토큰. 쓰기가 FK에 걸려 500이 되지 않게 먼저 가른다
+		if (!riskProfileResultMapper.existsMember(memberId)) {
+			throw new BusinessException(MemberErrorCode.MEMBER_NOT_FOUND, "회원이 없습니다.");
+		}
 		RiskProfileGuestResultRow guest = riskProfileResultMapper.findGuestResultForUpdate(resultId)
 			.orElseThrow(RiskProfileResultService::guestResultUnavailable);
 		if (guest.claimedMemberId() != null) {

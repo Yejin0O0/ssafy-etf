@@ -98,6 +98,8 @@ public class RiskProfileResultController {
 		content = @Content(mediaType = MEDIA_TYPE, schema = @Schema(implementation = ProblemResponse.class)))
 	@ApiResponse(responseCode = "401", description = "UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID",
 		content = @Content(mediaType = MEDIA_TYPE, schema = @Schema(implementation = ProblemResponse.class)))
+	@ApiResponse(responseCode = "404", description = "MEMBER_NOT_FOUND",
+		content = @Content(mediaType = MEDIA_TYPE, schema = @Schema(implementation = ProblemResponse.class)))
 	@ApiResponse(responseCode = "409", description = "RISK_PROFILE_RESULT_VERSION_CHANGED",
 		content = @Content(mediaType = MEDIA_TYPE, schema = @Schema(implementation = ProblemResponse.class)))
 	@ApiResponse(responseCode = "410", description = "RISK_PROFILE_GUEST_RESULT_UNAVAILABLE (없음·만료·다른 계정이 이전함)",
