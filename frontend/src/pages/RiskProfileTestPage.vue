@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { authPagePath, useAuthStore } from '@/features/auth'
+import {
+  authPagePath,
+  deferAccountSwitchNavigationForTestSubmission,
+  useAuthStore,
+} from '@/features/auth'
 import { ApiError, isRequestCanceled, MemberAuthLostError, NetworkError } from '@/shared/api'
 import AppLayout from '@/shared/components/AppLayout.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
@@ -47,7 +51,13 @@ async function send(options: { asGuest?: boolean; memberAuthGeneration?: number 
     result = await test.submit(options)
   } catch (error) {
     if (!(error instanceof MemberAuthLostError)) throw error
-    const restored = await ensureMember()
+    const resumeNavigation = deferAccountSwitchNavigationForTestSubmission()
+    let restored: boolean
+    try {
+      restored = await ensureMember()
+    } finally {
+      resumeNavigation()
+    }
     if (hasUnmounted || route.fullPath !== startPath) return
     if (!auth.isLoggedIn) {
       loginChoice.value = 'submit'

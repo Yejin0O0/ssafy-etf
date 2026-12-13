@@ -4,7 +4,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createMemoryHistory, createRouter, RouterView, type Router } from 'vue-router'
-import { useAuthStore } from '@/features/auth'
+import { useAccountSwitchNavigation, useAuthStore } from '@/features/auth'
 import {
   clearGuestResult,
   takeMemberSubmission,
@@ -90,6 +90,7 @@ async function mountPage(
   resultPage: Component = Blank,
   startPath = '/test',
   loading: Component = InstantLoading,
+  withAccountSwitchNavigation = false,
 ) {
   router = createRouter({
     history: createMemoryHistory(),
@@ -100,12 +101,20 @@ async function mountPage(
     ],
   })
   await router.push(startPath)
-  wrapper = mount(defineComponent({ render: () => h(RouterView) }), {
-    global: {
-      plugins: [router, [VueQueryPlugin, { queryClient: queries }]],
-      stubs: { RiskProfileSubmitLoading: loading },
+  wrapper = mount(
+    defineComponent({
+      setup() {
+        if (withAccountSwitchNavigation) useAccountSwitchNavigation()
+        return () => h(RouterView)
+      },
+    }),
+    {
+      global: {
+        plugins: [router, [VueQueryPlugin, { queryClient: queries }]],
+        stubs: { RiskProfileSubmitLoading: loading },
+      },
     },
-  })
+  )
   await flushPromises()
 }
 
@@ -1486,13 +1495,13 @@ describe('회원으로 확인한 제출 (#194)', () => {
   }
   const accessFor = (id: string) => `test.${btoa(JSON.stringify({ sub: id }))}.signature`
 
-  async function mountAsMember(token = accessFor('1')) {
+  async function mountAsMember(token = accessFor('1'), withAccountSwitchNavigation = false) {
     const auth = useAuthStore()
     auth.setAccessToken(token)
     serveGets(async () => {
       throw new ApiError(404, 'RISK_PROFILE_RESULT_NOT_FOUND', [])
     })
-    await mountPage()
+    await mountPage(Blank, '/test', InstantLoading, withAccountSwitchNavigation)
     return auth
   }
 
@@ -1536,6 +1545,21 @@ describe('회원으로 확인한 제출 (#194)', () => {
     expect(submits).toHaveLength(2)
     expect(submits[1]![1]).toEqual(submits[0]![1])
     expect(loggedInAtSubmit).toEqual([false])
+  })
+
+  it('다른 계정 복원 이벤트가 와도 전역 이동 없이 답변을 유지하고 새 계정 저장을 확인한다', async () => {
+    const auth = await mountAsMember(accessFor('1'), true)
+    const { loggedInAtSubmit } = serveMemberOnlyPost(
+      () => auth.clearAfterAuthFailure(),
+      () => ({ accessToken: accessFor('2') }),
+    )
+
+    await runTest()
+
+    expect(auth.memberId).toBe('2')
+    expect(router.currentRoute.value.path).toBe('/test')
+    expect(buttonByText('현재 계정에 저장')).toBeDefined()
+    expect(loggedInAtSubmit).toEqual([])
   })
 
   it.each([
