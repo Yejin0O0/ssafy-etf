@@ -144,5 +144,4 @@ MVP 범위 밖이다. 해당 기능을 MVP로 당기거나 Next를 시작할 때
 | 가격 차트 기간 선택 옵션 | MVP-D13 | [etf-detail.md](docs/requirements/etf-detail.md) D13 | ⬜ |
 | ETFro 추적오차 값의 정의(거래소 값과 같은지, 일별인지 기간인지) | MVP-D14 | [etf-detail.md](docs/requirements/etf-detail.md) D14 | ⬜ |
 | 자연어 검색 상세 | MVP-L10 | [etf-list.md](docs/requirements/etf-list.md) L10 | ⬜ |
-| 해외 상장 ETF의 데이터 출처(시세·수익률·비용·분배금). 미국 외 시장은 별도 조사 | 범위 밖 | [sources.md](docs/data/sources.md) 출처 표 | ⬜ |
 | AI(LLM) 모델·호출 위치, 동기 호출 vs 미리 생성, 타임아웃·대체 문구 조건, 생성 결과 검토 기준 | MVP-L07·L10 | [architecture.md](docs/design/architecture.md) 기술 스택 AI(LLM), [sources.md](docs/data/sources.md) | ⬜ |
