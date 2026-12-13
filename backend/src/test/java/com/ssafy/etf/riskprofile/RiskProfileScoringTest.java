@@ -70,13 +70,28 @@ class RiskProfileScoringTest {
 	}
 
 	@Test
-	@DisplayName("축별 판정값이 흔들림-담는 방식-받는 방식 순으로 오고, 콘텐츠에 근거 문장이 없으면 null이다")
+	@DisplayName("축별 판정값이 흔들림-담는 방식-받는 방식 순으로 오고, 축마다 판정값의 근거 문장이 온다")
 	void axisResults() {
 		RiskProfileScore score = questions.score(answers(2, 2, 2, 2, 2, 2, 1, 1, 1, 2, 4));
 
 		assertThat(score.axes()).extracting(RiskProfileScore.Axis::axis, RiskProfileScore.Axis::side)
 			.containsExactly(tuple("SWING", "D"), tuple("BASKET", "T"), tuple("PAYOUT", "I"));
-		assertThat(score.axes()).extracting(RiskProfileScore.Axis::reason).containsOnlyNulls();
+		assertThat(score.axes()).extracting(RiskProfileScore.Axis::reason)
+			.containsExactly(questions.axisReasons().get("D"), questions.axisReasons().get("T"),
+				questions.axisReasons().get("I"))
+			.doesNotContainNull();
+	}
+
+	@Test
+	@DisplayName("돈 상황 문항에서 '잘 모르겠다'를 골라 신중(S)이 되어도 S의 근거 문장이 온다")
+	void dontKnowGetsCautiousReason() {
+		RiskProfileScore score = questions.score(answers(2, 2, 3, 1, 1, 1, 2, 2, 2, 2, 4));
+
+		assertThat(score.axes()).extracting(RiskProfileScore.Axis::side).containsExactly("S", "M", "G");
+		assertThat(score.axes()).extracting(RiskProfileScore.Axis::reason)
+			.containsExactly(questions.axisReasons().get("S"), questions.axisReasons().get("M"),
+				questions.axisReasons().get("G"))
+			.doesNotContainNull();
 	}
 
 	@Test
