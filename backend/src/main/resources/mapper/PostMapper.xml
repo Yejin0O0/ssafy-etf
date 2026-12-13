@@ -99,4 +99,9 @@
                  p.created_at, p.updated_at, p.etf_ticker, e.listing_status
     </select>
 
+    <insert id="insertPost" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO post (member_id, title, content, etf_ticker, created_at)
+        VALUES (#{memberId}, #{title}, #{content}, #{etfTicker}, #{createdAt})
+    </insert>
+
 </mapper>

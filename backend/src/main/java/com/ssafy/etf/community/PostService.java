@@ -1,21 +1,35 @@
 package com.ssafy.etf.community;
 
+import java.time.Clock;
+import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.stereotype.Service;
 
+import com.ssafy.etf.etf.EtfSelection;
+import com.ssafy.etf.global.exception.BusinessException;
+import com.ssafy.etf.global.exception.CommonErrorCode;
+import com.ssafy.etf.global.exception.FieldErrorResponse;
 import com.ssafy.etf.global.pagination.PageInfo;
 
 @Service
 public class PostService {
 
 	private static final ZoneOffset KST = ZoneOffset.ofHours(9);
+	private static final String ETF_TICKER_FIELD = "etfTicker";
+	private static final String ETF_NOT_SELECTABLE = "ETF_NOT_SELECTABLE";
 
 	private final PostMapper postMapper;
+	private final EtfSelection etfSelection;
+	private final Clock clock;
 
-	public PostService(PostMapper postMapper) {
+	public PostService(PostMapper postMapper, EtfSelection etfSelection, Clock clock) {
 		this.postMapper = postMapper;
+		this.etfSelection = etfSelection;
+		this.clock = clock;
 	}
 
 	public PostListResponse getPostList(int page, int size) {
@@ -49,8 +63,23 @@ public class PostService {
 			new PageInfo(page, size, ((long)page + 1) * size < totalCount, totalCount), followingCount);
 	}
 
+	/**
+	 * 글을 저장하고 만든 글을 돌려준다 (MVP-C03). 제목·본문은 요청에서 이미 정리·검증했다.
+	 * 작성 빈도 제한과 중복 방지는 두지 않는다.
+	 *
+	 * @throws BusinessException 새 태그가 고를 수 없는 ETF면 {@code INVALID_INPUT}({@code etfTicker}, {@code ETF_NOT_SELECTABLE})
+	 */
 	public PostDetailItem createPost(long memberId, PostCreateRequest request) {
-		throw new UnsupportedOperationException();
+		String etfTicker = request.etfTicker();
+		if (etfTicker != null && !etfSelection.isSelectable(etfTicker)) {
+			throw new BusinessException(CommonErrorCode.INVALID_INPUT, "고를 수 없는 ETF입니다: " + etfTicker,
+				Map.of(BusinessException.ERRORS, List.of(new FieldErrorResponse(ETF_TICKER_FIELD, ETF_NOT_SELECTABLE,
+					"상장 ETF만 태그로 고를 수 있습니다."))));
+		}
+		LocalDateTime createdAt = LocalDateTime.ofInstant(clock.instant().truncatedTo(ChronoUnit.MICROS), ZoneOffset.UTC);
+		NewPostRow row = new NewPostRow(memberId, request.title(), request.content(), etfTicker, createdAt);
+		postMapper.insertPost(row);
+		return getPostDetail(row.getId(), memberId);
 	}
 
 	private PostSummaryItem toSummaryItem(PostRow row) {
