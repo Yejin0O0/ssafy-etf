@@ -1,8 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   clearGuestResult,
+  clearTransferMarks,
+  clearTransferUncertain,
   forgetTransferResultId,
   isTransferDeclined,
+  isTransferUncertain,
+  markTransferUncertain,
   markTransferDeclined,
   readGuestResult,
   saveGuestResult,
@@ -24,6 +28,7 @@ const result: GuestRiskProfileResult = {
 }
 
 afterEach(() => {
+  clearTransferMarks()
   clearGuestResult()
   sessionStorage.clear()
 })
@@ -128,6 +133,19 @@ describe('결과 이전용 resultId와 저장하지 않기 기록 (MVP-T12 보�
     vi.stubGlobal('sessionStorage', { getItem: blocked, setItem: blocked, removeItem: blocked })
     expect(() => markTransferDeclined('9', result.resultId!)).not.toThrow()
     expect(isTransferDeclined('9', result.resultId!)).toBe(true)
+    vi.unstubAllGlobals()
+  })
+
+  it('저장소에 쓴 뒤 읽기가 막혀도 응답을 못 받은 저장 기록은 이 화면에서 기억하고, 확정되면 지운다', () => {
+    markTransferUncertain('5', result.resultId!)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const blocked = () => {
+      throw new DOMException('막힘', 'SecurityError')
+    }
+    vi.stubGlobal('sessionStorage', { getItem: blocked, setItem: blocked, removeItem: blocked })
+    expect(isTransferUncertain('5', result.resultId!)).toBe(true)
+    clearTransferUncertain('5', result.resultId!)
+    expect(isTransferUncertain('5', result.resultId!)).toBe(false)
     vi.unstubAllGlobals()
   })
 })

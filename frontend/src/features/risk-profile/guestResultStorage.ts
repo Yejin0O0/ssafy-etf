@@ -48,7 +48,7 @@ export function forgetTransferResultId() {
 
 const DECLINED_KEY = 'riskProfile.transferDeclined'
 const UNCERTAIN_KEY = 'riskProfile.transferUncertain'
-// 저장소에 쓰지 못했을 때만 쓰는 이 페이지의 기록
+// 이 페이지의 기록. 저장소 쓰기가 성공해도 함께 남겨, 뒤에 저장소 읽기가 막혀도 잊지 않는다
 const inPage = { [DECLINED_KEY]: new Set<string>(), [UNCERTAIN_KEY]: new Set<string>() }
 type MarkKey = keyof typeof inPage
 const markEntry = (memberId: string, resultId: string) => `${memberId}:${resultId}`
@@ -60,23 +60,23 @@ function readMarks(key: MarkKey): string[] {
 
 function addMark(key: MarkKey, memberId: string, resultId: string) {
   const entry = markEntry(memberId, resultId)
+  inPage[key].add(entry)
   try {
     const entries = readMarks(key)
     if (!entries.includes(entry)) sessionStorage.setItem(key, JSON.stringify([...entries, entry]))
   } catch (error) {
     console.error(error)
-    inPage[key].add(entry)
   }
 }
 
 function hasMark(key: MarkKey, memberId: string, resultId: string) {
   const entry = markEntry(memberId, resultId)
-  if (inPage[key].has(entry)) return true
   try {
-    return readMarks(key).includes(entry)
+    // 쓰기가 막혔던 기록은 저장소에 없고 이 페이지에만 있다
+    return readMarks(key).includes(entry) || inPage[key].has(entry)
   } catch (error) {
     console.error(error)
-    return false
+    return inPage[key].has(entry)
   }
 }
 
@@ -87,6 +87,18 @@ function removeMark(key: MarkKey, memberId: string, resultId: string) {
     sessionStorage.setItem(key, JSON.stringify(readMarks(key).filter((e) => e !== entry)))
   } catch (error) {
     console.error(error)
+  }
+}
+
+/** 이 탭의 저장하지 않기·응답을 못 받은 저장 기록을 모두 지운다. 페이지 기록도 함께 지운다 (테스트 정리용) */
+export function clearTransferMarks() {
+  for (const key of Object.keys(inPage) as MarkKey[]) {
+    inPage[key].clear()
+    try {
+      sessionStorage.removeItem(key)
+    } catch (error) {
+      console.error(error)
+    }
   }
 }
 

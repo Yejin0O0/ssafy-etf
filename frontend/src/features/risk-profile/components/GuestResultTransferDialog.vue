@@ -111,12 +111,20 @@ async function save() {
   // 사용자가 본 계정 결과의 버전. 결과 없음을 봤으면 null
   const expectedVersion = hasAccountResult.value ? account.data.value!.version : null
   const memberAuthGeneration = auth.generation
+  // 보내기 전에 응답을 못 받은 저장으로 먼저 남긴다. 응답 전에 인증이 바뀌어 응답을 버려도 남아,
+  // 서버 응답으로 확정될 때까지 [저장하지 않기]를 저장하지 않았다고 단정하지 않는다
+  const wasUncertain = isSaveUncertain.value
+  setUncertain(current.memberId, current.resultId, true)
   try {
     await claim.mutateAsync({
       body: { resultId: current.resultId, expectedVersion },
       memberAuthGeneration,
     })
   } catch (error) {
+    // 보내기 전에 인증이 바뀌어 보내지 않았다: 이번에 남긴 기록만 되돌린다
+    if (error instanceof MemberAuthLostError && !wasUncertain) {
+      setUncertain(current.memberId, current.resultId, false)
+    }
     if (request.value !== current) return
     if (error instanceof MemberAuthLostError || auth.generation !== memberAuthGeneration) {
       finish()
@@ -143,8 +151,8 @@ async function save() {
       finish()
       return
     }
-    // 응답 유실·서버 오류: 저장됐는지 모르니 결과를 지우지 않고 같은 resultId로 다시 보내게 한다
-    setUncertain(current.memberId, current.resultId, true)
+    // 응답 유실·서버 오류: 저장됐는지 모르니 결과를 지우지 않고 같은 resultId로 다시 보내게 한다.
+    // 응답을 못 받은 저장 기록은 보내기 전에 남겼다
     notice.value = '저장하지 못했어요. 다시 시도해 주세요.'
     return
   }

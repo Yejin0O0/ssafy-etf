@@ -8,6 +8,7 @@ import { ApiError, configureAuth, createQueryClient, http, NetworkError } from '
 import { useToast } from '@/shared/composables/useToast'
 import {
   clearGuestResult,
+  clearTransferMarks,
   isTransferDeclined,
   isTransferUncertain,
   markTransferDeclined,
@@ -109,6 +110,7 @@ beforeEach(() => {
   setActivePinia(createPinia())
   sessionStorage.clear()
   clearGuestResult()
+  clearTransferMarks()
   queryClient.clear()
   vi.restoreAllMocks()
 })
@@ -268,6 +270,32 @@ describe('로그인·가입 뒤 비회원 결과 저장 선택 (MVP-T12 보충)'
       expect(asked.isDone()).toBe(true)
       expect(readGuestResult()).toEqual(guest)
       expect(isTransferDeclined('7', RESULT_ID)).toBe(false)
+      // 보내지 않았으니 응답을 못 받은 저장으로 남기지 않는다
+      expect(isTransferUncertain('7', RESULT_ID)).toBe(false)
+    })
+
+    it.each([
+      ['계정이 바뀌면', () => login('8')],
+      ['토큰이 사라지면', () => useAuthStore().$patch({ accessToken: null })],
+    ])('보낸 뒤 응답 전에 %s 응답을 버려도 응답을 못 받은 저장으로 남긴다', async (_, change) => {
+      login()
+      saveGuestResult(guest)
+      mockAccount(noResult())
+      vi.spyOn(http, 'post').mockImplementationOnce(async () => {
+        change()
+        await flushPromises()
+        throw new Error('auth canceled')
+      })
+      mountDialog()
+      const asked = ask()
+      await flushPromises()
+
+      button('저장').click()
+      await flushPromises()
+
+      expect(asked.isDone()).toBe(true)
+      expect(isTransferDeclined('7', RESULT_ID)).toBe(false)
+      expect(isTransferUncertain('7', RESULT_ID)).toBe(true)
     })
 
     it('성공하면 계정 결과를 쓰는 조회를 다시 읽게 하고 탭의 비회원 결과를 지운 뒤 알리고 끝난다', async () => {
