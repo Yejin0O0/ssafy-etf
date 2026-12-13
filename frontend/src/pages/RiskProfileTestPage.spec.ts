@@ -113,6 +113,7 @@ async function clickStart() {
 const questionText = () => wrapper.get('[data-testid="question-text"]').text()
 
 const MY_RESULT_PATH = '/api/v1/members/me/risk-profile-result'
+const SUBMIT_PATH = '/api/v1/risk-profiles/results'
 const CANDIDATES_PATH = '/api/v1/etf-recommendations/test-result'
 /** 문항 조회와 계정 결과 조회, 결과 페이지의 후보 조회(후보 없음)를 주소로 나눠 답한다 */
 function serveGets(myResult: () => Promise<unknown>) {
@@ -1027,6 +1028,420 @@ describe('시작 화면에서 로그인이 지워진 뒤 (#153)', () => {
     for (const call of post.mock.calls) {
       expect(call[2]).toMatchObject({ authIndependent: true, skipAuthRefresh: true })
     }
+    expect(router.currentRoute.value.fullPath).toBe('/test/result')
+  })
+})
+
+describe('문항 도중 로그인이 지워진 뒤 (#190)', () => {
+  const PAUSED_KEY = 'riskProfile.pausedAttempt'
+  const REFRESH_FAILED = new ApiError(401, 'AUTH_REFRESH_INVALID', [])
+  const loginChoice = () => wrapper.find('[data-testid="test-login-choice"]')
+  const selected = () =>
+    wrapper.findAll('button[aria-pressed="true"]').map((b) => b.text().replace(/\s+/g, ' '))
+
+  /** 회원으로 시작해 10문항을 답한 뒤 자동 인증 실패로 로그인이 지워진다 */
+  async function loseLoginMidTest(startPath = '/test') {
+    const auth = useAuthStore()
+    auth.setAccessToken('test-access')
+    serveGets(async () => {
+      throw new ApiError(404, 'RISK_PROFILE_RESULT_NOT_FOUND', [])
+    })
+    await mountPage(Blank, startPath)
+    await clickStart()
+    await answerFirst(ORDER.length - 1)
+    auth.clearAfterAuthFailure()
+    await flushPromises()
+    await choose(`${ORDER.at(-1)}-1`)
+    return auth
+  }
+  /** 제출 때 로그인 상태를 남기고, 회원이면 회원 결과를 돌려준다 */
+  function servePostByLogin() {
+    const loggedInAtSubmit: boolean[] = []
+    // 결과 제출만 센다. 로그인 복원 같은 다른 요청은 섞지 않는다
+    const post = vi.spyOn(http, 'post').mockImplementation(async (url, _body, config) => {
+      if (url !== SUBMIT_PATH) throw new ApiError(401, 'AUTH_REFRESH_INVALID', [])
+      const loggedIn = !config?.authIndependent && useAuthStore().isLoggedIn
+      loggedInAtSubmit.push(loggedIn)
+      return { data: loggedIn ? MEMBER_RESULT : GUEST_RESULT }
+    })
+    return { post, loggedInAtSubmit }
+  }
+  function restoreSucceeds(auth: ReturnType<typeof useAuthStore>) {
+    return vi.spyOn(auth, 'refresh').mockImplementation(async () => {
+      auth.setAccessToken('restored-access')
+      return 'restored-access'
+    })
+  }
+  /** 다른 화면에 다녀온 것처럼 테스트 화면을 새로 띄운다 */
+  async function remount(path = '/test') {
+    wrapper.unmount()
+    queries.clear()
+    await mountPage(Blank, path)
+  }
+  const startedAttemptId = () => recorded()[0]!.attemptId
+
+  it('[결과 보기]를 누르면 제출보다 먼저 로그인 복원을 시도한다', async () => {
+    const auth = await loseLoginMidTest()
+    const refresh = vi.spyOn(auth, 'refresh').mockImplementation(() => new Promise(() => {}))
+    const { post } = servePostByLogin()
+
+    await submit()
+
+    expect(refresh).toHaveBeenCalledTimes(1)
+    expect(post).not.toHaveBeenCalled()
+  })
+
+  it('복원에 성공하면 회원으로 제출되고 계정 결과 화면으로 간다', async () => {
+    const auth = await loseLoginMidTest()
+    restoreSucceeds(auth)
+    const { loggedInAtSubmit } = servePostByLogin()
+
+    await submit()
+
+    expect(loggedInAtSubmit).toEqual([true])
+    expect(router.currentRoute.value.fullPath).toBe('/test/result?view=account&submitted=1')
+  })
+
+  it('제출이 401을 받고 로그인이 지워진 뒤 [다시 보내기]도 복원을 먼저 하고 같은 시도로 회원 제출한다', async () => {
+    const auth = useAuthStore()
+    auth.setAccessToken('test-access')
+    serveGets(async () => {
+      throw new ApiError(404, 'RISK_PROFILE_RESULT_NOT_FOUND', [])
+    })
+    await mountPage()
+    const post = vi
+      .spyOn(http, 'post')
+      .mockImplementationOnce(async () => {
+        // Access가 끝났고 재발급도 실패해 이 탭의 로그인이 지워진다
+        auth.clearAfterAuthFailure()
+        throw new ApiError(401, 'AUTH_TOKEN_INVALID', [])
+      })
+      .mockImplementation(async () => ({
+        data: useAuthStore().isLoggedIn ? MEMBER_RESULT : GUEST_RESULT,
+      }))
+    await runTest()
+    const refresh = restoreSucceeds(auth)
+
+    await buttonByText('다시 보내기')!.trigger('click')
+    await flushPromises()
+
+    expect(refresh).toHaveBeenCalledTimes(1)
+    expect(post).toHaveBeenCalledTimes(2)
+    const [first, second] = bodies(post)
+    expect(second).toEqual(first)
+    expect(router.currentRoute.value.fullPath).toBe('/test/result?view=account&submitted=1')
+  })
+
+  it("복원에 실패하면 '로그인 후 진행'과 '비회원으로 계속'이 나오고, 고르기 전에는 제출하지 않는다", async () => {
+    const auth = await loseLoginMidTest()
+    vi.spyOn(auth, 'refresh').mockRejectedValue(REFRESH_FAILED)
+    const { post } = servePostByLogin()
+
+    await submit()
+
+    expect(loginChoice().text()).toContain('로그인 후 진행')
+    expect(loginChoice().text()).toContain('비회원으로 계속')
+    expect(post).not.toHaveBeenCalled()
+    expect(router.currentRoute.value.path).toBe('/test')
+  })
+
+  it('[다시 보내기]에서 복원에 실패해도 고르기 전에는 다시 보내지 않는다', async () => {
+    const auth = useAuthStore()
+    auth.setAccessToken('test-access')
+    serveGets(async () => {
+      throw new ApiError(404, 'RISK_PROFILE_RESULT_NOT_FOUND', [])
+    })
+    await mountPage()
+    const post = vi.spyOn(http, 'post').mockImplementation(async () => {
+      auth.clearAfterAuthFailure()
+      throw new ApiError(401, 'AUTH_TOKEN_INVALID', [])
+    })
+    await runTest()
+    vi.spyOn(auth, 'refresh').mockRejectedValue(REFRESH_FAILED)
+
+    await buttonByText('다시 보내기')!.trigger('click')
+    await flushPromises()
+
+    expect(loginChoice().exists()).toBe(true)
+    expect(post).toHaveBeenCalledTimes(1)
+  })
+
+  it('[비회원으로 계속]을 고르면 같은 시도와 같은 답으로 비회원 제출하고 탭에 결과를 남긴다', async () => {
+    const auth = await loseLoginMidTest()
+    vi.spyOn(auth, 'refresh').mockRejectedValue(REFRESH_FAILED)
+    const { post, loggedInAtSubmit } = servePostByLogin()
+    await submit()
+
+    await buttonByText('비회원으로 계속')!.trigger('click')
+    await flushPromises()
+
+    expect(loggedInAtSubmit).toEqual([false])
+    expect(post.mock.calls[0]![2]).toMatchObject({ authIndependent: true })
+    const [body] = bodies(post)
+    expect(body!.attemptId).toBe(startedAttemptId())
+    expect(body!.answers).toEqual(ORDER.map((id) => ({ questionId: id, optionId: `${id}-1` })))
+    expect(router.currentRoute.value.fullPath).toBe('/test/result')
+    expect(readGuestResult()).toEqual(GUEST_RESULT)
+  })
+
+  it('[로그인 후 진행]은 진입 쿼리를 포함한 /test로 돌아오게 로그인 화면으로 가고, 시도를 탭에 남긴다', async () => {
+    const auth = await loseLoginMidTest('/test?entry=share&ref=copy')
+    vi.spyOn(auth, 'refresh').mockRejectedValue(REFRESH_FAILED)
+    await submit()
+
+    await buttonByText('로그인 후 진행')!.trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.path).toBe('/login')
+    expect(router.currentRoute.value.query.returnTo).toBe('/test?entry=share&ref=copy')
+    expect(JSON.parse(sessionStorage.getItem(PAUSED_KEY)!)).toEqual({
+      attemptId: startedAttemptId(),
+      questionVersion: 3,
+      answers: Object.fromEntries(ORDER.map((id) => [id, `${id}-1`])),
+      index: ORDER.length - 1,
+      entry: { entryPath: 'share', channel: 'copy' },
+    })
+  })
+
+  /** 남긴 시도 저장만 실패하게 하는 탭 저장소. failing을 끄면 다시 쓸 수 있다 */
+  function failPausedAttemptSave() {
+    const real = sessionStorage
+    const control = { failing: true }
+    vi.stubGlobal('sessionStorage', {
+      getItem: (key: string) => real.getItem(key),
+      removeItem: (key: string) => real.removeItem(key),
+      clear: () => real.clear(),
+      setItem: (key: string, value: string) => {
+        if (control.failing && key === PAUSED_KEY)
+          throw new DOMException('Storage quota exceeded', 'QuotaExceededError')
+        real.setItem(key, value)
+      },
+    })
+    return control
+  }
+
+  it('답을 탭에 남기지 못하면 화면에 머물고 같은 답으로 비회원 제출할 수 있다', async () => {
+    const auth = await loseLoginMidTest('/test?entry=share&ref=copy')
+    vi.spyOn(auth, 'refresh').mockRejectedValue(REFRESH_FAILED)
+    const { post, loggedInAtSubmit } = servePostByLogin()
+    await submit()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    failPausedAttemptSave()
+
+    await buttonByText('로그인 후 진행')!.trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.fullPath).toBe('/test?entry=share&ref=copy')
+    expect(loginChoice().text()).toContain('이 탭에 답변을 저장할 수 없어')
+    expect(buttonByText('로그인 후 진행')).toBeDefined()
+    expect(post).not.toHaveBeenCalled()
+
+    await buttonByText('비회원으로 계속')!.trigger('click')
+    await flushPromises()
+
+    expect(loggedInAtSubmit).toEqual([false])
+    const [body] = bodies(post)
+    expect(body!.attemptId).toBe(startedAttemptId())
+    expect(body!.answers).toEqual(ORDER.map((id) => ({ questionId: id, optionId: `${id}-1` })))
+  })
+
+  it('답을 탭에 남기지 못한 뒤 다시 [로그인 후 진행]으로 남기면 로그인 화면으로 간다', async () => {
+    const auth = await loseLoginMidTest()
+    vi.spyOn(auth, 'refresh').mockRejectedValue(REFRESH_FAILED)
+    await submit()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const storage = failPausedAttemptSave()
+    await buttonByText('로그인 후 진행')!.trigger('click')
+    await flushPromises()
+
+    storage.failing = false
+    await buttonByText('로그인 후 진행')!.trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.path).toBe('/login')
+    expect(JSON.parse(sessionStorage.getItem(PAUSED_KEY)!).attemptId).toBe(startedAttemptId())
+  })
+
+  /** [로그인 후 진행]으로 로그인 화면에 간다 */
+  async function leaveToLogin(startPath = '/test?entry=share&ref=copy') {
+    const auth = await loseLoginMidTest(startPath)
+    vi.spyOn(auth, 'refresh').mockRejectedValue(REFRESH_FAILED)
+    await submit()
+    await buttonByText('로그인 후 진행')!.trigger('click')
+    await flushPromises()
+    vi.mocked(auth.refresh).mockRestore()
+    return auth
+  }
+
+  it('로그인하고 돌아오면 떠난 문항에 답이 채워진 채 이어가고, [결과 보기]로 같은 시도를 회원 제출한다', async () => {
+    const auth = await leaveToLogin()
+    const attemptId = startedAttemptId()
+    auth.setAccessToken('login-access')
+    const { post, loggedInAtSubmit } = servePostByLogin()
+
+    await remount('/test?entry=share&ref=copy')
+
+    expect(questionText()).toBe('테스트 문항 q11')
+    expect(selected()).toEqual([expect.stringContaining('q11 첫째 답')])
+    await submit()
+    expect(loggedInAtSubmit).toEqual([true])
+    const [body] = bodies(post)
+    expect(body).toMatchObject({ attemptId, entryPath: 'share', channel: 'copy' })
+    expect(body!.answers).toHaveLength(ORDER.length)
+    expect(router.currentRoute.value.fullPath).toBe('/test/result?view=account&submitted=1')
+  })
+
+  it('돌아와 문항 조회에 실패해도 다시 불러온 뒤 같은 시도와 답으로 제출한다', async () => {
+    const auth = await leaveToLogin()
+    const attemptId = startedAttemptId()
+    auth.setAccessToken('login-access')
+    const { post } = servePostByLogin()
+    let questionsUnavailable = true
+    vi.mocked(http.get).mockImplementation(async (url) => {
+      if (url === '/api/v1/risk-profiles/questions' && questionsUnavailable) {
+        throw new NetworkError('offline')
+      }
+      return { data: questionList() }
+    })
+
+    await remount()
+    expect(wrapper.text()).toContain('답변은 남아 있어요.')
+
+    questionsUnavailable = false
+    await buttonByText('문항 다시 불러오기')!.trigger('click')
+    await flushPromises()
+
+    expect(questionText()).toBe('테스트 문항 q11')
+    await submit()
+    const [body] = bodies(post)
+    expect(body!.attemptId).toBe(attemptId)
+    expect(body!.answers).toEqual(ORDER.map((id) => ({ questionId: id, optionId: `${id}-1` })))
+    expect(recorded().filter((e) => e.eventType === 'test_start')).toHaveLength(1)
+  })
+
+  it('이어갈 때는 테스트 시작을 다시 남기지 않는다', async () => {
+    const auth = await leaveToLogin()
+    auth.setAccessToken('login-access')
+    servePostByLogin()
+
+    await remount('/test?entry=share&ref=copy')
+    await submit()
+
+    expect(recorded().filter((e) => e.eventType === 'test_start')).toHaveLength(1)
+  })
+
+  it('카카오 로그인처럼 앱을 새로 띄워 로그인을 복원하는 중에 돌아와도 회원으로 이어 제출한다', async () => {
+    const auth = await leaveToLogin()
+    let finishRestore!: () => void
+    vi.spyOn(auth, 'refresh').mockImplementation(
+      () =>
+        new Promise<string>((resolve) => {
+          finishRestore = () => {
+            auth.setAccessToken('kakao-access')
+            resolve('kakao-access')
+          }
+        }),
+    )
+    void auth.restore()
+    const { loggedInAtSubmit } = servePostByLogin()
+
+    await remount()
+    await submit()
+    finishRestore()
+    await flushPromises()
+
+    expect(loginChoice().exists()).toBe(false)
+    expect(loggedInAtSubmit).toEqual([true])
+    expect(router.currentRoute.value.fullPath).toBe('/test/result?view=account&submitted=1')
+  })
+
+  it('로그인하지 않고 돌아오면 답은 이어가지만 [결과 보기]는 다시 고르게 하고 제출하지 않는다', async () => {
+    const auth = await leaveToLogin()
+    vi.spyOn(auth, 'refresh').mockRejectedValue(REFRESH_FAILED)
+    const { post } = servePostByLogin()
+
+    await remount('/test?entry=share&ref=copy')
+    expect(questionText()).toBe('테스트 문항 q11')
+    await submit()
+
+    expect(loginChoice().exists()).toBe(true)
+    expect(post).not.toHaveBeenCalled()
+  })
+
+  it('한 번 이어간 뒤 다른 화면에 갔다가 /test로 돌아오면 시작 화면이다', async () => {
+    const auth = await leaveToLogin()
+    auth.setAccessToken('login-access')
+    await remount()
+    expect(questionText()).toBe('테스트 문항 q11')
+
+    await remount()
+
+    expect(buttonByText('시작하기')).toBeDefined()
+    expect(wrapper.find('[data-testid="question-text"]').exists()).toBe(false)
+  })
+
+  it('돌아왔을 때 문항 버전이 바뀌었으면 남긴 답을 버리고 시작 화면이다', async () => {
+    const auth = await leaveToLogin()
+    auth.setAccessToken('login-access')
+    vi.spyOn(http, 'get').mockImplementation(async (url) => {
+      if (url === MY_RESULT_PATH) throw new ApiError(404, 'RISK_PROFILE_RESULT_NOT_FOUND', [])
+      return { data: questionList(4) }
+    })
+
+    await remount()
+
+    expect(buttonByText('시작하기')).toBeDefined()
+    expect(wrapper.find('[data-testid="question-text"]').exists()).toBe(false)
+  })
+
+  it('로그인하고 이어간 뒤 이 탭에서 로그아웃하면 복원 없이 비회원으로 제출된다', async () => {
+    const auth = await leaveToLogin()
+    auth.setAccessToken('login-access')
+    await remount()
+    auth.logout()
+    await flushPromises()
+    const refresh = vi.spyOn(auth, 'refresh')
+    const { loggedInAtSubmit } = servePostByLogin()
+
+    await submit()
+
+    expect(refresh).not.toHaveBeenCalled()
+    expect(loggedInAtSubmit).toEqual([false])
+  })
+
+  it('남긴 시도를 버리고 새로 시작한 비회원은 고르는 안내 없이 비회원으로 제출된다', async () => {
+    const auth = await leaveToLogin()
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList(4) })
+    await remount()
+    const refresh = vi.spyOn(auth, 'refresh')
+    const { loggedInAtSubmit } = servePostByLogin()
+
+    await runTest()
+
+    expect(refresh).not.toHaveBeenCalled()
+    expect(loggedInAtSubmit).toEqual([false])
+    expect(router.currentRoute.value.fullPath).toBe('/test/result')
+  })
+
+  it('문항 도중 로그아웃한 사용자는 복원을 시도하지 않고 비회원으로 제출된다', async () => {
+    const auth = useAuthStore()
+    auth.setAccessToken('test-access')
+    serveGets(async () => {
+      throw new ApiError(404, 'RISK_PROFILE_RESULT_NOT_FOUND', [])
+    })
+    await mountPage()
+    await clickStart()
+    await answerFirst(ORDER.length - 1)
+    auth.logout()
+    await flushPromises()
+    await choose(`${ORDER.at(-1)}-1`)
+    const refresh = vi.spyOn(auth, 'refresh')
+    const { loggedInAtSubmit } = servePostByLogin()
+
+    await submit()
+
+    expect(refresh).not.toHaveBeenCalled()
+    expect(loggedInAtSubmit).toEqual([false])
     expect(router.currentRoute.value.fullPath).toBe('/test/result')
   })
 })
