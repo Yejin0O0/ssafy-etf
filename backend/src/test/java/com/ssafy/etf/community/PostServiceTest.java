@@ -3,9 +3,13 @@ package com.ssafy.etf.community;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -241,5 +245,106 @@ class PostServiceTest {
 		assertThatThrownBy(() -> postService.createPost(42L, new PostCreateRequest("제목", "본문", null)))
 			.isInstanceOfSatisfying(BusinessException.class,
 				ex -> assertThat(ex.getErrorCode()).isEqualTo(MemberErrorCode.MEMBER_NOT_FOUND));
+	}
+
+	private void givenEditablePost(long postId, Long authorId, String etfTicker) {
+		PostEditTarget target = new PostEditTarget();
+		target.setId(postId);
+		target.setMemberId(authorId);
+		target.setEtfTicker(etfTicker);
+		given(postMapper.lockPostForUpdate(postId)).willReturn(Optional.of(target));
+		PostDetailRow row = new PostDetailRow();
+		row.setId(postId);
+		row.setMemberId(authorId);
+		row.setTitle("새 제목");
+		row.setContent("새 본문");
+		row.setCreatedAt(LocalDateTime.of(2026, 12, 13, 0, 0));
+		row.setUpdatedAt(LocalDateTime.of(2026, 12, 13, 1, 2, 3));
+		lenient().when(postMapper.findPostById(postId)).thenReturn(Optional.of(row));
+	}
+
+	@Test
+	@DisplayName("작성자 본인이 수정하면 정리된 제목·본문·태그와 수정 시각을 저장하고 수정된 글을 돌려준다")
+	void updatePostByAuthor() {
+		givenEditablePost(7L, 42L, null);
+		given(etfSelection.isSelectable("000001")).willReturn(true);
+
+		PostDetailItem updated = postService.updatePost(7L, 42L, new PostUpdateRequest("새 제목", "새 본문", "000001"));
+
+		verify(postMapper).updatePost(7L, "새 제목", "새 본문", "000001",
+			LocalDateTime.of(2026, 12, 13, 1, 2, 3, 456_789_000));
+		assertThat(updated.id()).isEqualTo(7L);
+		assertThat(updated.updatedAt()).isNotNull();
+		assertThat(updated.isOwner()).isTrue();
+	}
+
+	@Test
+	@DisplayName("다른 회원의 글을 수정하면 403 FORBIDDEN이고 저장하지 않는다")
+	void updatePostByOtherMemberIsForbidden() {
+		givenEditablePost(7L, 99L, null);
+
+		assertThatThrownBy(() -> postService.updatePost(7L, 42L, new PostUpdateRequest("제목", "본문", null)))
+			.isInstanceOfSatisfying(BusinessException.class,
+				ex -> assertThat(ex.getErrorCode()).isEqualTo(CommonErrorCode.FORBIDDEN));
+		verify(postMapper, never()).updatePost(anyLong(), any(), any(), any(), any());
+	}
+
+	@Test
+	@DisplayName("탈퇴한 회원의 글(작성자 없음)은 누구도 수정할 수 없어 403 FORBIDDEN이다")
+	void updatePostOfWithdrawnMemberIsForbidden() {
+		givenEditablePost(7L, null, null);
+
+		assertThatThrownBy(() -> postService.updatePost(7L, 42L, new PostUpdateRequest("제목", "본문", null)))
+			.isInstanceOfSatisfying(BusinessException.class,
+				ex -> assertThat(ex.getErrorCode()).isEqualTo(CommonErrorCode.FORBIDDEN));
+		verify(postMapper, never()).updatePost(anyLong(), any(), any(), any(), any());
+	}
+
+	@Test
+	@DisplayName("없거나 삭제된 글을 수정하면 남의 글이어도 404 POST_NOT_FOUND다")
+	void updateMissingPostIsNotFound() {
+		given(postMapper.lockPostForUpdate(7L)).willReturn(Optional.empty());
+
+		assertThatThrownBy(() -> postService.updatePost(7L, 42L, new PostUpdateRequest("제목", "본문", null)))
+			.isInstanceOfSatisfying(BusinessException.class,
+				ex -> assertThat(ex.getErrorCode()).isEqualTo(PostErrorCode.POST_NOT_FOUND));
+	}
+
+	@Test
+	@DisplayName("기존 태그를 그대로 두면 상장폐지됐어도 상장 확인 없이 저장한다")
+	void updatePostKeepsDelistedExistingTag() {
+		givenEditablePost(7L, 42L, "000009");
+
+		postService.updatePost(7L, 42L, new PostUpdateRequest("제목", "본문", "000009"));
+
+		verify(etfSelection, never()).isSelectable(any());
+		verify(postMapper).updatePost(eq(7L), any(), any(), eq("000009"), any());
+	}
+
+	@Test
+	@DisplayName("태그를 빼면 etf_ticker를 비워 저장한다")
+	void updatePostRemovesTag() {
+		givenEditablePost(7L, 42L, "000009");
+
+		postService.updatePost(7L, 42L, new PostUpdateRequest("제목", "본문", null));
+
+		verify(postMapper).updatePost(eq(7L), any(), any(), isNull(), any());
+	}
+
+	@Test
+	@DisplayName("다른 태그로 바꿀 때 새 태그가 고를 수 없는 ETF면 etfTicker·ETF_NOT_SELECTABLE로 거절하고 저장하지 않는다")
+	void updatePostRejectsUnselectableNewTag() {
+		givenEditablePost(7L, 42L, "000009");
+		given(etfSelection.isSelectable("999999")).willReturn(false);
+
+		assertThatThrownBy(() -> postService.updatePost(7L, 42L, new PostUpdateRequest("제목", "본문", "999999")))
+			.isInstanceOfSatisfying(BusinessException.class, ex -> {
+				assertThat(ex.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT);
+				assertThat(ex.getProperties().get(BusinessException.ERRORS)).asInstanceOf(
+					org.assertj.core.api.InstanceOfAssertFactories.list(FieldErrorResponse.class))
+					.extracting(FieldErrorResponse::field, FieldErrorResponse::code)
+					.containsExactly(org.assertj.core.groups.Tuple.tuple("etfTicker", "ETF_NOT_SELECTABLE"));
+			});
+		verify(postMapper, never()).updatePost(anyLong(), any(), any(), any(), any());
 	}
 }

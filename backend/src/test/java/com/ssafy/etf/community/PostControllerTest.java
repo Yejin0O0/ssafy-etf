@@ -6,6 +6,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -302,5 +303,102 @@ class PostControllerTest {
 			.andExpect(jsonPath("$.code").value("INVALID_INPUT"))
 			.andExpect(jsonPath("$.errors[0].field").value("etfTicker"))
 			.andExpect(jsonPath("$.errors[0].code").value("ETF_NOT_SELECTABLE"));
+	}
+
+	private static final PostDetailItem UPDATED = new PostDetailItem(
+		7L, "새 제목", "새 본문", "닉네임", null,
+		OffsetDateTime.parse("2026-01-01T09:00:00+09:00"),
+		OffsetDateTime.parse("2026-01-02T09:00:00+09:00"), true, 0, null, null);
+
+	private org.springframework.test.web.servlet.ResultActions updatePost(String json) throws Exception {
+		return mockMvc.perform(patch("/api/v1/posts/7")
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + ACCESS)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content(json));
+	}
+
+	@Test
+	@DisplayName("토큰 없이 게시글을 수정하면 401 UNAUTHORIZED이고 서비스를 부르지 않는다")
+	void updatePostRequiresLogin() throws Exception {
+		mockMvc.perform(patch("/api/v1/posts/7")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"title\":\"제목\",\"content\":\"본문\"}"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+		then(postService).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("작성자가 수정하면 200과 수정된 글(updatedAt 포함)을 돌려준다")
+	void updatePostReturnsUpdatedPost() throws Exception {
+		loginAsMember();
+		given(postService.updatePost(eq(7L), eq(42L), any())).willReturn(UPDATED);
+
+		updatePost("{\"title\":\"새 제목\",\"content\":\"새 본문\"}")
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.title").value("새 제목"))
+			.andExpect(jsonPath("$.updatedAt").value("2026-01-02T09:00:00+09:00"));
+	}
+
+	@Test
+	@DisplayName("다른 회원의 글을 수정하면 403 FORBIDDEN을 준다")
+	void updatePostByOtherMemberReturnsForbidden() throws Exception {
+		loginAsMember();
+		given(postService.updatePost(eq(7L), eq(42L), any()))
+			.willThrow(new BusinessException(CommonErrorCode.FORBIDDEN, "작성자가 아님"));
+
+		updatePost("{\"title\":\"제목\",\"content\":\"본문\"}")
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.code").value("FORBIDDEN"));
+	}
+
+	@Test
+	@DisplayName("없거나 삭제된 글을 수정하면 404 POST_NOT_FOUND를 준다")
+	void updateMissingPostReturnsNotFound() throws Exception {
+		loginAsMember();
+		given(postService.updatePost(eq(7L), eq(42L), any())).willThrow(new PostNotFoundException(7L));
+
+		updatePost("{\"title\":\"제목\",\"content\":\"본문\"}")
+			.andExpect(status().isNotFound())
+			.andExpect(jsonPath("$.code").value("POST_NOT_FOUND"));
+	}
+
+	@Test
+	@DisplayName("수정도 작성과 같이 정리한 제목·본문을 넘긴다: CRLF는 LF로, 앞뒤 White_Space는 지운다")
+	void updatePostPassesNormalizedText() throws Exception {
+		loginAsMember();
+		given(postService.updatePost(eq(7L), eq(42L), any())).willReturn(UPDATED);
+
+		updatePost("{\"title\":\"\\u00a0 제목 \\u0085\",\"content\":\"\\r\\n가\\r\\n나\\r \",\"etfTicker\":\"000001\"}")
+			.andExpect(status().isOk());
+
+		then(postService).should().updatePost(7L, 42L, new PostUpdateRequest("제목", "가\n나", "000001"));
+	}
+
+	@Test
+	@DisplayName("수정에서 공백만 있는 제목·본문은 400 INVALID_INPUT, REQUIRED로 거절한다")
+	void updatePostRejectsBlankText() throws Exception {
+		loginAsMember();
+
+		updatePost("{\"title\":\" \\u3000\",\"content\":\"\\r\\n\\u00a0\"}")
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.errors[?(@.field == 'title')].code").value("REQUIRED"))
+			.andExpect(jsonPath("$.errors[?(@.field == 'content')].code").value("REQUIRED"));
+		then(postService).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("수정에서 제목 가49+😀(50자)는 통과하고 가44+👨‍👩‍👧‍👦(51자)와 본문 2,001자는 TOO_LONG이다")
+	void updatePostCountsCodePoints() throws Exception {
+		loginAsMember();
+		given(postService.updatePost(eq(7L), eq(42L), any())).willReturn(UPDATED);
+		String family = "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67\u200D\uD83D\uDC66";
+
+		updatePost("{\"title\":\"" + "가".repeat(49) + "\uD83D\uDE00" + "\",\"content\":\"" + "가".repeat(2000) + "\"}")
+			.andExpect(status().isOk());
+		updatePost("{\"title\":\"" + "가".repeat(44) + family + "\",\"content\":\"" + "가".repeat(2001) + "\"}")
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.errors[?(@.field == 'title')].code").value("TOO_LONG"))
+			.andExpect(jsonPath("$.errors[?(@.field == 'content')].code").value("TOO_LONG"));
 	}
 }
