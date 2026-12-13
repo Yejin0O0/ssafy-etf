@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willAnswer;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -22,10 +23,12 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.ssafy.etf.etf.EtfSelection;
+import com.ssafy.etf.member.MemberErrorCode;
 import com.ssafy.etf.global.exception.BusinessException;
 import com.ssafy.etf.global.exception.CommonErrorCode;
 import com.ssafy.etf.global.exception.FieldErrorResponse;
@@ -228,5 +231,15 @@ class PostServiceTest {
 		postService.createPost(42L, new PostCreateRequest("제목", "본문", null));
 
 		verify(postMapper, times(2)).insertPost(any());
+	}
+
+	@Test
+	@DisplayName("등록 전에 작성자가 탈퇴해 저장이 막히면 500이 아니라 MEMBER_NOT_FOUND로 거절한다")
+	void createPostByWithdrawnMember() {
+		willThrow(new DataIntegrityViolationException("fk_post_member")).given(postMapper).insertPost(any());
+
+		assertThatThrownBy(() -> postService.createPost(42L, new PostCreateRequest("제목", "본문", null)))
+			.isInstanceOfSatisfying(BusinessException.class,
+				ex -> assertThat(ex.getErrorCode()).isEqualTo(MemberErrorCode.MEMBER_NOT_FOUND));
 	}
 }

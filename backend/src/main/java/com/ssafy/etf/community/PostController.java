@@ -86,6 +86,7 @@ public class PostController {
 	@ApiResponse(responseCode = "400",
 		description = "INVALID_INPUT (title·content: REQUIRED·TOO_LONG, etfTicker: ETF_NOT_SELECTABLE)")
 	@ApiResponse(responseCode = "401", description = "UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID")
+	@ApiResponse(responseCode = "404", description = "MEMBER_NOT_FOUND (작성자가 그사이 탈퇴함)")
 	@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 	@PostMapping("/posts")
 	@ResponseStatus(HttpStatus.CREATED)
