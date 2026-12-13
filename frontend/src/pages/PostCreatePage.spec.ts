@@ -71,6 +71,7 @@ async function render() {
       { path: '/community/:postId', component: { template: '<div>상세</div>' } },
     ],
   })
+  await router.push('/community')
   await router.push('/community/new')
   wrapper = mount(
     { template: '<RouterView />' },
@@ -225,12 +226,15 @@ describe('PostCreatePage 등록', () => {
     await flushPromises()
   })
 
-  it('성공하면 만든 글의 상세로 간다', async () => {
+  it('성공하면 만든 글의 상세로 가고, 뒤로 가면 빈 글쓰기 화면이 아니라 목록이다', async () => {
     vi.spyOn(http, 'post').mockResolvedValue({ data: created })
     await render()
     await fill('제목', '본문')
     await submit()
     expect(router.currentRoute.value.path).toBe('/community/7')
+    router.back()
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/community')
   })
 
   it.each([

@@ -30,7 +30,8 @@ function submit(body: { title: string; content: string; etfTicker: string | null
   submitError.value = undefined
   tagError.value = undefined
   create.mutate(body, {
-    onSuccess: (post) => router.push(`/community/${post.id}`),
+    // 뒤로 가기로 빈 글쓰기 화면에 돌아와 같은 글을 또 쓰지 않게 글쓰기 자리를 상세로 바꾼다
+    onSuccess: (post) => router.replace(`/community/${post.id}`),
     // 실패해도 입력과 태그는 그대로 둔다. 태그가 거절되면 일반 실패 문구 대신 태그 안내를 보여준다
     onError: (error) => {
       if (isTagRejected(error)) tagError.value = TAG_NOT_SELECTABLE
