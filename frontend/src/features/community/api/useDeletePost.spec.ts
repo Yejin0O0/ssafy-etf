@@ -81,16 +81,21 @@ describe('useDeletePost', () => {
     expect(queryClient.getQueryData(communityKeys.detail(42))).toBeUndefined()
   })
 
-  it('삭제 중 로그인 세대가 바뀌면 캐시를 그대로 두고 취소로 끝난다', async () => {
+  it('삭제 중 로그인 세대가 바뀌면 앞 세대 결과로 캐시를 지우지 않고, 지금 세션이 다시 조회하게 무효로 둔 뒤 취소로 끝난다', async () => {
     const { queryClient, mutation } = setup()
     vi.mocked(deletePost).mockImplementation(async () => {
       useAuthStore().logout()
     })
     queryClient.setQueryData(communityKeys.list(0, 10), { items: [] })
+    queryClient.setQueryData(communityKeys.detail(42), { id: 42 })
+    queryClient.setQueryData(['member', 7, 'posts', 0], { items: [] })
 
     const failure = await mutation.mutateAsync(42).catch((e: unknown) => e)
 
     expect(isRequestCanceled(failure)).toBe(true)
     expect(queryClient.getQueryData(communityKeys.list(0, 10))).toEqual({ items: [] })
+    expect(queryClient.getQueryState(communityKeys.list(0, 10))?.isInvalidated).toBe(true)
+    expect(queryClient.getQueryState(communityKeys.detail(42))?.isInvalidated).toBe(true)
+    expect(queryClient.getQueryState(['member', 7, 'posts', 0])?.isInvalidated).toBe(true)
   })
 })
