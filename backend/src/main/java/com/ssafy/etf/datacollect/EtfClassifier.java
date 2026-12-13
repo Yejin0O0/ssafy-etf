@@ -29,6 +29,9 @@ public final class EtfClassifier {
 	/** 단기금리(CD금리·KOFR 등)·MMF·초단기채권·단기채 */
 	private static final Set<String> SHORT_TERM_THEME_CODES = Set.of("0108001", "0108002", "0108003", "0102004");
 
+	/** 상품명의 환헤지 표기. '(합성 H)'도 포함한다 */
+	private static final List<String> HEDGE_MARKS = List.of("(H)", "(합성 H)");
+
 	private static final Set<List<String>> SHORT_TERM_ASSET_PATHS = Set.of(
 		List.of("채권", "국공채", "단기"),
 		List.of("채권", "혼합", "단기"));
@@ -40,12 +43,26 @@ public final class EtfClassifier {
 	public static EtfClassification classify(EtfClassificationSource source) {
 		List<String> assetPath = splitPath(source.assetPath());
 		String marketPath = blankToNull(source.marketPath());
+		Region region = marketPath == null ? null : Region.fromMarketPath(marketPath);
 		return new EtfClassification(
 			assetPath == null ? null : AssetClass.fromAssetPathHead(assetPath.getFirst()),
-			marketPath == null ? null : Region.fromMarketPath(marketPath),
+			region,
 			Theme.match(Stream.of(source.name(), source.indexName()).filter(Objects::nonNull).toList()),
 			isMarketRepresentative(source.name(), assetPath, source.yieldMultiple()),
-			isShortTermCash(assetPath, blankToNull(source.themeCode())));
+			isShortTermCash(assetPath, blankToNull(source.themeCode())),
+			isCurrencyHedged(source.name(), region));
+	}
+
+	/**
+	 * 투자 지역이 해외면 상품명에 {@code (H)}·{@code (합성 H)}가 있을 때 참, 없을 때 거짓. 국내는 해당 없음, 투자 지역을 모르면 미확인이라 둘 다
+	 * {@code null}이다. 자산 유형과 관계없이 판정한다.
+	 */
+	@SuppressFBWarnings(value = "NP_BOOLEAN_RETURN_NULL", justification = NULL_IS_UNKNOWN)
+	private static Boolean isCurrencyHedged(String name, Region region) {
+		if (region == null || region == Region.DOMESTIC) {
+			return null;
+		}
+		return HEDGE_MARKS.stream().anyMatch(name::contains);
 	}
 
 	/**
