@@ -55,6 +55,10 @@
 		SELECT EXISTS (SELECT 1 FROM member WHERE id = #{memberId})
 	</select>
 
+	<select id="lockMember" resultType="boolean">
+		SELECT COUNT(*) > 0 FROM (SELECT id FROM member WHERE id = #{memberId} FOR SHARE) locked
+	</select>
+
 	<insert id="upsertMemberResult">
 		INSERT INTO risk_profile_result
 			(member_id, profile_type, investment_period, interest_topic, answers, question_version, completed_at,
@@ -70,4 +74,39 @@
 			completed_at = VALUES(completed_at),
 			version = version + 1
 	</insert>
+
+	<select id="findGuestResultForUpdate" resultType="com.ssafy.etf.riskprofile.RiskProfileGuestResultRow">
+		SELECT result_id, created_at, claimed_member_id
+		FROM risk_profile_guest_result WHERE result_id = #{resultId}
+		FOR UPDATE
+	</select>
+
+	<!-- 결과 이전 (MVP-T12 보충). 서버가 채점해 둔 임시 결과를 그대로 옮기고 완료 시각도 임시 결과의 것을 쓴다 -->
+	<insert id="insertMemberResultFromGuest">
+		INSERT INTO risk_profile_result
+			(member_id, profile_type, investment_period, interest_topic, answers, question_version, completed_at,
+			 version)
+		SELECT #{memberId}, profile_type, investment_period, interest_topic, answers, question_version, completed_at,
+			1
+		FROM risk_profile_guest_result WHERE result_id = #{resultId}
+	</insert>
+
+	<update id="overwriteMemberResultFromGuest">
+		UPDATE risk_profile_result r
+		JOIN risk_profile_guest_result g ON g.result_id = #{resultId}
+		SET r.profile_type = g.profile_type,
+			r.investment_period = g.investment_period,
+			r.interest_topic = g.interest_topic,
+			r.answers = g.answers,
+			r.question_version = g.question_version,
+			r.completed_at = g.completed_at,
+			r.version = r.version + 1
+		WHERE r.member_id = #{memberId} AND r.version = #{expectedVersion}
+	</update>
+
+	<update id="markGuestResultClaimed">
+		UPDATE risk_profile_guest_result
+		SET claimed_member_id = #{memberId}, claimed_at = #{claimedAt}
+		WHERE result_id = #{resultId}
+	</update>
 </mapper>
