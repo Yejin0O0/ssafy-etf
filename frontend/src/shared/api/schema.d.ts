@@ -107,7 +107,7 @@ export interface paths {
         put?: never;
         /**
          * 지표 이벤트 기록
-         * @description 테스트·공유 흐름의 지표 이벤트를 남긴다(MVP-T11). 비회원도 부르고 토큰은 보지 않는다(회원 ID를 남기지 않음). 같은 시도의 test_start·result_reached를 다시 보내면 새로 남기지 않고 성공이다. FE는 실패해도 화면 흐름을 막지 않는다
+         * @description 테스트·공유 흐름의 지표 이벤트를 남긴다(MVP-T11). 비회원도 부르고 토큰은 보지 않는다(회원 ID를 남기지 않음). 같은 시도의 test_start·result_reached를 다시 보내면 새로 남기지 않고 성공이다. 요청자 IP마다 1분에 60건을 넘거나 같은 유입 채널의 share_view를 10초 안에 다시 보내면 저장하지 않고 성공이다. FE는 실패해도 화면 흐름을 막지 않는다
          */
         post: operations["recordRiskProfileEvent"];
         delete?: never;
@@ -368,7 +368,11 @@ export interface paths {
         get: operations["getPostDetail"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * 게시글 삭제
+         * @description 작성자 본인만 소프트 삭제한다. 역할과 관계없고, 작성자가 탈퇴한 글은 누구도 지울 수 없다(MVP-C05)
+         */
+        delete: operations["deletePost"];
         options?: never;
         head?: never;
         patch?: never;
@@ -684,7 +688,7 @@ export interface paths {
         };
         /**
          * 테스트 완료율·공유 전환율 조회
-         * @description 기간의 테스트 완료율(결과 도달 ÷ 시작)과 공유 전환율(공유 화면에서 온 시작 ÷ 공유 화면 조회)을 준다(MVP-T11 보충). 공유 전환율은 전체·share·copy별이다. 비율은 소수(0.45 = 45%)이고 분모가 0이면 집계 불가로 null이다. 이벤트 횟수 기준이고 사람 단위로 묶지 않는다. ADMIN만 부른다
+         * @description 기간의 테스트 완료율(결과 도달 ÷ 시작)과 공유 전환율(공유 화면에서 온 시작 ÷ 공유 화면 조회)을 준다(MVP-T11 보충). 공유 전환율은 전체·share·copy별이다. 비율은 소수(0.45 = 45%)이고 분모가 0이면 집계 불가로 null이다. 이벤트 횟수 기준이고 사람 단위로 묶지 않는다. 이벤트는 90일 보관해, 시작일이 보관 기간보다 앞서면 400이다. ADMIN만 부른다
          */
         get: operations["getRiskProfileMetrics"];
         put?: never;
@@ -1700,7 +1704,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 기록 성공 (같은 시도의 재전송이면 새로 남기지 않음) */
+            /** @description 기록 성공 (같은 시도의 재전송이거나 쓰기 한도를 넘으면 새로 남기지 않음) */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -2226,6 +2230,53 @@ export interface operations {
                 };
             };
             /** @description POST_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    deletePost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                postId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 삭제 성공 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description FORBIDDEN(작성자가 아니거나 작성자가 탈퇴함) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description POST_NOT_FOUND(없거나 이미 삭제됨) */
             404: {
                 headers: {
                     [name: string]: unknown;
