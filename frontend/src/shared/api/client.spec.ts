@@ -7,7 +7,7 @@ import {
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { configureAuth, http } from './client'
-import { ApiError, NetworkError } from './errors'
+import { ApiError, MemberAuthLostError, NetworkError } from './errors'
 
 const config = { headers: new AxiosHeaders() } as InternalAxiosRequestConfig
 
@@ -405,3 +405,91 @@ it.each([false, true])(
     expect(publish).toHaveBeenCalledTimes(failed ? 0 : 1)
   },
 )
+
+describe('회원 전용 요청 (#194)', () => {
+  function okAdapter() {
+    return vi.fn<(config: InternalAxiosRequestConfig) => Promise<AxiosResponse>>(
+      async (config: InternalAxiosRequestConfig) => ({
+        status: 200,
+        data: {},
+        config,
+        statusText: '',
+        headers: {},
+      }),
+    )
+  }
+
+  it('Access 토큰이 없으면 보내지 않고 MemberAuthLostError로 거절한다', async () => {
+    configureAuth({
+      getAccessToken: () => null,
+      getGeneration: () => 3,
+      refresh: vi.fn<() => Promise<string>>(),
+      onAuthFailure: vi.fn<() => void>(),
+    })
+    const adapter = okAdapter()
+    await expect(
+      http.post('/api/v1/test', {}, { memberAuthGeneration: 3, adapter }),
+    ).rejects.toBeInstanceOf(MemberAuthLostError)
+    expect(adapter).not.toHaveBeenCalled()
+  })
+
+  it('확인한 인증 세대와 현재 세대가 다르면 보내지 않는다', async () => {
+    configureAuth({
+      getAccessToken: () => 'other',
+      getGeneration: () => 4,
+      refresh: vi.fn<() => Promise<string>>(),
+      onAuthFailure: vi.fn<() => void>(),
+    })
+    const adapter = okAdapter()
+    await expect(
+      http.post('/api/v1/test', {}, { memberAuthGeneration: 3, adapter }),
+    ).rejects.toBeInstanceOf(MemberAuthLostError)
+    expect(adapter).not.toHaveBeenCalled()
+  })
+
+  it('토큰과 세대가 맞으면 Bearer를 붙여 보낸다', async () => {
+    configureAuth({
+      getAccessToken: () => 'access',
+      getGeneration: () => 3,
+      refresh: vi.fn<() => Promise<string>>(),
+      onAuthFailure: vi.fn<() => void>(),
+    })
+    const adapter = okAdapter()
+    await http.post('/api/v1/test', {}, { memberAuthGeneration: 3, adapter })
+    expect(adapter.mock.calls[0]![0].headers.Authorization).toBe('Bearer access')
+  })
+
+  it('옵션이 없는 요청은 토큰이 없어도 그대로 보낸다', async () => {
+    configureAuth({
+      getAccessToken: () => null,
+      getGeneration: () => 3,
+      refresh: vi.fn<() => Promise<string>>(),
+      onAuthFailure: vi.fn<() => void>(),
+    })
+    const adapter = okAdapter()
+    await http.post('/api/v1/test', {}, { adapter })
+    expect(adapter).toHaveBeenCalledOnce()
+  })
+
+  it('만료되면 지금처럼 재발급한 토큰으로 한 번 다시 보낸다', async () => {
+    let token = 'expired'
+    configureAuth({
+      getAccessToken: () => token,
+      getGeneration: () => 3,
+      refresh: vi.fn<() => Promise<string>>(async () => {
+        token = 'fresh'
+        return token
+      }),
+      onAuthFailure: vi.fn<() => void>(),
+    })
+    const adapter = vi.fn<(config: InternalAxiosRequestConfig) => Promise<AxiosResponse>>(
+      async (config: InternalAxiosRequestConfig) => {
+        if (config.headers.Authorization === 'Bearer expired') throw unauthorized(config)
+        return { status: 200, data: {}, config, statusText: '', headers: {} }
+      },
+    )
+    await http.post('/api/v1/test', {}, { memberAuthGeneration: 3, adapter })
+    expect(adapter).toHaveBeenCalledTimes(2)
+    expect(adapter.mock.calls[1]![0].headers.Authorization).toBe('Bearer fresh')
+  })
+})

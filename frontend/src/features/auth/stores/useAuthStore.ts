@@ -40,6 +40,7 @@ export const useAuthStore = defineStore('auth', () => {
   const localSessionVersion = ref(0)
   const sessionRevision = ref(getAuthSessionRevision())
   const isLoggedIn = computed(() => accessToken.value !== null)
+  const memberId = computed(() => memberIdOf(accessToken.value))
   // 시작 복원과 그 사이 온 알림의 재발급. 화면 가드가 이것을 기다린다
   let restoring: Promise<void> = Promise.resolve()
   let restored = true
@@ -208,6 +209,7 @@ export const useAuthStore = defineStore('auth', () => {
     localSessionVersion,
     sessionRevision,
     isLoggedIn,
+    memberId,
     isFollowingSession,
     setAccessToken,
     refresh,
