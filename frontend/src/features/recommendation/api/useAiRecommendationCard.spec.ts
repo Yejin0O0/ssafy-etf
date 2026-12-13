@@ -513,6 +513,37 @@ describe('AI 추천 카드 추천 갱신', () => {
       }
     })
 
+    it('카드를 다시 받는 중에 본문 바로가기로 이동해도 그 응답을 기다려 보여 준다', async () => {
+      const previousUrl = window.location.href
+      const previousState = window.history.state
+      window.history.replaceState(null, '', '/etfs?q=AI')
+      const history = createWebHistory()
+      try {
+        const auth = useAuthStore()
+        const router = await render('/etfs?q=AI', history)
+        let answer: (value: unknown) => void = () => {}
+        get.mockImplementation((url: string) =>
+          url === CARD_PATH
+            ? new Promise((resolve) => (answer = resolve))
+            : Promise.resolve(emptyList),
+        )
+        // 같은 세대로 로그인이 복원되면 회원 카드를 다시 받는다
+        auth.accessToken = 'member-access'
+        await flushPromises()
+        expect(cardCalls()).toHaveLength(2)
+        window.location.hash = 'main'
+        await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/etfs?q=AI#main'))
+        await flushPromises()
+        answer({ data: cardWith('테스트ETF 회원 추천') })
+        await flushPromises()
+        expect(cardCalls()).toHaveLength(2)
+        expect(cardText()).toContain('테스트ETF 회원 추천')
+      } finally {
+        history.destroy()
+        window.history.replaceState(previousState, '', previousUrl)
+      }
+    })
+
     it('정렬만 바꾸면 검색 중 카드를 다시 조회하지 않는다', async () => {
       const router = await render('/etfs?q=AI')
       await router.replace('/etfs?q=AI&sort=totalFee,asc')

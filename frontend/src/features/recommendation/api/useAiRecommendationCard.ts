@@ -11,10 +11,15 @@ import type { AiRecommendationCardResponse } from '../types'
 
 /** 기록 식별자(symbol)는 조회 키에 넣을 수 없어 번호로 바꾼다. 같은 기록은 화면을 다시 만들어도 같은 번호다 */
 const entryIds = new Map<symbol, number>()
+let lastEntryId = 0
 function entryId(entryKey: symbol | undefined): number {
   if (!entryKey) return 0
-  if (!entryIds.has(entryKey)) entryIds.set(entryKey, entryIds.size + 1)
+  if (!entryIds.has(entryKey)) entryIds.set(entryKey, ++lastEntryId)
   return entryIds.get(entryKey)!
+}
+/** 같은 기록으로 보는 새 식별자에 이전 식별자의 번호를 붙인다 */
+function shareEntryId(entryKey: symbol | undefined, from: symbol | undefined) {
+  if (entryKey) entryIds.set(entryKey, entryId(from))
 }
 
 /** 받은 카드와 요청할 때의 로그인 상태 */
@@ -83,14 +88,14 @@ export function useAiRecommendationCard({
       seenPath = path
       const nextEntry = toValue(historyEntryKey)
       if (nextEntry === entry.value) return
-      const nextKey = recommendationKeys.aiCard(searchOf(), entryId(nextEntry))
       if (pathChanged) {
+        const nextKey = recommendationKeys.aiCard(searchOf(), entryId(nextEntry))
         keepOnlyIfRestored(nextKey, nextEntry, isRestoring?.() ?? false)
       } else {
         // 해시만 바뀐 이동(본문 바로가기)은 추천 갱신이 아니다. 이전 기록을 믿을 수 없어 식별자가 새로 생기면
-        // 보이던 카드를 새 기록으로 옮긴다. 그 뒤 정렬만 바꾸거나 상세에서 돌아와도 이 카드를 그대로 쓴다
-        const shown = queryClient.getQueryData<FetchedCard>(queryKey.value)
-        if (shown) queryClient.setQueryData(nextKey, shown)
+        // 새 기록이 지금 카드의 기록 번호를 같이 쓰게 한다. 조회 키가 그대로라 받는 중인 카드도 끊기지 않고,
+        // 그 뒤 정렬만 바꾸거나 상세에서 돌아와도 이 카드를 그대로 쓴다
+        shareEntryId(nextEntry, entry.value)
       }
       entry.value = nextEntry
       search.value = searchOf()
