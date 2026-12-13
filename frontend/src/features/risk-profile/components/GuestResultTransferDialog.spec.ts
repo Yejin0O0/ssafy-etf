@@ -9,6 +9,7 @@ import { useToast } from '@/shared/composables/useToast'
 import {
   clearGuestResult,
   isTransferDeclined,
+  isTransferUncertain,
   markTransferDeclined,
   readGuestResult,
   saveGuestResult,
@@ -476,6 +477,51 @@ describe('로그인·가입 뒤 비회원 결과 저장 선택 (MVP-T12 보충)'
       expect(isTransferDeclined('7', RESULT_ID)).toBe(false)
       expect(readGuestResult()).toEqual(guest)
       expect(asked.isDone()).toBe(true)
+    })
+
+    it('응답을 받지 못하고 닫은 결과를 다시 물을 때도 저장 확인 전까지는 저장하지 않았다고 단정하지 않는다', async () => {
+      login()
+      saveGuestResult(guest)
+      mockAccount(noResult(), noResult())
+      mockClaim(new NetworkError('timeout'))
+      mountDialog()
+      ask()
+      await flushPromises()
+      button('저장').click()
+      await flushPromises()
+      button('저장하지 않기').click()
+      await flushPromises()
+
+      const again = ask()
+      await flushPromises()
+      button('저장하지 않기').click()
+      await flushPromises()
+
+      expect(again.isDone()).toBe(true)
+      expect(toasts()).not.toContain('계정에 저장하지 않았어요. 이 탭을 닫으면 결과가 사라져요.')
+      expect(isTransferDeclined('7', RESULT_ID)).toBe(false)
+    })
+
+    it('응답을 받지 못한 뒤 다시 [저장]해 성공하면 불확실 상태를 지운다', async () => {
+      login()
+      saveGuestResult({ ...guest })
+      mockAccount(noResult(), noResult())
+      mockClaim(new NetworkError('timeout'), account(1))
+      mountDialog()
+      ask()
+      await flushPromises()
+      button('저장').click()
+      await flushPromises()
+      button('저장하지 않기').click()
+      await flushPromises()
+
+      ask()
+      await flushPromises()
+      button('저장').click()
+      await flushPromises()
+
+      expect(isTransferUncertain('7', RESULT_ID)).toBe(false)
+      expect(readGuestResult()).toBeNull()
     })
 
     it('같은 계정·같은 결과는 그 탭에서 다시 묻지 않는다', async () => {

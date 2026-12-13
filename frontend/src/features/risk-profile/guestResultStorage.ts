@@ -47,37 +47,73 @@ export function forgetTransferResultId() {
 }
 
 const DECLINED_KEY = 'riskProfile.transferDeclined'
+const UNCERTAIN_KEY = 'riskProfile.transferUncertain'
 // 저장소에 쓰지 못했을 때만 쓰는 이 페이지의 기록
-const declinedInPage = new Set<string>()
-const declinedEntry = (memberId: string, resultId: string) => `${memberId}:${resultId}`
+const inPage = { [DECLINED_KEY]: new Set<string>(), [UNCERTAIN_KEY]: new Set<string>() }
+type MarkKey = keyof typeof inPage
+const markEntry = (memberId: string, resultId: string) => `${memberId}:${resultId}`
 
-/** [저장하지 않기]를 고른 계정·결과. 같은 탭에서 다시 묻지 않는다 (MVP-T12 보충 5) */
-export function markTransferDeclined(memberId: string, resultId: string) {
-  const entry = declinedEntry(memberId, resultId)
+function readMarks(key: MarkKey): string[] {
+  const value: unknown = JSON.parse(sessionStorage.getItem(key) ?? '[]')
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []
+}
+
+function addMark(key: MarkKey, memberId: string, resultId: string) {
+  const entry = markEntry(memberId, resultId)
   try {
-    const entries = readDeclined()
-    if (!entries.includes(entry))
-      sessionStorage.setItem(DECLINED_KEY, JSON.stringify([...entries, entry]))
+    const entries = readMarks(key)
+    if (!entries.includes(entry)) sessionStorage.setItem(key, JSON.stringify([...entries, entry]))
   } catch (error) {
     console.error(error)
-    declinedInPage.add(entry)
+    inPage[key].add(entry)
   }
 }
 
-export function isTransferDeclined(memberId: string, resultId: string) {
-  const entry = declinedEntry(memberId, resultId)
-  if (declinedInPage.has(entry)) return true
+function hasMark(key: MarkKey, memberId: string, resultId: string) {
+  const entry = markEntry(memberId, resultId)
+  if (inPage[key].has(entry)) return true
   try {
-    return readDeclined().includes(entry)
+    return readMarks(key).includes(entry)
   } catch (error) {
     console.error(error)
     return false
   }
 }
 
-function readDeclined(): string[] {
-  const value: unknown = JSON.parse(sessionStorage.getItem(DECLINED_KEY) ?? '[]')
-  return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []
+function removeMark(key: MarkKey, memberId: string, resultId: string) {
+  const entry = markEntry(memberId, resultId)
+  inPage[key].delete(entry)
+  try {
+    sessionStorage.setItem(key, JSON.stringify(readMarks(key).filter((e) => e !== entry)))
+  } catch (error) {
+    console.error(error)
+  }
+}
+
+/** [저장하지 않기]를 고른 계정·결과. 같은 탭에서 다시 묻지 않는다 (MVP-T12 보충 5) */
+export function markTransferDeclined(memberId: string, resultId: string) {
+  addMark(DECLINED_KEY, memberId, resultId)
+}
+
+export function isTransferDeclined(memberId: string, resultId: string) {
+  return hasMark(DECLINED_KEY, memberId, resultId)
+}
+
+/**
+ * 저장 요청을 보냈지만 응답을 받지 못한 계정·결과. 서버에 저장됐을 수 있어, 서버 응답으로 확인할 때까지
+ * [저장하지 않기]를 저장하지 않았다고 단정하지 않는다 (MVP-T12 보충)
+ */
+export function markTransferUncertain(memberId: string, resultId: string) {
+  addMark(UNCERTAIN_KEY, memberId, resultId)
+}
+
+export function isTransferUncertain(memberId: string, resultId: string) {
+  return hasMark(UNCERTAIN_KEY, memberId, resultId)
+}
+
+/** 서버 응답으로 저장 여부가 확정되면 지운다 */
+export function clearTransferUncertain(memberId: string, resultId: string) {
+  removeMark(UNCERTAIN_KEY, memberId, resultId)
 }
 
 export function clearGuestResult() {

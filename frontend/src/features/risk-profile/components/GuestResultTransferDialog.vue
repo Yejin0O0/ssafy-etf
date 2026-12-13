@@ -12,8 +12,11 @@ import { useClaimGuestResult } from '../api/useClaimGuestResult'
 import { isNoResult, useMyRiskProfileResult } from '../api/useMyRiskProfileResult'
 import {
   clearGuestResult,
+  clearTransferUncertain,
   forgetTransferResultId,
+  isTransferUncertain,
   markTransferDeclined,
+  markTransferUncertain,
 } from '../guestResultStorage'
 import { useGuestResultTransferRequest } from '../guestResultTransfer'
 
@@ -29,8 +32,19 @@ const claim = useClaimGuestResult()
 const queryClient = useQueryClient()
 const toast = useToast()
 const notice = ref('')
-/** 저장 요청을 보냈지만 응답을 받지 못함. 서버에는 저장됐을 수 있다 */
-const isSaveUncertain = ref(false)
+/** 저장 요청을 보냈지만 응답을 받지 못함. 서버에는 저장됐을 수 있다. 다시 물을 때도 탭 기록으로 이어진다 */
+const isSaveUncertain = computed(() => {
+  void uncertainVersion.value
+  const current = request.value
+  return current !== null && isTransferUncertain(current.memberId, current.resultId)
+})
+// 탭 기록은 반응형이 아니라 바꿀 때마다 올려 다시 읽게 한다
+const uncertainVersion = ref(0)
+function setUncertain(memberId: string, resultId: string, uncertain: boolean) {
+  if (uncertain) markTransferUncertain(memberId, resultId)
+  else clearTransferUncertain(memberId, resultId)
+  uncertainVersion.value++
+}
 
 /** 계정에 결과가 없음이 확인됨 */
 const hasNoAccountResult = computed(() => account.isError.value && isNoResult(account.error.value))
@@ -58,7 +72,6 @@ watch(
   () => request.value?.resultId,
   () => {
     notice.value = ''
-    isSaveUncertain.value = false
   },
 )
 
@@ -112,7 +125,7 @@ async function save() {
     if (error instanceof ApiError && error.code === 'RISK_PROFILE_RESULT_VERSION_CHANGED') {
       // 덮어쓰지 않고 지금 계정 결과를 다시 보여 준 뒤 다시 고르게 한다
       // 서버가 덮어쓰지 않았다고 확정했으니 앞서 응답을 못 받은 요청도 저장되지 않은 것이다
-      isSaveUncertain.value = false
+      setUncertain(current.memberId, current.resultId, false)
       notice.value = getErrorMessage(error)
       await account.refetch()
       return
@@ -123,13 +136,15 @@ async function save() {
     ) {
       // 확정 거부(형식이 틀린 resultId도 다시 보내 봐야 같다): 계정 결과는 그대로고, 이전용 resultId만 지운다.
       // 결과 화면은 탭 결과를 계속 보여 준다
+      // 서버가 저장하지 않았다고 확정했다
+      setUncertain(current.memberId, current.resultId, false)
       forgetTransferResultId()
       toast.show(getErrorMessage(new ApiError(410, 'RISK_PROFILE_GUEST_RESULT_UNAVAILABLE', [])))
       finish()
       return
     }
     // 응답 유실·서버 오류: 저장됐는지 모르니 결과를 지우지 않고 같은 resultId로 다시 보내게 한다
-    isSaveUncertain.value = true
+    setUncertain(current.memberId, current.resultId, true)
     notice.value = '저장하지 못했어요. 다시 시도해 주세요.'
     return
   }
@@ -138,6 +153,7 @@ async function save() {
     finish()
     return
   }
+  setUncertain(current.memberId, current.resultId, false)
   clearGuestResult()
   // 계정 결과 조회를 다시 읽는다. 회원 추천 카드는 서버가 계정 결과로 만들고, 원래 화면으로 가면 새로 받는다
   void queryClient.invalidateQueries({ queryKey: riskProfileKeys.all })
