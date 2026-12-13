@@ -37,27 +37,49 @@ const auth = useAuthStore()
 // 받은 결과. 로딩 화면이 세 기준을 보여 준 뒤 결과 화면으로 간다
 const received = ref<RiskProfileResult | null>(null)
 let receivedGeneration = auth.generation
+const confirmationGeneration = ref<number | null>(null)
 
 async function send(options: { asGuest?: boolean; memberAuthGeneration?: number } = {}) {
+  const memberId = auth.memberId
+  const startPath = route.fullPath
   let result: RiskProfileResult | null
   try {
     result = await test.submit(options)
   } catch (error) {
     if (!(error instanceof MemberAuthLostError)) throw error
-    // 회원으로 확인한 뒤 보내기 전에 로그인이 지워졌거나 바뀌었다. 비회원으로 보내지 않고 다시 확인한다 (#194)
-    // 회원으로 다시 확인했으면 그 사이 로그인이 또 지워져도 비회원으로 보내지 않게 회원 전용으로만 보낸다
-    if (await ensureMember()) await send({ memberAuthGeneration: auth.generation })
+    const restored = await ensureMember()
+    if (hasUnmounted || route.fullPath !== startPath || !auth.isLoggedIn) return
+    if (restored && memberId && memberId === auth.memberId) {
+      await send({ memberAuthGeneration: auth.generation })
+    } else {
+      confirmationGeneration.value = auth.generation
+    }
     return
   }
   receivedGeneration = auth.generation
   received.value = result
 }
 
-/** 로그인돼 있으면 지금 세대를 회원으로 확인한 제출로 보낸다. 보낼 때 세대가 다르면 다시 확인한다 (#194) */
+/** 로그인돼 있으면 확인한 세대로만 보낸다 (#194) */
 function sendAsMember() {
   return send(
     auth.isLoggedIn && !test.isGuestAttempt() ? { memberAuthGeneration: auth.generation } : {},
   )
+}
+
+async function confirmMemberSubmission() {
+  if (confirmationGeneration.value === null) return
+  if (!auth.isLoggedIn) {
+    confirmationGeneration.value = null
+    loginChoice.value = 'submit'
+    return
+  }
+  if (confirmationGeneration.value !== auth.generation) {
+    confirmationGeneration.value = auth.generation
+    return
+  }
+  confirmationGeneration.value = null
+  await send({ memberAuthGeneration: auth.generation })
 }
 
 // 비회원은 탭 결과를, 회원은 같은 로그인에서 받은 제출 응답을 본다 (MVP-T04).
@@ -243,6 +265,16 @@ const { step, startError, items, index, current, isLast, answers, isComplete, su
     <div v-if="step === 'resumeLoadFailed'" class="mx-auto mt-16 max-w-xl">
       <p role="alert" class="mb-4 text-ink-body">문항을 불러오지 못했어요. 답변은 남아 있어요.</p>
       <BaseButton @click="test.retryQuestions()">문항 다시 불러오기</BaseButton>
+    </div>
+    <div
+      v-else-if="confirmationGeneration !== null"
+      class="mx-auto mt-16 max-w-xl rounded-xl border border-line p-5"
+    >
+      <p role="alert" class="text-14 text-ink-body">
+        제출 전에 로그인 상태가 바뀌었어요. 답변은 남아 있어요. 현재 로그인한 계정에 결과를
+        저장할까요?
+      </p>
+      <BaseButton class="mt-4" @click="confirmMemberSubmission">현재 계정에 저장</BaseButton>
     </div>
     <RiskProfileLoginChoice
       v-else-if="loginChoice === 'submit'"

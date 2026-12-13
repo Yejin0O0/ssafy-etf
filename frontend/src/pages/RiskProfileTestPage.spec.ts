@@ -1480,9 +1480,11 @@ describe('회원으로 확인한 제출 (#194)', () => {
     })
     return { post, loggedInAtSubmit }
   }
-  async function mountAsMember() {
+  const accessFor = (id: string) => `test.${btoa(JSON.stringify({ sub: id }))}.signature`
+
+  async function mountAsMember(token = accessFor('1')) {
     const auth = useAuthStore()
-    auth.setAccessToken('test-access')
+    auth.setAccessToken(token)
     serveGets(async () => {
       throw new ApiError(404, 'RISK_PROFILE_RESULT_NOT_FOUND', [])
     })
@@ -1505,10 +1507,34 @@ describe('회원으로 확인한 제출 (#194)', () => {
     expect(router.currentRoute.value.path).toBe('/test')
   })
 
-  it('확인한 뒤 다른 계정으로 바뀌면 이전 세대 요청은 보내지 않고 새 로그인으로 다시 확인해 한 번만 제출한다', async () => {
+  it.each([
+    ['다른 계정', accessFor('1'), accessFor('2')],
+    ['확인할 수 없는 계정', 'unknown-access', 'unknown-access'],
+  ])('%s이면 확인한 뒤 같은 답을 한 번만 전송한다', async (_label, initialToken, changedToken) => {
+    const auth = await mountAsMember(initialToken)
+    const { post, loggedInAtSubmit } = serveMemberOnlyPost(() => auth.setAccessToken(changedToken))
+
+    await runTest()
+
+    expect(loggedInAtSubmit).toEqual([])
+    expect(post.mock.calls.filter(([url]) => url === SUBMIT_PATH)).toHaveLength(1)
+    expect(router.currentRoute.value.path).toBe('/test')
+
+    await buttonByText('현재 계정에 저장')!.trigger('click')
+    await flushPromises()
+
+    expect(loggedInAtSubmit).toEqual([true])
+    const submits = post.mock.calls.filter(([url]) => url === SUBMIT_PATH)
+    expect(submits).toHaveLength(2)
+    const [first, second] = submits.map((c) => c[1] as SubmitBody)
+    expect(second).toEqual(first)
+    expect(router.currentRoute.value.fullPath).toBe('/test/result?view=account&submitted=1')
+  })
+
+  it('같은 계정이 돌아오면 확인 없이 같은 답을 한 번만 전송한다', async () => {
     const auth = await mountAsMember()
     const { post, loggedInAtSubmit } = serveMemberOnlyPost(() =>
-      auth.setAccessToken('other-access'),
+      auth.setAccessToken(accessFor('1')),
     )
 
     await runTest()
@@ -1516,9 +1542,23 @@ describe('회원으로 확인한 제출 (#194)', () => {
     expect(loggedInAtSubmit).toEqual([true])
     const submits = post.mock.calls.filter(([url]) => url === SUBMIT_PATH)
     expect(submits).toHaveLength(2)
-    const [first, second] = submits.map((c) => c[1] as SubmitBody)
-    expect(second!.attemptId).toBe(first!.attemptId)
-    expect(router.currentRoute.value.fullPath).toBe('/test/result?view=account&submitted=1')
+    expect(submits[1]![1]).toEqual(submits[0]![1])
+    expect(buttonByText('현재 계정에 저장')).toBeUndefined()
+  })
+
+  it('확인 안내 뒤 계정이 다시 바뀌면 재확인 전에는 전송하지 않는다', async () => {
+    const auth = await mountAsMember()
+    const { loggedInAtSubmit } = serveMemberOnlyPost(() => auth.setAccessToken(accessFor('2')))
+    await runTest()
+
+    auth.setAccessToken(accessFor('3'))
+    await buttonByText('현재 계정에 저장')!.trigger('click')
+    await flushPromises()
+    expect(loggedInAtSubmit).toEqual([])
+
+    await buttonByText('현재 계정에 저장')!.trigger('click')
+    await flushPromises()
+    expect(loggedInAtSubmit).toEqual([true])
   })
 
   it('[비회원으로 계속]을 고른 제출은 로그인이 지워져도 회원 전용으로 보내지 않는다', async () => {
