@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { authPagePath, useAuthStore } from '@/features/auth'
-import { ApiError, isRequestCanceled, NetworkError } from '@/shared/api'
+import { ApiError, isRequestCanceled, MemberAuthLostError, NetworkError } from '@/shared/api'
 import AppLayout from '@/shared/components/AppLayout.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import {
@@ -38,10 +38,25 @@ const auth = useAuthStore()
 const received = ref<RiskProfileResult | null>(null)
 let receivedGeneration = auth.generation
 
-async function send(options: { asGuest?: boolean } = {}) {
-  const result = await test.submit(options)
+async function send(options: { asGuest?: boolean; memberAuthGeneration?: number } = {}) {
+  let result: RiskProfileResult | null
+  try {
+    result = await test.submit(options)
+  } catch (error) {
+    if (!(error instanceof MemberAuthLostError)) throw error
+    // 회원으로 확인한 뒤 보내기 전에 로그인이 지워졌거나 바뀌었다. 비회원으로 보내지 않고 다시 확인한다 (#194)
+    if (await ensureMember()) await sendAsMember()
+    return
+  }
   receivedGeneration = auth.generation
   received.value = result
+}
+
+/** 로그인돼 있으면 지금 세대를 회원으로 확인한 제출로 보낸다. 보낼 때 세대가 다르면 다시 확인한다 (#194) */
+function sendAsMember() {
+  return send(
+    auth.isLoggedIn && !test.isGuestAttempt() ? { memberAuthGeneration: auth.generation } : {},
+  )
 }
 
 // 비회원은 탭 결과를, 회원은 같은 로그인에서 받은 제출 응답을 본다 (MVP-T04).
@@ -146,18 +161,23 @@ async function start() {
 // [결과 보기]·[다시 보내기]. 비회원을 고른 시도는 로그인 상태를 보지 않는다
 async function submit() {
   if (isRestoring.value) return
-  if (!test.isGuestAttempt() && mustNotSubmitAsGuest()) {
-    // 카카오 로그인 뒤처럼 앱을 새로 띄웠으면 시작 복원이 끝나야 로그인 여부를 안다
-    isRestoring.value = true
-    await auth.whenRestored().finally(() => (isRestoring.value = false))
-    if (hasUnmounted) return
-    if (!auth.isLoggedIn) {
-      const outcome = await restoreLogin()
-      if (outcome === 'choose') loginChoice.value = 'submit'
-      if (outcome !== 'restored') return
-    }
-  }
-  await send()
+  if (!test.isGuestAttempt() && mustNotSubmitAsGuest() && !(await ensureMember())) return
+  await sendAsMember()
+}
+
+/**
+ * 회원으로 제출할 수 있는지 확인한다. 로그인이 없으면 복원을 시도하고, 실패하면 고르기 안내를 띄운다.
+ * false: 고르기 안내를 띄웠거나 화면을 떠났거나 복원이 취소됐다. 보내지 않는다
+ */
+async function ensureMember(): Promise<boolean> {
+  // 카카오 로그인 뒤처럼 앱을 새로 띄웠으면 시작 복원이 끝나야 로그인 여부를 안다
+  isRestoring.value = true
+  await auth.whenRestored().finally(() => (isRestoring.value = false))
+  if (hasUnmounted) return false
+  if (auth.isLoggedIn) return true
+  const outcome = await restoreLogin()
+  if (outcome === 'choose') loginChoice.value = 'submit'
+  return outcome === 'restored'
 }
 
 // 제출에서 고른 로그인은 이 시도를 탭에 남겨, 로그인하고 돌아오면 이어간다 (#190)

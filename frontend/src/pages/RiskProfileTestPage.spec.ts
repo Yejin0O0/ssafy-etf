@@ -15,7 +15,13 @@ import {
   type RiskProfileEventRequest,
   type RiskProfileResultSubmitRequest,
 } from '@/features/risk-profile'
-import { ApiError, createAuthCanceledError, http, NetworkError } from '@/shared/api'
+import {
+  ApiError,
+  createAuthCanceledError,
+  http,
+  MemberAuthLostError,
+  NetworkError,
+} from '@/shared/api'
 import RiskProfileResultPage from './RiskProfileResultPage.vue'
 import RiskProfileTestPage from './RiskProfileTestPage.vue'
 
@@ -1441,6 +1447,91 @@ describe('문항 도중 로그인이 지워진 뒤 (#190)', () => {
     await submit()
 
     expect(refresh).not.toHaveBeenCalled()
+    expect(loggedInAtSubmit).toEqual([false])
+    expect(router.currentRoute.value.fullPath).toBe('/test/result')
+  })
+})
+
+describe('회원으로 확인한 제출 (#194)', () => {
+  const loginChoice = () => wrapper.find('[data-testid="test-login-choice"]')
+
+  /**
+   * 결과 제출만 받는다. 회원 전용 요청은 HTTP 클라이언트처럼 보낼 때 토큰·세대를 보고 거절한다.
+   * beforeFirstSend: 화면이 회원으로 확인한 뒤 요청이 나가기 직전에 일어나는 일
+   */
+  function serveMemberOnlyPost(beforeFirstSend: () => void) {
+    const loggedInAtSubmit: boolean[] = []
+    let first = true
+    const post = vi.spyOn(http, 'post').mockImplementation(async (url, _body, config) => {
+      // 로그인 복원 요청은 실패한다
+      if (url !== SUBMIT_PATH) throw new ApiError(401, 'AUTH_REFRESH_INVALID', [])
+      if (first) {
+        first = false
+        beforeFirstSend()
+      }
+      const auth = useAuthStore()
+      const expected = config?.memberAuthGeneration
+      if (expected !== undefined && (!auth.isLoggedIn || auth.generation !== expected)) {
+        throw new MemberAuthLostError()
+      }
+      const loggedIn = !config?.authIndependent && auth.isLoggedIn
+      loggedInAtSubmit.push(loggedIn)
+      return { data: loggedIn ? MEMBER_RESULT : GUEST_RESULT }
+    })
+    return { post, loggedInAtSubmit }
+  }
+  async function mountAsMember() {
+    const auth = useAuthStore()
+    auth.setAccessToken('test-access')
+    serveGets(async () => {
+      throw new ApiError(404, 'RISK_PROFILE_RESULT_NOT_FOUND', [])
+    })
+    await mountPage()
+    return auth
+  }
+
+  it('회원으로 확인한 제출이 전송 전에 로그인이 지워지면 제출 요청을 보내지 않고 로그인 선택 안내를 띄운다', async () => {
+    const auth = await mountAsMember()
+    const { post, loggedInAtSubmit } = serveMemberOnlyPost(() => auth.clearAfterAuthFailure())
+
+    await runTest()
+
+    expect(post.mock.calls.filter(([url]) => url === SUBMIT_PATH)[0]![2]).toMatchObject({
+      memberAuthGeneration: expect.any(Number),
+    })
+    expect(loggedInAtSubmit).toEqual([])
+    expect(loginChoice().exists()).toBe(true)
+    expect(readGuestResult()).toBeNull()
+    expect(router.currentRoute.value.path).toBe('/test')
+  })
+
+  it('확인한 뒤 다른 계정으로 바뀌면 이전 세대 요청은 보내지 않고 새 로그인으로 다시 확인해 한 번만 제출한다', async () => {
+    const auth = await mountAsMember()
+    const { post, loggedInAtSubmit } = serveMemberOnlyPost(() =>
+      auth.setAccessToken('other-access'),
+    )
+
+    await runTest()
+
+    expect(loggedInAtSubmit).toEqual([true])
+    const submits = post.mock.calls.filter(([url]) => url === SUBMIT_PATH)
+    expect(submits).toHaveLength(2)
+    const [first, second] = submits.map((c) => c[1] as SubmitBody)
+    expect(second!.attemptId).toBe(first!.attemptId)
+    expect(router.currentRoute.value.fullPath).toBe('/test/result?view=account&submitted=1')
+  })
+
+  it('[비회원으로 계속]을 고른 제출은 로그인이 지워져도 회원 전용으로 보내지 않는다', async () => {
+    const auth = await mountAsMember()
+    const { post, loggedInAtSubmit } = serveMemberOnlyPost(() => auth.clearAfterAuthFailure())
+    await runTest()
+
+    await buttonByText('비회원으로 계속')!.trigger('click')
+    await flushPromises()
+
+    const submits = post.mock.calls.filter(([url]) => url === SUBMIT_PATH)
+    expect(submits.at(-1)![2]).toMatchObject({ authIndependent: true })
+    expect(submits.at(-1)![2]).not.toHaveProperty('memberAuthGeneration')
     expect(loggedInAtSubmit).toEqual([false])
     expect(router.currentRoute.value.fullPath).toBe('/test/result')
   })

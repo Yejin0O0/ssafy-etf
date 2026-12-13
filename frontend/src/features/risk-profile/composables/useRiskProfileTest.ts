@@ -1,6 +1,12 @@
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useAuthStore } from '@/features/auth'
-import { ApiError, getErrorMessage, isRequestCanceled, NetworkError } from '@/shared/api'
+import {
+  ApiError,
+  getErrorMessage,
+  isRequestCanceled,
+  MemberAuthLostError,
+  NetworkError,
+} from '@/shared/api'
 import { recordRiskProfileEvent } from '../api/riskProfileEvents'
 import { useRiskProfileQuestions } from '../api/useRiskProfileQuestions'
 import { useSubmitRiskProfileResult } from '../api/useSubmitRiskProfileResult'
@@ -186,9 +192,13 @@ export function useRiskProfileTest(readEntry?: () => SubmitEntry) {
 
   /**
    * 11문항을 모두 답했을 때만 보낸다. 비회원 결과는 resultId와 함께 탭에 둔다 (ADR 0018).
-   * 회원 결과(resultId 없음)는 계정에 저장되므로 탭에 넣지 않고, 결과 페이지로 메모리에만 넘긴다
+   * 회원 결과(resultId 없음)는 계정에 저장되므로 탭에 넣지 않고, 결과 페이지로 메모리에만 넘긴다.
+   * options.memberAuthGeneration: 화면이 회원으로 확인한 인증 세대. 보낼 때 로그인이 지워졌거나 세대가 바뀌었으면
+   * 보내지 않고 MemberAuthLostError를 던진다. 화면이 다시 확인한다 (#194)
    */
-  async function submit(options: { asGuest?: boolean } = {}): Promise<RiskProfileResult | null> {
+  async function submit(
+    options: { asGuest?: boolean; memberAuthGeneration?: number } = {},
+  ): Promise<RiskProfileResult | null> {
     const list = questions.data.value
     if (isSending.value || !attemptId.value || !list) return null
     // [비회원으로 계속]을 고르면 이 시도의 다시 보내기도 비회원으로 보낸다 (#190)
@@ -203,13 +213,19 @@ export function useRiskProfileTest(readEntry?: () => SubmitEntry) {
       // 비회원을 고른 시도는 로그인 상태를 따르지 않으므로 기다리지 않는다
       if (!asGuest) await auth.whenRestored()
       if (!isCurrent()) return null
-      const result = await submission.mutateAsync({ body, asGuest })
+      const result = await submission.mutateAsync({
+        body,
+        asGuest,
+        memberAuthGeneration: asGuest ? undefined : options.memberAuthGeneration,
+      })
       if (!isCurrent()) return null
       // 회원 결과는 계정에 덮어써졌다. 결과 페이지가 계정 결과를 다시 읽는다 (MVP-T06)
       if (result.resultId) keepGuestResult({ ...result, resultId: result.resultId })
       return result
     } catch (error) {
-      if (isCurrent()) submitFailure.value = toSubmitFailure(error)
+      if (!isCurrent()) return null
+      if (error instanceof MemberAuthLostError) throw error
+      submitFailure.value = toSubmitFailure(error)
       return null
     } finally {
       isSending.value = false
