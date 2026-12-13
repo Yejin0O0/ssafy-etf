@@ -150,6 +150,38 @@ describe('PostEditPage 들어오기', () => {
     expect(fieldValues()).toEqual({ title: '쓰던 제목', content: '쓰던 본문' })
   })
 
+  it('다른 글 수정 주소로 이동하면 캐시가 있어도 새로 읽은 뒤 그 글의 입력으로 저장한다', async () => {
+    const nextPost = post({
+      id: 8,
+      title: '다른 글 제목',
+      content: '다른 글 본문',
+      etfTicker: null,
+    })
+    let resolve!: (response: { data: typeof nextPost }) => void
+    const pending = new Promise<{ data: typeof nextPost }>((r) => (resolve = r))
+    queries.setQueryData(['community', 'detail', 8], post({ id: 8, title: '캐시 제목' }))
+    vi.mocked(http.get).mockImplementation(async (url: string) =>
+      url === '/api/v1/posts/8' ? pending : { data: current },
+    )
+    const patch = vi.spyOn(http, 'patch').mockResolvedValue({ data: nextPost })
+    await render()
+    await fill('첫 글의 초안', '첫 글의 내용')
+
+    await router.push('/community/8/edit')
+    await flushPromises()
+    expect(wrapper.find('form').exists()).toBe(false)
+    resolve({ data: nextPost })
+    await flushPromises()
+
+    expect(fieldValues()).toEqual({ title: nextPost.title, content: nextPost.content })
+    await submit()
+    expect(patch).toHaveBeenCalledWith('/api/v1/posts/8', {
+      title: nextPost.title,
+      content: nextPost.content,
+      etfTicker: null,
+    })
+  })
+
   it('없거나 삭제된 글이면 찾을 수 없다고 알리고 목록으로 보낸다', async () => {
     vi.mocked(http.get).mockRejectedValue(new ApiError(404, 'POST_NOT_FOUND', []))
     await render()
@@ -251,6 +283,38 @@ describe('PostEditPage 태그', () => {
 })
 
 describe('PostEditPage 저장', () => {
+  it.each(['성공', '실패'])(
+    '다른 글로 이동한 뒤 이전 저장의 %s 응답이 도착해도 현재 폼을 유지한다',
+    async (result) => {
+      const nextPost = post({ id: 8, title: '다른 글 제목' })
+      vi.mocked(http.get).mockImplementation(async (url: string) => ({
+        data: url === '/api/v1/posts/8' ? nextPost : current,
+      }))
+      let resolve!: (value: { data: ReturnType<typeof post> }) => void
+      let reject!: (error: ApiError) => void
+      const pending = new Promise<{ data: ReturnType<typeof post> }>((ok, fail) => {
+        resolve = ok
+        reject = fail
+      })
+      const patch = vi.spyOn(http, 'patch').mockReturnValue(pending)
+      await render()
+      await submit()
+      expect(patch).toHaveBeenCalledWith('/api/v1/posts/7', expect.anything())
+
+      await router.push('/community/8/edit')
+      await flushPromises()
+      expect(submitButton().attributes('disabled')).toBeUndefined()
+      await fill('다른 글의 초안', '다른 글의 내용')
+      if (result === '성공') resolve({ data: current })
+      else reject(new ApiError(404, 'POST_NOT_FOUND', []))
+      await flushPromises()
+
+      expect(router.currentRoute.value.path).toBe('/community/8/edit')
+      expect(fieldValues()).toEqual({ title: '다른 글의 초안', content: '다른 글의 내용' })
+      expect(mockToast.show).not.toHaveBeenCalled()
+    },
+  )
+
   it('저장 요청 중에는 버튼이 비활성이라 연속으로 눌러도 요청은 한 번이다', async () => {
     let resolve!: (value: { data: ReturnType<typeof post> }) => void
     const patch = vi
