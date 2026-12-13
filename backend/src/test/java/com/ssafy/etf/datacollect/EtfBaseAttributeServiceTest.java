@@ -47,11 +47,11 @@ class EtfBaseAttributeServiceTest {
 	/** 분류 원본이 모두 있고 KRX·ETFro 지수명이 같은 가짜 응답 */
 	private static final String FULL_RESPONSE = """
 		{"code": "900001", "name": "ETFro 쪽 가짜 이름", "isin": "KR7900001000", "provider": "가짜운용",
-		 "listed_date": "2020-01-02", "index_name": "가짜 반도체 지수", "as_of": 20261211,
-		 "classification": {"asset_path": "주식 > 업종섹터 > 업종테마", "market_path": "해외 > 북미 > 미국",
-		   "theme_code": "0101999", "yield_multiple": 1},
-		 "returns_pct": {"1M": 1.5, "3M": -2.25, "1Y": 10.123456, "2Y": 0},
-		 "distributions": {"ttm_pay_count": 4}}
+			"listed_date": "2020-01-02", "index_name": "가짜 반도체 지수", "as_of": 20261211,
+			"classification": {"asset_path": "주식 > 업종섹터 > 업종테마", "market_path": "해외 > 북미 > 미국",
+			"theme_code": "0101999", "yield_multiple": 1},
+			"returns_pct": {"1M": 1.5, "3M": -2.25, "1Y": 10.123456, "2Y": 0},
+			"distributions": {"ttm_pay_count": 4}}
 		""";
 
 	@Autowired
@@ -106,8 +106,8 @@ class EtfBaseAttributeServiceTest {
 
 		service.apply(TICKER, json("""
 			{"isin": "", "provider": null, "listed_date": "미정", "as_of": "2026-13-45",
-			 "classification": {"yield_multiple": "배수"},
-			 "returns_pct": {"1M": 0, "3M": "N/A"}}
+				"classification": {"yield_multiple": "배수"},
+				"returns_pct": {"1M": 0, "3M": "N/A"}}
 			"""), TARGET_DATE);
 
 		Map<String, Object> row = stagingRow(TICKER);

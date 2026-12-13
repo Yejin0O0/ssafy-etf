@@ -30,11 +30,11 @@ class EtfroProductParserTest {
 	void readsAllFields() {
 		EtfroProduct product = parse("""
 			{"code": "900001", "name": "ETFro 쪽 가짜 이름", "isin": "KR7900001000", "provider": "가짜운용",
-			 "listed_date": "2020-01-02", "index_name": "가짜 지수", "as_of": 20261211,
-			 "classification": {"asset_path": "주식 > 시장대표 > 시장대표", "market_path": "국내",
-			   "theme_code": "0101999", "yield_multiple": 1.0},
-			 "returns_pct": {"1M": 1.5, "3M": -2.25, "1Y": 10.123456, "2Y": 20},
-			 "distributions": {"ttm_pay_count": 4}}
+				"listed_date": "2020-01-02", "index_name": "가짜 지수", "as_of": 20261211,
+				"classification": {"asset_path": "주식 > 시장대표 > 시장대표", "market_path": "국내",
+				"theme_code": "0101999", "yield_multiple": 1.0},
+				"returns_pct": {"1M": 1.5, "3M": -2.25, "1Y": 10.123456, "2Y": 20},
+				"distributions": {"ttm_pay_count": 4}}
 			""");
 
 		assertThat(product).isEqualTo(new EtfroProduct("KR7900001000", "가짜운용", LocalDate.of(2020, 1, 2), "가짜 지수",
@@ -47,9 +47,9 @@ class EtfroProductParserTest {
 	void missingNullAndBlankAreNull() {
 		EtfroProduct product = parse("""
 			{"isin": "", "provider": null, "listed_date": " ", "as_of": null,
-			 "classification": {"asset_path": "", "market_path": null, "yield_multiple": ""},
-			 "returns_pct": {"1M": null, "3M": ""},
-			 "distributions": {}}
+				"classification": {"asset_path": "", "market_path": null, "yield_multiple": ""},
+				"returns_pct": {"1M": null, "3M": ""},
+				"distributions": {}}
 			""");
 
 		assertThat(product).isEqualTo(
@@ -68,9 +68,9 @@ class EtfroProductParserTest {
 	void invalidDatesAndNumbersAreNull() {
 		EtfroProduct product = parse("""
 			{"listed_date": "상장일 미정", "as_of": "2026-13-45",
-			 "classification": {"yield_multiple": "배수"},
-			 "returns_pct": {"1M": "N/A", "3M": true, "1Y": {"value": 1}},
-			 "distributions": {"ttm_pay_count": 2.5}}
+				"classification": {"yield_multiple": "배수"},
+				"returns_pct": {"1M": "N/A", "3M": true, "1Y": {"value": 1}},
+				"distributions": {"ttm_pay_count": 2.5}}
 			""");
 
 		assertThat(product.listedDate()).isNull();
@@ -99,7 +99,7 @@ class EtfroProductParserTest {
 	void quotedNumbersAreNumbers() {
 		EtfroProduct product = parse("""
 			{"classification": {"yield_multiple": "-2"}, "returns_pct": {"1M": " 1.25 "},
-			 "distributions": {"ttm_pay_count": "12"}}
+				"distributions": {"ttm_pay_count": "12"}}
 			""");
 
 		assertThat(product.yieldMultiple()).isEqualByComparingTo("-2");
@@ -125,7 +125,7 @@ class EtfroProductParserTest {
 	void outOfColumnRangeIsNull() {
 		EtfroProduct product = parse("""
 			{"isin": "KR79000010001", "classification": {"theme_code": "01019990000", "yield_multiple": 1000},
-			 "returns_pct": {"1M": 10000, "3M": "1e9", "1Y": -9999.999999}}
+				"returns_pct": {"1M": 10000, "3M": "1e9", "1Y": -9999.999999}}
 			""");
 
 		assertThat(product.isin()).isNull();
