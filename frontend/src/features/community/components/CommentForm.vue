@@ -2,7 +2,7 @@
 import { computed, ref, useId, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/features/auth'
-import { ApiError, getErrorMessage } from '@/shared/api'
+import { ApiError, getErrorMessage, isRequestCanceled } from '@/shared/api'
 import { useToast } from '@/shared/composables/useToast'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import { normalizeUserText, userTextLength } from '@/shared/format'
@@ -50,14 +50,19 @@ function submit() {
     { postId: props.postId, body: { content: normalizeUserText(content.value) } },
     {
       onSuccess: () => {
+        // 등록 중에는 입력을 막아 두므로 보낸 내용만 지운다
         content.value = ''
         touched.value = false
       },
       // 글이 삭제됐으면 상세와 같이 안내하고 목록으로 간다. 그 밖의 실패는 입력을 두고 다시 누르게 한다
       onError: (error) => {
+        if (isRequestCanceled(error)) return // 다른 탭에서 로그아웃·계정 변경으로 취소됐다
         if (error instanceof ApiError && error.code === 'POST_NOT_FOUND') {
           toast.show(getErrorMessage(error))
           router.replace('/community')
+        } else if (error instanceof ApiError && error.code === 'MEMBER_NOT_FOUND') {
+          // 그사이 탈퇴한 계정이라 다시 눌러도 안 된다
+          submitError.value = getErrorMessage(error)
         } else {
           submitError.value = FAILED
         }
@@ -91,6 +96,7 @@ function submit() {
         v-model="content"
         name="comment"
         rows="3"
+        :readonly="create.isPending.value"
         placeholder="댓글을 남겨 주세요"
         :aria-invalid="inputError ? true : undefined"
         :aria-describedby="inputError ? `${inputId}-error` : undefined"

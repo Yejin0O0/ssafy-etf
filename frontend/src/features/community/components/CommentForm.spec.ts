@@ -140,6 +140,8 @@ describe('CommentForm 등록', () => {
     await write('댓글')
     await submit()
     expect(submitButton().attributes('disabled')).toBeDefined()
+    // 등록 중에 더 쓴 내용이 성공 뒤 함께 지워지지 않게 입력도 막는다
+    expect(textarea().attributes('readonly')).toBeDefined()
     await submit()
     expect(post).toHaveBeenCalledTimes(1)
     resolve({ data: comment(2, '댓글') })
@@ -172,6 +174,15 @@ describe('CommentForm 등록', () => {
     expect(wrapper.text()).toContain(FAILED)
     expect(value()).toBe('남길 댓글')
     expect(submitButton().attributes('disabled')).toBeUndefined()
+  })
+
+  it('그사이 탈퇴한 계정(MEMBER_NOT_FOUND)이면 다시 시도하라는 문구 대신 다시 로그인하라고 안내한다', async () => {
+    vi.spyOn(http, 'post').mockRejectedValue(new ApiError(404, 'MEMBER_NOT_FOUND', []))
+    await render()
+    await write('남길 댓글')
+    await submit()
+    expect(wrapper.text()).toContain('회원 정보를 찾을 수 없어요. 다시 로그인해 주세요.')
+    expect(wrapper.text()).not.toContain(FAILED)
   })
 
   it('실패 문구는 다시 등록할 때 지운다', async () => {
