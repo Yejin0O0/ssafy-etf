@@ -4,7 +4,10 @@ import java.time.ZoneOffset;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import com.ssafy.etf.global.exception.BusinessException;
+import com.ssafy.etf.global.exception.CommonErrorCode;
 import com.ssafy.etf.global.pagination.PageInfo;
 
 @Service
@@ -47,6 +50,21 @@ public class PostService {
 		long followingCount = postMapper.countFollowings(memberId);
 		return new FollowingPostListResponse(rows.stream().map(this::toSummaryItem).toList(),
 			new PageInfo(page, size, ((long)page + 1) * size < totalCount, totalCount), followingCount);
+	}
+
+	/**
+	 * 작성자 본인만 글을 소프트 삭제한다 (MVP-C05). 역할과 관계없이 본인인지만 보고, 작성자가 탈퇴한 글은 누구도 지울 수 없다.
+	 * 글 행을 잠근 채 확인하고 지워, 같은 글의 댓글 쓰기는 삭제 뒤 POST_NOT_FOUND가 된다 (ERD 6절)
+	 */
+	@Transactional
+	public void deletePost(long postId, long memberId) {
+		PostAuthorRow post = postMapper.lockPostForDelete(postId)
+			.orElseThrow(() -> new PostNotFoundException(postId));
+		if (post.getMemberId() == null || post.getMemberId() != memberId) {
+			throw new BusinessException(CommonErrorCode.FORBIDDEN,
+				"작성자만 게시글을 삭제할 수 있습니다. postId=" + postId);
+		}
+		postMapper.softDeletePost(postId);
 	}
 
 	private PostSummaryItem toSummaryItem(PostRow row) {

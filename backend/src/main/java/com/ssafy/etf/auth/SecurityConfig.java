@@ -22,6 +22,7 @@ import com.ssafy.etf.global.exception.ErrorCode;
  * <ul>
  *   <li>인증 필수: {@code /api/v1/members/me}와 그 하위 전체</li>
  *   <li>인증 필수: 팔로우·언팔로우 {@code PUT·DELETE /api/v1/members/{memberId}/follow}</li>
+ *   <li>인증 필수: 게시글 삭제 {@code DELETE /api/v1/posts/{postId}}</li>
  *   <li>인증 선택: 회원 페이지 조회 {@code GET /api/v1/members/{memberId}}, 게시글 상세
  *       {@code GET /api/v1/posts/{postId}}, 댓글 목록 {@code GET /api/v1/posts/{postId}/comments}. 토큰이 없으면
  *       비회원으로 처리하고, 토큰이 있는데 만료·무효면 그 오류 코드로 401을 준다</li>
@@ -63,6 +64,8 @@ public class SecurityConfig {
 				.requestMatchers(HttpMethod.DELETE, FOLLOW_PATH).authenticated()
 				// 커뮤니티 팔로잉 탭은 회원 전용(MVP-C20). MVC가 HEAD도 GET 핸들러로 보내므로 메서드를 가리지 않는다
 				.requestMatchers("/api/v1/posts/following").authenticated()
+				// 게시글 삭제는 회원 전용(MVP-C05). 본인 확인은 서비스에서 한다
+				.requestMatchers(HttpMethod.DELETE, POST_DETAIL_PATH).authenticated()
 				// 회원 페이지 조회는 인증 선택(API 규약 9절). members/me 규칙이 먼저 걸린다
 				.requestMatchers(HttpMethod.GET, MEMBER_PAGE_PATH).access(optionalAuthentication())
 				// 게시글 상세·댓글 목록은 isOwner가 로그인에 따라 달라져 인증 선택이다. 팔로잉 탭 규칙이 먼저 걸린다

@@ -2,12 +2,16 @@ package com.ssafy.etf.community;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -16,6 +20,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.ssafy.etf.global.exception.BusinessException;
+import com.ssafy.etf.global.exception.CommonErrorCode;
 import com.ssafy.etf.global.pagination.PageInfo;
 
 @ExtendWith(MockitoExtension.class)
@@ -136,5 +142,55 @@ class PostServiceTest {
 		assertThat(postService.getFollowingPosts(7L, 0, 10).page().hasNext()).isTrue();
 		assertThat(postService.getFollowingPosts(7L, 1, 10).page())
 			.isEqualTo(new PageInfo(1, 10, false, 11L));
+	}
+
+	@Test
+	@DisplayName("작성자 본인이 글을 삭제하면 소프트 삭제한다")
+	void deletesOwnPost() {
+		given(postMapper.lockPostForDelete(1L)).willReturn(Optional.of(author(1L, 42L)));
+
+		postService.deletePost(1L, 42L);
+
+		verify(postMapper).softDeletePost(1L);
+	}
+
+	@Test
+	@DisplayName("다른 회원의 글을 삭제하면 FORBIDDEN이고 글을 지우지 않는다")
+	void rejectsDeletingOthersPost() {
+		given(postMapper.lockPostForDelete(1L)).willReturn(Optional.of(author(1L, 42L)));
+
+		BusinessException e = catchThrowableOfType(BusinessException.class, () -> postService.deletePost(1L, 7L));
+
+		assertThat(e.getErrorCode()).isEqualTo(CommonErrorCode.FORBIDDEN);
+		verify(postMapper, never()).softDeletePost(anyLong());
+	}
+
+	@Test
+	@DisplayName("작성자가 탈퇴한 글은 어느 회원이 삭제해도 FORBIDDEN이고 글이 남는다")
+	void rejectsDeletingWithdrawnMembersPost() {
+		given(postMapper.lockPostForDelete(1L)).willReturn(Optional.of(author(1L, null)));
+
+		BusinessException e = catchThrowableOfType(BusinessException.class, () -> postService.deletePost(1L, 42L));
+
+		assertThat(e.getErrorCode()).isEqualTo(CommonErrorCode.FORBIDDEN);
+		verify(postMapper, never()).softDeletePost(anyLong());
+	}
+
+	@Test
+	@DisplayName("없거나 이미 삭제된 글을 삭제하면 POST_NOT_FOUND다")
+	void deletingMissingPostIsNotFound() {
+		given(postMapper.lockPostForDelete(1L)).willReturn(Optional.empty());
+
+		BusinessException e = catchThrowableOfType(BusinessException.class, () -> postService.deletePost(1L, 42L));
+
+		assertThat(e.getErrorCode()).isEqualTo(PostErrorCode.POST_NOT_FOUND);
+		verify(postMapper, never()).softDeletePost(anyLong());
+	}
+
+	private static PostAuthorRow author(long postId, Long memberId) {
+		PostAuthorRow row = new PostAuthorRow();
+		row.setId(postId);
+		row.setMemberId(memberId);
+		return row;
 	}
 }

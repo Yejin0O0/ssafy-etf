@@ -49,4 +49,17 @@ public interface PostMapper {
 	Optional<PostDetailRow> findPostById(
 		@Param("postId")
 		long postId);
+
+	/**
+	 * 삭제되지 않은 글 행을 {@code FOR UPDATE}로 잠가 읽는다. 댓글 쓰기의 {@code FOR SHARE} 읽기는 삭제가 끝날 때까지 기다린다
+	 * (ERD 6절, MVP-C05~C09 공통)
+	 */
+	Optional<PostAuthorRow> lockPostForDelete(
+		@Param("postId")
+		long postId);
+
+	/** {@code deleted_at}을 기록한다. 댓글 행은 지우지 않고 글의 삭제 상태로 가린다 */
+	void softDeletePost(
+		@Param("postId")
+		long postId);
 }

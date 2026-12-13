@@ -1,6 +1,8 @@
 package com.ssafy.etf.community;
 
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -74,5 +76,22 @@ public class PostController {
 		AuthenticatedMember member) {
 		Long memberId = member != null ? member.memberId() : null;
 		return postService.getPostDetail(postId, memberId);
+	}
+
+	@Operation(summary = "게시글 삭제", description = "작성자 본인만 소프트 삭제한다. 역할과 관계없고, 작성자가 탈퇴한 글은 누구도 지울 수 없다(MVP-C05)")
+	@ApiResponse(responseCode = "204", description = "삭제 성공")
+	@ApiResponse(responseCode = "401", description = "UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID")
+	@ApiResponse(responseCode = "403", description = "FORBIDDEN(작성자가 아니거나 작성자가 탈퇴함)")
+	@ApiResponse(responseCode = "404", description = "POST_NOT_FOUND(없거나 이미 삭제됨)")
+	@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
+	@DeleteMapping("/posts/{postId}")
+	public ResponseEntity<Void> deletePost(
+		@PathVariable
+		long postId,
+		@Parameter(hidden = true)
+		@AuthenticationPrincipal
+		AuthenticatedMember member) {
+		postService.deletePost(postId, member.memberId());
+		return ResponseEntity.noContent().build();
 	}
 }
