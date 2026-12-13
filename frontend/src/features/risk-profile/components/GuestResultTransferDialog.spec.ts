@@ -325,6 +325,25 @@ describe('로그인·가입 뒤 비회원 결과 저장 선택 (MVP-T12 보충)'
       expect(asked.isDone()).toBe(true)
     })
 
+    it('보관한 resultId 형식이 틀려 거절되면(400) 확정 거부처럼 resultId만 지우고 끝난다', async () => {
+      login()
+      saveGuestResult(guest)
+      mockAccount(noResult())
+      mockClaim(new ApiError(400, 'INVALID_INPUT', []))
+      mountDialog()
+      const asked = ask()
+      await flushPromises()
+
+      button('저장').click()
+      await flushPromises()
+
+      expect(toasts()).toContain(
+        '이 결과는 계정에 저장할 수 없어요. 다시 테스트하면 저장할 수 있어요.',
+      )
+      expect(readGuestResult()).toEqual({ ...guest, resultId: null })
+      expect(asked.isDone()).toBe(true)
+    })
+
     it.each([
       ['통신 실패', new NetworkError('offline')],
       ['서버 오류', new ApiError(500, 'INTERNAL_ERROR', [])],

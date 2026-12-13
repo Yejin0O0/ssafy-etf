@@ -94,8 +94,12 @@ async function save() {
       await account.refetch()
       return
     }
-    if (error instanceof ApiError && error.code === 'RISK_PROFILE_GUEST_RESULT_UNAVAILABLE') {
-      // 확정 거부: 계정 결과는 그대로고, 이전용 resultId만 지운다. 결과 화면은 탭 결과를 계속 보여 준다
+    if (
+      error instanceof ApiError &&
+      (error.code === 'RISK_PROFILE_GUEST_RESULT_UNAVAILABLE' || error.code === 'INVALID_INPUT')
+    ) {
+      // 확정 거부(형식이 틀린 resultId도 다시 보내 봐야 같다): 계정 결과는 그대로고, 이전용 resultId만 지운다.
+      // 결과 화면은 탭 결과를 계속 보여 준다
       forgetTransferResultId()
       toast.show('이 결과는 계정에 저장할 수 없어요. 다시 테스트하면 저장할 수 있어요.')
       finish()
