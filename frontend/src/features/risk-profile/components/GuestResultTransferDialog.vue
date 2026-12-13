@@ -1,0 +1,125 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { useQueryClient } from '@tanstack/vue-query'
+
+import { ApiError } from '@/shared/api'
+import BaseButton from '@/shared/components/BaseButton.vue'
+import BaseDialog from '@/shared/components/BaseDialog.vue'
+import { useToast } from '@/shared/composables/useToast'
+import { useClaimGuestResult } from '../api/useClaimGuestResult'
+import { isNoResult, useMyRiskProfileResult } from '../api/useMyRiskProfileResult'
+import {
+  clearGuestResult,
+  forgetTransferResultId,
+  markTransferDeclined,
+} from '../guestResultStorage'
+import { useGuestResultTransferRequest } from '../guestResultTransfer'
+
+// 로그인·가입 뒤 비회원 결과를 계정에 저장할지 묻는 창 (MVP-T12 보충, ADR 0018). App.vue에 한 번 둔다.
+// 로그인 성공과 저장 성공은 별개라, 어떤 실패에도 로그인 상태는 건드리지 않는다
+const request = useGuestResultTransferRequest()
+const account = useMyRiskProfileResult(
+  computed(() => request.value !== null),
+  { retry: false },
+)
+const claim = useClaimGuestResult()
+const queryClient = useQueryClient()
+const toast = useToast()
+const notice = ref('')
+
+/** 계정에 결과가 없음이 확인됨 */
+const hasNoAccountResult = computed(() => account.isError.value && isNoResult(account.error.value))
+const hasAccountResult = computed(() => account.isSuccess.value)
+/** 계정 결과를 확인하지 못함. 덮어쓸지 정할 수 없어 저장을 막는다 (MVP-T12 보충 2) */
+const isAccountUnknown = computed(() => account.isError.value && !hasNoAccountResult.value)
+const isChecking = computed(() => account.isFetching.value)
+const canSave = computed(
+  () =>
+    !isChecking.value &&
+    !claim.isPending.value &&
+    (hasAccountResult.value || hasNoAccountResult.value),
+)
+
+// 새로 물을 때마다 앞의 안내를 지운다
+watch(
+  () => request.value?.resultId,
+  () => {
+    notice.value = ''
+  },
+)
+
+// Esc·바깥 누르기로 닫으면 [저장하지 않기]로 본다. 저장 중에는 닫지 않는다
+const isOpen = computed({
+  get: () => request.value !== null,
+  set: (open) => {
+    if (!open && !claim.isPending.value) decline()
+  },
+})
+
+function finish() {
+  request.value?.finish()
+}
+
+function decline() {
+  const current = request.value
+  if (!current) return
+  markTransferDeclined(current.memberId, current.resultId)
+  toast.show('계정에 저장하지 않았어요. 이 탭을 닫으면 결과가 사라져요.')
+  finish()
+}
+
+async function save() {
+  const current = request.value
+  if (!current || !canSave.value) return
+  notice.value = ''
+  // 사용자가 본 계정 결과의 버전. 결과 없음을 봤으면 null
+  const expectedVersion = hasAccountResult.value ? account.data.value!.version : null
+  try {
+    await claim.mutateAsync({ resultId: current.resultId, expectedVersion })
+  } catch (error) {
+    if (error instanceof ApiError && error.code === 'RISK_PROFILE_RESULT_VERSION_CHANGED') {
+      // 덮어쓰지 않고 지금 계정 결과를 다시 보여 준 뒤 다시 고르게 한다
+      notice.value = '그사이 계정 결과가 바뀌었어요. 다시 확인하고 골라 주세요.'
+      await account.refetch()
+      return
+    }
+    if (error instanceof ApiError && error.code === 'RISK_PROFILE_GUEST_RESULT_UNAVAILABLE') {
+      // 확정 거부: 계정 결과는 그대로고, 이전용 resultId만 지운다. 결과 화면은 탭 결과를 계속 보여 준다
+      forgetTransferResultId()
+      toast.show('이 결과는 계정에 저장할 수 없어요. 다시 테스트하면 저장할 수 있어요.')
+      finish()
+      return
+    }
+    // 응답 유실·서버 오류: 저장됐는지 모르니 결과를 지우지 않고 같은 resultId로 다시 보내게 한다
+    notice.value = '저장하지 못했어요. 다시 시도해 주세요.'
+    return
+  }
+  clearGuestResult()
+  // 계정 결과가 바뀌었으니 추천 등 계정 결과를 쓰는 조회를 모두 다시 읽는다
+  void queryClient.invalidateQueries()
+  toast.show('테스트 결과를 계정에 저장했어요.')
+  finish()
+}
+</script>
+
+<template>
+  <BaseDialog v-model:is-open="isOpen" title="방금 테스트한 결과를 계정에 저장할까요?">
+    <div class="mt-3 grid gap-2 text-15 text-ink-body">
+      <p v-if="isChecking" role="status">계정에 저장된 결과를 확인하고 있어요.</p>
+      <div v-else-if="isAccountUnknown" class="grid justify-items-start gap-2">
+        <p role="alert">계정에 저장된 결과를 확인하지 못했어요. 다시 시도해 주세요.</p>
+        <BaseButton variant="text" size="sm" @click="account.refetch()">다시 시도</BaseButton>
+      </div>
+      <p v-else-if="hasAccountResult">
+        계정에 저장된 결과가 있어요. 저장하면 그 결과 대신 방금 결과로 바뀌어요.
+      </p>
+      <p v-if="notice" role="alert" class="font-semibold text-caution">{{ notice }}</p>
+    </div>
+    <template #actions>
+      <BaseButton variant="secondary" :disabled="claim.isPending.value" @click="decline">
+        저장하지 않기
+      </BaseButton>
+      <BaseButton :disabled="!canSave" @click="save">저장</BaseButton>
+    </template>
+  </BaseDialog>
+</template>

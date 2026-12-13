@@ -2,6 +2,7 @@
 import { useRoute, useRouter } from 'vue-router'
 
 import { afterLoginPath, SignupForm } from '@/features/auth'
+import { askGuestResultTransfer } from '@/features/risk-profile'
 import AppLayout from '@/shared/components/AppLayout.vue'
 
 const router = useRouter()
@@ -9,10 +10,11 @@ const route = useRoute()
 
 const NAV = [{ to: '/community', label: '커뮤니티' }]
 
-// 가입 뒤 시작한 화면으로 돌아간다(MVP-A03).
-// 비회원 테스트 결과 옮기기(MVP-T12)는 .scratch/auth/issues/07-guest-test-result-transfer.md에서 더한다
-function onSignedUp() {
-  router.replace(afterLoginPath(route.query.returnTo))
+// 가입하면 로그인 상태가 된다. 비회원 테스트 결과를 계정에 저장할지 고른 뒤 시작한 화면으로 돌아간다(MVP-A03, MVP-T12 보충)
+async function onSignedUp() {
+  const to = afterLoginPath(route.query.returnTo)
+  await askGuestResultTransfer()
+  router.replace(to)
 }
 </script>
 

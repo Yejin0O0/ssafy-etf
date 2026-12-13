@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import LoginPage from './LoginPage.vue'
 
 const { replace, query } = vi.hoisted(() => ({
@@ -19,6 +19,16 @@ vi.mock('vue-router', () => ({
   useRouter: () => ({ replace, resolve }),
   useRoute: () => ({ query }),
 }))
+
+const { askTransfer } = vi.hoisted(() => ({ askTransfer: vi.fn<() => Promise<void>>() }))
+vi.mock('@/features/risk-profile', () => ({ askGuestResultTransfer: askTransfer }))
+
+/** 저장 선택이 끝나지 않은 채로 둔다. 돌려받은 함수를 부르면 끝난다 */
+function holdTransfer() {
+  let finish!: () => void
+  askTransfer.mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)))
+  return () => finish()
+}
 
 const FAILED_MESSAGE = '카카오 로그인을 완료하지 못했어요. 다시 시도해 주세요'
 
@@ -42,6 +52,7 @@ const closeButton = (wrapper: ReturnType<typeof mountPage>) =>
   wrapper.findAll('button').find((button) => button.text() === '닫기')!
 
 beforeEach(() => {
+  askTransfer.mockReset().mockResolvedValue()
   sessionStorage.clear()
   replace.mockClear()
   delete query.returnTo
@@ -75,8 +86,23 @@ it.each([
   query.returnTo = returnTo
   const wrapper = mountPage()
   await wrapper.get('[data-test="login"]').trigger('click')
+  await flushPromises()
   expect(replace).toHaveBeenLastCalledWith(destination)
   wrapper.unmount()
+})
+
+it('이메일 로그인 뒤 비회원 테스트 결과 저장 선택을 마치고 나서 돌아간다 (MVP-T12 보충)', async () => {
+  query.returnTo = '/me'
+  const finish = holdTransfer()
+  const wrapper = mountPage()
+  await wrapper.get('[data-test="login"]').trigger('click')
+  await flushPromises()
+  expect(askTransfer).toHaveBeenCalledOnce()
+  expect(replace).not.toHaveBeenCalled()
+
+  finish()
+  await flushPromises()
+  expect(replace).toHaveBeenLastCalledWith('/me')
 })
 
 describe('카카오 로그인에 다녀온 로그인 화면', () => {
