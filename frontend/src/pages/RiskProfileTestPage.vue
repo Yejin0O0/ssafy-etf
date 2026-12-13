@@ -83,6 +83,7 @@ const lostLogin = useLostLogin()
 const isRestoring = ref(false)
 /** 어디서 로그인할지 비회원으로 할지 고르는 중인가. start: 시작 화면, submit: 제출 */
 const loginChoice = ref<'start' | 'submit' | null>(null)
+const pauseFailed = ref(false)
 const continuesAsGuest = ref(false)
 
 // 로그인하러 떠났다 돌아온 시도는 같은 시도로 이어간다. 로그인하지 않았으면 몰래 비회원으로 제출하지 않는다 (#190)
@@ -99,6 +100,7 @@ watch(
   (loggedIn) => {
     if (!loggedIn) return
     loginChoice.value = null
+    pauseFailed.value = false
     continuesAsGuest.value = false
     needsMember.value = false
   },
@@ -159,14 +161,20 @@ async function submit() {
 
 // 제출에서 고른 로그인은 이 시도를 탭에 남겨, 로그인하고 돌아오면 이어간다 (#190)
 function loginToContinue() {
-  const attempt = loginChoice.value === 'submit' ? test.pause() : null
-  if (attempt) {
-    // 남기지 못해도(막힘·가득 참) 로그인하러 간다. 돌아오면 처음부터 한다
+  if (loginChoice.value === 'submit') {
+    const attempt = test.pause()
+    if (!attempt) {
+      pauseFailed.value = true
+      return
+    }
     try {
       savePausedAttempt(attempt)
     } catch (error) {
       console.error(error)
+      pauseFailed.value = true
+      return
     }
+    pauseFailed.value = false
   }
   void router.push(authPagePath('/login', route.fullPath))
 }
@@ -175,6 +183,7 @@ function continueAsGuest() {
   const choice = loginChoice.value
   if (!choice) return
   loginChoice.value = null
+  pauseFailed.value = false
   if (choice === 'submit') {
     void send({ asGuest: true })
     return
@@ -209,6 +218,7 @@ const { step, startError, items, index, current, isLast, answers, isComplete, su
     <RiskProfileLoginChoice
       v-if="loginChoice === 'submit'"
       class="mx-auto mt-16 max-w-xl"
+      :pause-failed="pauseFailed"
       @login="loginToContinue"
       @continue-as-guest="continueAsGuest"
     />

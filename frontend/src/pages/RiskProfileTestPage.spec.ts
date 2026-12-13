@@ -1203,6 +1203,34 @@ describe('문항 도중 로그인이 지워진 뒤 (#190)', () => {
     })
   })
 
+  it('답을 탭에 남기지 못하면 화면에 머물고 같은 답으로 비회원 제출할 수 있다', async () => {
+    const auth = await loseLoginMidTest('/test?entry=share&ref=copy')
+    vi.spyOn(auth, 'refresh').mockRejectedValue(REFRESH_FAILED)
+    const { post, loggedInAtSubmit } = servePostByLogin()
+    await submit()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
+      throw new DOMException('Storage quota exceeded', 'QuotaExceededError')
+    })
+
+    await buttonByText('로그인 후 진행')!.trigger('click')
+    await flushPromises()
+
+    expect(setItem).toHaveBeenCalledWith(PAUSED_KEY, expect.any(String))
+    expect(router.currentRoute.value.fullPath).toBe('/test?entry=share&ref=copy')
+    expect(loginChoice().text()).toContain('이 탭에 답변을 저장할 수 없어')
+    expect(buttonByText('로그인 후 진행')).toBeDefined()
+    expect(post).not.toHaveBeenCalled()
+
+    await buttonByText('비회원으로 계속')!.trigger('click')
+    await flushPromises()
+
+    expect(loggedInAtSubmit).toEqual([false])
+    const [body] = bodies(post)
+    expect(body!.attemptId).toBe(startedAttemptId())
+    expect(body!.answers).toEqual(ORDER.map((id) => ({ questionId: id, optionId: `${id}-1` })))
+  })
+
   /** [로그인 후 진행]으로 로그인 화면에 간다 */
   async function leaveToLogin(startPath = '/test?entry=share&ref=copy') {
     const auth = await loseLoginMidTest(startPath)
