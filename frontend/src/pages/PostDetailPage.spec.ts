@@ -14,6 +14,7 @@ const { mockRouter, mockRoute, mockToast } = vi.hoisted(() => ({
 vi.mock('@/features/community', () => ({
   usePostDetail: vi.fn<typeof import('@/features/community').usePostDetail>(),
   CommentList: { name: 'CommentList', props: ['postId'], template: '<section>댓글 목록</section>' },
+  CommentForm: { name: 'CommentForm', props: ['postId'], template: '<form>댓글 쓰기</form>' },
 }))
 
 vi.mock('vue-router', async () => {
@@ -134,5 +135,11 @@ describe('PostDetailPage', () => {
     mountWith()
     expect(mockToast.show).toHaveBeenCalledWith('찾을 수 없는 글이에요')
     expect(mockRouter.replace).toHaveBeenCalledWith('/community')
+  })
+
+  it('댓글 목록 아래에 그 글의 댓글 쓰기를 둔다 (MVP-C07)', () => {
+    const w = mountWith()
+    expect(w.findComponent({ name: 'CommentForm' }).props('postId')).toBe(42)
+    expect(w.html().indexOf('댓글 목록')).toBeLessThan(w.html().indexOf('댓글 쓰기'))
   })
 })

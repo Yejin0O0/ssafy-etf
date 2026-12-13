@@ -8,7 +8,7 @@ import BaseBadge from '@/shared/components/BaseBadge.vue'
 import BaseErrorState from '@/shared/components/BaseErrorState.vue'
 import BaseSkeleton from '@/shared/components/BaseSkeleton.vue'
 import { formatPostDate, getCharacterImage, getCharacterTypeName } from '@/shared/format'
-import { CommentList, usePostDetail } from '@/features/community'
+import { CommentForm, CommentList, usePostDetail } from '@/features/community'
 
 const router = useRouter()
 const route = useRoute()
@@ -109,6 +109,7 @@ watch(
       </footer>
 
       <CommentList :post-id="post.id" class="mt-8" />
+      <CommentForm :post-id="post.id" />
     </article>
   </AppLayout>
 </template>
