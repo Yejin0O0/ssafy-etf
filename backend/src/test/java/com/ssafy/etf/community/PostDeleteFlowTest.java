@@ -56,7 +56,8 @@ class PostDeleteFlowTest {
 	void deletedPostIsHiddenEverywhere() {
 		long author = insertMember("작성자");
 		long follower = insertMember("팔로워");
-		jdbc.update("INSERT INTO follow(follower_id, followee_id, created_at) VALUES (?, ?, UTC_TIMESTAMP(6))", follower, author);
+		jdbc.update("INSERT INTO follow(follower_id, followee_id, created_at) VALUES (?, ?, UTC_TIMESTAMP(6))",
+			follower, author);
 		long postId = insertPost(author);
 
 		postService.deletePost(postId, author);

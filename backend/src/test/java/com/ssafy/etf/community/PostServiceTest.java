@@ -1,9 +1,9 @@
 package com.ssafy.etf.community;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.BDDMockito.given;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -159,9 +159,9 @@ class PostServiceTest {
 	void rejectsDeletingOthersPost() {
 		given(postMapper.lockPostForDelete(1L)).willReturn(Optional.of(author(1L, 42L)));
 
-		BusinessException e = catchThrowableOfType(BusinessException.class, () -> postService.deletePost(1L, 7L));
+		BusinessException failure = catchThrowableOfType(BusinessException.class, () -> postService.deletePost(1L, 7L));
 
-		assertThat(e.getErrorCode()).isEqualTo(CommonErrorCode.FORBIDDEN);
+		assertThat(failure.getErrorCode()).isEqualTo(CommonErrorCode.FORBIDDEN);
 		verify(postMapper, never()).softDeletePost(anyLong());
 	}
 
@@ -170,9 +170,10 @@ class PostServiceTest {
 	void rejectsDeletingWithdrawnMembersPost() {
 		given(postMapper.lockPostForDelete(1L)).willReturn(Optional.of(author(1L, null)));
 
-		BusinessException e = catchThrowableOfType(BusinessException.class, () -> postService.deletePost(1L, 42L));
+		BusinessException failure = catchThrowableOfType(BusinessException.class,
+			() -> postService.deletePost(1L, 42L));
 
-		assertThat(e.getErrorCode()).isEqualTo(CommonErrorCode.FORBIDDEN);
+		assertThat(failure.getErrorCode()).isEqualTo(CommonErrorCode.FORBIDDEN);
 		verify(postMapper, never()).softDeletePost(anyLong());
 	}
 
@@ -181,9 +182,10 @@ class PostServiceTest {
 	void deletingMissingPostIsNotFound() {
 		given(postMapper.lockPostForDelete(1L)).willReturn(Optional.empty());
 
-		BusinessException e = catchThrowableOfType(BusinessException.class, () -> postService.deletePost(1L, 42L));
+		BusinessException failure = catchThrowableOfType(BusinessException.class,
+			() -> postService.deletePost(1L, 42L));
 
-		assertThat(e.getErrorCode()).isEqualTo(PostErrorCode.POST_NOT_FOUND);
+		assertThat(failure.getErrorCode()).isEqualTo(PostErrorCode.POST_NOT_FOUND);
 		verify(postMapper, never()).softDeletePost(anyLong());
 	}
 
