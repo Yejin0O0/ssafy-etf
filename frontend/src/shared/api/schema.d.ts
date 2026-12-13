@@ -107,9 +107,29 @@ export interface paths {
         put?: never;
         /**
          * 지표 이벤트 기록
-         * @description 테스트·공유 흐름의 지표 이벤트를 남긴다(MVP-T11). 비회원도 부르고 토큰은 보지 않는다(회원 ID를 남기지 않음). 같은 시도의 test_start·result_reached를 다시 보내면 새로 남기지 않고 성공이다. FE는 실패해도 화면 흐름을 막지 않는다
+         * @description 테스트·공유 흐름의 지표 이벤트를 남긴다(MVP-T11). 비회원도 부르고 토큰은 보지 않는다(회원 ID를 남기지 않음). 같은 시도의 test_start·result_reached를 다시 보내면 새로 남기지 않고 성공이다. 요청자 IP마다 1분에 60건을 넘거나 같은 유입 채널의 share_view를 10초 안에 다시 보내면 저장하지 않고 성공이다. FE는 실패해도 화면 흐름을 막지 않는다
          */
         post: operations["recordRiskProfileEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/members/me/risk-profile-result/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 비회원 테스트 결과 계정 이전
+         * @description 비회원 임시 결과(resultId)를 계정 결과로 옮긴다(결과 이전). 결과 값은 받지 않는다. expectedVersion은 사용자가 확인한 계정 결과의 version(없었으면 null)이고, 그사이 바뀌었으면 덮어쓰지 않는다. 완료 시각은 비교하지 않는다. 같은 회원이 이미 옮긴 resultId를 다시 보내면 지금 계정 결과를 그대로 준다
+         */
+        post: operations["claimRiskProfileGuestResult"];
         delete?: never;
         options?: never;
         head?: never;
@@ -684,7 +704,7 @@ export interface paths {
         };
         /**
          * 테스트 완료율·공유 전환율 조회
-         * @description 기간의 테스트 완료율(결과 도달 ÷ 시작)과 공유 전환율(공유 화면에서 온 시작 ÷ 공유 화면 조회)을 준다(MVP-T11 보충). 공유 전환율은 전체·share·copy별이다. 비율은 소수(0.45 = 45%)이고 분모가 0이면 집계 불가로 null이다. 이벤트 횟수 기준이고 사람 단위로 묶지 않는다. ADMIN만 부른다
+         * @description 기간의 테스트 완료율(결과 도달 ÷ 시작)과 공유 전환율(공유 화면에서 온 시작 ÷ 공유 화면 조회)을 준다(MVP-T11 보충). 공유 전환율은 전체·share·copy별이다. 비율은 소수(0.45 = 45%)이고 분모가 0이면 집계 불가로 null이다. 이벤트 횟수 기준이고 사람 단위로 묶지 않는다. 이벤트는 90일 보관해, 시작일이 보관 기간보다 앞서면 400이다. ADMIN만 부른다
          */
         get: operations["getRiskProfileMetrics"];
         put?: never;
@@ -877,6 +897,67 @@ export interface components {
              * @example 000000
              */
             etfTicker?: string | null;
+        };
+        RiskProfileClaimRequest: {
+            /**
+             * @description 비회원 제출 때 받은 resultId
+             * @example 6f1c2a4e-8b7d-4c3a-9e2f-1a2b3c4d5e6f
+             */
+            resultId: string;
+            /**
+             * Format: int64
+             * @description 저장 여부를 고르기 전에 확인한 계정 결과의 version. 계정 결과가 없었으면 null
+             * @example 3
+             */
+            expectedVersion?: number | null;
+        };
+        RiskProfileMemberResultResponse: {
+            /**
+             * @description 투자 성향 유형 코드
+             * @example S-M-I
+             */
+            profileType: string;
+            /**
+             * @description 투자 기간: 1년 안 / 1~3년 / 3년+
+             * @example 1년 안
+             */
+            investmentPeriod: string;
+            /**
+             * @description 관심 분야: 반도체 / AI·기술 / 2차전지 / 상관없음
+             * @example 반도체
+             */
+            interestTopic: string;
+            /**
+             * Format: int32
+             * @description 위험 한도(위험 수준 1~6). 1이 가장 위험하다. 비교는 isWithinRiskLimit로만 한다
+             * @example 4
+             */
+            riskLimit: number;
+            /** @description 흔들림-담는 방식-받는 방식 순. 문항 버전이 바뀌었으면 reason은 null */
+            axes: components["schemas"]["RiskProfileAxisItem"][];
+            /**
+             * Format: int32
+             * @description 저장된 문항 버전
+             * @example 1
+             */
+            questionVersion: number;
+            /**
+             * @description 저장된 문항 버전이 지금과 다르면 true. 근거 자리에 다시 하기를 안내한다(MVP-T06)
+             * @example false
+             */
+            questionVersionChanged: boolean;
+            /**
+             * Format: date-time
+             * @description 완료 시각
+             * @example 2026-12-10T09:05:00+09:00
+             */
+            completedAt: string;
+            /**
+             * Format: int64
+             * @description 결과 버전. 결과 이전(claim) 때 사용자가 확인한 계정 결과의 버전으로 보낸다
+             * @example 1
+             */
+            version: number;
         };
         SignupRequest: {
             /** @description 이메일 인증 코드 확인에서 받은 인증 증표 */
@@ -1096,54 +1177,6 @@ export interface components {
             followerCount: number;
             /** Format: int64 */
             followingCount: number;
-        };
-        RiskProfileMemberResultResponse: {
-            /**
-             * @description 투자 성향 유형 코드
-             * @example S-M-I
-             */
-            profileType: string;
-            /**
-             * @description 투자 기간: 1년 안 / 1~3년 / 3년+
-             * @example 1년 안
-             */
-            investmentPeriod: string;
-            /**
-             * @description 관심 분야: 반도체 / AI·기술 / 2차전지 / 상관없음
-             * @example 반도체
-             */
-            interestTopic: string;
-            /**
-             * Format: int32
-             * @description 위험 한도(위험 수준 1~6). 1이 가장 위험하다. 비교는 isWithinRiskLimit로만 한다
-             * @example 4
-             */
-            riskLimit: number;
-            /** @description 흔들림-담는 방식-받는 방식 순. 문항 버전이 바뀌었으면 reason은 null */
-            axes: components["schemas"]["RiskProfileAxisItem"][];
-            /**
-             * Format: int32
-             * @description 저장된 문항 버전
-             * @example 1
-             */
-            questionVersion: number;
-            /**
-             * @description 저장된 문항 버전이 지금과 다르면 true. 근거 자리에 다시 하기를 안내한다(MVP-T06)
-             * @example false
-             */
-            questionVersionChanged: boolean;
-            /**
-             * Format: date-time
-             * @description 완료 시각
-             * @example 2026-12-10T09:05:00+09:00
-             */
-            completedAt: string;
-            /**
-             * Format: int64
-             * @description 결과 버전. 결과 이전(claim) 때 사용자가 확인한 계정 결과의 버전으로 보낸다
-             * @example 1
-             */
-            version: number;
         };
         InterestEtfListItem: {
             ticker: string;
@@ -1700,7 +1733,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 기록 성공 (같은 시도의 재전송이면 새로 남기지 않음) */
+            /** @description 기록 성공 (같은 시도의 재전송이거나 쓰기 한도를 넘으면 새로 남기지 않음) */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -1709,6 +1742,66 @@ export interface operations {
             };
             /** @description INVALID_INPUT, MALFORMED_REQUEST */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    claimRiskProfileGuestResult: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RiskProfileClaimRequest"];
+            };
+        };
+        responses: {
+            /** @description 이전 성공 (같은 회원의 재요청이면 지금 계정 결과) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RiskProfileMemberResultResponse"];
+                };
+            };
+            /** @description INVALID_INPUT, MALFORMED_REQUEST */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description RISK_PROFILE_RESULT_VERSION_CHANGED */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description RISK_PROFILE_GUEST_RESULT_UNAVAILABLE (없음·만료·다른 계정이 이전함) */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
