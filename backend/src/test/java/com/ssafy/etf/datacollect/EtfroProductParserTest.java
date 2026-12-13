@@ -1,0 +1,116 @@
+package com.ssafy.etf.datacollect;
+
+import static org.assertj.core.api.Assertions.*;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * ETFro 종목 응답에서 기본 속성과 분류 원본을 읽는다 (Issue #207, field-mapping.md ETFro 절). 응답은 가짜 값이다.
+ */
+class EtfroProductParserTest {
+
+	private static final JsonMapper JSON = JsonMapper.builder().build();
+
+	private static EtfroProduct parse(String json) {
+		JsonNode node = JSON.readTree(json);
+		return EtfroProductParser.parse(node);
+	}
+
+	@Test
+	@DisplayName("기본 속성·기간 수익률·분류 원본·최근 12개월 지급 횟수를 읽는다")
+	void readsAllFields() {
+		EtfroProduct product = parse("""
+			{"code": "900001", "name": "ETFro 쪽 가짜 이름", "isin": "KR7900001000", "provider": "가짜운용",
+			 "listed_date": "2020-01-02", "index_name": "가짜 지수", "as_of": 20261211,
+			 "classification": {"asset_path": "주식 > 시장대표 > 시장대표", "market_path": "국내",
+			   "theme_code": "0101999", "yield_multiple": 1.0},
+			 "returns_pct": {"1M": 1.5, "3M": -2.25, "1Y": 10.123456, "2Y": 20},
+			 "distributions": {"ttm_pay_count": 4}}
+			""");
+
+		assertThat(product).isEqualTo(new EtfroProduct("KR7900001000", "가짜운용", LocalDate.of(2020, 1, 2), "가짜 지수",
+			LocalDate.of(2026, 12, 11), "주식 > 시장대표 > 시장대표", "국내", "0101999", new BigDecimal("1.0"),
+			new BigDecimal("1.5"), new BigDecimal("-2.25"), new BigDecimal("10.123456"), new BigDecimal("20"), 4));
+	}
+
+	@Test
+	@DisplayName("키 없음·null·빈 문자열은 null로 읽는다")
+	void missingNullAndBlankAreNull() {
+		EtfroProduct product = parse("""
+			{"isin": "", "provider": null, "listed_date": " ", "as_of": null,
+			 "classification": {"asset_path": "", "market_path": null, "yield_multiple": ""},
+			 "returns_pct": {"1M": null, "3M": ""},
+			 "distributions": {}}
+			""");
+
+		assertThat(product).isEqualTo(
+			new EtfroProduct(null, null, null, null, null, null, null, null, null, null, null, null, null, null));
+	}
+
+	@Test
+	@DisplayName("상위 객체(classification·returns_pct·distributions)가 없어도 null로 읽는다")
+	void missingParentObjectsAreNull() {
+		assertThat(parse("{}")).isEqualTo(
+			new EtfroProduct(null, null, null, null, null, null, null, null, null, null, null, null, null, null));
+	}
+
+	@Test
+	@DisplayName("날짜가 아닌 날짜 값과 숫자가 아닌 숫자 값은 null로 읽는다")
+	void invalidDatesAndNumbersAreNull() {
+		EtfroProduct product = parse("""
+			{"listed_date": "상장일 미정", "as_of": "2026-13-45",
+			 "classification": {"yield_multiple": "배수"},
+			 "returns_pct": {"1M": "N/A", "3M": true, "1Y": {"value": 1}},
+			 "distributions": {"ttm_pay_count": 2.5}}
+			""");
+
+		assertThat(product.listedDate()).isNull();
+		assertThat(product.asOf()).isNull();
+		assertThat(product.yieldMultiple()).isNull();
+		assertThat(product.return1m()).isNull();
+		assertThat(product.return3m()).isNull();
+		assertThat(product.return1y()).isNull();
+		assertThat(product.ttmPayCount()).isNull();
+	}
+
+	@Test
+	@DisplayName("숫자 0은 null이 아니라 0으로 읽는다")
+	void zeroIsZero() {
+		EtfroProduct product = parse("""
+			{"returns_pct": {"1M": 0, "3M": 0.0}, "distributions": {"ttm_pay_count": 0}}
+			""");
+
+		assertThat(product.return1m()).isEqualByComparingTo(BigDecimal.ZERO);
+		assertThat(product.return3m()).isEqualByComparingTo(BigDecimal.ZERO);
+		assertThat(product.ttmPayCount()).isZero();
+	}
+
+	@Test
+	@DisplayName("따옴표로 감싼 숫자도 숫자로 읽는다")
+	void quotedNumbersAreNumbers() {
+		EtfroProduct product = parse("""
+			{"classification": {"yield_multiple": "-2"}, "returns_pct": {"1M": " 1.25 "},
+			 "distributions": {"ttm_pay_count": "12"}}
+			""");
+
+		assertThat(product.yieldMultiple()).isEqualByComparingTo("-2");
+		assertThat(product.return1m()).isEqualByComparingTo("1.25");
+		assertThat(product.ttmPayCount()).isEqualTo(12);
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = {"20261211", "\"20261211\"", "\"2026-12-11\""})
+	@DisplayName("날짜는 8자리 숫자·문자와 yyyy-MM-dd를 읽는다")
+	void readsDateFormats(String value) {
+		assertThat(parse("{\"as_of\": " + value + "}").asOf()).isEqualTo(LocalDate.of(2026, 12, 11));
+	}
+}
