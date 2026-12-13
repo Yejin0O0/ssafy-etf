@@ -1,0 +1,65 @@
+import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { defineComponent } from 'vue'
+import { mount } from '@vue/test-utils'
+import { VueQueryPlugin, QueryClient } from '@tanstack/vue-query'
+import { communityKeys } from './communityKeys'
+
+vi.mock('./communityApi', () => ({
+  deletePost: vi.fn<typeof import('./communityApi').deletePost>(),
+}))
+
+import { useDeletePost } from './useDeletePost'
+import { deletePost } from './communityApi'
+
+function setup() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  let mutation!: ReturnType<typeof useDeletePost>
+  mount(
+    defineComponent({
+      setup() {
+        mutation = useDeletePost()
+        return {}
+      },
+      template: '<div />',
+    }),
+    { global: { plugins: [[VueQueryPlugin, { queryClient }]] } },
+  )
+  return { queryClient, mutation }
+}
+
+describe('useDeletePost', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('삭제에 성공하면 글 목록·회원 글 목록·그 글의 상세와 댓글 캐시를 지운다', async () => {
+    vi.mocked(deletePost).mockResolvedValue()
+    const { queryClient, mutation } = setup()
+    queryClient.setQueryData(communityKeys.list(0, 10), { items: [] })
+    queryClient.setQueryData(communityKeys.following(0, 10), { items: [] })
+    queryClient.setQueryData(['member', 7, 'posts', 0], { items: [] })
+    queryClient.setQueryData(communityKeys.detail(42), { id: 42 })
+    queryClient.setQueryData(communityKeys.comments(42), { items: [] })
+    queryClient.setQueryData(communityKeys.detail(43), { id: 43 })
+
+    await mutation.mutateAsync(42)
+
+    expect(deletePost).toHaveBeenCalledWith(42)
+    expect(queryClient.getQueryData(communityKeys.list(0, 10))).toBeUndefined()
+    expect(queryClient.getQueryData(communityKeys.following(0, 10))).toBeUndefined()
+    expect(queryClient.getQueryData(['member', 7, 'posts', 0])).toBeUndefined()
+    expect(queryClient.getQueryData(communityKeys.detail(42))).toBeUndefined()
+    expect(queryClient.getQueryData(communityKeys.comments(42))).toBeUndefined()
+    expect(queryClient.getQueryData(communityKeys.detail(43))).toEqual({ id: 43 })
+  })
+
+  it('삭제에 실패하면 캐시를 그대로 둔다', async () => {
+    vi.mocked(deletePost).mockRejectedValue(new Error('실패'))
+    const { queryClient, mutation } = setup()
+    queryClient.setQueryData(communityKeys.list(0, 10), { items: [] })
+    queryClient.setQueryData(communityKeys.detail(42), { id: 42 })
+
+    await expect(mutation.mutateAsync(42)).rejects.toThrow()
+
+    expect(queryClient.getQueryData(communityKeys.list(0, 10))).toEqual({ items: [] })
+    expect(queryClient.getQueryData(communityKeys.detail(42))).toEqual({ id: 42 })
+  })
+})
