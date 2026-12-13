@@ -134,6 +134,22 @@ describe('PostEditPage 들어오기', () => {
     expect(router.currentRoute.value.path).toBe('/community/7')
   })
 
+  it('캐시에 남은 본인 글 표시(isOwner)는 믿지 않고 새로 읽은 값으로 판단한다', async () => {
+    queries.setQueryData(['community', 'detail', 7], post({ isOwner: true }))
+    current = post({ isOwner: false })
+    await render()
+    expect(router.currentRoute.value.path).toBe('/community/7')
+  })
+
+  it('채운 뒤 다시 읽다 실패해도 쓰던 폼을 그대로 둔다', async () => {
+    await render()
+    await fill('쓰던 제목', '쓰던 본문')
+    vi.mocked(http.get).mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR', []))
+    await queries.refetchQueries({ queryKey: ['community', 'detail', 7] })
+    await flushPromises()
+    expect(fieldValues()).toEqual({ title: '쓰던 제목', content: '쓰던 본문' })
+  })
+
   it('없거나 삭제된 글이면 찾을 수 없다고 알리고 목록으로 보낸다', async () => {
     vi.mocked(http.get).mockRejectedValue(new ApiError(404, 'POST_NOT_FOUND', []))
     await render()
@@ -280,6 +296,14 @@ describe('PostEditPage 저장', () => {
     expect(fieldValues()).toEqual({ title: '새 제목', content: '새 본문' })
     expect(submitButton().attributes('disabled')).toBeUndefined()
     expect(router.currentRoute.value.path).toBe('/community/7/edit')
+  })
+
+  it('저장이 403(본인 글 아님)이면 실패 문구로 다시 누르게 두지 않고 글 화면으로 보낸다', async () => {
+    vi.spyOn(http, 'patch').mockRejectedValue(new ApiError(403, 'FORBIDDEN', []))
+    await render()
+    await submit()
+    expect(router.currentRoute.value.path).toBe('/community/7')
+    expect(wrapper.text()).not.toContain(FAILED)
   })
 
   it('저장 중 글이 삭제돼 404면 찾을 수 없다고 알리고 목록으로 보낸다', async () => {

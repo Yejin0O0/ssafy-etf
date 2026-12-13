@@ -17,7 +17,15 @@ const route = useRoute()
 const router = useRouter()
 const toast = useToast()
 const postId = computed(() => Number(route.params.postId))
-const { data: post, isPending, isError, error, refetch } = usePostDetail(postId)
+const {
+  data: post,
+  isFetching,
+  isError,
+  error,
+  refetch,
+} = usePostDetail(postId, {
+  fresh: true,
+})
 const update = useUpdatePost()
 
 const title = ref('')
@@ -28,6 +36,7 @@ const submitError = ref<string>()
 const tagError = ref<string>()
 
 const isPostNotFound = (e: unknown) => e instanceof ApiError && e.code === 'POST_NOT_FOUND'
+const isForbidden = (e: unknown) => e instanceof ApiError && e.code === 'FORBIDDEN'
 
 function leaveForNotFound(e: unknown) {
   toast.show(getErrorMessage(e))
@@ -42,11 +51,11 @@ watch(
   { immediate: true },
 )
 
-// 처음 읽은 글로 한 번만 채운다. 다시 읽어도 쓰던 입력은 덮지 않는다. 본인 글이 아니면 상세로 보낸다
+// 들어와서 새로 읽은 글로 한 번만 채운다. 그 뒤 다시 읽어도 쓰던 입력은 덮지 않는다. 본인 글이 아니면 상세로 보낸다
 watch(
-  post,
-  (value) => {
-    if (!value || isFilled.value) return
+  [post, isFetching],
+  ([value, fetching]) => {
+    if (!value || fetching || isFilled.value) return
     if (!value.isOwner) {
       router.replace(`/community/${value.id}`)
       return
@@ -81,6 +90,8 @@ function submit(body: { title: string; content: string; etfTicker: string | null
       // 실패해도 입력과 태그는 그대로 둔다. 그사이 글이 삭제됐으면 상세와 같이 안내하고 목록으로 간다
       onError: (e) => {
         if (isPostNotFound(e)) leaveForNotFound(e)
+        // 본인 글이 아니게 됐으면(다른 계정, 탈퇴) 다시 눌러도 안 되니 들어올 때처럼 글 화면으로 보낸다
+        else if (isForbidden(e)) router.replace(`/community/${postId.value}`)
         else if (isTagRejected(e)) tagError.value = TAG_NOT_SELECTABLE
         else submitError.value = FAILED
       },
@@ -92,12 +103,9 @@ function submit(body: { title: string; content: string; etfTicker: string | null
 <template>
   <AppLayout :nav="NAV" tone="page">
     <h1 class="text-24 font-black tracking-tighter text-ink desktop:text-30">글 수정</h1>
-    <div v-if="isPending" class="grid gap-3 py-4">
-      <BaseSkeleton shape="text" :lines="3" />
-    </div>
-    <BaseErrorState v-else-if="isError && !isPostNotFound(error)" @retry="refetch()" />
+    <!-- 한 번 채운 뒤에는 뒤에서 다시 읽다 실패해도 폼을 그대로 둔다 -->
     <PostForm
-      v-else-if="isFilled"
+      v-if="isFilled"
       v-model:title="title"
       v-model:content="content"
       v-model:tag="tag"
@@ -108,5 +116,9 @@ function submit(body: { title: string; content: string; etfTicker: string | null
       :tag-error="tagError"
       @submit="submit"
     />
+    <BaseErrorState v-else-if="isError && !isPostNotFound(error)" @retry="refetch()" />
+    <div v-else class="grid gap-3 py-4">
+      <BaseSkeleton shape="text" :lines="3" />
+    </div>
   </AppLayout>
 </template>
