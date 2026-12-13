@@ -54,6 +54,7 @@ async function render(path: string) {
       { path: '/', component: { template: '<div />' } },
       { path: '/community', component: CommunityPage },
       { path: '/login', component: { template: '<div>로그인 화면</div>' } },
+      { path: '/community/new', component: { template: '<div>글쓰기 화면</div>' } },
     ],
   })
   await router.push('/')
@@ -215,5 +216,46 @@ describe('커뮤니티 목록 탭', () => {
     expect(router.currentRoute.value.fullPath).toBe('/community?tab=following&page=2')
     expect(get).toHaveBeenCalledWith('/api/v1/posts/following', { params: { page: 1, size: 10 } })
     expect(wrapper.text()).toContain('테스트글11')
+  })
+})
+
+describe('글쓰기 버튼 (MVP-C03)', () => {
+  const writeButton = () => wrapper.findAll('button, a').find((el) => el.text() === '글쓰기')!
+  const dialogButton = (label: string) =>
+    [...document.body.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
+      (el) => el.textContent?.trim() === label,
+    )!
+
+  afterEach(() => {
+    document.body.innerHTML = ''
+  })
+
+  it('비회원이 누르면 글쓰기 화면에 들르지 않고 로그인 안내를 띄운다', async () => {
+    mockApi()
+    const router = await render('/community?page=2')
+    await writeButton().trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/community?page=2')
+    expect(document.body.textContent).toContain('로그인이 필요해요')
+  })
+
+  it('안내에서 로그인을 누르면 보던 목록을 돌아갈 곳으로 로그인 화면에 간다', async () => {
+    mockApi()
+    const router = await render('/community?page=2')
+    await writeButton().trigger('click')
+    await flushPromises()
+    dialogButton('로그인').click()
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/login')
+    expect(router.currentRoute.value.query.returnTo).toBe('/community?page=2')
+  })
+
+  it('회원이 누르면 글쓰기 화면으로 간다', async () => {
+    useAuthStore().setAccessToken('access')
+    mockApi()
+    const router = await render('/community')
+    await writeButton().trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/community/new')
   })
 })
