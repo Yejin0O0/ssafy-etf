@@ -192,6 +192,11 @@ _Avoid_: 유입 경로
 코드: 테이블 `risk_profile_guest_result`, ID는 `resultId` (브라우저 보관 키 `riskProfile.guestResult`와 다르다)
 _Avoid_: 게스트 결과
 
+**결과 이전**:
+로그인·가입 뒤 사용자가 [저장]을 고를 때 비회원 임시 결과를 `resultId`로 계정 결과에 옮기는 일. 결과 값은 보내지 않고 서버가 채점해 둔 값을 옮긴다. 사용자가 확인한 계정 결과의 버전이 그사이 바뀌었으면 옮기지 않는다. [저장하지 않기]를 고르면 하지 않는다(MVP-T12 보충).
+코드: `claim` (API `POST /api/v1/members/me/risk-profile-result/claim`)
+_Avoid_: 결과 병합, 자동 저장
+
 **결과 도달**:
 제출한 시도의 결과 화면이 실제로 뜬 것. 시도마다 한 번만 세고, 새로고침·결과 다시 보기는 세지 않는다(MVP-T11 보충).
 코드: `result_reached` (이벤트 종류 값)

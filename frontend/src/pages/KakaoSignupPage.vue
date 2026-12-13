@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { watch } from 'vue'
+import { onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import {
@@ -8,6 +8,7 @@ import {
   takeReturnTo,
   usePendingKakaoSignup,
 } from '@/features/auth'
+import { askGuestResultTransfer } from '@/features/risk-profile'
 import { ApiError, getErrorMessage } from '@/shared/api'
 import AppLayout from '@/shared/components/AppLayout.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
@@ -15,6 +16,10 @@ import BaseErrorState from '@/shared/components/BaseErrorState.vue'
 
 const router = useRouter()
 const route = useRoute()
+let hasLeft = false
+onUnmounted(() => {
+  hasLeft = true
+})
 const attemptId = typeof route.query.attemptId === 'string' ? route.query.attemptId : ''
 const pending = usePendingKakaoSignup(attemptId)
 
@@ -36,9 +41,12 @@ watch(
   { immediate: true },
 )
 
-/** 가입을 마치면 원래 화면으로 간다(MVP-A03) */
-function onSignedUp() {
-  router.replace(afterLoginPath(takeReturnTo()))
+/** 가입을 마치면 비회원 테스트 결과를 계정에 저장할지 고른 뒤 원래 화면으로 간다(MVP-A03, MVP-T12 보충) */
+async function onSignedUp() {
+  const to = afterLoginPath(takeReturnTo())
+  await askGuestResultTransfer()
+  // 기다리는 동안 다른 화면으로 옮겨 갔으면(계정 전환 등) 그 화면을 덮지 않는다
+  if (!hasLeft) router.replace(to)
 }
 
 /** 닫으면 계정을 만들지 않고 원래 화면으로 간다. 돌아갈 곳이 없으면 랜딩으로 간다 */

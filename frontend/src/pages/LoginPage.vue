@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import {
@@ -10,6 +10,7 @@ import {
   storeReturnTo,
   takeReturnTo,
 } from '@/features/auth'
+import { askGuestResultTransfer } from '@/features/risk-profile'
 import { ApiError, getErrorMessage } from '@/shared/api'
 import AppLayout from '@/shared/components/AppLayout.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
@@ -17,6 +18,10 @@ import { isMemberOnly } from '@/router/memberOnly'
 
 const router = useRouter()
 const route = useRoute()
+let hasLeft = false
+onUnmounted(() => {
+  hasLeft = true
+})
 const NAV = [{ to: '/community', label: '커뮤니티' }]
 
 const returnToQuery = computed(() => allowedReturnPath(route.query.returnTo) ?? undefined)
@@ -40,11 +45,18 @@ const kakaoFailedMessage = computed(() =>
 // 비밀번호 재설정 뒤 등 다른 화면이 넘긴 안내 (MVP-A04)
 const notice = computed(() => loginNoticeMessage(route.query.notice))
 
-// 비회원 투자 성향 결과 이전은 .scratch/auth/issues/07-guest-test-result-transfer.md에서 다룬다
 /** 보관한 돌아갈 곳을 지우고 `to`로 간다. 로그인 성공과 닫기가 갈 곳을 정해 넘긴다 */
 function leave(to: string) {
   takeReturnTo()
   router.replace(to)
+}
+
+/** 비회원 테스트 결과를 계정에 저장할지 고른 뒤 원래 화면으로 간다 (MVP-A03, MVP-T12 보충) */
+async function onLoggedIn() {
+  const to = afterLoginPath(returnToQuery.value)
+  await askGuestResultTransfer()
+  // 기다리는 동안 다른 화면으로 옮겨 갔으면(계정 전환 등) 그 화면을 덮지 않는다
+  if (!hasLeft) leave(to)
 }
 
 /** 로그인하지 않고 닫는다. 회원 화면(`/me`, 커뮤니티 팔로잉 탭)으로 돌아가면 다시 로그인 화면으로 오므로 랜딩으로 간다 */
@@ -67,7 +79,7 @@ function close() {
       </p>
       <LoginForm
         :return-to="returnToQuery"
-        @logged-in="leave(afterLoginPath(returnToQuery))"
+        @logged-in="onLoggedIn"
         @kakao-start="storeReturnTo(route.query.returnTo)"
       />
     </div>

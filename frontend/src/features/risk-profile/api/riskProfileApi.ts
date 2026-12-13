@@ -1,5 +1,6 @@
 import { apiPath, http } from '@/shared/api'
 import type {
+  RiskProfileClaimRequest,
   RiskProfileMemberResult,
   RiskProfileQuestionList,
   RiskProfileResult,
@@ -45,6 +46,22 @@ export async function fetchMyRiskProfileResult(signal?: AbortSignal) {
   const { data } = await http.get<RiskProfileMemberResult>(
     apiPath('get', '/api/v1/members/me/risk-profile-result'),
     { signal },
+  )
+  return data
+}
+
+/** 결과 이전 (MVP-T12 보충). resultId와 확인한 계정 결과 버전만 보낸다. 성공하면 이전한 뒤 계정 결과를 받는다 */
+export async function claimGuestRiskProfileResult({
+  body,
+  memberAuthGeneration,
+}: {
+  body: RiskProfileClaimRequest
+  memberAuthGeneration: number
+}) {
+  const { data } = await http.post<RiskProfileMemberResult>(
+    apiPath('post', '/api/v1/members/me/risk-profile-result/claim'),
+    body,
+    { memberAuthGeneration },
   )
   return data
 }
