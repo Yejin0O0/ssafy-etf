@@ -1,12 +1,17 @@
 <script lang="ts">
 /** 글에 붙인 ETF 태그. 화면에 이름을 보여주려고 종목명을 함께 둔다. 서버에는 종목코드만 보낸다 */
-export type PostEtfTag = { ticker: string; name: string }
+/**
+ * 고른 ETF 태그. 수정 화면의 기존 태그는 상세 응답에 이름이 없어 name이 null이고,
+ * 상장폐지됐으면 isDelisted로 배지를 붙인다 (MVP-C04)
+ */
+export type PostEtfTag = { ticker: string; name: string | null; isDelisted?: boolean }
 </script>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { etfLeverageBadge, useEtfSearchSuggestions } from '@/features/etf'
 import BaseSearchInput, { type SearchSuggestion } from '@/shared/components/BaseSearchInput.vue'
+import BaseBadge from '@/shared/components/BaseBadge.vue'
 
 /**
  * 글 작성·수정 화면의 ETF 태그 고르기 (MVP-C03·C04 공통: ETF 태그 선택).
@@ -48,11 +53,12 @@ function select(item: SearchSuggestion) {
       data-etf-tag
       class="inline-flex w-fit items-center gap-2 rounded-full bg-brand-soft py-1 pr-1.5 pl-3 text-14 font-bold text-brand"
     >
-      <span>{{ tag.name }}</span>
+      <BaseBadge v-if="tag.isDelisted" tone="caution">상장폐지</BaseBadge>
+      <span v-if="tag.name">{{ tag.name }}</span>
       <small class="font-mono text-12 text-ink-mute">{{ tag.ticker }}</small>
       <button
         type="button"
-        :aria-label="`${tag.name} 태그 빼기`"
+        :aria-label="`${tag.name ?? tag.ticker} 태그 빼기`"
         class="grid size-6 place-items-center rounded-full hover:bg-surface"
         @click="tag = null"
       >
