@@ -109,7 +109,7 @@ watch(
       </footer>
 
       <CommentList :post-id="post.id" class="mt-8" />
-      <CommentForm :post-id="post.id" />
+      <CommentForm :key="post.id" :post-id="post.id" />
     </article>
   </AppLayout>
 </template>

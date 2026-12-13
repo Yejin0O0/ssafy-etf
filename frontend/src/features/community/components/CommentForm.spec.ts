@@ -4,10 +4,12 @@ import { createPinia, setActivePinia } from 'pinia'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 import { useAuthStore } from '@/features/auth'
+import PostDetailPage from '@/pages/PostDetailPage.vue'
 import { ApiError, http, NetworkError } from '@/shared/api'
 import CommentForm from './CommentForm.vue'
 import CommentList from './CommentList.vue'
-import type { CommentItem } from '../api/communityApi'
+import type { CommentItem, PostDetailItem } from '../api/communityApi'
+import { communityKeys } from '../api/communityKeys'
 
 // MVP-C07 댓글 작성. 목록과 함께 띄워 등록 뒤 목록·댓글 수가 바뀌는지 본다
 const FAILED = '댓글 등록에 실패했어요. 다시 시도해 주세요.'
@@ -42,7 +44,7 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-async function render({ loggedIn = true } = {}) {
+async function render({ loggedIn = true, useDetailPage = false } = {}) {
   if (loggedIn) useAuthStore().setAccessToken('access')
   router = createRouter({
     history: createMemoryHistory(),
@@ -50,10 +52,12 @@ async function render({ loggedIn = true } = {}) {
       { path: '/community', component: { template: '<div>목록</div>' } },
       {
         path: '/community/:postId',
-        component: {
-          components: { CommentList, CommentForm },
-          template: '<div><CommentList :post-id="7" /><CommentForm :post-id="7" /></div>',
-        },
+        component: useDetailPage
+          ? PostDetailPage
+          : {
+              components: { CommentList, CommentForm },
+              template: '<div><CommentList :post-id="7" /><CommentForm :post-id="7" /></div>',
+            },
       },
       { path: '/login', component: { template: '<div>로그인</div>' } },
     ],
@@ -81,6 +85,83 @@ async function submit() {
   await wrapper.get('[data-testid="comment-form"]').trigger('submit')
   await flushPromises()
 }
+
+describe('PostDetailPage에서 다른 글로 이동', () => {
+  beforeEach(() => {
+    for (const id of [7, 8]) {
+      queries.setQueryData<PostDetailItem>(communityKeys.detail(id), {
+        id,
+        title: `테스트 글 ${id}`,
+        content: '테스트 본문',
+        authorNickname: '테스트회원',
+        characterType: null,
+        createdAt: '2026-12-14T09:00:00+09:00',
+        updatedAt: null,
+        isOwner: true,
+        commentCount: 0,
+        etfTicker: null,
+        etfIsDelisted: null,
+      })
+    }
+    vi.mocked(http.get).mockImplementation(async (url: string) => {
+      if (url === '/api/v1/posts/7') return { data: queries.getQueryData(communityKeys.detail(7)) }
+      if (url === '/api/v1/posts/8') return { data: queries.getQueryData(communityKeys.detail(8)) }
+      return { data: { items: [] } }
+    })
+  })
+
+  async function openCachedPost() {
+    await router.push('/community/8')
+    await flushPromises()
+    expect(wrapper.get('h1').text()).toBe('테스트 글 8')
+  }
+
+  it('캐시된 다른 글로 이동하면 이전 초안을 지우고 새로 입력한 댓글만 보낸다', async () => {
+    const post = vi.spyOn(http, 'post').mockResolvedValue({ data: comment(2, '둘째 글 댓글') })
+    await render({ useDetailPage: true })
+    await write('첫 글에만 쓸 초안')
+
+    await openCachedPost()
+    expect(value()).toBe('')
+    await submit()
+    expect(post).not.toHaveBeenCalled()
+    await write('둘째 글 댓글')
+    await submit()
+    expect(post).toHaveBeenCalledExactlyOnceWith('/api/v1/posts/8/comments', {
+      content: '둘째 글 댓글',
+    })
+  })
+
+  it.each(['성공', '삭제 오류'])(
+    '첫 글 등록의 늦은 %s 응답이 둘째 글의 화면과 초안에 영향을 주지 않는다',
+    async (result) => {
+      let resolve!: (response: { data: CommentItem }) => void
+      let reject!: (error: ApiError) => void
+      const pending = new Promise<{ data: CommentItem }>((ok, fail) => {
+        resolve = ok
+        reject = fail
+      })
+      const post = vi.spyOn(http, 'post').mockReturnValue(pending)
+      await render({ useDetailPage: true })
+      await write('첫 글 댓글')
+      await submit()
+      expect(post).toHaveBeenCalledExactlyOnceWith('/api/v1/posts/7/comments', {
+        content: '첫 글 댓글',
+      })
+
+      await openCachedPost()
+      expect(submitButton().attributes('disabled')).toBeUndefined()
+      await write('둘째 글 초안')
+      if (result === '성공') resolve({ data: comment(2, '첫 글 댓글') })
+      else reject(new ApiError(404, 'POST_NOT_FOUND', []))
+      await flushPromises()
+
+      expect(router.currentRoute.value.path).toBe('/community/8')
+      expect(value()).toBe('둘째 글 초안')
+      expect(mockToast.show).not.toHaveBeenCalled()
+    },
+  )
+})
 
 describe('CommentForm 비회원', () => {
   it('입력창 대신 로그인하고 댓글 남기기를 보여주고, 누르면 같은 글로 돌아오는 로그인 화면으로 간다', async () => {
