@@ -92,11 +92,11 @@ class EtfBaseAttributeServiceTest {
 			.containsEntry("market_path", "해외 > 북미 > 미국")
 			.containsEntry("theme_code", "0101999")
 			.containsEntry("updated_at", LocalDateTime.ofInstant(NOW, ZoneOffset.UTC));
-		assertThat((BigDecimal) row.get("yield_multiple")).isEqualByComparingTo("1");
-		assertThat((BigDecimal) row.get("return_1m")).isEqualByComparingTo("1.5");
-		assertThat((BigDecimal) row.get("return_3m")).isEqualByComparingTo("-2.25");
-		assertThat((BigDecimal) row.get("return_1y")).isEqualByComparingTo("10.123456");
-		assertThat((BigDecimal) row.get("return_2y")).isEqualByComparingTo("0");
+		assertThat((BigDecimal)row.get("yield_multiple")).isEqualByComparingTo("1");
+		assertThat((BigDecimal)row.get("return_1m")).isEqualByComparingTo("1.5");
+		assertThat((BigDecimal)row.get("return_3m")).isEqualByComparingTo("-2.25");
+		assertThat((BigDecimal)row.get("return_1y")).isEqualByComparingTo("10.123456");
+		assertThat((BigDecimal)row.get("return_2y")).isEqualByComparingTo("0");
 	}
 
 	@Test
@@ -115,7 +115,7 @@ class EtfBaseAttributeServiceTest {
 			"market_path", "theme_code", "yield_multiple", "return_3m", "return_1y", "return_2y")) {
 			assertThat(row.get(column)).as(column).isNull();
 		}
-		assertThat((BigDecimal) row.get("return_1m")).isEqualByComparingTo("0");
+		assertThat((BigDecimal)row.get("return_1m")).isEqualByComparingTo("0");
 	}
 
 	@Test
@@ -207,7 +207,8 @@ class EtfBaseAttributeServiceTest {
 	@DisplayName("반영해도 공개 테이블 etf는 바뀌지 않는다")
 	void doesNotTouchPublishedEtf() {
 		insertStaging(TICKER, "가짜 미국반도체(H)", "가짜 반도체 지수");
-		jdbc.update("INSERT INTO etf (ticker, name, listing_status, created_at, updated_at) VALUES (?, ?, 'LISTED', ?, ?)",
+		jdbc.update(
+			"INSERT INTO etf (ticker, name, listing_status, created_at, updated_at) VALUES (?, ?, 'LISTED', ?, ?)",
 			TICKER, "가짜 미국반도체(H)", LocalDateTime.of(2026, 1, 1, 0, 0), LocalDateTime.of(2026, 1, 1, 0, 0));
 		Map<String, Object> before = jdbc.queryForMap("SELECT * FROM etf WHERE ticker = ?", TICKER);
 

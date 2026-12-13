@@ -297,7 +297,8 @@ class EtfClassifierTest {
 
 		private Boolean hedged(String name, String assetPath, String marketPath) {
 			return EtfClassifier.classify(
-				new EtfClassificationSource(name, null, assetPath, marketPath, "0101999", BigDecimal.ONE)).currencyHedged();
+				new EtfClassificationSource(name, null, assetPath, marketPath, "0101999", BigDecimal.ONE))
+				.currencyHedged();
 		}
 
 		@ParameterizedTest(name = "{0}")
