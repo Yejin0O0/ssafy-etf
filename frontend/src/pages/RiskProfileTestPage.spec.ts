@@ -82,7 +82,7 @@ afterEach(() => {
   clearGuestResult()
   takeMemberSubmission(useAuthStore().generation)
   sessionStorage.clear()
-  window.localStorage.clear()
+  window.localStorage?.clear()
   vi.restoreAllMocks()
 })
 
