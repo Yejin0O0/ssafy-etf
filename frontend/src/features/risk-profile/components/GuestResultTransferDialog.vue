@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useQueryClient } from '@tanstack/vue-query'
 
 import { useAuthStore } from '@/features/auth'
-import { ApiError, MemberAuthLostError } from '@/shared/api'
+import { ApiError, getErrorMessage, MemberAuthLostError } from '@/shared/api'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import BaseDialog from '@/shared/components/BaseDialog.vue'
 import { useToast } from '@/shared/composables/useToast'
@@ -29,6 +29,8 @@ const claim = useClaimGuestResult()
 const queryClient = useQueryClient()
 const toast = useToast()
 const notice = ref('')
+/** 저장 요청을 보냈지만 응답을 받지 못함. 서버에는 저장됐을 수 있다 */
+const isSaveUncertain = ref(false)
 
 /** 계정에 결과가 없음이 확인됨 */
 const hasNoAccountResult = computed(() => account.isError.value && isNoResult(account.error.value))
@@ -56,6 +58,7 @@ watch(
   () => request.value?.resultId,
   () => {
     notice.value = ''
+    isSaveUncertain.value = false
   },
 )
 
@@ -74,6 +77,15 @@ function finish() {
 function decline() {
   const current = request.value
   if (!current) return
+  if (isSaveUncertain.value) {
+    // 앞서 보낸 저장이 서버에서 끝났을 수 있으니 저장하지 않았다고 단정하지 않고, 다음 로그인 때 다시 묻는다.
+    // 다시 [저장]하면 같은 회원의 재요청이라 이미 저장된 결과를 받는다
+    toast.show(
+      '계정에 저장됐는지 확인하지 못했어요. 이 탭에서 다시 로그인하면 다시 확인할 수 있어요.',
+    )
+    finish()
+    return
+  }
   markTransferDeclined(current.memberId, current.resultId)
   toast.show('계정에 저장하지 않았어요. 이 탭을 닫으면 결과가 사라져요.')
   finish()
@@ -99,7 +111,9 @@ async function save() {
     }
     if (error instanceof ApiError && error.code === 'RISK_PROFILE_RESULT_VERSION_CHANGED') {
       // 덮어쓰지 않고 지금 계정 결과를 다시 보여 준 뒤 다시 고르게 한다
-      notice.value = '그사이 계정 결과가 바뀌었어요. 다시 확인하고 골라 주세요.'
+      // 서버가 덮어쓰지 않았다고 확정했으니 앞서 응답을 못 받은 요청도 저장되지 않은 것이다
+      isSaveUncertain.value = false
+      notice.value = getErrorMessage(error)
       await account.refetch()
       return
     }
@@ -110,11 +124,12 @@ async function save() {
       // 확정 거부(형식이 틀린 resultId도 다시 보내 봐야 같다): 계정 결과는 그대로고, 이전용 resultId만 지운다.
       // 결과 화면은 탭 결과를 계속 보여 준다
       forgetTransferResultId()
-      toast.show('이 결과는 계정에 저장할 수 없어요. 다시 테스트하면 저장할 수 있어요.')
+      toast.show(getErrorMessage(new ApiError(410, 'RISK_PROFILE_GUEST_RESULT_UNAVAILABLE', [])))
       finish()
       return
     }
     // 응답 유실·서버 오류: 저장됐는지 모르니 결과를 지우지 않고 같은 resultId로 다시 보내게 한다
+    isSaveUncertain.value = true
     notice.value = '저장하지 못했어요. 다시 시도해 주세요.'
     return
   }

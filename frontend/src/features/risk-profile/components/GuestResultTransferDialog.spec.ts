@@ -454,6 +454,30 @@ describe('로그인·가입 뒤 비회원 결과 저장 선택 (MVP-T12 보충)'
       expect(asked.isDone()).toBe(true)
     })
 
+    it('저장 응답을 받지 못한 뒤 [저장하지 않기]를 누르면 저장하지 않았다고 단정하지 않고, 다음에 다시 묻는다', async () => {
+      login()
+      saveGuestResult(guest)
+      mockAccount(noResult())
+      const post = mockClaim(new NetworkError('timeout'))
+      mountDialog()
+      const asked = ask()
+      await flushPromises()
+      button('저장').click()
+      await flushPromises()
+
+      button('저장하지 않기').click()
+      await flushPromises()
+
+      expect(post).toHaveBeenCalledOnce()
+      expect(toasts()).not.toContain('계정에 저장하지 않았어요. 이 탭을 닫으면 결과가 사라져요.')
+      expect(toasts()).toContain(
+        '계정에 저장됐는지 확인하지 못했어요. 이 탭에서 다시 로그인하면 다시 확인할 수 있어요.',
+      )
+      expect(isTransferDeclined('7', RESULT_ID)).toBe(false)
+      expect(readGuestResult()).toEqual(guest)
+      expect(asked.isDone()).toBe(true)
+    })
+
     it('같은 계정·같은 결과는 그 탭에서 다시 묻지 않는다', async () => {
       login()
       saveGuestResult(guest)
