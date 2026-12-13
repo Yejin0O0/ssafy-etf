@@ -107,9 +107,30 @@ export interface paths {
         put?: never;
         /**
          * 지표 이벤트 기록
-         * @description 테스트·공유 흐름의 지표 이벤트를 남긴다(MVP-T11). 비회원도 부르고 토큰은 보지 않는다(회원 ID를 남기지 않음). 같은 시도의 test_start·result_reached를 다시 보내면 새로 남기지 않고 성공이다. FE는 실패해도 화면 흐름을 막지 않는다
+         * @description 테스트·공유 흐름의 지표 이벤트를 남긴다(MVP-T11). 비회원도 부르고 토큰은 보지 않는다(회원 ID를 남기지 않음). 같은 시도의 test_start·result_reached를 다시 보내면 새로 남기지 않고 성공이다. 요청자 IP마다 1분에 60건을 넘거나 같은 유입 채널의 share_view를 10초 안에 다시 보내면 저장하지 않고 성공이다. FE는 실패해도 화면 흐름을 막지 않는다
          */
         post: operations["recordRiskProfileEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 게시글 목록 조회 */
+        get: operations["getPosts"];
+        put?: never;
+        /**
+         * 게시글 작성
+         * @description 제목·본문은 줄바꿈을 LF로 바꾸고 앞뒤 공백을 뺀 값으로 검사·저장한다(MVP-C03)
+         */
+        post: operations["createPost"];
         delete?: never;
         options?: never;
         head?: never;
@@ -332,23 +353,6 @@ export interface paths {
          * @description 요청마다 판정 문항과 그 선택지를 섞어 준다. '잘 모르겠다'(q03-3)는 맨 아래, 보조 문항 q10·q11은 마지막이고 선택지를 섞지 않는다. FE는 받은 순서대로 보여 주고 한 시도 동안 다시 조회하지 않는다
          */
         get: operations["listRiskProfileQuestions"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/posts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 게시글 목록 조회 */
-        get: operations["getPosts"];
         put?: never;
         post?: never;
         delete?: never;
@@ -684,7 +688,7 @@ export interface paths {
         };
         /**
          * 테스트 완료율·공유 전환율 조회
-         * @description 기간의 테스트 완료율(결과 도달 ÷ 시작)과 공유 전환율(공유 화면에서 온 시작 ÷ 공유 화면 조회)을 준다(MVP-T11 보충). 공유 전환율은 전체·share·copy별이다. 비율은 소수(0.45 = 45%)이고 분모가 0이면 집계 불가로 null이다. 이벤트 횟수 기준이고 사람 단위로 묶지 않는다. ADMIN만 부른다
+         * @description 기간의 테스트 완료율(결과 도달 ÷ 시작)과 공유 전환율(공유 화면에서 온 시작 ÷ 공유 화면 조회)을 준다(MVP-T11 보충). 공유 전환율은 전체·share·copy별이다. 비율은 소수(0.45 = 45%)이고 분모가 0이면 집계 불가로 null이다. 이벤트 횟수 기준이고 사람 단위로 묶지 않는다. 이벤트는 90일 보관해, 시작일이 보관 기간보다 앞서면 400이다. ADMIN만 부른다
          */
         get: operations["getRiskProfileMetrics"];
         put?: never;
@@ -878,6 +882,31 @@ export interface components {
              */
             etfTicker?: string | null;
         };
+        PostCreateRequest: {
+            /** @description 앞뒤 공백을 뺀 1~50자(코드 포인트) */
+            title: string;
+            /** @description 앞뒤 공백을 뺀 1~2,000자(코드 포인트) */
+            content: string;
+            /** @description 상장 ETF 종목코드. 없거나 상장폐지면 ETF_NOT_SELECTABLE */
+            etfTicker?: string | null;
+        };
+        PostDetailItem: {
+            /** Format: int64 */
+            id: number;
+            title: string;
+            content: string;
+            authorNickname?: string | null;
+            characterType?: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt?: string | null;
+            isOwner: boolean;
+            /** Format: int32 */
+            commentCount: number;
+            etfTicker?: string | null;
+            etfIsDelisted?: boolean | null;
+        };
         SignupRequest: {
             /** @description 이메일 인증 코드 확인에서 받은 인증 증표 */
             verificationProof?: string;
@@ -1009,23 +1038,6 @@ export interface components {
             characterType?: string | null;
             /** Format: date-time */
             createdAt: string;
-            /** Format: int32 */
-            commentCount: number;
-            etfTicker?: string | null;
-            etfIsDelisted?: boolean | null;
-        };
-        PostDetailItem: {
-            /** Format: int64 */
-            id: number;
-            title: string;
-            content: string;
-            authorNickname?: string | null;
-            characterType?: string | null;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            updatedAt?: string | null;
-            isOwner: boolean;
             /** Format: int32 */
             commentCount: number;
             etfTicker?: string | null;
@@ -1700,7 +1712,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 기록 성공 (같은 시도의 재전송이면 새로 남기지 않음) */
+            /** @description 기록 성공 (같은 시도의 재전송이거나 쓰기 한도를 넘으면 새로 남기지 않음) */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -1709,6 +1721,71 @@ export interface operations {
             };
             /** @description INVALID_INPUT, MALFORMED_REQUEST */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    getPosts: {
+        parameters: {
+            query?: {
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PostListResponse"];
+                };
+            };
+        };
+    };
+    createPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PostCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description 작성 성공. 만든 글을 돌려준다 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PostDetailItem"];
+                };
+            };
+            /** @description INVALID_INPUT (title·content: REQUIRED·TOO_LONG, etfTicker: ETF_NOT_SELECTABLE) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2169,29 +2246,6 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["RiskProfileQuestionListResponse"];
-                };
-            };
-        };
-    };
-    getPosts: {
-        parameters: {
-            query?: {
-                page?: number;
-                size?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["PostListResponse"];
                 };
             };
         };
