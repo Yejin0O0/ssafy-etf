@@ -1,6 +1,7 @@
 package com.ssafy.etf.community;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -12,4 +13,12 @@ public interface CommentMapper {
 	List<CommentRow> findComments(
 		@Param("postId")
 		long postId);
+
+	/** 댓글을 넣고 만들어진 id를 {@code row}에 채운다 */
+	void insertComment(NewCommentRow row);
+
+	/** 방금 쓴 댓글을 목록과 같은 항목으로 읽는다 */
+	Optional<CommentRow> findComment(
+		@Param("commentId")
+		long commentId);
 }
