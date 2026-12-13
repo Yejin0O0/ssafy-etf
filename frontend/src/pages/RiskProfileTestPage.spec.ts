@@ -1571,6 +1571,63 @@ describe('회원으로 확인한 제출 (#194)', () => {
     expect(loggedInAtSubmit).toEqual([])
   })
 
+  it('현재 계정 저장 확인 중 또 다른 계정으로 바뀌어도 전역 이동 없이 답변을 유지하고 다시 확인한다', async () => {
+    const auth = await mountAsMember(accessFor('1'), true)
+    let account = '2'
+    const { loggedInAtSubmit } = serveMemberOnlyPost(
+      () => auth.clearAfterAuthFailure(),
+      () => ({ accessToken: accessFor(account) }),
+    )
+    await runTest()
+    expect(buttonByText('현재 계정에 저장')).toBeDefined()
+
+    // 확인 화면을 보는 중 다른 탭에서 세 번째 계정으로 로그인한다
+    account = '3'
+    await auth.refresh()
+    await flushPromises()
+
+    expect(auth.memberId).toBe('3')
+    expect(router.currentRoute.value.path).toBe('/test')
+    await buttonByText('현재 계정에 저장')!.trigger('click')
+    await flushPromises()
+    expect(loggedInAtSubmit).toEqual([])
+    expect(buttonByText('현재 계정에 저장')).toBeDefined()
+  })
+
+  it('복원을 기다리던 화면을 떠났다 새로 연 /test는 계정이 바뀌면 지금처럼 /etfs로 이동한다', async () => {
+    const auth = await mountAsMember(accessFor('1'), true)
+    let finishRefresh: (token: string) => void = () => {}
+    let first = true
+    vi.spyOn(http, 'post').mockImplementation(async (url, _body, config) => {
+      if (url === '/api/v1/auth/refresh') {
+        const token = await new Promise<string>((resolve) => (finishRefresh = resolve))
+        return { data: { accessToken: token } }
+      }
+      if (first) {
+        first = false
+        auth.clearAfterAuthFailure()
+      }
+      const expected = config?.memberAuthGeneration
+      if (expected !== undefined && (!auth.isLoggedIn || auth.generation !== expected)) {
+        throw new MemberAuthLostError()
+      }
+      return { data: MEMBER_RESULT }
+    })
+    await runTest()
+
+    // 복원을 기다리는 사이 다른 화면에 갔다가 /test를 새로 연다
+    await router.push('/community')
+    await flushPromises()
+    await router.push('/test')
+    await flushPromises()
+
+    finishRefresh(accessFor('2'))
+    await flushPromises()
+
+    expect(auth.memberId).toBe('2')
+    expect(router.currentRoute.value.path).toBe('/etfs')
+  })
+
   it.each([
     ['다른 계정', accessFor('1'), accessFor('2')],
     ['확인할 수 없는 계정', 'unknown-access', 'unknown-access'],

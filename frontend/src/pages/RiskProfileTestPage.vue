@@ -43,6 +43,19 @@ const received = ref<RiskProfileResult | null>(null)
 let receivedGeneration = auth.generation
 const confirmationGeneration = ref<number | null>(null)
 
+// 거절된 회원 제출을 다시 확인하는 동안(복원과 현재 계정 저장 확인) 이 화면에 한해 계정 전환 이동을 미룬다 (#194)
+let resumeNavigation: (() => void) | null = null
+function holdAccountSwitchNavigation() {
+  resumeNavigation ??= deferAccountSwitchNavigationForTestSubmission()
+}
+function releaseAccountSwitchNavigation() {
+  resumeNavigation?.()
+  resumeNavigation = null
+}
+watch(confirmationGeneration, (generation) => {
+  if (generation === null) releaseAccountSwitchNavigation()
+})
+
 async function send(options: { asGuest?: boolean; memberAuthGeneration?: number } = {}) {
   const memberId = auth.memberId
   const startPath = route.fullPath
@@ -51,12 +64,18 @@ async function send(options: { asGuest?: boolean; memberAuthGeneration?: number 
     result = await test.submit(options)
   } catch (error) {
     if (!(error instanceof MemberAuthLostError)) throw error
-    const resumeNavigation = deferAccountSwitchNavigationForTestSubmission()
-    let restored: boolean
+    holdAccountSwitchNavigation()
+    let restored = false
     try {
       restored = await ensureMember()
     } finally {
-      resumeNavigation()
+      // 다른 계정이라 저장 확인을 띄울 때만 유예를 이어 간다
+      const confirming =
+        !hasUnmounted &&
+        route.fullPath === startPath &&
+        auth.isLoggedIn &&
+        !(restored && memberId && memberId === auth.memberId)
+      if (!confirming) releaseAccountSwitchNavigation()
     }
     if (hasUnmounted || route.fullPath !== startPath) return
     if (!auth.isLoggedIn) {
@@ -162,6 +181,7 @@ watch(
 let hasUnmounted = false
 onBeforeUnmount(() => {
   hasUnmounted = true
+  releaseAccountSwitchNavigation()
 })
 
 /**
