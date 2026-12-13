@@ -1,7 +1,7 @@
 package com.ssafy.etf.community;
 
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -83,7 +83,8 @@ public class PostController {
 
 	@Operation(summary = "게시글 작성", description = "제목·본문은 줄바꿈을 LF로 바꾸고 앞뒤 공백을 뺀 값으로 검사·저장한다(MVP-C03)")
 	@ApiResponse(responseCode = "201", description = "작성 성공. 만든 글을 돌려준다")
-	@ApiResponse(responseCode = "400", description = "INVALID_INPUT (title·content: REQUIRED·TOO_LONG, etfTicker: ETF_NOT_SELECTABLE)")
+	@ApiResponse(responseCode = "400",
+		description = "INVALID_INPUT (title·content: REQUIRED·TOO_LONG, etfTicker: ETF_NOT_SELECTABLE)")
 	@ApiResponse(responseCode = "401", description = "UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID")
 	@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 	@PostMapping("/posts")

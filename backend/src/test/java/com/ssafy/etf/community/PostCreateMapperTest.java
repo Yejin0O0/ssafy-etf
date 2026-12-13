@@ -78,7 +78,8 @@ class PostCreateMapperTest {
 	}
 
 	private void insertEtf(String ticker, String listingStatus) {
-		jdbc.update("INSERT INTO etf (ticker, name, listing_status, created_at, updated_at) VALUES (?, ?, ?, NOW(), NOW())",
+		jdbc.update(
+			"INSERT INTO etf (ticker, name, listing_status, created_at, updated_at) VALUES (?, ?, ?, NOW(), NOW())",
 			ticker, "테스트ETF" + ticker, listingStatus);
 	}
 

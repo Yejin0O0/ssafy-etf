@@ -1,6 +1,7 @@
 package com.ssafy.etf.community;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
@@ -76,7 +77,8 @@ public class PostService {
 				Map.of(BusinessException.ERRORS, List.of(new FieldErrorResponse(ETF_TICKER_FIELD, ETF_NOT_SELECTABLE,
 					"상장 ETF만 태그로 고를 수 있습니다."))));
 		}
-		LocalDateTime createdAt = LocalDateTime.ofInstant(clock.instant().truncatedTo(ChronoUnit.MICROS), ZoneOffset.UTC);
+		Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+		LocalDateTime createdAt = LocalDateTime.ofInstant(now, ZoneOffset.UTC);
 		NewPostRow row = new NewPostRow(memberId, request.title(), request.content(), etfTicker, createdAt);
 		postMapper.insertPost(row);
 		return getPostDetail(row.getId(), memberId);
