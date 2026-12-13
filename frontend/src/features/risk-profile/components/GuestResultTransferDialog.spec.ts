@@ -13,6 +13,7 @@ import {
   readGuestResult,
   saveGuestResult,
 } from '../guestResultStorage'
+import { riskProfileKeys } from '../api/riskProfileKeys'
 import { askGuestResultTransfer, useGuestResultTransferRequest } from '../guestResultTransfer'
 import type { GuestRiskProfileResult, RiskProfileMemberResult } from '../types'
 import GuestResultTransferDialog from './GuestResultTransferDialog.vue'
@@ -244,7 +245,7 @@ describe('로그인·가입 뒤 비회원 결과 저장 선택 (MVP-T12 보충)'
       button('저장').click()
       await flushPromises()
 
-      expect(invalidate).toHaveBeenCalledWith()
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: riskProfileKeys.all })
       expect(readGuestResult()).toBeNull()
       expect(toasts()).toContain('테스트 결과를 계정에 저장했어요.')
       expect(dialog()).toBeNull()
@@ -354,6 +355,28 @@ describe('로그인·가입 뒤 비회원 결과 저장 선택 (MVP-T12 보충)'
       expect(asked.isDone()).toBe(true)
       expect(dialog()).toBeNull()
     })
+  })
+
+  it.each([
+    ['다른 계정으로 바뀌면', () => login('8')],
+    ['로그아웃되면', () => useAuthStore().$patch({ accessToken: null })],
+  ])('묻는 동안 %s 묻기를 끝내고 이전도, 저장하지 않기 기록도 하지 않는다', async (_, change) => {
+    login()
+    saveGuestResult(guest)
+    mockAccount(noResult())
+    const post = vi.spyOn(http, 'post')
+    mountDialog()
+    const asked = ask()
+    await flushPromises()
+
+    change()
+    await flushPromises()
+
+    expect(asked.isDone()).toBe(true)
+    expect(dialog()).toBeNull()
+    expect(post).not.toHaveBeenCalled()
+    expect(isTransferDeclined('7', RESULT_ID)).toBe(false)
+    expect(readGuestResult()).toEqual(guest)
   })
 
   describe('[저장하지 않기]', () => {

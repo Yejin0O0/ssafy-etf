@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { afterLoginPath, SignupForm } from '@/features/auth'
@@ -7,6 +8,10 @@ import AppLayout from '@/shared/components/AppLayout.vue'
 
 const router = useRouter()
 const route = useRoute()
+let hasLeft = false
+onUnmounted(() => {
+  hasLeft = true
+})
 
 const NAV = [{ to: '/community', label: '커뮤니티' }]
 
@@ -14,7 +19,8 @@ const NAV = [{ to: '/community', label: '커뮤니티' }]
 async function onSignedUp() {
   const to = afterLoginPath(route.query.returnTo)
   await askGuestResultTransfer()
-  router.replace(to)
+  // 기다리는 동안 다른 화면으로 옮겨 갔으면(계정 전환 등) 그 화면을 덮지 않는다
+  if (!hasLeft) router.replace(to)
 }
 </script>
 

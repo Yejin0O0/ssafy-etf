@@ -149,6 +149,20 @@ describe('카카오 가입 동의 화면', () => {
     expect(replace).toHaveBeenCalledWith('/community')
   })
 
+  it('저장 선택을 기다리는 동안 다른 화면으로 옮겨 갔으면 돌아가지 않는다', async () => {
+    const finish = holdTransfer()
+    const wrapper = await mountPage()
+    await typeNickname(wrapper, '투자자1')
+    await agree(wrapper, 3)
+    await button(wrapper, '가입하기').trigger('click')
+    await flushPromises()
+
+    wrapper.unmount()
+    finish()
+    await flushPromises()
+    expect(replace).not.toHaveBeenCalled()
+  })
+
   it('돌아갈 곳이 없으면 닫기는 랜딩으로 간다', async () => {
     sessionStorage.clear()
     const wrapper = await mountPage()

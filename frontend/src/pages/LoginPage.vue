@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import {
@@ -18,6 +18,10 @@ import { isMemberOnly } from '@/router/memberOnly'
 
 const router = useRouter()
 const route = useRoute()
+let hasLeft = false
+onUnmounted(() => {
+  hasLeft = true
+})
 const NAV = [{ to: '/community', label: '커뮤니티' }]
 
 const returnToQuery = computed(() => allowedReturnPath(route.query.returnTo) ?? undefined)
@@ -51,7 +55,8 @@ function leave(to: string) {
 async function onLoggedIn() {
   const to = afterLoginPath(returnToQuery.value)
   await askGuestResultTransfer()
-  leave(to)
+  // 기다리는 동안 다른 화면으로 옮겨 갔으면(계정 전환 등) 그 화면을 덮지 않는다
+  if (!hasLeft) leave(to)
 }
 
 /** 로그인하지 않고 닫는다. 회원 화면(`/me`, 커뮤니티 팔로잉 탭)으로 돌아가면 다시 로그인 화면으로 오므로 랜딩으로 간다 */

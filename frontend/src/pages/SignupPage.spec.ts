@@ -17,6 +17,8 @@ function holdTransfer() {
   return () => finish()
 }
 
+let wrapper: ReturnType<typeof mount> | undefined
+
 beforeEach(() => {
   askTransfer.mockReset().mockResolvedValue()
   replace.mockClear()
@@ -24,7 +26,7 @@ beforeEach(() => {
 })
 
 async function signUp() {
-  const wrapper = mount(SignupPage, {
+  wrapper = mount(SignupPage, {
     global: {
       stubs: {
         AppLayout: { template: '<slot />' },
@@ -68,4 +70,14 @@ it('가입한 뒤 비회원 테스트 결과 저장 선택을 마치고 나서 �
   finish()
   await flushPromises()
   expect(replace).toHaveBeenLastCalledWith('/etfs')
+})
+
+it('저장 선택을 기다리는 동안 다른 화면으로 옮겨 갔으면 돌아가지 않는다', async () => {
+  const finish = holdTransfer()
+  await signUp()
+  wrapper!.unmount()
+
+  finish()
+  await flushPromises()
+  expect(replace).not.toHaveBeenCalled()
 })

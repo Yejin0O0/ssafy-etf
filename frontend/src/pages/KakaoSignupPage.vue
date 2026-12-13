@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { watch } from 'vue'
+import { onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import {
@@ -16,6 +16,10 @@ import BaseErrorState from '@/shared/components/BaseErrorState.vue'
 
 const router = useRouter()
 const route = useRoute()
+let hasLeft = false
+onUnmounted(() => {
+  hasLeft = true
+})
 const attemptId = typeof route.query.attemptId === 'string' ? route.query.attemptId : ''
 const pending = usePendingKakaoSignup(attemptId)
 
@@ -41,7 +45,8 @@ watch(
 async function onSignedUp() {
   const to = afterLoginPath(takeReturnTo())
   await askGuestResultTransfer()
-  router.replace(to)
+  // 기다리는 동안 다른 화면으로 옮겨 갔으면(계정 전환 등) 그 화면을 덮지 않는다
+  if (!hasLeft) router.replace(to)
 }
 
 /** 닫으면 계정을 만들지 않고 원래 화면으로 간다. 돌아갈 곳이 없으면 랜딩으로 간다 */

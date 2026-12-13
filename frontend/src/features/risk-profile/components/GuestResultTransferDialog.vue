@@ -2,10 +2,12 @@
 import { computed, ref, watch } from 'vue'
 import { useQueryClient } from '@tanstack/vue-query'
 
+import { useAuthStore } from '@/features/auth'
 import { ApiError } from '@/shared/api'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import BaseDialog from '@/shared/components/BaseDialog.vue'
 import { useToast } from '@/shared/composables/useToast'
+import { riskProfileKeys } from '../api/riskProfileKeys'
 import { useClaimGuestResult } from '../api/useClaimGuestResult'
 import { isNoResult, useMyRiskProfileResult } from '../api/useMyRiskProfileResult'
 import {
@@ -18,6 +20,7 @@ import { useGuestResultTransferRequest } from '../guestResultTransfer'
 // 로그인·가입 뒤 비회원 결과를 계정에 저장할지 묻는 창 (MVP-T12 보충, ADR 0018). App.vue에 한 번 둔다.
 // 로그인 성공과 저장 성공은 별개라, 어떤 실패에도 로그인 상태는 건드리지 않는다
 const request = useGuestResultTransferRequest()
+const auth = useAuthStore()
 const account = useMyRiskProfileResult(
   computed(() => request.value !== null),
   { retry: false },
@@ -38,6 +41,14 @@ const canSave = computed(
     !isChecking.value &&
     !claim.isPending.value &&
     (hasAccountResult.value || hasNoAccountResult.value),
+)
+
+// 묻는 동안 다른 탭에서 계정이 바뀌거나 로그아웃되면 그 계정에 묻던 것을 끝낸다. 이전도, 저장하지 않기 기록도 하지 않는다
+watch(
+  () => auth.memberId,
+  (memberId) => {
+    if (request.value && memberId !== request.value.memberId) finish()
+  },
 )
 
 // 새로 물을 때마다 앞의 안내를 지운다
@@ -70,7 +81,7 @@ function decline() {
 
 async function save() {
   const current = request.value
-  if (!current || !canSave.value) return
+  if (!current || !canSave.value || auth.memberId !== current.memberId) return
   notice.value = ''
   // 사용자가 본 계정 결과의 버전. 결과 없음을 봤으면 null
   const expectedVersion = hasAccountResult.value ? account.data.value!.version : null
@@ -95,8 +106,8 @@ async function save() {
     return
   }
   clearGuestResult()
-  // 계정 결과가 바뀌었으니 추천 등 계정 결과를 쓰는 조회를 모두 다시 읽는다
-  void queryClient.invalidateQueries()
+  // 계정 결과 조회를 다시 읽는다. 회원 추천 카드는 서버가 계정 결과로 만들고, 원래 화면으로 가면 새로 받는다
+  void queryClient.invalidateQueries({ queryKey: riskProfileKeys.all })
   toast.show('테스트 결과를 계정에 저장했어요.')
   finish()
 }

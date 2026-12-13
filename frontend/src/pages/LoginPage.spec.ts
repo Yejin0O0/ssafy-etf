@@ -105,6 +105,19 @@ it('이메일 로그인 뒤 비회원 테스트 결과 저장 선택을 마치�
   expect(replace).toHaveBeenLastCalledWith('/me')
 })
 
+it('저장 선택을 기다리는 동안 다른 화면으로 옮겨 갔으면 돌아가지 않는다', async () => {
+  query.returnTo = '/me'
+  const finish = holdTransfer()
+  const wrapper = mountPage()
+  await wrapper.get('[data-test="login"]').trigger('click')
+  await flushPromises()
+
+  wrapper.unmount()
+  finish()
+  await flushPromises()
+  expect(replace).not.toHaveBeenCalled()
+})
+
 describe('카카오 로그인에 다녀온 로그인 화면', () => {
   it('취소로 돌아오면 안내 없이 돌아갈 곳을 되살린다', async () => {
     query.returnTo = '/me'
