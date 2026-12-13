@@ -2,6 +2,9 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { defineComponent } from 'vue'
 import { mount } from '@vue/test-utils'
 import { VueQueryPlugin, QueryClient } from '@tanstack/vue-query'
+import { createPinia, setActivePinia } from 'pinia'
+import { useAuthStore } from '@/features/auth'
+import { ApiError, isRequestCanceled } from '@/shared/api'
 import { communityKeys } from './communityKeys'
 
 vi.mock('./communityApi', () => ({
@@ -12,6 +15,9 @@ import { useDeletePost } from './useDeletePost'
 import { deletePost } from './communityApi'
 
 function setup() {
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  useAuthStore().setAccessToken('test-access')
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   let mutation!: ReturnType<typeof useDeletePost>
   mount(
@@ -22,7 +28,7 @@ function setup() {
       },
       template: '<div />',
     }),
-    { global: { plugins: [[VueQueryPlugin, { queryClient }]] } },
+    { global: { plugins: [pinia, [VueQueryPlugin, { queryClient }]] } },
   )
   return { queryClient, mutation }
 }
@@ -61,5 +67,30 @@ describe('useDeletePost', () => {
 
     expect(queryClient.getQueryData(communityKeys.list(0, 10))).toEqual({ items: [] })
     expect(queryClient.getQueryData(communityKeys.detail(42))).toEqual({ id: 42 })
+  })
+
+  it('이미 삭제된 글(POST_NOT_FOUND)이면 성공처럼 지운 글의 캐시를 지운다', async () => {
+    vi.mocked(deletePost).mockRejectedValue(new ApiError(404, 'POST_NOT_FOUND', []))
+    const { queryClient, mutation } = setup()
+    queryClient.setQueryData(communityKeys.list(0, 10), { items: [] })
+    queryClient.setQueryData(communityKeys.detail(42), { id: 42 })
+
+    await expect(mutation.mutateAsync(42)).rejects.toThrow(ApiError)
+
+    expect(queryClient.getQueryData(communityKeys.list(0, 10))).toBeUndefined()
+    expect(queryClient.getQueryData(communityKeys.detail(42))).toBeUndefined()
+  })
+
+  it('삭제 중 로그인 세대가 바뀌면 캐시를 그대로 두고 취소로 끝난다', async () => {
+    const { queryClient, mutation } = setup()
+    vi.mocked(deletePost).mockImplementation(async () => {
+      useAuthStore().logout()
+    })
+    queryClient.setQueryData(communityKeys.list(0, 10), { items: [] })
+
+    const failure = await mutation.mutateAsync(42).catch((e: unknown) => e)
+
+    expect(isRequestCanceled(failure)).toBe(true)
+    expect(queryClient.getQueryData(communityKeys.list(0, 10))).toEqual({ items: [] })
   })
 })

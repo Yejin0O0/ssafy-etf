@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { computed, ref } from 'vue'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
-import { ApiError } from '@/shared/api'
+import { ApiError, createAuthCanceledError } from '@/shared/api'
 import PostDetailPage from './PostDetailPage.vue'
 import type { PostDetailItem } from '@/features/community'
 
@@ -220,6 +220,24 @@ describe('PostDetailPage', () => {
       expect(mockToast.show).toHaveBeenCalledTimes(1)
       expect(mockRouter.replace).not.toHaveBeenCalled()
       expect(w.text()).toContain('테스트 제목')
+    })
+
+    it('삭제 요청 중에는 취소 버튼을 비활성화하고 창을 닫지 않는다', async () => {
+      const w = await openDialog()
+      mockDelete.isPending.value = true
+      await flushPromises()
+      expect(button(w, '취소').attributes('disabled')).toBeDefined()
+      await w.find('[data-scrim]').trigger('click')
+      expect(dialog(w).exists()).toBe(true)
+    })
+
+    it('삭제 중 로그인이 바뀌어 취소되면 안내나 이동 없이 창만 닫는다', async () => {
+      mockDelete.mutate.mockImplementation((_, { onError }) => onError?.(createAuthCanceledError()))
+      const w = await openDialog()
+      await button(w, '삭제').trigger('click')
+      expect(mockToast.show).not.toHaveBeenCalled()
+      expect(mockRouter.replace).not.toHaveBeenCalled()
+      expect(dialog(w).exists()).toBe(false)
     })
   })
 })

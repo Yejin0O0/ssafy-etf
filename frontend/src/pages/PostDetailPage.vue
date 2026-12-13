@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ApiError, getErrorMessage } from '@/shared/api'
+import { ApiError, getErrorMessage, isRequestCanceled } from '@/shared/api'
 import { useToast } from '@/shared/composables/useToast'
 import AppLayout from '@/shared/components/AppLayout.vue'
 import BaseBadge from '@/shared/components/BaseBadge.vue'
@@ -29,7 +29,7 @@ const { data: post, isPending, isError, error, refetch } = usePostDetail(postId)
 const isNotFound = (e: unknown) => e instanceof ApiError && e.code === 'POST_NOT_FOUND'
 const isPostNotFound = computed(() => isError.value && isNotFound(error.value))
 
-// 삭제에 성공한 뒤에는 지운 상세를 다시 불러 404가 와도 '찾을 수 없는 글'로 안내하지 않는다
+// 삭제 결과를 이미 안내했다. 지운 상세를 다시 불러 404가 와도 '찾을 수 없는 글'을 또 안내하지 않는다
 const isDeleted = ref(false)
 
 watch(
@@ -47,6 +47,12 @@ const deletion = useDeletePost()
 const isDeleting = computed(() => deletion.isPending.value)
 const isDeleteDialogOpen = ref(false)
 
+// 요청 중에는 창을 닫지 않는다. 닫아도 삭제는 멈추지 않아 취소한 것처럼 보이면 안 된다
+function setDeleteDialogOpen(open: boolean) {
+  if (!open && isDeleting.value) return
+  isDeleteDialogOpen.value = open
+}
+
 function confirmDelete() {
   deletion.mutate(postId.value, {
     onSuccess: () => {
@@ -56,9 +62,14 @@ function confirmDelete() {
     },
     onError: (e) => {
       isDeleteDialogOpen.value = false
+      // 요청 중 로그인이 바뀌었다. 새 로그인 화면에 앞 계정의 결과를 안내하지 않는다
+      if (isRequestCanceled(e)) return
       toast.show(getErrorMessage(e))
       // 다른 탭 등에서 이미 지워졌다(MVP-C05~C09 공통)
-      if (isNotFound(e)) router.replace('/community')
+      if (isNotFound(e)) {
+        isDeleted.value = true
+        router.replace('/community')
+      }
     },
   })
 }
@@ -131,12 +142,18 @@ function confirmDelete() {
       </div>
 
       <BaseDialog
-        v-model:is-open="isDeleteDialogOpen"
+        :is-open="isDeleteDialogOpen"
         title="글을 삭제할까요?"
         description="삭제하면 되돌릴 수 없어요."
+        @update:is-open="setDeleteDialogOpen"
       >
         <template #actions>
-          <BaseButton variant="secondary" size="sm" @click="isDeleteDialogOpen = false">
+          <BaseButton
+            variant="secondary"
+            size="sm"
+            :disabled="isDeleting"
+            @click="setDeleteDialogOpen(false)"
+          >
             취소
           </BaseButton>
           <BaseButton size="sm" :disabled="isDeleting" @click="confirmDelete">삭제</BaseButton>
