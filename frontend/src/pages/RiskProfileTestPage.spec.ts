@@ -1203,20 +1203,34 @@ describe('문항 도중 로그인이 지워진 뒤 (#190)', () => {
     })
   })
 
+  /** 남긴 시도 저장만 실패하게 하는 탭 저장소. failing을 끄면 다시 쓸 수 있다 */
+  function failPausedAttemptSave() {
+    const real = sessionStorage
+    const control = { failing: true }
+    vi.stubGlobal('sessionStorage', {
+      getItem: (key: string) => real.getItem(key),
+      removeItem: (key: string) => real.removeItem(key),
+      clear: () => real.clear(),
+      setItem: (key: string, value: string) => {
+        if (control.failing && key === PAUSED_KEY)
+          throw new DOMException('Storage quota exceeded', 'QuotaExceededError')
+        real.setItem(key, value)
+      },
+    })
+    return control
+  }
+
   it('답을 탭에 남기지 못하면 화면에 머물고 같은 답으로 비회원 제출할 수 있다', async () => {
     const auth = await loseLoginMidTest('/test?entry=share&ref=copy')
     vi.spyOn(auth, 'refresh').mockRejectedValue(REFRESH_FAILED)
     const { post, loggedInAtSubmit } = servePostByLogin()
     await submit()
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
-      throw new DOMException('Storage quota exceeded', 'QuotaExceededError')
-    })
+    failPausedAttemptSave()
 
     await buttonByText('로그인 후 진행')!.trigger('click')
     await flushPromises()
 
-    expect(setItem).toHaveBeenCalledWith(PAUSED_KEY, expect.any(String))
     expect(router.currentRoute.value.fullPath).toBe('/test?entry=share&ref=copy')
     expect(loginChoice().text()).toContain('이 탭에 답변을 저장할 수 없어')
     expect(buttonByText('로그인 후 진행')).toBeDefined()
@@ -1229,6 +1243,23 @@ describe('문항 도중 로그인이 지워진 뒤 (#190)', () => {
     const [body] = bodies(post)
     expect(body!.attemptId).toBe(startedAttemptId())
     expect(body!.answers).toEqual(ORDER.map((id) => ({ questionId: id, optionId: `${id}-1` })))
+  })
+
+  it('답을 탭에 남기지 못한 뒤 다시 [로그인 후 진행]으로 남기면 로그인 화면으로 간다', async () => {
+    const auth = await loseLoginMidTest()
+    vi.spyOn(auth, 'refresh').mockRejectedValue(REFRESH_FAILED)
+    await submit()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const storage = failPausedAttemptSave()
+    await buttonByText('로그인 후 진행')!.trigger('click')
+    await flushPromises()
+
+    storage.failing = false
+    await buttonByText('로그인 후 진행')!.trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.path).toBe('/login')
+    expect(JSON.parse(sessionStorage.getItem(PAUSED_KEY)!).attemptId).toBe(startedAttemptId())
   })
 
   /** [로그인 후 진행]으로 로그인 화면에 간다 */
