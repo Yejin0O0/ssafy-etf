@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.etf.datacollect.BatchRunLogMapper">
+
+	<!-- 재실행은 UNIQUE(job_name, base_date)에 걸려 같은 행을 갱신한다 -->
+	<insert id="start">
+		INSERT INTO batch_run_log (job_name, base_date, status, retry_count, started_at, heartbeat_at)
+		VALUES (#{job}, #{baseDate}, 'RUNNING', 0, #{now}, #{now})
+		ON DUPLICATE KEY UPDATE
+			status = 'RUNNING',
+			total_count = NULL,
+			success_count = NULL,
+			fail_count = NULL,
+			error_type = NULL,
+			error_message = NULL,
+			retry_count = retry_count + 1,
+			started_at = #{now},
+			heartbeat_at = #{now},
+			finished_at = NULL
+	</insert>
+
+	<!-- 이번 시도가 시작한 RUNNING 행: 같은 키를 다시 실행하면 started_at이 바뀌어 이전 시도는 새 행에 닿지 않는다 -->
+	<sql id="ownRunningRow">
+		job_name = #{attempt.job} AND base_date = #{attempt.baseDate} AND started_at = #{attempt.startedAt}
+		AND status = 'RUNNING'
+	</sql>
+
+	<update id="finish">
+		UPDATE batch_run_log
+		SET status = #{result.status},
+			total_count = #{result.totalCount},
+			success_count = #{result.successCount},
+			fail_count = #{result.failCount},
+			error_type = #{result.errorType},
+			error_message = #{result.errorMessage},
+			finished_at = #{now}
+		WHERE <include refid="ownRunningRow"/>
+	</update>
+
+	<update id="touchHeartbeat">
+		UPDATE batch_run_log SET heartbeat_at = #{now} WHERE <include refid="ownRunningRow"/>
+	</update>
+
+	<update id="fail">
+		UPDATE batch_run_log
+		SET status = 'FAILED', error_message = #{reason}, finished_at = #{now}
+		WHERE <include refid="ownRunningRow"/>
+	</update>
+
+	<update id="failAllRunning">
+		UPDATE batch_run_log
+		SET status = 'FAILED', error_message = #{reason}, finished_at = #{now}
+		WHERE status = 'RUNNING'
+	</update>
+
+	<resultMap id="batchRunLog" type="com.ssafy.etf.datacollect.BatchRunLog">
+		<constructor>
+			<arg column="job_name" javaType="com.ssafy.etf.datacollect.BatchJob"/>
+			<arg column="base_date" javaType="java.time.LocalDate"/>
+			<arg column="status" javaType="com.ssafy.etf.datacollect.BatchStatus"/>
+			<arg column="total_count" javaType="java.lang.Integer"/>
+			<arg column="success_count" javaType="java.lang.Integer"/>
+			<arg column="fail_count" javaType="java.lang.Integer"/>
+			<arg column="error_type" javaType="com.ssafy.etf.datacollect.BatchErrorType"/>
+			<arg column="error_message" javaType="java.lang.String"/>
+			<arg column="retry_count" javaType="_int"/>
+			<arg column="started_at" javaType="java.time.LocalDateTime"/>
+			<arg column="heartbeat_at" javaType="java.time.LocalDateTime"/>
+			<arg column="finished_at" javaType="java.time.LocalDateTime"/>
+		</constructor>
+	</resultMap>
+
+	<select id="find" resultMap="batchRunLog">
+		SELECT job_name, base_date, status, total_count, success_count, fail_count, error_type, error_message,
+			retry_count, started_at, heartbeat_at, finished_at
+		FROM batch_run_log
+		WHERE job_name = #{job} AND base_date = #{baseDate}
+	</select>
+</mapper>

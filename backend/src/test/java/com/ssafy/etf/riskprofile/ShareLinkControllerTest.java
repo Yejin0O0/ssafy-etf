@@ -28,7 +28,7 @@ class ShareLinkControllerTest {
 	private MockMvc mockMvc;
 
 	@Test
-	@DisplayName("알려진 유형이면 그 유형 이름이 담긴 OG 제목·설명·이미지 HTML을 준다")
+	@DisplayName("알려진 유형이면 그 유형 이름이 담긴 OG 제목, 유형 한마디인 OG 설명, 유형 이미지 HTML을 준다")
 	void ogMetaForKnownType() throws Exception {
 		mockMvc.perform(get("/share/S-M-I").param("period", "lt1y").param("topic", "ai").param("ref", "share"))
 			.andExpect(status().isOk())
@@ -36,18 +36,18 @@ class ShareLinkControllerTest {
 			.andExpect(content().string(containsString(
 				"<meta property=\"og:title\" content=\"나는 차곡차곡 수집가래!\">")))
 			.andExpect(content().string(containsString(
-				"<meta property=\"og:description\" content=\"차곡차곡 수집가의 투자 스타일을 확인해 보세요.\">")))
+				"<meta property=\"og:description\" content=\"조금씩, 고르게, 꼬박꼬박 모아요\">")))
 			.andExpect(content().string(containsString(
 				"<meta property=\"og:image\" content=\"" + BASE + "/og/S-M-I.png\">")));
 	}
 
 	@Test
-	@DisplayName("다른 유효 유형은 해당 이름이 담긴 OG 설명을 준다")
+	@DisplayName("다른 유효 유형은 그 유형의 한마디를 OG 설명으로 준다 (테스트 콘텐츠 3절)")
 	void ogDescriptionForAnotherKnownType() throws Exception {
 		mockMvc.perform(get("/share/D-T-G"))
 			.andExpect(status().isOk())
 			.andExpect(content().string(containsString(
-				"<meta property=\"og:description\" content=\"느긋한 탐험가의 투자 스타일을 확인해 보세요.\">")));
+				"<meta property=\"og:description\" content=\"끌리는 분야에 담아 크게 키워요\">")));
 	}
 
 	@Test

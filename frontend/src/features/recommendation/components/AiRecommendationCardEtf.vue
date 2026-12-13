@@ -15,6 +15,8 @@ import type { AiRecommendationCardItem } from '../types'
  * 카드 전체가 상세로 가는 링크다.
  */
 const props = defineProps<{ etf: AiRecommendationCardItem }>()
+/** 상세로 가는 링크를 눌렀을 때만 알린다. 툴팁·ⓘ를 누른 것은 카드 선택이 아니다 */
+defineEmits<{ select: [ticker: string] }>()
 
 const classTag = computed(() => etfClassTag(props.etf.assetClass, props.etf.region))
 const holdings = computed(() => props.etf.topHoldings.join(' · '))
@@ -25,6 +27,7 @@ const holdings = computed(() => props.etf.topHoldings.join(' · '))
     <div class="min-w-0">
       <RouterLink
         :to="`/etf/${encodeURIComponent(etf.ticker)}`"
+        @click="$emit('select', etf.ticker)"
         class="text-16 font-extrabold text-ink after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-2 focus-visible:outline-focus"
         >{{ etf.name }}</RouterLink
       >

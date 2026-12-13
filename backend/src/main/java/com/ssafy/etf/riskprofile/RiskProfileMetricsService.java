@@ -1,5 +1,6 @@
 package com.ssafy.etf.riskprofile;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -28,21 +29,29 @@ public class RiskProfileMetricsService {
 	private static final String COPY = "copy";
 
 	private final RiskProfileEventMapper riskProfileEventMapper;
+	private final Clock clock;
 
-	public RiskProfileMetricsService(RiskProfileEventMapper riskProfileEventMapper) {
+	public RiskProfileMetricsService(RiskProfileEventMapper riskProfileEventMapper, Clock clock) {
 		this.riskProfileEventMapper = riskProfileEventMapper;
+		this.clock = clock;
 	}
 
 	/**
 	 * 분자와 분모를 같은 기간 {@code from}~{@code to}(한국 날짜, 양끝 포함)로 센다. 유입 채널이 없거나 모르는 공유 화면 조회와
 	 * 공유 화면에서 온 시작은 전체에만 든다.
 	 *
-	 * @throws BusinessException {@code from}이 {@code to}보다 늦으면 {@code INVALID_INPUT}
+	 * @throws BusinessException {@code from}이 {@code to}보다 늦거나, {@code from} 0시가 보관 기간(90일) 앞이면
+	 *         {@code INVALID_INPUT}. 보관 기간 앞의 이벤트는 정리돼 집계가 줄어 있을 수 있다
 	 */
 	@Transactional(readOnly = true)
 	public RiskProfileMetricsResponse calculate(LocalDate from, LocalDate to) {
 		if (from.isAfter(to)) {
 			throw new BusinessException(CommonErrorCode.INVALID_INPUT, "시작일이 종료일보다 늦습니다.");
+		}
+		LocalDateTime retentionStart = LocalDateTime.ofInstant(
+			clock.instant().minus(RiskProfileEventService.RETENTION), ZoneOffset.UTC);
+		if (!utc(from).isAfter(retentionStart)) {
+			throw new BusinessException(CommonErrorCode.INVALID_INPUT, "보관 기간(90일)보다 앞선 기간입니다.");
 		}
 		List<RiskProfileEventCount> counts = riskProfileEventMapper.countMetricEvents(utc(from),
 			utc(to.plusDays(1)));

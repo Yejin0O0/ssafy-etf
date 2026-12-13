@@ -401,7 +401,7 @@ Controller와 DTO에 아래 내용을 반드시 적는다. 빠지면 Swagger에 
   - 인증 선택: 목록과 AI 추천 카드 API. 비회원은 같은 탭에 테스트 결과가 있으면 유형 세 축·투자 기간·관심 분야를 카드 요청에 전달한다. 서버는 값을 검증하고 위험 한도를 다시 계산해 성향을 반영한다(MVP-L03). 결과가 없으면 ETF 카드 대신 테스트 안내를 표시한다. 회원은 계정에 저장된 테스트 결과와 관심 ETF를 각각 확인해 보유한 추천 요소를 반영한다. 관심 ETF 계산에는 필요한 임베딩이 준비돼야 하며 누락 시 MVP-L04·L09 정책을 따른다. 추천 점수와 화면별 후보 규칙은 MVP-L03~L06을 따른다. 토큰이 없다고 401을 내지 않는다. 토큰이 있는데 만료됐으면 `AUTH_TOKEN_EXPIRED`를 준다.
   - 인증 선택: 회원 페이지 조회 `GET /api/v1/members/{memberId}`. 토큰이 없으면 비회원으로 보고 팔로우 여부를 null로 준다. 토큰이 있는데 만료됐으면 `AUTH_TOKEN_EXPIRED`, 무효면 `AUTH_TOKEN_INVALID`를 준다(MVP-C17·C18). 이 회원의 글 목록 `GET /api/v1/members/{memberId}/posts`는 공개다.
   - 인증 선택: 게시글 상세 `GET /api/v1/posts/{postId}`와 댓글 목록 `GET /api/v1/posts/{postId}/comments`. 토큰이 없으면 비회원으로 보고 `isOwner`를 모두 false로 준다. 토큰이 있는데 만료됐으면 `AUTH_TOKEN_EXPIRED`, 무효면 `AUTH_TOKEN_INVALID`를 준다(MVP-C02·C06). 게시글 목록 `GET /api/v1/posts`는 공개다.
-  - 그 밖(인증 API, 목록 외 ETF 조회·검색·상세, 평가 결과 보기, 투자성향 테스트, 공유 화면)은 로그인 없이 쓴다.
+  - 그 밖(인증 API, 목록 외 ETF 조회·검색·상세, 평가 결과 보기, 투자성향 테스트, 공유 화면)은 로그인 없이 쓴다. 테스트 결과 페이지의 유형 기반 후보 `GET /api/v1/etf-recommendations/test-result`도 공개다. 회원·비회원 모두 화면에 보이는 결과 값을 보내고, 서버는 토큰을 읽지 않는다(MVP-T05).
 - 화면 주소별 권한과 로그인 뒤 돌아올 곳은 [화면·라우트 대응표](../design/routes.md)를 따른다. 이 절은 API의 인증 범위다.
 - 인증 오류 코드는 7번 '인증 오류 코드'를 따른다.
 - 토큰 발급·재발급·탈취 감지 방식과 결정 이유는 [인증 및 보안 설계](../design/auth.md) 를 따른다.

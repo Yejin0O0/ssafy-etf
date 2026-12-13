@@ -95,7 +95,7 @@ erDiagram
 | 테이블 | 칼럼 | 제약 |
 | --- | --- | --- |
 | `risk_profile_response_log` | `id`, `attempt_id`, `member_id`(FK → member, NULL 허용), `result_id`(NULL 허용), `answers`, `profile_type`, `investment_period`, `interest_topic`, `risk_limit`, `question_version`, `entry_path`(홈/공유), `channel`(유입 채널), `created_at` | 완료한 시도마다 1건(MVP-T10). `attempt_id` UNIQUE로 같은 시도의 재전송은 새 행을 만들지 않고, 이 행에 저장한 첫 채점 값(유형·투자 기간·관심 분야·위험 한도)과 `result_id`(비회원 임시 결과의 ID, 회원이면 비움)를 그대로 돌려준다(MVP-T04 보충). 그사이 문항이 바뀌어도 다시 채점하지 않는다. `result_id`는 FK로 잇지 않는다(임시 결과는 24시간 뒤 지워진다). 비회원은 `member_id`가 비어 있다. 탈퇴하면 `member_id`만 비운다(`ON DELETE SET NULL`). 프로젝트 기간 동안 지우지 않는다 |
-| `event_log` | `id`, `event_type`, `attempt_id`(NULL 허용), `entry_path`(NULL 허용), `ref`(`share`/`copy`, NULL 허용), `share_channel`(NULL 허용), `etf_ticker`(NULL 허용), `created_at` | 테스트 시작, 결과 도달, 공유 클릭, 공유 화면 조회, ETF 후보 클릭(MVP-T11). UNIQUE(`attempt_id`, `event_type`)로 시작·결과 도달을 시도마다 한 번만 남긴다. `attempt_id`는 시작·결과 도달에만 채운다. 공유 클릭·공유 화면 조회·ETF 후보 클릭은 한 시도에서 여러 번 생길 수 있어 비워 두고, 그래서 이 제약에 걸리지 않는다. 회원 ID를 두지 않는다(사람 단위로 묶지 않고 공유자를 추적하지 않음). 프로젝트 기간 동안 지우지 않는다 |
+| `event_log` | `id`, `event_type`, `attempt_id`(NULL 허용), `entry_path`(NULL 허용), `ref`(`share`/`copy`, NULL 허용), `share_channel`(NULL 허용), `etf_ticker`(NULL 허용), `created_at` | 테스트 시작, 결과 도달, 공유 클릭, 공유 화면 조회, ETF 후보 클릭(MVP-T11). UNIQUE(`attempt_id`, `event_type`)로 시작·결과 도달을 시도마다 한 번만 남긴다. `attempt_id`는 시작·결과 도달에만 채운다. 공유 클릭·공유 화면 조회·ETF 후보 클릭은 한 시도에서 여러 번 생길 수 있어 비워 두고, 그래서 이 제약에 걸리지 않는다. 회원 ID를 두지 않는다(사람 단위로 묶지 않고 공유자를 추적하지 않음). 쓰기 한도를 넘은 요청은 행을 만들지 않는다. 하루 한 번 정리한다: `attempt_id`가 없는 행 중 `created_at`에서 90일이 지난 행을 지운다. 시작·결과 도달 행은 UNIQUE가 정리 뒤에도 재전송을 막도록 지우지 않는다(MVP-T11 보충) |
 
 ## 4. 관심 ETF (확정)
 
@@ -170,13 +170,13 @@ erDiagram
   - 공개는 한 트랜잭션에서 준비 테이블을 공개 테이블로 옮기고 `etf_fee_change`와 `publish_state`를 함께 적는다. 공개 테이블에서 행을 지우지 않는다(`etf_holding`만 종목별로 통째로 바꾼다).
   - `etf_embedding`은 공개와 따로 돈다. 준비 테이블이 없다.
 
-## 8. 배치 운영 (초안)
+## 8. 배치 운영 (확정)
 
 규칙은 [data-pipeline.md](data-pipeline.md)의 수집 이력·휴장일·저장 방식이 기준이다.
 
 | 테이블 | 칼럼 | 제약 |
 | --- | --- | --- |
-| `batch_run_log` | `id`, `job_name`, `base_date`, `status`, `total_count`, `success_count`, `fail_count`, `error_type`, `error_message`, `retry_count`, `started_at`, `heartbeat_at`, `finished_at` | UNIQUE(`job_name`, `base_date`). 재실행하면 같은 행을 갱신한다. `INITIAL_LOAD`는 `base_date`에 적재 시작일을 넣는다 |
-| `batch_failed_item` | `job_name`, `base_date`, `ticker`, `error_type`, `error_message`, `created_at` | PK(`job_name`, `base_date`, `ticker`). 다시 받아 성공하면 행을 지운다. ④ 검증 제외와 임베딩 '생성 불가'는 확인용으로 남긴다 |
-| `market_holiday` | `holiday_date`(PK), `name` | KRX 휴장일 시드. 초기 적재 시작일부터 시연 기간까지 |
+| `batch_run_log` | `id`, `job_name`, `base_date`, `status`, `total_count`, `success_count`, `fail_count`, `error_type`, `error_message`, `retry_count`, `started_at`, `heartbeat_at`, `finished_at` | UNIQUE(`job_name`, `base_date`). 재실행하면 같은 행을 갱신한다. `INITIAL_LOAD`는 `base_date`에 적재 시작일을 넣는다. **확정**: `V12__create_batch_tables.sql`에 있다 |
+| `batch_failed_item` | `job_name`, `base_date`, `ticker`, `error_type`, `error_message`, `created_at` | PK(`job_name`, `base_date`, `ticker`). 다시 받아 성공하면 행을 지운다. ④ 검증 제외와 임베딩 '생성 불가'는 확인용으로 남긴다. **확정**: `V12__create_batch_tables.sql`에 있다 |
+| `market_holiday` | `holiday_date`(PK), `name` | KRX 휴장일 시드. 초기 적재 시작일부터 시연 기간까지. **확정**: `V12__create_batch_tables.sql`에 있다(시드는 따로 넣는다) |
 | `publish_state` | `id`(한 행), `published_base_date`, `published_at` | 공개 기준일. `id = 1` 한 행만 둔다(CHECK). 전체 공개가 성공하면 공개 트랜잭션 안에서 upsert한다([ADR 0030](../adr/0030-published-data-split-hybrid.md)). **확정**: `V5__create_etf_data_tables.sql`에 있다 |

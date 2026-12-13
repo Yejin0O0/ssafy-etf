@@ -26,6 +26,8 @@ class RiskProfileEventControllerTest {
 
 	private static final String PATH = "/api/v1/risk-profiles/events";
 	private static final String ATTEMPT_ID = "6f1c2a4e-8b7d-4c3a-9e2f-1a2b3c4d5e6f";
+	/** MockMvc 요청의 접속 주소 */
+	private static final String LOCAL_IP = "127.0.0.1";
 
 	@Autowired
 	private MockMvc mvc;
@@ -41,7 +43,8 @@ class RiskProfileEventControllerTest {
 			{"eventType":"test_start","attemptId":"%s","entryPath":"share","channel":"copy"}""".formatted(ATTEMPT_ID)))
 			.andExpect(status().isNoContent());
 
-		then(riskProfileEventService).should().record(RiskProfileEvent.testStart(ATTEMPT_ID, "share", "copy"));
+		then(riskProfileEventService).should().record(RiskProfileEvent.testStart(ATTEMPT_ID, "share", "copy"),
+			LOCAL_IP);
 	}
 
 	@Test
@@ -52,7 +55,7 @@ class RiskProfileEventControllerTest {
 			"etfTicker":"000001"}""".formatted(ATTEMPT_ID)))
 			.andExpect(status().isNoContent());
 
-		then(riskProfileEventService).should().record(RiskProfileEvent.shareClick("share"));
+		then(riskProfileEventService).should().record(RiskProfileEvent.shareClick("share"), LOCAL_IP);
 	}
 
 	@Test
@@ -64,9 +67,9 @@ class RiskProfileEventControllerTest {
 				.andExpect(status().isNoContent());
 		}
 
-		then(riskProfileEventService).should().record(RiskProfileEvent.resultReached(ATTEMPT_ID));
-		then(riskProfileEventService).should().record(RiskProfileEvent.shareView(null));
-		then(riskProfileEventService).should().record(RiskProfileEvent.candidateClick("0091P0"));
+		then(riskProfileEventService).should().record(RiskProfileEvent.resultReached(ATTEMPT_ID), LOCAL_IP);
+		then(riskProfileEventService).should().record(RiskProfileEvent.shareView(null), LOCAL_IP);
+		then(riskProfileEventService).should().record(RiskProfileEvent.candidateClick("0091P0"), LOCAL_IP);
 	}
 
 	@Test
@@ -83,8 +86,8 @@ class RiskProfileEventControllerTest {
 			.content("{\"eventType\":\"share_view\",\"channel\":\"%s\"}".formatted("a".repeat(500))))
 			.andExpect(status().isNoContent());
 
-		then(riskProfileEventService).should(times(2)).record(RiskProfileEvent.shareView(null));
-		then(riskProfileEventService).should().record(RiskProfileEvent.testStart(ATTEMPT_ID, "share", null));
+		then(riskProfileEventService).should(times(2)).record(RiskProfileEvent.shareView(null), LOCAL_IP);
+		then(riskProfileEventService).should().record(RiskProfileEvent.testStart(ATTEMPT_ID, "share", null), LOCAL_IP);
 	}
 
 	@Test
@@ -97,7 +100,7 @@ class RiskProfileEventControllerTest {
 			.andExpect(status().isNoContent());
 
 		then(loginTokenService).shouldHaveNoInteractions();
-		then(riskProfileEventService).should().record(RiskProfileEvent.shareView("share"));
+		then(riskProfileEventService).should().record(RiskProfileEvent.shareView("share"), LOCAL_IP);
 	}
 
 	@Test

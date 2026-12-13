@@ -1,12 +1,12 @@
 {
   "types": {
-    "S-M-I": { "name": "차곡차곡 수집가", "ogImage": "/og/S-M-I.png" },
-    "S-M-G": { "name": "느린 완성가", "ogImage": "/og/S-M-G.png" },
-    "S-T-I": { "name": "꼼꼼한 단골", "ogImage": "/og/S-T-I.png" },
-    "S-T-G": { "name": "한 우물 연구가", "ogImage": "/og/S-T-G.png" },
-    "D-M-I": { "name": "여유로운 수집가", "ogImage": "/og/D-M-I.png" },
-    "D-M-G": { "name": "오래가는 여행자", "ogImage": "/og/D-M-G.png" },
-    "D-T-I": { "name": "취향 있는 단골", "ogImage": "/og/D-T-I.png" },
-    "D-T-G": { "name": "느긋한 탐험가", "ogImage": "/og/D-T-G.png" }
+    "S-M-I": { "name": "차곡차곡 수집가", "tagline": "조금씩, 고르게, 꼬박꼬박 모아요", "ogImage": "/og/S-M-I.png" },
+    "S-M-G": { "name": "느린 완성가", "tagline": "서두르지 않고 넓게 담아 키워요", "ogImage": "/og/S-M-G.png" },
+    "S-T-I": { "name": "꼼꼼한 단골", "tagline": "잘 아는 분야에서 조심스럽게 받아요", "ogImage": "/og/S-T-I.png" },
+    "S-T-G": { "name": "한 우물 연구가", "tagline": "한 분야를 깊게, 차분히 기다려요", "ogImage": "/og/S-T-G.png" },
+    "D-M-I": { "name": "여유로운 수집가", "tagline": "출렁여도 느긋하게, 넓게 담고 자주 받아요", "ogImage": "/og/D-M-I.png" },
+    "D-M-G": { "name": "오래가는 여행자", "tagline": "멀리 보고 넓게 담아 오래 굴려요", "ogImage": "/og/D-M-G.png" },
+    "D-T-I": { "name": "취향 있는 단골", "tagline": "좋아하는 분야에 담고 꼬박꼬박 받아요", "ogImage": "/og/D-T-I.png" },
+    "D-T-G": { "name": "느긋한 탐험가", "tagline": "끌리는 분야에 담아 크게 키워요", "ogImage": "/og/D-T-G.png" }
   }
 }

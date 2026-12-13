@@ -2,11 +2,18 @@
 import BaseButton from '@/shared/components/BaseButton.vue'
 import peekLine from '@/assets/characters/peek-line.webp'
 import { AXIS_LABELS } from '../axisLabels'
+import RiskProfileLoginChoice from './RiskProfileLoginChoice.vue'
 
 // 시작 화면 (MVP-T01). 목업 「ETF 탐색 홈 · 미니멀」의 테스트 시작 화면을 따른다
 // hasAccountResult: 계정에 결과가 있는 회원에게 [내 결과 보기]를 보인다 (MVP-T06)
-defineProps<{ isLoading: boolean; errorMessage: string; hasAccountResult?: boolean }>()
-defineEmits<{ start: [] }>()
+// needsLoginChoice: 지워진 로그인을 복원하지 못했을 때 로그인할지 비회원으로 할지 고르게 한다 (#153)
+defineProps<{
+  isLoading: boolean
+  errorMessage: string
+  hasAccountResult?: boolean
+  needsLoginChoice?: boolean
+}>()
+defineEmits<{ start: []; login: []; continueAsGuest: [] }>()
 
 const FACTS = [
   { title: '11문항', sub: '한 화면에 하나씩' },
@@ -47,8 +54,19 @@ const AXES = Object.values(AXIS_LABELS)
         </li>
       </ul>
       <p v-if="errorMessage" role="alert" class="mt-4 text-14 text-caution">{{ errorMessage }}</p>
+      <RiskProfileLoginChoice
+        v-if="needsLoginChoice"
+        class="mt-6"
+        @login="$emit('login')"
+        @continue-as-guest="$emit('continueAsGuest')"
+      />
       <div class="mt-9 flex flex-wrap gap-3">
-        <BaseButton size="lg" :disabled="isLoading" @click="$emit('start')">
+        <BaseButton
+          v-if="!needsLoginChoice"
+          size="lg"
+          :disabled="isLoading"
+          @click="$emit('start')"
+        >
           {{ isLoading ? '불러오는 중…' : '시작하기 →' }}
         </BaseButton>
         <BaseButton
