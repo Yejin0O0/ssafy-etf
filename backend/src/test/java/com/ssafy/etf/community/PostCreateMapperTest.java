@@ -53,6 +53,25 @@ class PostCreateMapperTest {
 	}
 
 	@Test
+	@DisplayName("댓글이 없는 새 글의 상세 댓글 수는 0이고, 삭제된 댓글은 세지 않는다")
+	void detailCountsOnlyLiveComments() {
+		long memberId = insertMember("작성자");
+		NewPostRow row = new NewPostRow(memberId, "제목", "본문", null, CREATED_AT);
+		postMapper.insertPost(row);
+
+		assertThat(postMapper.findPostById(row.getId()).orElseThrow().getCommentCount()).isZero();
+
+		jdbc.update("INSERT INTO comment (post_id, member_id, content, created_at) VALUES (?, ?, '댓글', NOW())",
+			row.getId(), memberId);
+		jdbc.update("INSERT INTO comment (post_id, member_id, content, created_at, deleted_at) "
+			+ "VALUES (?, ?, '지운 댓글', NOW(), NOW())", row.getId(), memberId);
+		// MyBatis 1차 캐시를 비우도록 쓰기를 한 번 거친다
+		postMapper.insertPost(new NewPostRow(memberId, "다른 글", "본문", null, CREATED_AT));
+
+		assertThat(postMapper.findPostById(row.getId()).orElseThrow().getCommentCount()).isOne();
+	}
+
+	@Test
 	@DisplayName("상장 ETF만 고를 수 있고 상장폐지·없는 종목코드는 고를 수 없다")
 	void onlyListedEtfIsSelectable() {
 		insertEtf("T95001", "LISTED");

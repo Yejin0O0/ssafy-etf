@@ -10,5 +10,10 @@ export type RiskProfileAxis = components['schemas']['RiskProfileAxisItem']
 export type RiskProfileMemberResult = components['schemas']['RiskProfileMemberResultResponse']
 export type RiskProfileEventRequest = components['schemas']['RiskProfileEventRequest']
 
-/** 비회원 결과. 서버가 준 resultId가 반드시 있다 (ADR 0018) */
-export type GuestRiskProfileResult = RiskProfileResult & { resultId: string }
+/**
+ * 비회원 결과와 서버가 준 resultId (ADR 0018). 결과 이전을 서버가 확정 거부하면 resultId만 null이 되고
+ * 결과는 화면에 쓰도록 남는다 (MVP-T12 보충)
+ */
+export type GuestRiskProfileResult = RiskProfileResult & { resultId: string | null }
+/** 계정에 저장된 결과를 이전할 때 보내는 값. 결과 값은 없다 (MVP-T12) */
+export type RiskProfileClaimRequest = components['schemas']['RiskProfileClaimRequest']

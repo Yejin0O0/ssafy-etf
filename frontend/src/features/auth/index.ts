@@ -13,7 +13,10 @@ export {
 export { default as WithdrawalPanel } from './components/WithdrawalPanel.vue'
 export { useMyInfo } from './api/useWithdrawal'
 export { useLogout } from './api/useLogout'
-export { useAccountSwitchNavigation } from './composables/useAccountSwitchNavigation'
+export {
+  deferAccountSwitchNavigationForTestSubmission,
+  useAccountSwitchNavigation,
+} from './composables/useAccountSwitchNavigation'
 export { default as PasswordForgotForm } from './components/PasswordForgotForm.vue'
 export { default as PasswordResetForm } from './components/PasswordResetForm.vue'
 export { loginNoticeMessage, PASSWORD_RESET_DONE } from './composables/loginNotice'

@@ -271,6 +271,26 @@ describe('글쓰기 버튼 (MVP-C03)', () => {
     expect(router.currentRoute.value.path).toBe('/community/new')
   })
 
+  it('복원을 기다리는 동안 다른 화면으로 떠나면 복원이 끝나도 글쓰기 화면으로 옮기지 않는다', async () => {
+    mockApi()
+    const router = await render('/community')
+    const auth = useAuthStore()
+    let finish!: () => void
+    vi.spyOn(auth, 'whenRestored').mockReturnValue(
+      new Promise<void>((resolve) => {
+        finish = () => {
+          auth.setAccessToken('restored')
+          resolve()
+        }
+      }),
+    )
+    await writeButton().trigger('click')
+    await router.push('/')
+    finish()
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/')
+  })
+
   it('회원이 누르면 글쓰기 화면으로 간다', async () => {
     useAuthStore().setAccessToken('access')
     mockApi()

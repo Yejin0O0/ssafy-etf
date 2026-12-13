@@ -1,6 +1,6 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios'
 
-import { ApiError, NetworkError, type ProblemDetail } from './errors'
+import { ApiError, MemberAuthLostError, NetworkError, type ProblemDetail } from './errors'
 
 // baseURL 없이 /api 상대 경로로 호출한다. 로컬은 Vite 프록시, 배포는 Nginx가 BE로 넘긴다 (ADR 0017)
 export const http = axios.create({ timeout: 10_000 })
@@ -17,6 +17,11 @@ declare module 'axios' {
     onStaleAuthSuccess?: () => void
     /** 전송한 요청의 응답이나 전송 오류를 인증 세대 변경으로 폐기할 때 호출한다. */
     onStaleAuthResponse?: () => void
+    /**
+     * 회원 전용 요청. 회원으로 확인할 때의 인증 세대를 넘긴다. 보낼 때 Access 토큰이 없거나 세대가 다르면
+     * 토큰 없이 보내지 않고 MemberAuthLostError로 거절한다 (#194)
+     */
+    memberAuthGeneration?: number
   }
 }
 
@@ -65,6 +70,12 @@ http.interceptors.request.use((config: AuthRequestConfig) => {
   config._authContext = authContext
   config._authGeneration = auth?.getGeneration()
   const token = auth?.getAccessToken()
+  if (
+    config.memberAuthGeneration !== undefined &&
+    (!token || config._authGeneration !== config.memberAuthGeneration)
+  ) {
+    throw new MemberAuthLostError()
+  }
   if (token && !config.authIndependent) config.headers.Authorization = `Bearer ${token}`
   else if (!config._retried) config.headers.delete('Authorization')
   return config
@@ -125,6 +136,8 @@ http.interceptors.response.use(
 /** axios 오류를 ApiError·NetworkError로 바꾼다. 취소된 요청은 그대로 넘긴다 */
 export function toAppError(error: AxiosError<ProblemDetail>): Error {
   if (axios.isCancel(error)) return error // 화면 이동 등으로 취소됨
+  // 요청 인터셉터가 보내기 전에 거절한 회원 전용 요청이다
+  if (error instanceof MemberAuthLostError) return error
   if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT')
     return new NetworkError('timeout')
   if (!error.response) return new NetworkError('offline')

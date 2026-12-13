@@ -13,6 +13,16 @@ vi.mock('vue-router', () => ({
   useRoute: () => ({ query: { attemptId: 'attempt-1' } }),
 }))
 
+const { askTransfer } = vi.hoisted(() => ({ askTransfer: vi.fn<() => Promise<void>>() }))
+vi.mock('@/features/risk-profile', () => ({ askGuestResultTransfer: askTransfer }))
+
+/** 저장 선택이 끝나지 않은 채로 둔다. 돌려받은 함수를 부르면 끝난다 */
+function holdTransfer() {
+  let finish!: () => void
+  askTransfer.mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)))
+  return () => finish()
+}
+
 function renderPage() {
   return mount(AuthCallbackPage, {
     global: {
@@ -35,6 +45,7 @@ beforeEach(() => {
   sessionStorage.clear()
   replace.mockClear()
   vi.restoreAllMocks()
+  askTransfer.mockReset().mockResolvedValue()
 })
 
 describe('카카오 로그인 뒤 /auth/callback', () => {
@@ -51,6 +62,30 @@ describe('카카오 로그인 뒤 /auth/callback', () => {
     expect(useAuthStore().accessToken).toBe('access')
     expect(replace).toHaveBeenCalledWith('/me')
     expect(sessionStorage.length).toBe(0)
+  })
+
+  it('로그인한 뒤 비회원 테스트 결과 저장 선택을 마치고 나서 돌아간다 (MVP-T12 보충)', async () => {
+    sessionStorage.setItem('etf-return-to', '/me')
+    vi.spyOn(http, 'post').mockResolvedValue({ data: { accessToken: 'access' } })
+    const finish = holdTransfer()
+
+    await mountPage()
+
+    expect(useAuthStore().accessToken).toBe('access')
+    expect(askTransfer).toHaveBeenCalledOnce()
+    expect(replace).not.toHaveBeenCalled()
+
+    finish()
+    await flushPromises()
+    expect(replace).toHaveBeenCalledWith('/me')
+  })
+
+  it('로그인에 실패하면 저장 여부를 묻지 않는다', async () => {
+    vi.spyOn(http, 'post').mockRejectedValue(new ApiError(401, 'AUTH_OAUTH_FAILED', []))
+
+    await mountPage()
+
+    expect(askTransfer).not.toHaveBeenCalled()
   })
 
   it('돌아갈 곳이 없으면 랜딩을 거치지 않고 ETF 목록(/etfs)으로 간다 (MVP-A03)', async () => {

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
+import { onlineManager, QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 import { useAuthStore } from '@/features/auth'
 import { ApiError, http, NetworkError } from '@/shared/api'
@@ -195,6 +195,26 @@ describe('PostCreatePage 태그', () => {
     expect(submitButton().attributes('disabled')).toBeUndefined()
   })
 
+  it('태그 A로 보낸 뒤 응답 전에 태그를 바꾸면, A가 거절돼도 새 태그에 태그 안내를 붙이지 않고 일반 실패 문구를 보여준다', async () => {
+    let reject!: (error: unknown) => void
+    vi.spyOn(http, 'post').mockReturnValue(
+      new Promise((_, r) => (reject = r)) as ReturnType<typeof http.post>,
+    )
+    await render()
+    await fill('제목', '본문')
+    await pickTag(0)
+    await submit()
+    await pickTag(1)
+    reject(
+      new ApiError(400, 'INVALID_INPUT', [
+        { field: 'etfTicker', code: 'ETF_NOT_SELECTABLE', reason: '고를 수 없음' },
+      ]),
+    )
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('태그로 고를 수 없어요')
+    expect(wrapper.text()).toContain(FAILED)
+  })
+
   it('태그 안내가 뜬 뒤 태그를 빼면 안내가 사라진다', async () => {
     vi.spyOn(http, 'post').mockRejectedValue(
       new ApiError(400, 'INVALID_INPUT', [
@@ -250,6 +270,21 @@ describe('PostCreatePage 등록', () => {
     expect(fieldValues()).toEqual({ title: '제목', content: '본문' })
     expect(submitButton().attributes('disabled')).toBeUndefined()
     expect(router.currentRoute.value.path).toBe('/community/new')
+  })
+
+  it('오프라인이어도 요청을 보내 실패 문구를 보여주고 다시 누를 수 있다', async () => {
+    onlineManager.setOnline(false)
+    try {
+      const post = vi.spyOn(http, 'post').mockRejectedValue(new NetworkError('offline'))
+      await render()
+      await fill('제목', '본문')
+      await submit()
+      expect(post).toHaveBeenCalledTimes(1)
+      expect(wrapper.text()).toContain(FAILED)
+      expect(submitButton().attributes('disabled')).toBeUndefined()
+    } finally {
+      onlineManager.setOnline(true)
+    }
   })
 
   it('이미지 첨부 입력이 없다', async () => {
