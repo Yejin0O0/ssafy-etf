@@ -201,6 +201,11 @@ _Avoid_: 공유 채널
 코드: `RiskProfileEvent`, 테이블 `event_log`
 _Avoid_: 로그 이벤트, 트래킹
 
+**이벤트 쓰기 한도**:
+요청자 IP마다 지표 이벤트를 남기는 횟수의 상한. 1분에 60건이고, 같은 유입 채널의 공유 화면 조회는 10초 안에 다시 오면 남기지 않는다. 넘은 요청은 저장하지 않고 성공으로 응답한다(MVP-T11 보충).
+코드: `RiskProfileEventWriteLimiter`, 설정 `etf.risk-profile.event.write-limit-per-minute`
+_Avoid_: 레이트 리밋, 스로틀링
+
 **테스트 완료율**:
 같은 기간의 결과 도달 수 ÷ 테스트 시작 수. 시도 단위 횟수이고 사람 단위로 묶지 않는다. 시작이 0이면 집계 불가다(MVP-T11 보충).
 코드: `completion`

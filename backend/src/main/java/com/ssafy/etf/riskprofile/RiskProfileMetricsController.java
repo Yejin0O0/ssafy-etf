@@ -25,7 +25,7 @@ public class RiskProfileMetricsController {
 
 	private static final String DESCRIPTION = "기간의 테스트 완료율(결과 도달 ÷ 시작)과 공유 전환율(공유 화면에서 온 시작 ÷ 공유 화면 조회)을 "
 		+ "준다(MVP-T11 보충). 공유 전환율은 전체·share·copy별이다. 비율은 소수(0.45 = 45%)이고 분모가 0이면 집계 불가로 null이다. "
-		+ "이벤트 횟수 기준이고 사람 단위로 묶지 않는다. ADMIN만 부른다";
+		+ "이벤트 횟수 기준이고 사람 단위로 묶지 않는다. 이벤트는 90일 보관해, 시작일이 보관 기간보다 앞서면 400이다. ADMIN만 부른다";
 
 	private final RiskProfileMetricsService riskProfileMetricsService;
 
