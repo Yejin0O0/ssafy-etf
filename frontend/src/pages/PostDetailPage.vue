@@ -29,13 +29,17 @@ const { data: post, isPending, isError, error, refetch } = usePostDetail(postId)
 const isNotFound = (e: unknown) => e instanceof ApiError && e.code === 'POST_NOT_FOUND'
 const isPostNotFound = computed(() => isError.value && isNotFound(error.value))
 
-// 삭제 결과를 이미 안내했다. 지운 상세를 다시 불러 404가 와도 '찾을 수 없는 글'을 또 안내하지 않는다
-const isDeleted = ref(false)
+// RouterView는 같은 상세 화면을 다른 글에 재사용한다(뒤로 가기 등). 글이 바뀔 때마다 화면 번호를 올려
+// 앞 글의 확인창과 늦게 온 삭제 결과가 새 글 화면을 바꾸지 않게 한다
+const screen = ref(0)
+
+// 삭제 결과를 이미 안내한 화면. 지운 상세를 다시 불러 404가 와도 '찾을 수 없는 글'을 또 안내하지 않는다
+const deletedScreen = ref<number | null>(null)
 
 watch(
   isPostNotFound,
   (val) => {
-    if (!val || isDeleted.value) return
+    if (!val || deletedScreen.value === screen.value) return
     toast.show(getErrorMessage(error.value))
     router.replace('/community')
   },
@@ -44,8 +48,22 @@ watch(
 
 // 글 삭제(MVP-C05). 확인창에서 확인해야 지우고, 지우면 목록으로 이동한다
 const deletion = useDeletePost()
-const isDeleting = computed(() => deletion.isPending.value)
+const deletingScreen = ref<number | null>(null)
+const isDeleting = computed(() => deletion.isPending.value && deletingScreen.value === screen.value)
 const isDeleteDialogOpen = ref(false)
+// 확인창을 연 글. 확인할 때 지금 경로의 글이 아니라 이 글만 지운다
+const deleteTargetId = ref<number | null>(null)
+
+watch(postId, () => {
+  screen.value++
+  isDeleteDialogOpen.value = false
+  deleteTargetId.value = null
+})
+
+function openDeleteDialog() {
+  deleteTargetId.value = postId.value
+  isDeleteDialogOpen.value = true
+}
 
 // 요청 중에는 창을 닫지 않는다. 닫아도 삭제는 멈추지 않아 취소한 것처럼 보이면 안 된다
 function setDeleteDialogOpen(open: boolean) {
@@ -54,20 +72,27 @@ function setDeleteDialogOpen(open: boolean) {
 }
 
 function confirmDelete() {
-  deletion.mutate(postId.value, {
+  const target = deleteTargetId.value
+  if (target === null || target !== postId.value) return
+  const requestScreen = screen.value
+  deletingScreen.value = requestScreen
+  deletion.mutate(target, {
     onSuccess: () => {
-      isDeleted.value = true
+      // 캐시 정리는 useDeletePost가 이미 했다. 화면이 다른 글로 바뀌었으면 그 화면은 건드리지 않는다
+      if (screen.value !== requestScreen) return
+      deletedScreen.value = requestScreen
       isDeleteDialogOpen.value = false
       router.replace('/community')
     },
     onError: (e) => {
+      if (screen.value !== requestScreen) return
       isDeleteDialogOpen.value = false
       // 요청 중 로그인이 바뀌었다. 새 로그인 화면에 앞 계정의 결과를 안내하지 않는다
       if (isRequestCanceled(e)) return
       toast.show(getErrorMessage(e))
       // 다른 탭 등에서 이미 지워졌다(MVP-C05~C09 공통)
       if (isNotFound(e)) {
-        isDeleted.value = true
+        deletedScreen.value = requestScreen
         router.replace('/community')
       }
     },
@@ -135,7 +160,7 @@ function confirmDelete() {
           type="button"
           data-testid="delete-button"
           class="text-14 text-ink-mute hover:text-caution"
-          @click="isDeleteDialogOpen = true"
+          @click="openDeleteDialog"
         >
           삭제
         </button>
