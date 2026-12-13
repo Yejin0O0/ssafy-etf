@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/vue-query'
+import { useMutation, useQueryClient, type QueryFilters } from '@tanstack/vue-query'
 import { useAuthStore } from '@/features/auth'
 import { ApiError, createAuthCanceledError } from '@/shared/api'
 import { communityKeys } from './communityKeys'
@@ -25,12 +25,15 @@ export function useDeletePost() {
   }
 
   // 앞 세대 응답의 내용은 쓰지 않고, 지금 세션의 조회로 다시 확인하게만 한다
-  function revalidateAfterSessionChange(postId: number) {
-    void queries.invalidateQueries({ queryKey: communityKeys.lists() })
-    void queries.invalidateQueries({
-      predicate: ({ queryKey }) => queryKey[0] === 'member' && queryKey[2] === 'posts',
-    })
-    void queries.invalidateQueries({ queryKey: communityKeys.detail(postId) })
+  async function revalidateAfterSessionChange(postId: number) {
+    const affected: QueryFilters[] = [
+      { queryKey: communityKeys.lists() },
+      { predicate: ({ queryKey }) => queryKey[0] === 'member' && queryKey[2] === 'posts' },
+      { queryKey: communityKeys.detail(postId) },
+    ]
+    // 데이터가 없는 첫 조회는 무효화만 하면 재사용되므로 먼저 취소한다.
+    await Promise.all(affected.map((filter) => queries.cancelQueries(filter)))
+    for (const filter of affected) void queries.invalidateQueries(filter)
   }
 
   return useMutation({
@@ -42,14 +45,14 @@ export function useDeletePost() {
         await deletePost(postId)
       } catch (cause) {
         if (generation !== auth.generation) {
-          revalidateAfterSessionChange(postId)
+          await revalidateAfterSessionChange(postId)
           throw createAuthCanceledError()
         }
         if (cause instanceof ApiError && cause.code === 'POST_NOT_FOUND') removeDeletedPost(postId)
         throw cause
       }
       if (generation !== auth.generation) {
-        revalidateAfterSessionChange(postId)
+        await revalidateAfterSessionChange(postId)
         throw createAuthCanceledError()
       }
       removeDeletedPost(postId)

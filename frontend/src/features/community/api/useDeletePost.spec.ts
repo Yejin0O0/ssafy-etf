@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { defineComponent } from 'vue'
 import { mount } from '@vue/test-utils'
-import { VueQueryPlugin, QueryClient } from '@tanstack/vue-query'
+import { VueQueryPlugin, QueryClient, QueryObserver } from '@tanstack/vue-query'
 import { createPinia, setActivePinia } from 'pinia'
 import { useAuthStore } from '@/features/auth'
 import { ApiError, isRequestCanceled } from '@/shared/api'
@@ -35,6 +35,44 @@ function setup() {
 
 describe('useDeletePost', () => {
   beforeEach(() => vi.clearAllMocks())
+
+  it('세대가 바뀐 뒤 시작된 첫 조회가 삭제 후 조회를 대신하지 못한다', async () => {
+    const { queryClient, mutation } = setup()
+    let finishDelete!: () => void
+    vi.mocked(deletePost).mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          finishDelete = resolve
+        }),
+    )
+    const deletion = mutation.mutateAsync(42).catch((error: unknown) => error)
+    await vi.waitFor(() => expect(deletePost).toHaveBeenCalledWith(42))
+    useAuthStore().logout()
+
+    let finishOldRead!: (result: { items: number[] }) => void
+    const oldRead = new Promise<{ items: number[] }>((resolve) => {
+      finishOldRead = resolve
+    })
+    const queryFn = vi
+      .fn<() => Promise<{ items: number[] }>>(() => Promise.resolve({ items: [] }))
+      .mockReturnValueOnce(oldRead)
+    const queryKey = communityKeys.list(0, 10)
+    const observer = new QueryObserver(queryClient, { queryKey, queryFn })
+    const unsubscribe = observer.subscribe(() => {})
+    try {
+      expect(queryClient.getQueryData(queryKey)).toBeUndefined()
+      expect(queryFn).toHaveBeenCalledTimes(1)
+      finishDelete()
+      expect(isRequestCanceled(await deletion)).toBe(true)
+      finishOldRead({ items: [42] })
+      await vi.waitFor(() => {
+        expect(queryFn).toHaveBeenCalledTimes(2)
+        expect(queryClient.getQueryData(queryKey)).toEqual({ items: [] })
+      })
+    } finally {
+      unsubscribe()
+    }
+  })
 
   it('삭제에 성공하면 글 목록·회원 글 목록·그 글의 상세와 댓글 캐시를 지운다', async () => {
     vi.mocked(deletePost).mockResolvedValue()
