@@ -45,7 +45,8 @@ async function send(options: { asGuest?: boolean; memberAuthGeneration?: number 
   } catch (error) {
     if (!(error instanceof MemberAuthLostError)) throw error
     // 회원으로 확인한 뒤 보내기 전에 로그인이 지워졌거나 바뀌었다. 비회원으로 보내지 않고 다시 확인한다 (#194)
-    if (await ensureMember()) await sendAsMember()
+    // 회원으로 다시 확인했으면 그 사이 로그인이 또 지워져도 비회원으로 보내지 않게 회원 전용으로만 보낸다
+    if (await ensureMember()) await send({ memberAuthGeneration: auth.generation })
     return
   }
   receivedGeneration = auth.generation
@@ -161,7 +162,10 @@ async function start() {
 // [결과 보기]·[다시 보내기]. 비회원을 고른 시도는 로그인 상태를 보지 않는다
 async function submit() {
   if (isRestoring.value) return
-  if (!test.isGuestAttempt() && mustNotSubmitAsGuest() && !(await ensureMember())) return
+  if (!test.isGuestAttempt() && mustNotSubmitAsGuest()) {
+    if (await ensureMember()) await send({ memberAuthGeneration: auth.generation })
+    return
+  }
   await sendAsMember()
 }
 
