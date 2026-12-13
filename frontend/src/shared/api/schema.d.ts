@@ -137,6 +137,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/posts/{postId}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 댓글 목록 조회
+         * @description 삭제되지 않은 댓글 전체를 작성 시각·ID 오름차순으로. 페이지는 없다(MVP-C06)
+         */
+        get: operations["getComments"];
+        put?: never;
+        /**
+         * 댓글 작성
+         * @description 본문은 줄바꿈을 LF로 바꾸고 앞뒤 공백을 뺀 값으로 검사·저장한다(MVP-C07)
+         */
+        post: operations["createComment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/signup": {
         parameters: {
             query?: never;
@@ -370,26 +394,6 @@ export interface paths {
         };
         /** 게시글 상세 조회 */
         get: operations["getPostDetail"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/posts/{postId}/comments": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 댓글 목록 조회
-         * @description 삭제되지 않은 댓글 전체를 작성 시각·ID 오름차순으로. 페이지는 없다(MVP-C06)
-         */
-        get: operations["getComments"];
         put?: never;
         post?: never;
         delete?: never;
@@ -904,6 +908,21 @@ export interface components {
             etfTicker?: string | null;
             etfIsDelisted?: boolean | null;
         };
+        CommentCreateRequest: {
+            content: string;
+        };
+        CommentItem: {
+            /** Format: int64 */
+            id: number;
+            content: string;
+            authorNickname?: string | null;
+            characterType?: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt?: string | null;
+            isOwner: boolean;
+        };
         SignupRequest: {
             /** @description 이메일 인증 코드 확인에서 받은 인증 증표 */
             verificationProof?: string;
@@ -1039,18 +1058,6 @@ export interface components {
             commentCount: number;
             etfTicker?: string | null;
             etfIsDelisted?: boolean | null;
-        };
-        CommentItem: {
-            /** Format: int64 */
-            id: number;
-            content: string;
-            authorNickname?: string | null;
-            characterType?: string | null;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            updatedAt?: string | null;
-            isOwner: boolean;
         };
         CommentListResponse: {
             items: components["schemas"]["CommentItem"][];
@@ -1801,6 +1808,99 @@ export interface operations {
             };
         };
     };
+    getComments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                postId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 조회 성공 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CommentListResponse"];
+                };
+            };
+            /** @description AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description POST_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    createComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                postId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommentCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description 작성 성공. 만든 댓글을 돌려준다 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CommentItem"];
+                };
+            };
+            /** @description INVALID_INPUT (REQUIRED·TOO_LONG) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description POST_NOT_FOUND, MEMBER_NOT_FOUND (작성자가 그사이 탈퇴함) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
     signup: {
         parameters: {
             query?: never;
@@ -2274,46 +2374,6 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PostDetailItem"];
-                };
-            };
-            /** @description AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemResponse"];
-                };
-            };
-            /** @description POST_NOT_FOUND */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemResponse"];
-                };
-            };
-        };
-    };
-    getComments: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                postId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 조회 성공 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["CommentListResponse"];
                 };
             };
             /** @description AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
