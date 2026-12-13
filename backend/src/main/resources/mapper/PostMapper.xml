@@ -99,7 +99,7 @@
                  p.created_at, p.updated_at, p.etf_ticker, e.listing_status
     </select>
 
-    <!-- 글 삭제는 글 행을 FOR UPDATE로 잠근다. 댓글 쓰기의 FOR SHARE 읽기는 삭제 뒤 삭제된 상태를 본다 (ERD 6절) -->
+    <!-- 글 삭제는 글 행을 FOR UPDATE로 잠근다. 댓글 쓰기가 글 행을 FOR SHARE로 읽어야 삭제 뒤 삭제된 상태를 본다 (ERD 6절) -->
     <select id="lockPostForDelete" resultType="com.ssafy.etf.community.PostAuthorRow">
         SELECT id, member_id
         FROM post
