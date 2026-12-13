@@ -115,6 +115,53 @@ public class RiskProfileResultService {
 	}
 
 	/**
+	 * 결과 이전 (MVP-T12 보충). 비회원 임시 결과를 계정 결과로 옮기고 이전 기록을 한 트랜잭션에서 남긴다. 완료 시각은 비교하지 않는다.
+	 * 같은 회원이 이미 옮긴 resultId를 다시 보내면(성공 응답 유실) 아무것도 바꾸지 않고 지금 계정 결과를 돌려준다.
+	 *
+	 * @param expectedVersion 사용자가 확인한 계정 결과의 버전. 결과가 없었으면 null
+	 * @return 이전한 뒤 계정 결과
+	 * @throws BusinessException 확인한 뒤 계정 결과가 바뀌었으면 {@code RISK_PROFILE_RESULT_VERSION_CHANGED}, 임시 결과가
+	 *     없거나 만료됐거나 다른 계정이 옮겼으면 {@code RISK_PROFILE_GUEST_RESULT_UNAVAILABLE}
+	 */
+	@Transactional
+	public RiskProfileMemberResult claimGuestResult(long memberId, String resultId, Long expectedVersion) {
+		RiskProfileGuestResultRow guest = riskProfileResultMapper.findGuestResultForUpdate(resultId)
+			.orElseThrow(RiskProfileResultService::guestResultUnavailable);
+		if (guest.claimedMemberId() != null) {
+			if (guest.claimedMemberId() != memberId) {
+				throw guestResultUnavailable();
+			}
+			return getMemberResult(memberId);
+		}
+		Instant createdAt = guest.createdAt().toInstant(ZoneOffset.UTC);
+		if (!clock.instant().isBefore(createdAt.plus(GUEST_RESULT_RETENTION))) {
+			throw guestResultUnavailable();
+		}
+		if (expectedVersion == null) {
+			try {
+				riskProfileResultMapper.insertMemberResultFromGuest(memberId, resultId);
+			} catch (DuplicateKeyException ex) {
+				throw resultVersionChanged();
+			}
+		} else if (riskProfileResultMapper.overwriteMemberResultFromGuest(memberId, resultId, expectedVersion) == 0) {
+			throw resultVersionChanged();
+		}
+		riskProfileResultMapper.markGuestResultClaimed(resultId, memberId,
+			LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
+		return getMemberResult(memberId);
+	}
+
+	private static BusinessException guestResultUnavailable() {
+		return new BusinessException(RiskProfileErrorCode.RISK_PROFILE_GUEST_RESULT_UNAVAILABLE,
+			"계정에 저장할 수 없는 결과입니다.");
+	}
+
+	private static BusinessException resultVersionChanged() {
+		return new BusinessException(RiskProfileErrorCode.RISK_PROFILE_RESULT_VERSION_CHANGED,
+			"확인한 뒤 계정 결과가 바뀌었습니다.");
+	}
+
+	/**
 	 * 하루 한 번 정리 (MVP-T12, ERD 3-1). 이전하지 않은 임시 결과는 만든 지, 이전한 임시 결과는 이전한 지 24시간이 지나면 지운다.
 	 * 응답 로그는 지우지 않는다(MVP-T10).
 	 */
