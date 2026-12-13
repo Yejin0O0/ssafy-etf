@@ -48,7 +48,11 @@ async function send(options: { asGuest?: boolean; memberAuthGeneration?: number 
   } catch (error) {
     if (!(error instanceof MemberAuthLostError)) throw error
     const restored = await ensureMember()
-    if (hasUnmounted || route.fullPath !== startPath || !auth.isLoggedIn) return
+    if (hasUnmounted || route.fullPath !== startPath) return
+    if (!auth.isLoggedIn) {
+      loginChoice.value = 'submit'
+      return
+    }
     if (restored && memberId && memberId === auth.memberId) {
       await send({ memberAuthGeneration: auth.generation })
     } else {

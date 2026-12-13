@@ -82,6 +82,7 @@ afterEach(() => {
   clearGuestResult()
   takeMemberSubmission(useAuthStore().generation)
   sessionStorage.clear()
+  localStorage.clear()
   vi.restoreAllMocks()
 })
 
@@ -1459,11 +1460,14 @@ describe('회원으로 확인한 제출 (#194)', () => {
    * 결과 제출만 받는다. 회원 전용 요청은 HTTP 클라이언트처럼 보낼 때 토큰·세대를 보고 거절한다.
    * beforeFirstSend: 화면이 회원으로 확인한 뒤 요청이 나가기 직전에 일어나는 일
    */
-  function serveMemberOnlyPost(beforeFirstSend: () => void) {
+  function serveMemberOnlyPost(
+    beforeFirstSend: () => void,
+    refresh?: () => { accessToken: string },
+  ) {
     const loggedInAtSubmit: boolean[] = []
     let first = true
     const post = vi.spyOn(http, 'post').mockImplementation(async (url, _body, config) => {
-      // 로그인 복원 요청은 실패한다
+      if (url === '/api/v1/auth/refresh' && refresh) return { data: refresh() }
       if (url !== SUBMIT_PATH) throw new ApiError(401, 'AUTH_REFRESH_INVALID', [])
       if (first) {
         first = false
@@ -1505,6 +1509,33 @@ describe('회원으로 확인한 제출 (#194)', () => {
     expect(loginChoice().exists()).toBe(true)
     expect(readGuestResult()).toBeNull()
     expect(router.currentRoute.value.path).toBe('/test')
+  })
+
+  it('제출을 위한 복원 도중 로그아웃하면 전송하지 않고 같은 답변으로 진행 방법을 고르게 한다', async () => {
+    const auth = await mountAsMember()
+    const { post, loggedInAtSubmit } = serveMemberOnlyPost(
+      () => auth.clearAfterAuthFailure(),
+      () => {
+        auth.logout()
+        return { accessToken: accessFor('1') }
+      },
+    )
+
+    await runTest()
+
+    expect(post.mock.calls.some(([url]) => url === '/api/v1/auth/refresh')).toBe(true)
+    expect(auth.isLoggedIn).toBe(false)
+    expect(loggedInAtSubmit).toEqual([])
+    expect(loginChoice().exists()).toBe(true)
+    expect(router.currentRoute.value.path).toBe('/test')
+
+    await buttonByText('비회원으로 계속')!.trigger('click')
+    await flushPromises()
+
+    const submits = post.mock.calls.filter(([url]) => url === SUBMIT_PATH)
+    expect(submits).toHaveLength(2)
+    expect(submits[1]![1]).toEqual(submits[0]![1])
+    expect(loggedInAtSubmit).toEqual([false])
   })
 
   it.each([
