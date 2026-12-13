@@ -32,6 +32,13 @@ describe('normalizeUserText', () => {
     expect(mismatches).toEqual([])
   })
 
+  it('가운데 공백이 아주 많아도 바로 끝난다 (양 끝만 한 번씩 훑는다)', () => {
+    const value = `x${' '.repeat(200_000)}x`
+    const start = performance.now()
+    expect(normalizeUserText(value)).toBe(value)
+    expect(performance.now() - start).toBeLessThan(100)
+  })
+
   it('공백만 있으면 빈 값이 된다', () => {
     expect(normalizeUserText(' 　\r\n ')).toBe('')
   })

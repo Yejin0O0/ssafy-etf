@@ -3,6 +3,7 @@ import { computed, ref, useId, watch } from 'vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import BaseInput from '@/shared/components/BaseInput.vue'
 import { normalizeUserText, userTextLength } from '@/shared/format'
+import type { PostCreateRequest } from '../api/communityApi'
 import { POST_CONTENT_MAX_LENGTH, POST_TITLE_MAX_LENGTH, postInputError } from '../postInput'
 import PostEtfTagPicker, { type PostEtfTag } from './PostEtfTagPicker.vue'
 
@@ -20,7 +21,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  submit: [value: { title: string; content: string; etfTicker: string | null }]
+  submit: [value: PostCreateRequest]
 }>()
 
 const title = defineModel<string>('title', { required: true })
