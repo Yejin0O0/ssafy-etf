@@ -1291,6 +1291,34 @@ describe('문항 도중 로그인이 지워진 뒤 (#190)', () => {
     expect(router.currentRoute.value.fullPath).toBe('/test/result?view=account&submitted=1')
   })
 
+  it('돌아와 문항 조회에 실패해도 다시 불러온 뒤 같은 시도와 답으로 제출한다', async () => {
+    const auth = await leaveToLogin()
+    const attemptId = startedAttemptId()
+    auth.setAccessToken('login-access')
+    const { post } = servePostByLogin()
+    let questionsUnavailable = true
+    vi.mocked(http.get).mockImplementation(async (url) => {
+      if (url === '/api/v1/risk-profiles/questions' && questionsUnavailable) {
+        throw new NetworkError('offline')
+      }
+      return { data: questionList() }
+    })
+
+    await remount()
+    expect(wrapper.text()).toContain('답변은 남아 있어요.')
+
+    questionsUnavailable = false
+    await buttonByText('문항 다시 불러오기')!.trigger('click')
+    await flushPromises()
+
+    expect(questionText()).toBe('테스트 문항 q11')
+    await submit()
+    const [body] = bodies(post)
+    expect(body!.attemptId).toBe(attemptId)
+    expect(body!.answers).toEqual(ORDER.map((id) => ({ questionId: id, optionId: `${id}-1` })))
+    expect(recorded().filter((e) => e.eventType === 'test_start')).toHaveLength(1)
+  })
+
   it('이어갈 때는 테스트 시작을 다시 남기지 않는다', async () => {
     const auth = await leaveToLogin()
     auth.setAccessToken('login-access')

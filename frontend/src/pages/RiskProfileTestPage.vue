@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { authPagePath, useAuthStore } from '@/features/auth'
 import { ApiError, isRequestCanceled, NetworkError } from '@/shared/api'
 import AppLayout from '@/shared/components/AppLayout.vue'
+import BaseButton from '@/shared/components/BaseButton.vue'
 import {
   rememberMemberSubmission,
   takeMemberSubmission,
@@ -215,8 +216,12 @@ const { step, startError, items, index, current, isLast, answers, isComplete, su
   />
 
   <RiskProfileQuestionScreen v-else>
+    <div v-if="step === 'resumeLoadFailed'" class="mx-auto mt-16 max-w-xl">
+      <p role="alert" class="mb-4 text-ink-body">문항을 불러오지 못했어요. 답변은 남아 있어요.</p>
+      <BaseButton @click="test.retryQuestions()">문항 다시 불러오기</BaseButton>
+    </div>
     <RiskProfileLoginChoice
-      v-if="loginChoice === 'submit'"
+      v-else-if="loginChoice === 'submit'"
       class="mx-auto mt-16 max-w-xl"
       :pause-failed="pauseFailed"
       @login="loginToContinue"

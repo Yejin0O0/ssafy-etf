@@ -9,7 +9,8 @@ import type { PausedAttempt } from '../pausedAttemptStorage'
 import { buildSubmitRequest, HOME_ENTRY, type SubmitEntry } from '../submitRequest'
 import type { GuestRiskProfileResult, RiskProfileResult } from '../types'
 
-export type TestStep = 'start' | 'loading' | 'question' | 'submitting' | 'submitFailed'
+export type TestStep =
+  'start' | 'loading' | 'resumeLoadFailed' | 'question' | 'submitting' | 'submitFailed'
 
 /** resend: 같은 본문으로 다시 보낼 수 있다. restart: 처음부터 새 시도로 해야 한다 */
 export type SubmitFailure = { action: 'resend' | 'restart'; message: string }
@@ -89,10 +90,16 @@ export function useRiskProfileTest(readEntry?: () => SubmitEntry) {
   // 결과를 기다리는 동안 두 번 보내지 않는다. isPending은 다음 틱에 바뀌어 바로 막지 못한다
   const isSending = ref(false)
 
+  const resumedVersion = ref<number | null>(null)
+
   const step = computed<TestStep>(() => {
     if (isSending.value || submission.isPending.value) return 'submitting'
     if (submitFailure.value) return 'submitFailed'
-    if (attemptId.value === null || isLoadFailed.value) return 'start'
+    if (attemptId.value === null) return 'start'
+    if (resumedVersion.value !== null && isLoadFailed.value) {
+      return questions.isFetching.value ? 'loading' : 'resumeLoadFailed'
+    }
+    if (isLoadFailed.value) return 'start'
     if (!questions.data.value) return 'loading'
     return 'question'
   })
@@ -106,7 +113,7 @@ export function useRiskProfileTest(readEntry?: () => SubmitEntry) {
     const id = crypto.randomUUID()
     attemptId.value = id
     asGuest = options.asGuest ?? false
-    resumedVersion = null
+    resumedVersion.value = null
     entry = readEntry?.()
     index.value = 0
     answers.value = {}
@@ -121,13 +128,12 @@ export function useRiskProfileTest(readEntry?: () => SubmitEntry) {
   }
 
   // 이어가는 시도의 문항 버전. 다시 받은 문항의 버전이 다르면 남긴 답이 맞지 않으니 버린다
-  let resumedVersion: number | null = null
   watch(
     () => questions.data.value,
     (list) => {
-      if (!list || resumedVersion === null) return
-      const sameVersion = list.questionVersion === resumedVersion
-      resumedVersion = null
+      if (!list?.items.length || resumedVersion.value === null) return
+      const sameVersion = list.questionVersion === resumedVersion.value
+      resumedVersion.value = null
       if (!sameVersion) restart()
       else index.value = Math.min(index.value, Math.max(list.items.length - 1, 0))
     },
@@ -157,7 +163,7 @@ export function useRiskProfileTest(readEntry?: () => SubmitEntry) {
     index.value = paused.index
     answers.value = { ...paused.answers }
     submitFailure.value = null
-    resumedVersion = paused.questionVersion
+    resumedVersion.value = paused.questionVersion
   }
 
   // [다시 하기]: 이 시도를 버리고 시작 화면으로 간다
@@ -220,6 +226,7 @@ export function useRiskProfileTest(readEntry?: () => SubmitEntry) {
     submitFailure,
     step,
     startError,
+    retryQuestions: () => questions.refetch(),
     items,
     index,
     current,
