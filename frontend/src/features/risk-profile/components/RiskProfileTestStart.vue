@@ -2,6 +2,7 @@
 import BaseButton from '@/shared/components/BaseButton.vue'
 import peekLine from '@/assets/characters/peek-line.webp'
 import { AXIS_LABELS } from '../axisLabels'
+import RiskProfileLoginChoice from './RiskProfileLoginChoice.vue'
 
 // 시작 화면 (MVP-T01). 목업 「ETF 탐색 홈 · 미니멀」의 테스트 시작 화면을 따른다
 // hasAccountResult: 계정에 결과가 있는 회원에게 [내 결과 보기]를 보인다 (MVP-T06)
@@ -53,23 +54,12 @@ const AXES = Object.values(AXIS_LABELS)
         </li>
       </ul>
       <p v-if="errorMessage" role="alert" class="mt-4 text-14 text-caution">{{ errorMessage }}</p>
-      <div
+      <RiskProfileLoginChoice
         v-if="needsLoginChoice"
-        data-testid="test-login-choice"
-        role="alert"
-        class="mt-6 rounded-xl border border-line p-5"
-      >
-        <p class="text-15 font-bold text-ink">로그인이 풀렸어요</p>
-        <p class="mt-1 text-14 text-ink-body">
-          로그인하면 결과가 계정에 저장돼요. 비회원으로 하면 이 탭에만 남아요.
-        </p>
-        <div class="mt-4 flex flex-wrap gap-2">
-          <BaseButton @click="$emit('login')">로그인 후 진행</BaseButton>
-          <BaseButton variant="secondary" @click="$emit('continueAsGuest')"
-            >비회원으로 계속</BaseButton
-          >
-        </div>
-      </div>
+        class="mt-6"
+        @login="$emit('login')"
+        @continue-as-guest="$emit('continueAsGuest')"
+      />
       <div class="mt-9 flex flex-wrap gap-3">
         <BaseButton
           v-if="!needsLoginChoice"
