@@ -11,6 +11,8 @@ export function useCreatePost() {
   return useMutation({
     mutationFn: createPost,
     retry: false,
+    // 기본값(online)은 오프라인이면 요청을 보내지 않고 기다려 실패 안내도 버튼 해제도 없다. 바로 보내 네트워크 오류로 처리한다
+    networkMode: 'always',
     onSuccess: () => queryClient.invalidateQueries({ queryKey: communityKeys.lists() }),
   })
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/features/auth'
 import {
@@ -86,9 +86,13 @@ const hasPosts = computed(() => !!data.value && Number(data.value.page.totalCoun
 
 // 비회원은 글쓰기 화면에 들르지 않고 로그인을 안내한다. 로그인하면 보던 목록으로 돌아온다 (MVP-C03, 화면 주소 표)
 const loginOpen = ref(false)
+let left = false
+onBeforeUnmount(() => (left = true))
 // 새로고침 직후 로그인 복원이 끝나기 전에 누를 수 있어 복원을 기다린 뒤 판단한다 (MVP-A02)
 async function write() {
   await auth.whenRestored()
+  // 기다리는 동안 다른 화면으로 떠났으면 그 화면을 바꾸지 않는다
+  if (left) return
   if (auth.isLoggedIn) router.push('/community/new')
   else loginOpen.value = true
 }

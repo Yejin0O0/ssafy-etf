@@ -14,6 +14,7 @@ import java.util.UUID;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.etf.global.exception.BusinessException;
@@ -112,6 +113,60 @@ public class RiskProfileResultService {
 			questions.restore(row.profileType(), row.investmentPeriod(), row.interestTopic(), row.questionVersion()),
 			row.questionVersion(), row.questionVersion() != questions.questionVersion(), row.completedAt(),
 			row.version()));
+	}
+
+	/**
+	 * 결과 이전 (MVP-T12 보충). 비회원 임시 결과를 계정 결과로 옮기고 이전 기록을 한 트랜잭션에서 남긴다. 완료 시각은 비교하지 않는다.
+	 * 같은 회원이 이미 옮긴 resultId를 다시 보내면(성공 응답 유실) 아무것도 바꾸지 않고 지금 계정 결과를 돌려준다.
+	 *
+	 * @param expectedVersion 사용자가 확인한 계정 결과의 버전. 결과가 없었으면 null
+	 * @return 이전한 뒤 계정 결과
+	 * @throws BusinessException 회원이 없으면 {@code MEMBER_NOT_FOUND}, 확인한 뒤 계정 결과가 바뀌었으면
+	 *     {@code RISK_PROFILE_RESULT_VERSION_CHANGED}, 임시 결과가 없거나 만료됐거나 다른 계정이 옮겼으면
+	 *     {@code RISK_PROFILE_GUEST_RESULT_UNAVAILABLE}
+	 */
+	// READ_COMMITTED: 같은 회원의 동시 재요청이 임시 결과 잠금을 기다린 뒤, 먼저 커밋된 계정 결과를 읽어 돌려준다
+	@Transactional(isolation = Isolation.READ_COMMITTED)
+	public RiskProfileMemberResult claimGuestResult(long memberId, String resultId, Long expectedVersion) {
+		// 회원 행을 공유 잠금으로 읽는다. 탈퇴(회원 행 잠금 뒤 삭제)는 이전이 끝날 때까지 기다리고, 이미 탈퇴했으면
+		// 쓰기가 FK에 걸려 500이 되기 전에 가른다
+		if (!riskProfileResultMapper.lockMember(memberId)) {
+			throw new BusinessException(MemberErrorCode.MEMBER_NOT_FOUND, "회원이 없습니다.");
+		}
+		RiskProfileGuestResultRow guest = riskProfileResultMapper.findGuestResultForUpdate(resultId)
+			.orElseThrow(RiskProfileResultService::guestResultUnavailable);
+		if (guest.claimedMemberId() != null) {
+			if (guest.claimedMemberId() != memberId) {
+				throw guestResultUnavailable();
+			}
+			return getMemberResult(memberId);
+		}
+		Instant createdAt = guest.createdAt().toInstant(ZoneOffset.UTC);
+		if (!clock.instant().isBefore(createdAt.plus(GUEST_RESULT_RETENTION))) {
+			throw guestResultUnavailable();
+		}
+		if (expectedVersion == null) {
+			try {
+				riskProfileResultMapper.insertMemberResultFromGuest(memberId, resultId);
+			} catch (DuplicateKeyException ex) {
+				throw resultVersionChanged();
+			}
+		} else if (riskProfileResultMapper.overwriteMemberResultFromGuest(memberId, resultId, expectedVersion) == 0) {
+			throw resultVersionChanged();
+		}
+		riskProfileResultMapper.markGuestResultClaimed(resultId, memberId,
+			LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
+		return getMemberResult(memberId);
+	}
+
+	private static BusinessException guestResultUnavailable() {
+		return new BusinessException(RiskProfileErrorCode.RISK_PROFILE_GUEST_RESULT_UNAVAILABLE,
+			"계정에 저장할 수 없는 결과입니다.");
+	}
+
+	private static BusinessException resultVersionChanged() {
+		return new BusinessException(RiskProfileErrorCode.RISK_PROFILE_RESULT_VERSION_CHANGED,
+			"확인한 뒤 계정 결과가 바뀌었습니다.");
 	}
 
 	/**

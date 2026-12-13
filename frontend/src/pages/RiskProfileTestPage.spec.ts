@@ -4,7 +4,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createMemoryHistory, createRouter, RouterView, type Router } from 'vue-router'
-import { useAuthStore } from '@/features/auth'
+import { useAccountSwitchNavigation, useAuthStore } from '@/features/auth'
 import {
   clearGuestResult,
   takeMemberSubmission,
@@ -15,7 +15,13 @@ import {
   type RiskProfileEventRequest,
   type RiskProfileResultSubmitRequest,
 } from '@/features/risk-profile'
-import { ApiError, createAuthCanceledError, http, NetworkError } from '@/shared/api'
+import {
+  ApiError,
+  createAuthCanceledError,
+  http,
+  MemberAuthLostError,
+  NetworkError,
+} from '@/shared/api'
 import RiskProfileResultPage from './RiskProfileResultPage.vue'
 import RiskProfileTestPage from './RiskProfileTestPage.vue'
 
@@ -76,6 +82,7 @@ afterEach(() => {
   clearGuestResult()
   takeMemberSubmission(useAuthStore().generation)
   sessionStorage.clear()
+  window.localStorage?.clear()
   vi.restoreAllMocks()
 })
 
@@ -83,6 +90,7 @@ async function mountPage(
   resultPage: Component = Blank,
   startPath = '/test',
   loading: Component = InstantLoading,
+  withAccountSwitchNavigation = false,
 ) {
   router = createRouter({
     history: createMemoryHistory(),
@@ -93,12 +101,20 @@ async function mountPage(
     ],
   })
   await router.push(startPath)
-  wrapper = mount(defineComponent({ render: () => h(RouterView) }), {
-    global: {
-      plugins: [router, [VueQueryPlugin, { queryClient: queries }]],
-      stubs: { RiskProfileSubmitLoading: loading },
+  wrapper = mount(
+    defineComponent({
+      setup() {
+        if (withAccountSwitchNavigation) useAccountSwitchNavigation()
+        return () => h(RouterView)
+      },
+    }),
+    {
+      global: {
+        plugins: [router, [VueQueryPlugin, { queryClient: queries }]],
+        stubs: { RiskProfileSubmitLoading: loading },
+      },
     },
-  })
+  )
   await flushPromises()
 }
 
@@ -1441,6 +1457,242 @@ describe('문항 도중 로그인이 지워진 뒤 (#190)', () => {
     await submit()
 
     expect(refresh).not.toHaveBeenCalled()
+    expect(loggedInAtSubmit).toEqual([false])
+    expect(router.currentRoute.value.fullPath).toBe('/test/result')
+  })
+})
+
+describe('회원으로 확인한 제출 (#194)', () => {
+  const loginChoice = () => wrapper.find('[data-testid="test-login-choice"]')
+
+  /**
+   * 결과 제출만 받는다. 회원 전용 요청은 HTTP 클라이언트처럼 보낼 때 토큰·세대를 보고 거절한다.
+   * beforeFirstSend: 화면이 회원으로 확인한 뒤 요청이 나가기 직전에 일어나는 일
+   */
+  function serveMemberOnlyPost(
+    beforeFirstSend: () => void,
+    refresh?: () => { accessToken: string },
+  ) {
+    const loggedInAtSubmit: boolean[] = []
+    let first = true
+    const post = vi.spyOn(http, 'post').mockImplementation(async (url, _body, config) => {
+      if (url === '/api/v1/auth/refresh' && refresh) return { data: refresh() }
+      if (url !== SUBMIT_PATH) throw new ApiError(401, 'AUTH_REFRESH_INVALID', [])
+      if (first) {
+        first = false
+        beforeFirstSend()
+      }
+      const auth = useAuthStore()
+      const expected = config?.memberAuthGeneration
+      if (expected !== undefined && (!auth.isLoggedIn || auth.generation !== expected)) {
+        throw new MemberAuthLostError()
+      }
+      const loggedIn = !config?.authIndependent && auth.isLoggedIn
+      loggedInAtSubmit.push(loggedIn)
+      return { data: loggedIn ? MEMBER_RESULT : GUEST_RESULT }
+    })
+    return { post, loggedInAtSubmit }
+  }
+  const accessFor = (id: string) => `test.${btoa(JSON.stringify({ sub: id }))}.signature`
+
+  async function mountAsMember(token = accessFor('1'), withAccountSwitchNavigation = false) {
+    // 테스트마다 새 로그인 표식이 든 저장소로 시작한다. 저장소가 막힌 환경에서는 앞 테스트의 로그아웃이 막은
+    // 복원 표식이 모듈 메모리에 남아, 같은 표식의 다음 로그인 복원이 나가지 않는다
+    const stored = new Map<string, string>([['etf-auth-session-revision', crypto.randomUUID()]])
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => void stored.set(key, value),
+      removeItem: (key: string) => void stored.delete(key),
+      clear: () => stored.clear(),
+    })
+    const auth = useAuthStore()
+    auth.setAccessToken(token)
+    serveGets(async () => {
+      throw new ApiError(404, 'RISK_PROFILE_RESULT_NOT_FOUND', [])
+    })
+    await mountPage(Blank, '/test', InstantLoading, withAccountSwitchNavigation)
+    return auth
+  }
+
+  it('회원으로 확인한 제출이 전송 전에 로그인이 지워지면 제출 요청을 보내지 않고 로그인 선택 안내를 띄운다', async () => {
+    const auth = await mountAsMember()
+    const { post, loggedInAtSubmit } = serveMemberOnlyPost(() => auth.clearAfterAuthFailure())
+
+    await runTest()
+
+    expect(post.mock.calls.filter(([url]) => url === SUBMIT_PATH)[0]![2]).toMatchObject({
+      memberAuthGeneration: expect.any(Number),
+    })
+    expect(loggedInAtSubmit).toEqual([])
+    expect(loginChoice().exists()).toBe(true)
+    expect(readGuestResult()).toBeNull()
+    expect(router.currentRoute.value.path).toBe('/test')
+  })
+
+  it('제출을 위한 복원 도중 로그아웃하면 전송하지 않고 같은 답변으로 진행 방법을 고르게 한다', async () => {
+    const auth = await mountAsMember()
+    const { post, loggedInAtSubmit } = serveMemberOnlyPost(
+      () => auth.clearAfterAuthFailure(),
+      () => {
+        auth.logout()
+        return { accessToken: accessFor('1') }
+      },
+    )
+
+    await runTest()
+
+    expect(post.mock.calls.some(([url]) => url === '/api/v1/auth/refresh')).toBe(true)
+    expect(auth.isLoggedIn).toBe(false)
+    expect(loggedInAtSubmit).toEqual([])
+    expect(loginChoice().exists()).toBe(true)
+    expect(router.currentRoute.value.path).toBe('/test')
+
+    await buttonByText('비회원으로 계속')!.trigger('click')
+    await flushPromises()
+
+    const submits = post.mock.calls.filter(([url]) => url === SUBMIT_PATH)
+    expect(submits).toHaveLength(2)
+    expect(submits[1]![1]).toEqual(submits[0]![1])
+    expect(loggedInAtSubmit).toEqual([false])
+  })
+
+  it('다른 계정 복원 이벤트가 와도 전역 이동 없이 답변을 유지하고 새 계정 저장을 확인한다', async () => {
+    const auth = await mountAsMember(accessFor('1'), true)
+    const { loggedInAtSubmit } = serveMemberOnlyPost(
+      () => auth.clearAfterAuthFailure(),
+      () => ({ accessToken: accessFor('2') }),
+    )
+
+    await runTest()
+
+    expect(auth.memberId).toBe('2')
+    expect(router.currentRoute.value.path).toBe('/test')
+    expect(buttonByText('현재 계정에 저장')).toBeDefined()
+    expect(loggedInAtSubmit).toEqual([])
+  })
+
+  it('현재 계정 저장 확인 중 또 다른 계정으로 바뀌어도 전역 이동 없이 답변을 유지하고 다시 확인한다', async () => {
+    const auth = await mountAsMember(accessFor('1'), true)
+    let account = '2'
+    const { loggedInAtSubmit } = serveMemberOnlyPost(
+      () => auth.clearAfterAuthFailure(),
+      () => ({ accessToken: accessFor(account) }),
+    )
+    await runTest()
+    expect(buttonByText('현재 계정에 저장')).toBeDefined()
+
+    // 확인 화면을 보는 중 다른 탭에서 세 번째 계정으로 로그인한다
+    account = '3'
+    await auth.refresh()
+    await flushPromises()
+
+    expect(auth.memberId).toBe('3')
+    expect(router.currentRoute.value.path).toBe('/test')
+    await buttonByText('현재 계정에 저장')!.trigger('click')
+    await flushPromises()
+    expect(loggedInAtSubmit).toEqual([])
+    expect(buttonByText('현재 계정에 저장')).toBeDefined()
+  })
+
+  it('복원을 기다리던 화면을 떠났다 새로 연 /test는 계정이 바뀌면 지금처럼 /etfs로 이동한다', async () => {
+    const auth = await mountAsMember(accessFor('1'), true)
+    let finishRefresh: (token: string) => void = () => {}
+    let first = true
+    vi.spyOn(http, 'post').mockImplementation(async (url, _body, config) => {
+      if (url === '/api/v1/auth/refresh') {
+        const token = await new Promise<string>((resolve) => (finishRefresh = resolve))
+        return { data: { accessToken: token } }
+      }
+      if (first) {
+        first = false
+        auth.clearAfterAuthFailure()
+      }
+      const expected = config?.memberAuthGeneration
+      if (expected !== undefined && (!auth.isLoggedIn || auth.generation !== expected)) {
+        throw new MemberAuthLostError()
+      }
+      return { data: MEMBER_RESULT }
+    })
+    await runTest()
+
+    // 복원을 기다리는 사이 다른 화면에 갔다가 /test를 새로 연다
+    await router.push('/community')
+    await flushPromises()
+    await router.push('/test')
+    await flushPromises()
+
+    finishRefresh(accessFor('2'))
+    await flushPromises()
+
+    expect(auth.memberId).toBe('2')
+    expect(router.currentRoute.value.path).toBe('/etfs')
+  })
+
+  it.each([
+    ['다른 계정', accessFor('1'), accessFor('2')],
+    ['확인할 수 없는 계정', 'unknown-access', 'unknown-access'],
+  ])('%s이면 확인한 뒤 같은 답을 한 번만 전송한다', async (_label, initialToken, changedToken) => {
+    const auth = await mountAsMember(initialToken)
+    const { post, loggedInAtSubmit } = serveMemberOnlyPost(() => auth.setAccessToken(changedToken))
+
+    await runTest()
+
+    expect(loggedInAtSubmit).toEqual([])
+    expect(post.mock.calls.filter(([url]) => url === SUBMIT_PATH)).toHaveLength(1)
+    expect(router.currentRoute.value.path).toBe('/test')
+
+    await buttonByText('현재 계정에 저장')!.trigger('click')
+    await flushPromises()
+
+    expect(loggedInAtSubmit).toEqual([true])
+    const submits = post.mock.calls.filter(([url]) => url === SUBMIT_PATH)
+    expect(submits).toHaveLength(2)
+    const [first, second] = submits.map((c) => c[1] as SubmitBody)
+    expect(second).toEqual(first)
+    expect(router.currentRoute.value.fullPath).toBe('/test/result?view=account&submitted=1')
+  })
+
+  it('같은 계정이 돌아오면 확인 없이 같은 답을 한 번만 전송한다', async () => {
+    const auth = await mountAsMember()
+    const { post, loggedInAtSubmit } = serveMemberOnlyPost(() =>
+      auth.setAccessToken(accessFor('1')),
+    )
+
+    await runTest()
+
+    expect(loggedInAtSubmit).toEqual([true])
+    const submits = post.mock.calls.filter(([url]) => url === SUBMIT_PATH)
+    expect(submits).toHaveLength(2)
+    expect(submits[1]![1]).toEqual(submits[0]![1])
+    expect(buttonByText('현재 계정에 저장')).toBeUndefined()
+  })
+
+  it('확인 안내 뒤 계정이 다시 바뀌면 재확인 전에는 전송하지 않는다', async () => {
+    const auth = await mountAsMember()
+    const { loggedInAtSubmit } = serveMemberOnlyPost(() => auth.setAccessToken(accessFor('2')))
+    await runTest()
+
+    auth.setAccessToken(accessFor('3'))
+    await buttonByText('현재 계정에 저장')!.trigger('click')
+    await flushPromises()
+    expect(loggedInAtSubmit).toEqual([])
+
+    await buttonByText('현재 계정에 저장')!.trigger('click')
+    await flushPromises()
+    expect(loggedInAtSubmit).toEqual([true])
+  })
+
+  it('[비회원으로 계속]을 고른 제출은 로그인이 지워져도 회원 전용으로 보내지 않는다', async () => {
+    const auth = await mountAsMember()
+    const { post, loggedInAtSubmit } = serveMemberOnlyPost(() => auth.clearAfterAuthFailure())
+    await runTest()
+
+    await buttonByText('비회원으로 계속')!.trigger('click')
+    await flushPromises()
+
+    const submits = post.mock.calls.filter(([url]) => url === SUBMIT_PATH)
+    expect(submits.at(-1)![2]).toMatchObject({ authIndependent: true })
+    expect(submits.at(-1)![2]).not.toHaveProperty('memberAuthGeneration')
     expect(loggedInAtSubmit).toEqual([false])
     expect(router.currentRoute.value.fullPath).toBe('/test/result')
   })

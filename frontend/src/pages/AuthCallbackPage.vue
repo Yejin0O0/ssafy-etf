@@ -3,11 +3,12 @@ import { onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { afterLoginPath, takeReturnTo, useKakaoLogin } from '@/features/auth'
+import { askGuestResultTransfer } from '@/features/risk-profile'
 import { ApiError, isRequestCanceled } from '@/shared/api'
 import AppLayout from '@/shared/components/AppLayout.vue'
 
 // 카카오 로그인 뒤 BE가 로그인용 쿠키를 주고 보내는 화면. 여기서 토큰을 받는다 (인증 설계 04).
-// 비회원 투자 성향 결과 이전(MVP-T12)은 .scratch/auth/issues/07-guest-test-result-transfer.md에서 더한다
+// 로그인하면 비회원 투자 성향 결과를 계정에 저장할지 고른 뒤 돌아간다 (MVP-A03, MVP-T12 보충)
 const router = useRouter()
 const route = useRoute()
 const login = useKakaoLogin()
@@ -39,6 +40,8 @@ onMounted(async () => {
       return
     }
   }
+  if (hasLeft) return
+  await askGuestResultTransfer()
   if (!hasLeft) await router.replace(afterLoginPath(returnTo))
 })
 </script>

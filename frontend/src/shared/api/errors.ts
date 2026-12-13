@@ -48,3 +48,11 @@ export class NetworkError extends Error {
     this.kind = kind
   }
 }
+
+/** 회원으로 확인한 요청을 보내려는 순간 로그인이 지워졌거나 인증 세대가 바뀌어 보내지 않은 경우 (#194) */
+export class MemberAuthLostError extends Error {
+  constructor() {
+    super('member auth lost')
+    this.name = 'MemberAuthLostError'
+  }
+}

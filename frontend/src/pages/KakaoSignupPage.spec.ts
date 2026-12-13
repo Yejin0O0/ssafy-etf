@@ -14,6 +14,16 @@ vi.mock('vue-router', () => ({
   useRoute: () => ({ query: { attemptId: 'attempt-1' } }),
 }))
 
+const { askTransfer } = vi.hoisted(() => ({ askTransfer: vi.fn<() => Promise<void>>() }))
+vi.mock('@/features/risk-profile', () => ({ askGuestResultTransfer: askTransfer }))
+
+/** 저장 선택이 끝나지 않은 채로 둔다. 돌려받은 함수를 부르면 끝난다 */
+function holdTransfer() {
+  let finish!: () => void
+  askTransfer.mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)))
+  return () => finish()
+}
+
 const SIGNUP = '/api/v1/auth/kakao/signup'
 // 가입용 쿠키 확인과 닉네임 확인은 GET, 가입은 POST다
 let pendingError: ApiError | null
@@ -76,6 +86,7 @@ beforeEach(() => {
   sessionStorage.clear()
   sessionStorage.setItem('etf-return-to', '/community')
   replace.mockClear()
+  askTransfer.mockReset().mockResolvedValue()
   pendingError = null
   signupError = null
   vi.restoreAllMocks()
@@ -119,6 +130,37 @@ describe('카카오 가입 동의 화면', () => {
     await flushPromises()
 
     expect(replace).toHaveBeenCalledWith('/etfs')
+  })
+
+  it('가입한 뒤 비회원 테스트 결과 저장 선택을 마치고 나서 돌아간다 (MVP-T12 보충)', async () => {
+    const finish = holdTransfer()
+    const wrapper = await mountPage()
+    await typeNickname(wrapper, '투자자1')
+    await agree(wrapper, 3)
+    await button(wrapper, '가입하기').trigger('click')
+    await flushPromises()
+
+    expect(useAuthStore().accessToken).toBe('access')
+    expect(askTransfer).toHaveBeenCalledOnce()
+    expect(replace).not.toHaveBeenCalled()
+
+    finish()
+    await flushPromises()
+    expect(replace).toHaveBeenCalledWith('/community')
+  })
+
+  it('저장 선택을 기다리는 동안 다른 화면으로 옮겨 갔으면 돌아가지 않는다', async () => {
+    const finish = holdTransfer()
+    const wrapper = await mountPage()
+    await typeNickname(wrapper, '투자자1')
+    await agree(wrapper, 3)
+    await button(wrapper, '가입하기').trigger('click')
+    await flushPromises()
+
+    wrapper.unmount()
+    finish()
+    await flushPromises()
+    expect(replace).not.toHaveBeenCalled()
   })
 
   it('돌아갈 곳이 없으면 닫기는 랜딩으로 간다', async () => {

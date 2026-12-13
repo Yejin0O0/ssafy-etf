@@ -1,6 +1,7 @@
 export { configureAuth, createAuthCanceledError, http, isRequestCanceled } from './client'
 export {
   ApiError,
+  MemberAuthLostError,
   NetworkError,
   type FieldError,
   type ProblemDetail,

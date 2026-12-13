@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { PostForm, useCreatePost, type PostEtfTag } from '@/features/community'
+import {
+  PostForm,
+  useCreatePost,
+  type PostCreateRequest,
+  type PostEtfTag,
+} from '@/features/community'
 import { ApiError } from '@/shared/api'
 import AppLayout from '@/shared/components/AppLayout.vue'
 
@@ -26,7 +31,7 @@ const isTagRejected = (error: unknown) =>
   error instanceof ApiError &&
   error.errors.some((e) => e.field === 'etfTicker' && e.code === 'ETF_NOT_SELECTABLE')
 
-function submit(body: { title: string; content: string; etfTicker: string | null }) {
+function submit(body: PostCreateRequest) {
   submitError.value = undefined
   tagError.value = undefined
   create.mutate(body, {
@@ -34,8 +39,12 @@ function submit(body: { title: string; content: string; etfTicker: string | null
     onSuccess: (post) => router.replace(`/community/${post.id}`),
     // 실패해도 입력과 태그는 그대로 둔다. 태그가 거절되면 일반 실패 문구 대신 태그 안내를 보여준다
     onError: (error) => {
-      if (isTagRejected(error)) tagError.value = TAG_NOT_SELECTABLE
-      else submitError.value = FAILED
+      // 응답을 기다리는 동안 태그를 바꿨으면 거절된 태그는 이미 없으니 일반 실패로 다시 누르게 한다
+      if (isTagRejected(error) && body.etfTicker === tag.value?.ticker) {
+        tagError.value = TAG_NOT_SELECTABLE
+      } else {
+        submitError.value = FAILED
+      }
     },
   })
 }
