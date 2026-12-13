@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ApiError, getErrorMessage } from '@/shared/api'
 import { useToast } from '@/shared/composables/useToast'
 import AppLayout from '@/shared/components/AppLayout.vue'
 import BaseBadge from '@/shared/components/BaseBadge.vue'
+import BaseButton from '@/shared/components/BaseButton.vue'
+import BaseDialog from '@/shared/components/BaseDialog.vue'
 import BaseErrorState from '@/shared/components/BaseErrorState.vue'
 import BaseSkeleton from '@/shared/components/BaseSkeleton.vue'
 import { formatPostDate, getCharacterImage, getCharacterTypeName } from '@/shared/format'
-import { CommentList, usePostDetail } from '@/features/community'
+import { CommentList, useDeletePost, usePostDetail } from '@/features/community'
 
 const router = useRouter()
 const route = useRoute()
@@ -24,19 +26,42 @@ const NAV = [{ to: '/community', label: '커뮤니티' }]
 
 const { data: post, isPending, isError, error, refetch } = usePostDetail(postId)
 
-const isPostNotFound = computed(
-  () => isError.value && error.value instanceof ApiError && error.value.code === 'POST_NOT_FOUND',
-)
+const isNotFound = (e: unknown) => e instanceof ApiError && e.code === 'POST_NOT_FOUND'
+const isPostNotFound = computed(() => isError.value && isNotFound(error.value))
+
+// 삭제에 성공한 뒤에는 지운 상세를 다시 불러 404가 와도 '찾을 수 없는 글'로 안내하지 않는다
+const isDeleted = ref(false)
 
 watch(
   isPostNotFound,
   (val) => {
-    if (!val) return
+    if (!val || isDeleted.value) return
     toast.show(getErrorMessage(error.value))
     router.replace('/community')
   },
   { immediate: true },
 )
+
+// 글 삭제(MVP-C05). 확인창에서 확인해야 지우고, 지우면 목록으로 이동한다
+const deletion = useDeletePost()
+const isDeleting = computed(() => deletion.isPending.value)
+const isDeleteDialogOpen = ref(false)
+
+function confirmDelete() {
+  deletion.mutate(postId.value, {
+    onSuccess: () => {
+      isDeleted.value = true
+      isDeleteDialogOpen.value = false
+      router.replace('/community')
+    },
+    onError: (e) => {
+      isDeleteDialogOpen.value = false
+      toast.show(getErrorMessage(e))
+      // 다른 탭 등에서 이미 지워졌다(MVP-C05~C09 공통)
+      if (isNotFound(e)) router.replace('/community')
+    },
+  })
+}
 </script>
 
 <template>
@@ -87,7 +112,7 @@ watch(
       </section>
 
       <div v-if="post.isOwner" class="flex gap-2 border-t border-line-soft pt-4">
-        <!-- MVP-C04·C05 구현 전 자리 표시 -->
+        <!-- MVP-C04 구현 전 자리 표시 -->
         <button
           type="button"
           data-testid="edit-button"
@@ -99,10 +124,24 @@ watch(
           type="button"
           data-testid="delete-button"
           class="text-14 text-ink-mute hover:text-caution"
+          @click="isDeleteDialogOpen = true"
         >
           삭제
         </button>
       </div>
+
+      <BaseDialog
+        v-model:is-open="isDeleteDialogOpen"
+        title="글을 삭제할까요?"
+        description="삭제하면 되돌릴 수 없어요."
+      >
+        <template #actions>
+          <BaseButton variant="secondary" size="sm" @click="isDeleteDialogOpen = false">
+            취소
+          </BaseButton>
+          <BaseButton size="sm" :disabled="isDeleting" @click="confirmDelete">삭제</BaseButton>
+        </template>
+      </BaseDialog>
 
       <footer class="mt-8 rounded-xl bg-page px-4 py-3 text-13 text-ink-mute">
         작성자 개인 의견이에요. 최종 판단은 직접 해주세요.
