@@ -1498,7 +1498,7 @@ describe('회원으로 확인한 제출 (#194)', () => {
   async function mountAsMember(token = accessFor('1'), withAccountSwitchNavigation = false) {
     // 테스트마다 새 로그인 표식이 든 저장소로 시작한다. 저장소가 막힌 환경에서는 앞 테스트의 로그아웃이 막은
     // 복원 표식이 모듈 메모리에 남아, 같은 표식의 다음 로그인 복원이 나가지 않는다
-    const stored = new Map([['etf-auth-session-revision', crypto.randomUUID()]])
+    const stored = new Map<string, string>([['etf-auth-session-revision', crypto.randomUUID()]])
     vi.stubGlobal('localStorage', {
       getItem: (key: string) => stored.get(key) ?? null,
       setItem: (key: string, value: string) => void stored.set(key, value),
