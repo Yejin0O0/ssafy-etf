@@ -15,7 +15,11 @@ public class EtfSelection {
 		this.etfListMapper = etfListMapper;
 	}
 
+	/**
+	 * 지금 고를 수 있는지 최신 커밋 상태로 보고, 고를 수 있으면 호출한 트랜잭션이 끝날 때까지 상장폐지 변경을 막는다.
+	 * 확인과 저장 사이에 상장폐지되어 상장폐지 태그가 새로 저장되지 않게 저장과 같은 트랜잭션에서 부른다.
+	 */
 	public boolean isSelectable(String ticker) {
-		return etfListMapper.existsListed(ticker);
+		return etfListMapper.lockListed(ticker);
 	}
 }

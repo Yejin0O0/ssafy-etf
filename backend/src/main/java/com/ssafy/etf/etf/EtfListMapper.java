@@ -25,8 +25,8 @@ public interface EtfListMapper {
 
 	long countListed();
 
-	/** 이 종목코드의 상장 ETF가 있으면 true */
-	boolean existsListed(String ticker);
+	/** 이 종목코드의 상장 ETF가 있으면 true. 그 행을 트랜잭션이 끝날 때까지 공유 잠금한다 */
+	boolean lockListed(String ticker);
 
 	/** 검색어와 비교할 상장 ETF 전체의 종목코드·종목명 */
 	List<EtfSearchTarget> findListedSearchTargets();

@@ -58,9 +58,9 @@ class PostCreateMapperTest {
 		insertEtf("T95001", "LISTED");
 		insertEtf("T95002", "DELISTED");
 
-		assertThat(etfListMapper.existsListed("T95001")).isTrue();
-		assertThat(etfListMapper.existsListed("T95002")).isFalse();
-		assertThat(etfListMapper.existsListed("T95003")).isFalse();
+		assertThat(etfListMapper.lockListed("T95001")).isTrue();
+		assertThat(etfListMapper.lockListed("T95002")).isFalse();
+		assertThat(etfListMapper.lockListed("T95003")).isFalse();
 	}
 
 	@Test
