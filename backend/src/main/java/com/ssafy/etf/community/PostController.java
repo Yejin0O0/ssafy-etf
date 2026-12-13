@@ -1,10 +1,14 @@
 package com.ssafy.etf.community;
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ssafy.etf.auth.AuthenticatedMember;
@@ -15,6 +19,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 
@@ -74,5 +79,22 @@ public class PostController {
 		AuthenticatedMember member) {
 		Long memberId = member != null ? member.memberId() : null;
 		return postService.getPostDetail(postId, memberId);
+	}
+
+	@Operation(summary = "게시글 작성", description = "제목·본문은 줄바꿈을 LF로 바꾸고 앞뒤 공백을 뺀 값으로 검사·저장한다(MVP-C03)")
+	@ApiResponse(responseCode = "201", description = "작성 성공. 만든 글을 돌려준다")
+	@ApiResponse(responseCode = "400", description = "INVALID_INPUT (title·content: REQUIRED·TOO_LONG, etfTicker: ETF_NOT_SELECTABLE)")
+	@ApiResponse(responseCode = "401", description = "UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID")
+	@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
+	@PostMapping("/posts")
+	@ResponseStatus(HttpStatus.CREATED)
+	public PostDetailItem createPost(
+		@Valid
+		@RequestBody
+		PostCreateRequest request,
+		@Parameter(hidden = true)
+		@AuthenticationPrincipal
+		AuthenticatedMember member) {
+		return postService.createPost(member.memberId(), request);
 	}
 }

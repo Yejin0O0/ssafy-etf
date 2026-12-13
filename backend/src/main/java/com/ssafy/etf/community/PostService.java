@@ -49,6 +49,10 @@ public class PostService {
 			new PageInfo(page, size, ((long)page + 1) * size < totalCount, totalCount), followingCount);
 	}
 
+	public PostDetailItem createPost(long memberId, PostCreateRequest request) {
+		throw new UnsupportedOperationException();
+	}
+
 	private PostSummaryItem toSummaryItem(PostRow row) {
 		return new PostSummaryItem(
 			row.getId(),

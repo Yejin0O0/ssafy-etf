@@ -21,6 +21,7 @@ import com.ssafy.etf.global.exception.ErrorCode;
  * 세션 없는 JWT 인증 (인증 설계 02·06, API 규약 9절).
  * <ul>
  *   <li>인증 필수: {@code /api/v1/members/me}와 그 하위 전체</li>
+ *   <li>인증 필수: 게시글 작성 {@code POST /api/v1/posts}</li>
  *   <li>인증 필수: 팔로우·언팔로우 {@code PUT·DELETE /api/v1/members/{memberId}/follow}</li>
  *   <li>인증 선택: 회원 페이지 조회 {@code GET /api/v1/members/{memberId}}, 게시글 상세
  *       {@code GET /api/v1/posts/{postId}}, 댓글 목록 {@code GET /api/v1/posts/{postId}/comments}. 토큰이 없으면
@@ -41,6 +42,7 @@ public class SecurityConfig {
 
 	private static final String FOLLOW_PATH = "/api/v1/members/*/follow";
 	private static final String MEMBER_PAGE_PATH = "/api/v1/members/*";
+	private static final String POSTS_PATH = "/api/v1/posts";
 	private static final String POST_DETAIL_PATH = "/api/v1/posts/*";
 	private static final String COMMENT_LIST_PATH = "/api/v1/posts/*/comments";
 	private static final String RISK_PROFILE_RESULT_PATH = "/api/v1/risk-profiles/results";
@@ -63,6 +65,8 @@ public class SecurityConfig {
 				.requestMatchers(HttpMethod.DELETE, FOLLOW_PATH).authenticated()
 				// 커뮤니티 팔로잉 탭은 회원 전용(MVP-C20). MVC가 HEAD도 GET 핸들러로 보내므로 메서드를 가리지 않는다
 				.requestMatchers("/api/v1/posts/following").authenticated()
+				// 게시글 작성은 회원 전용(MVP-C03)
+				.requestMatchers(HttpMethod.POST, POSTS_PATH).authenticated()
 				// 회원 페이지 조회는 인증 선택(API 규약 9절). members/me 규칙이 먼저 걸린다
 				.requestMatchers(HttpMethod.GET, MEMBER_PAGE_PATH).access(optionalAuthentication())
 				// 게시글 상세·댓글 목록은 isOwner가 로그인에 따라 달라져 인증 선택이다. 팔로잉 탭 규칙이 먼저 걸린다
