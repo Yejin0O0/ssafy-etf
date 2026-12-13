@@ -57,7 +57,7 @@ describe('useDeletePost', () => {
     queryClient.setQueryData(communityKeys.list(0, 10), { items: [] })
     queryClient.setQueryData(communityKeys.detail(42), { id: 42 })
 
-    await expect(mutation.mutateAsync(42)).rejects.toThrow()
+    await expect(mutation.mutateAsync(42)).rejects.toThrow('실패')
 
     expect(queryClient.getQueryData(communityKeys.list(0, 10))).toEqual({ items: [] })
     expect(queryClient.getQueryData(communityKeys.detail(42))).toEqual({ id: 42 })
