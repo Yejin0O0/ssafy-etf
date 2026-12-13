@@ -209,8 +209,8 @@ class PostControllerTest {
 	@DisplayName("토큰 없이 게시글을 등록하면 401 UNAUTHORIZED이고 서비스를 부르지 않는다")
 	void createPostRequiresLogin() throws Exception {
 		mockMvc.perform(post("/api/v1/posts")
-				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"title\":\"제목\",\"content\":\"본문\"}"))
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"title\":\"제목\",\"content\":\"본문\"}"))
 			.andExpect(status().isUnauthorized())
 			.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
 		then(postService).shouldHaveNoInteractions();

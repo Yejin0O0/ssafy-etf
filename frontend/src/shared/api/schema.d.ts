@@ -883,11 +883,8 @@ export interface components {
             etfTicker?: string | null;
         };
         PostCreateRequest: {
-            /** @description 앞뒤 공백을 뺀 1~50자(코드 포인트) */
             title: string;
-            /** @description 앞뒤 공백을 뺀 1~2,000자(코드 포인트) */
             content: string;
-            /** @description 상장 ETF 종목코드. 없거나 상장폐지면 ETF_NOT_SELECTABLE */
             etfTicker?: string | null;
         };
         PostDetailItem: {
@@ -1775,7 +1772,7 @@ export interface operations {
                     "*/*": components["schemas"]["PostDetailItem"];
                 };
             };
-            /** @description INVALID_INPUT (title·content: REQUIRED·TOO_LONG, etfTicker: ETF_NOT_SELECTABLE) */
+            /** @description INVALID_INPUT (REQUIRED·TOO_LONG, ETF_NOT_SELECTABLE) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -1786,6 +1783,15 @@ export interface operations {
             };
             /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description MEMBER_NOT_FOUND (작성자가 그사이 탈퇴함) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

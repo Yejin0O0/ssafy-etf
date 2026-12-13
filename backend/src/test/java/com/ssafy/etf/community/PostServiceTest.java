@@ -23,16 +23,16 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import com.ssafy.etf.etf.EtfSelection;
-import com.ssafy.etf.member.MemberErrorCode;
 import com.ssafy.etf.global.exception.BusinessException;
 import com.ssafy.etf.global.exception.CommonErrorCode;
 import com.ssafy.etf.global.exception.FieldErrorResponse;
 import com.ssafy.etf.global.pagination.PageInfo;
+import com.ssafy.etf.member.MemberErrorCode;
 
 @ExtendWith(MockitoExtension.class)
 class PostServiceTest {
@@ -215,7 +215,7 @@ class PostServiceTest {
 			.isInstanceOfSatisfying(BusinessException.class, ex -> {
 				assertThat(ex.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT);
 				assertThat(ex.getProperties().get(BusinessException.ERRORS)).asInstanceOf(
-						org.assertj.core.api.InstanceOfAssertFactories.list(FieldErrorResponse.class))
+					org.assertj.core.api.InstanceOfAssertFactories.list(FieldErrorResponse.class))
 					.extracting(FieldErrorResponse::field, FieldErrorResponse::code)
 					.containsExactly(org.assertj.core.groups.Tuple.tuple("etfTicker", "ETF_NOT_SELECTABLE"));
 			});

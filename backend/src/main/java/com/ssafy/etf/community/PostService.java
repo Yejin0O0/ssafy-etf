@@ -71,7 +71,7 @@ public class PostService {
 	 * 글을 저장하고 만든 글을 돌려준다 (MVP-C03). 제목·본문은 요청에서 이미 정리·검증했다.
 	 * 작성 빈도 제한과 중복 방지는 두지 않는다.
 	 *
-	 * @throws BusinessException 새 태그가 고를 수 없는 ETF면 {@code INVALID_INPUT}({@code etfTicker}, {@code ETF_NOT_SELECTABLE}),
+	 * @throws BusinessException 새 태그가 고를 수 없는 ETF면 {@code INVALID_INPUT}({@code ETF_NOT_SELECTABLE}),
 	 *     작성자가 그사이 탈퇴했으면 {@code MEMBER_NOT_FOUND}
 	 */
 	@Transactional
