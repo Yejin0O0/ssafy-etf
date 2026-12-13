@@ -2,6 +2,8 @@ package com.ssafy.etf.community;
 
 import static org.assertj.core.api.Assertions.*;
 
+import java.sql.PreparedStatement;
+import java.sql.Statement;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.concurrent.CountDownLatch;
@@ -17,6 +19,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -170,13 +174,28 @@ class PostDeleteFlowTest {
 	}
 
 	private long insertComment(long postId, long memberId) {
-		jdbc.update("INSERT INTO comment(post_id, member_id, content) VALUES (?, ?, '댓글')", postId, memberId);
-		return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+		return insertReturningId("INSERT INTO comment(post_id, member_id, content) VALUES (?, ?, '댓글')", postId,
+			memberId);
 	}
 
 	private long insertPost(long memberId) {
-		jdbc.update("INSERT INTO post(member_id, title, content) VALUES (?, '삭제 테스트 글', '내용')", memberId);
-		return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+		return insertReturningId("INSERT INTO post(member_id, title, content) VALUES (?, '삭제 테스트 글', '내용')", memberId);
+	}
+
+	/**
+	 * INSERT와 같은 호출에서 생성된 키를 받는다. 트랜잭션 밖(동시성 테스트)에서는 호출마다 연결이 달라
+	 * {@code LAST_INSERT_ID()}가 다른 연결의 값을 읽을 수 있다
+	 */
+	private long insertReturningId(String sql, long... params) {
+		KeyHolder keyHolder = new GeneratedKeyHolder();
+		jdbc.update(connection -> {
+			PreparedStatement statement = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS);
+			for (int i = 0; i < params.length; i++) {
+				statement.setLong(i + 1, params[i]);
+			}
+			return statement;
+		}, keyHolder);
+		return keyHolder.getKey().longValue();
 	}
 
 	private long insertMember(String nickname) {
