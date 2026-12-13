@@ -113,4 +113,32 @@ class EtfroProductParserTest {
 	void readsDateFormats(String value) {
 		assertThat(parse("{\"as_of\": " + value + "}").asOf()).isEqualTo(LocalDate.of(2026, 12, 11));
 	}
+
+	@Test
+	@DisplayName("theme_code가 숫자로 오면 앞자리 0이 사라진 다른 값이 되므로 null로 읽는다")
+	void numericThemeCodeIsNull() {
+		assertThat(parse("{\"classification\": {\"theme_code\": 108001}}").themeCode()).isNull();
+	}
+
+	@Test
+	@DisplayName("칼럼에 담을 수 없는 길이·범위의 값은 null로 읽는다")
+	void outOfColumnRangeIsNull() {
+		EtfroProduct product = parse("""
+			{"isin": "KR79000010001", "classification": {"theme_code": "01019990000", "yield_multiple": 1000},
+			 "returns_pct": {"1M": 10000, "3M": "1e9", "1Y": -9999.999999}}
+			""");
+
+		assertThat(product.isin()).isNull();
+		assertThat(product.themeCode()).isNull();
+		assertThat(product.yieldMultiple()).isNull();
+		assertThat(product.return1m()).isNull();
+		assertThat(product.return3m()).isNull();
+		assertThat(product.return1y()).isEqualByComparingTo("-9999.999999");
+	}
+
+	@Test
+	@DisplayName("소수점으로 온 정수 날짜도 날짜로 읽는다")
+	void readsFloatingIntegralDate() {
+		assertThat(parse("{\"as_of\": 20261211.0}").asOf()).isEqualTo(LocalDate.of(2026, 12, 11));
+	}
 }

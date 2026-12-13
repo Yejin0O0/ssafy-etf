@@ -194,9 +194,9 @@ class EtfBaseAttributeServiceTest {
 	}
 
 	@Test
-	@DisplayName("KRX 지수명과 ETFro 지수명이 같으면 경고 로그가 없다")
+	@DisplayName("KRX 지수명과 ETFro 지수명이 앞뒤 공백만 다르면 경고 로그가 없다")
 	void noWarningWhenIndexNamesMatch(CapturedOutput output) {
-		insertStaging(TICKER, "가짜 미국반도체(H)", "가짜 반도체 지수");
+		insertStaging(TICKER, "가짜 미국반도체(H)", "가짜 반도체 지수 ");
 
 		service.apply(TICKER, json(FULL_RESPONSE), TARGET_DATE);
 

@@ -53,13 +53,16 @@ public class EtfBaseAttributeService {
 		DistributionFrequency distributionFrequency = DistributionFrequency.decide(product.listedDate(),
 			product.ttmPayCount(), targetDate);
 
-		if (names.indexNameKrx() != null && product.indexName() != null
-			&& !Objects.equals(names.indexNameKrx(), product.indexName())) {
+		String indexNameKrx = names.indexNameKrx() == null ? null : names.indexNameKrx().strip();
+		if (indexNameKrx != null && !indexNameKrx.isEmpty() && product.indexName() != null
+			&& !Objects.equals(indexNameKrx, product.indexName())) {
 			// 지수명 원문은 남기지 않는다(CONTRIBUTING '스크린샷과 데이터')
 			log.warn("KRX 지수명과 ETFro 지수명이 다르다. 둘 다 저장한다: ticker={}", ticker);
 		}
-		mapper.updateBaseAttributes(ticker, product, classification,
-			JSON.writeValueAsString(classification.themes()), distributionFrequency,
-			LocalDateTime.now(clock));
+		int updated = mapper.updateBaseAttributes(ticker, product, classification,
+			JSON.writeValueAsString(classification.themes()), distributionFrequency, LocalDateTime.now(clock));
+		if (updated == 0) {
+			throw new IllegalStateException("준비 테이블에 종목이 없다: " + ticker);
+		}
 	}
 }
