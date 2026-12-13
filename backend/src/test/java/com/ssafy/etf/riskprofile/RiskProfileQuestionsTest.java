@@ -2,6 +2,8 @@ package com.ssafy.etf.riskprofile;
 
 import static org.assertj.core.api.Assertions.*;
 
+import java.util.Map;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -63,5 +65,17 @@ class RiskProfileQuestionsTest {
 			.filteredOn(Option::pinnedLast)
 			.extracting(Option::optionId)
 			.containsExactly("q03-3");
+	}
+
+	@Test
+	@DisplayName("축별 근거 문장이 판정값 6개 모두 있고 콘텐츠 문서 4절과 같다")
+	void axisReasonsMatchContentDocument() {
+		assertThat(questions.axisReasons()).containsExactlyInAnyOrderEntriesOf(Map.of(
+			"S", "돈이 출렁일 때는 손실 가능성을 더 신중하게 보는 쪽으로 분류했어요.",
+			"D", "넣어둔 돈이 줄어든 상황에서도 기다려 보는 쪽을 골랐어요.",
+			"M", "하나를 고르기보다 여러 가지를 조금씩 고르는 답이 많았어요.",
+			"T", "여러 가지보다 끌리는 하나를 깊게 고르는 답이 많았어요.",
+			"I", "나중에 크게 받기보다 지금 조금씩 받는 쪽을 더 많이 골랐어요.",
+			"G", "지금 조금씩 받기보다 모아 두었다가 크게 받는 쪽을 더 많이 골랐어요."));
 	}
 }
