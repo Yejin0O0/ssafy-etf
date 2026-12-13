@@ -19,15 +19,17 @@ describe('normalizeUserText', () => {
 
   it('앞뒤에서 지우는 문자는 모든 코드 포인트에서 Unicode White_Space와 같다', () => {
     const whiteSpace = /^\p{White_Space}$/u
+    const mismatches: string[] = []
     for (let codePoint = 0; codePoint <= 0x10ffff; codePoint++) {
       if (codePoint >= 0xd800 && codePoint <= 0xdfff) continue
       const char = String.fromCodePoint(codePoint)
       // CR은 LF로 바뀐 뒤 지워진다
       const expected = whiteSpace.test(char) ? 'x' : `${char}x${char}`
       if (normalizeUserText(`${char}x${char}`) !== expected) {
-        throw new Error(`U+${codePoint.toString(16)} 처리가 다르다`)
+        mismatches.push(`U+${codePoint.toString(16)}`)
       }
     }
+    expect(mismatches).toEqual([])
   })
 
   it('공백만 있으면 빈 값이 된다', () => {

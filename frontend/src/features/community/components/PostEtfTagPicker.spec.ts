@@ -62,7 +62,7 @@ async function type(value: string) {
 
 const options = () => wrapper.findAll('[role="option"]')
 const tag = () => wrapper.find('[data-etf-tag]')
-const current = () => wrapper.props('modelValue') as PostEtfTag | null
+const current = () => (wrapper.props() as { modelValue: PostEtfTag | null }).modelValue
 
 describe('PostEtfTagPicker', () => {
   it('종목명·종목코드 검색은 관련도순으로 부르고 상장 ETF 후보를 최대 5개 보여준다', async () => {
