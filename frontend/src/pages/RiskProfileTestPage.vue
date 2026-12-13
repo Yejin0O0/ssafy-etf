@@ -7,6 +7,7 @@ import AppLayout from '@/shared/components/AppLayout.vue'
 import {
   rememberMemberSubmission,
   takeMemberSubmission,
+  RiskProfileLoginChoice,
   RiskProfileQuestionScreen,
   RiskProfileQuestionStep,
   RiskProfileSubmitFailure,
@@ -16,12 +17,15 @@ import {
   type RiskProfileResult,
   readSubmitEntry,
   RiskProfileTestStart,
+  savePausedAttempt,
+  takePausedAttempt,
   useLostLogin,
   useMyRiskProfileResult,
   useRiskProfileTest,
 } from '@/features/risk-profile'
 
 // 투자 스타일 테스트 (MVP-T01~T04). 화면을 떠나면 시도를 버린다.
+// 예외로 로그인이 지워져 [로그인 후 진행]을 고른 시도는 탭에 남겼다가 돌아오면 이어간다 (#190).
 // 공유 화면에서 온 시작(?entry=share&ref=…)은 진입 경로 share로 제출한다 (MVP-T09·T10)
 const NAV = [{ to: '/community', label: '커뮤니티' }]
 const route = useRoute()
@@ -33,8 +37,8 @@ const auth = useAuthStore()
 const received = ref<RiskProfileResult | null>(null)
 let receivedGeneration = auth.generation
 
-async function submit() {
-  const result = await test.submit()
+async function send(options: { asGuest?: boolean } = {}) {
+  const result = await test.submit(options)
   receivedGeneration = auth.generation
   received.value = result
 }
@@ -73,18 +77,26 @@ async function showResult() {
 const myResult = useMyRiskProfileResult(computed(() => test.step.value === 'start'))
 const hasAccountResult = computed(() => myResult.data.value != null)
 
-// 이 화면에서 로그인이 지워진 회원은 [시작하기] 전에 복원을 먼저 시도한다 (#153).
-// 복원하지 못하면 사용자가 고르기 전에는 비회원으로 시작하지 않는다
+// 이 화면에서 로그인이 지워진 회원은 [시작하기]·[결과 보기]·[다시 보내기] 전에 복원을 먼저 시도한다 (#153, #190).
+// 복원하지 못하면 사용자가 고르기 전에는 비회원으로 시작하거나 제출하지 않는다
 const lostLogin = useLostLogin()
 const isRestoring = ref(false)
-const needsLoginChoice = ref(false)
+/** 어디서 로그인할지 비회원으로 할지 고르는 중인가. start: 시작 화면, submit: 제출 */
+const loginChoice = ref<'start' | 'submit' | null>(null)
 const continuesAsGuest = ref(false)
+
+// 로그인하러 떠났다 돌아온 시도는 같은 시도로 이어간다. 로그인하지 않았으면 몰래 비회원으로 제출하지 않는다 (#190)
+const paused = takePausedAttempt()
+if (paused) test.resume(paused)
+let needsMember = paused !== null
+
 watch(
   () => auth.isLoggedIn,
   (loggedIn) => {
     if (!loggedIn) return
-    needsLoginChoice.value = false
+    loginChoice.value = null
     continuesAsGuest.value = false
+    needsMember = false
   },
 )
 
@@ -93,37 +105,77 @@ onBeforeUnmount(() => {
   hasUnmounted = true
 })
 
+/**
+ * 지워진 로그인을 복원한다. restored: 회원으로 이어간다. choose: 로그인할지 비회원으로 할지 고르게 한다.
+ * stale: 그 사이 화면을 떠났거나, 다른 로그인·로그아웃으로 복원이 취소됐다. 바뀐 상태를 따르고 다시 누르게 둔다
+ */
+async function restoreLogin(): Promise<'restored' | 'choose' | 'stale'> {
+  const startPath = route.fullPath
+  const isStale = () => hasUnmounted || route.fullPath !== startPath
+  isRestoring.value = true
+  try {
+    await auth.refresh()
+    return isStale() ? 'stale' : 'restored'
+  } catch (error) {
+    if (isStale() || isRequestCanceled(error) || auth.isLoggedIn) return 'stale'
+    // 로그인 끝남(401)·통신 오류는 예상한 실패다. 그 밖의 오류만 남기고 둘 다 고를 수 있게 안내한다
+    if (!(error instanceof ApiError) && !(error instanceof NetworkError)) console.error(error)
+    return 'choose'
+  } finally {
+    isRestoring.value = false
+  }
+}
+
 async function start() {
   if (isRestoring.value) return
   if (lostLogin.value && !continuesAsGuest.value) {
-    const startPath = route.fullPath
-    isRestoring.value = true
-    try {
-      await auth.refresh()
-      if (hasUnmounted || route.fullPath !== startPath) return
-    } catch (error) {
-      if (hasUnmounted || route.fullPath !== startPath) return
-      // 그 사이 로그인·로그아웃으로 복원이 취소됐으면 바뀐 로그인 상태를 따르고, 다시 누르게 둔다
-      if (isRequestCanceled(error) || auth.isLoggedIn) return
-      // 로그인 끝남(401)·통신 오류는 예상한 실패다. 그 밖의 오류만 남기고 둘 다 고를 수 있게 안내한다
-      if (!(error instanceof ApiError) && !(error instanceof NetworkError)) console.error(error)
-      needsLoginChoice.value = true
-      return
-    } finally {
-      isRestoring.value = false
-    }
+    const outcome = await restoreLogin()
+    if (outcome === 'choose') loginChoice.value = 'start'
+    if (outcome !== 'restored') return
   }
   test.start({ asGuest: continuesAsGuest.value })
 }
 
+// [결과 보기]·[다시 보내기]. 비회원을 고른 시도는 로그인 상태를 보지 않는다
+async function submit() {
+  if (isRestoring.value) return
+  if (!test.isGuestAttempt() && (lostLogin.value || needsMember)) {
+    // 카카오 로그인 뒤처럼 앱을 새로 띄웠으면 시작 복원이 끝나야 로그인 여부를 안다
+    isRestoring.value = true
+    await auth.whenRestored().finally(() => (isRestoring.value = false))
+    if (hasUnmounted) return
+    if (!auth.isLoggedIn) {
+      const outcome = await restoreLogin()
+      if (outcome === 'choose') loginChoice.value = 'submit'
+      if (outcome !== 'restored') return
+    }
+  }
+  await send()
+}
+
+// 제출에서 고른 로그인은 이 시도를 탭에 남겨, 로그인하고 돌아오면 이어간다 (#190)
 function loginToContinue() {
+  const attempt = loginChoice.value === 'submit' ? test.pause() : null
+  if (attempt) {
+    // 남기지 못해도(막힘·가득 참) 로그인하러 간다. 돌아오면 처음부터 한다
+    try {
+      savePausedAttempt(attempt)
+    } catch (error) {
+      console.error(error)
+    }
+  }
   void router.push(authPagePath('/login', route.fullPath))
 }
 
 function continueAsGuest() {
-  if (!needsLoginChoice.value) return
+  const choice = loginChoice.value
+  if (!choice) return
+  loginChoice.value = null
+  if (choice === 'submit') {
+    void send({ asGuest: true })
+    return
+  }
   continuesAsGuest.value = true
-  needsLoginChoice.value = false
   test.start({ asGuest: true })
 }
 
@@ -136,7 +188,7 @@ const { step, startError, items, index, current, isLast, answers, isComplete, su
       :is-loading="step === 'loading' || isRestoring"
       :error-message="startError"
       :has-account-result="hasAccountResult"
-      :needs-login-choice="needsLoginChoice"
+      :needs-login-choice="loginChoice === 'start'"
       @start="start"
       @login="loginToContinue"
       @continue-as-guest="continueAsGuest"
@@ -150,15 +202,21 @@ const { step, startError, items, index, current, isLast, answers, isComplete, su
   />
 
   <RiskProfileQuestionScreen v-else>
+    <RiskProfileLoginChoice
+      v-if="loginChoice === 'submit'"
+      class="mx-auto mt-16 max-w-xl"
+      @login="loginToContinue"
+      @continue-as-guest="continueAsGuest"
+    />
     <RiskProfileQuestionStep
-      v-if="step === 'question' && current"
+      v-else-if="step === 'question' && current"
       :question="current"
       :number="index + 1"
       :total="items.length"
       :selected-option-id="answers[current.questionId]"
       :can-go-back="index > 0"
       :is-last="isLast"
-      :can-submit="isComplete"
+      :can-submit="isComplete && !isRestoring"
       @choose="test.choose"
       @back="test.back"
       @submit="submit"

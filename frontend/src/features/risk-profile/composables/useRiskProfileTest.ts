@@ -1,10 +1,11 @@
-import { computed, onScopeDispose, ref } from 'vue'
+import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useAuthStore } from '@/features/auth'
 import { ApiError, getErrorMessage, isRequestCanceled, NetworkError } from '@/shared/api'
 import { recordRiskProfileEvent } from '../api/riskProfileEvents'
 import { useRiskProfileQuestions } from '../api/useRiskProfileQuestions'
 import { useSubmitRiskProfileResult } from '../api/useSubmitRiskProfileResult'
 import { saveGuestResult } from '../guestResultStorage'
+import type { PausedAttempt } from '../pausedAttemptStorage'
 import { buildSubmitRequest, HOME_ENTRY, type SubmitEntry } from '../submitRequest'
 import type { GuestRiskProfileResult, RiskProfileResult } from '../types'
 
@@ -51,6 +52,7 @@ function keepGuestResult(result: GuestRiskProfileResult) {
 
 /**
  * 투자 스타일 테스트 한 시도의 흐름 (MVP-T01~T04). 화면을 떠나면 상태를 버린다(이어하기 없음).
+ * 예외로 로그인하러 떠난 시도는 pause로 꺼내 두었다가 resume으로 이어간다 (#190).
  * readEntry는 [시작하기]를 누를 때 이 시도의 진입 경로를 읽는다. 없으면 홈에서 온 시작이다
  */
 export function useRiskProfileTest(readEntry?: () => SubmitEntry) {
@@ -104,6 +106,7 @@ export function useRiskProfileTest(readEntry?: () => SubmitEntry) {
     const id = crypto.randomUUID()
     attemptId.value = id
     asGuest = options.asGuest ?? false
+    resumedVersion = null
     entry = readEntry?.()
     index.value = 0
     answers.value = {}
@@ -115,6 +118,46 @@ export function useRiskProfileTest(readEntry?: () => SubmitEntry) {
       entryPath,
       ...(channel ? { channel } : {}),
     })
+  }
+
+  // 이어가는 시도의 문항 버전. 다시 받은 문항의 버전이 다르면 남긴 답이 맞지 않으니 버린다
+  let resumedVersion: number | null = null
+  watch(
+    () => questions.data.value,
+    (list) => {
+      if (!list || resumedVersion === null) return
+      const sameVersion = list.questionVersion === resumedVersion
+      resumedVersion = null
+      if (!sameVersion) restart()
+      else index.value = Math.min(index.value, Math.max(list.items.length - 1, 0))
+    },
+  )
+
+  /**
+   * 로그인하러 떠날 때 남길 이 시도 (#190). 문항을 받기 전이면 없다.
+   * 비회원을 고른 시도는 로그인 상태를 따르지 않으므로 남기지 않는다
+   */
+  function pause(): PausedAttempt | null {
+    const list = questions.data.value
+    if (!attemptId.value || !list || asGuest) return null
+    return {
+      attemptId: attemptId.value,
+      questionVersion: list.questionVersion,
+      answers: { ...answers.value },
+      index: index.value,
+      entry: entry ?? HOME_ENTRY,
+    }
+  }
+
+  /** 남겨 둔 시도를 같은 시도 ID로 이어간다. 새 시도가 아니라 시작을 다시 남기지 않는다 (#190, MVP-T11) */
+  function resume(paused: PausedAttempt) {
+    attemptId.value = paused.attemptId
+    asGuest = false
+    entry = paused.entry
+    index.value = paused.index
+    answers.value = { ...paused.answers }
+    submitFailure.value = null
+    resumedVersion = paused.questionVersion
   }
 
   // [다시 하기]: 이 시도를 버리고 시작 화면으로 간다
@@ -139,9 +182,11 @@ export function useRiskProfileTest(readEntry?: () => SubmitEntry) {
    * 11문항을 모두 답했을 때만 보낸다. 비회원 결과는 resultId와 함께 탭에 둔다 (ADR 0018).
    * 회원 결과(resultId 없음)는 계정에 저장되므로 탭에 넣지 않고, 결과 페이지로 메모리에만 넘긴다
    */
-  async function submit(): Promise<RiskProfileResult | null> {
+  async function submit(options: { asGuest?: boolean } = {}): Promise<RiskProfileResult | null> {
     const list = questions.data.value
     if (isSending.value || !attemptId.value || !list) return null
+    // [비회원으로 계속]을 고르면 이 시도의 다시 보내기도 비회원으로 보낸다 (#190)
+    if (options.asGuest) asGuest = true
     const body = buildSubmitRequest(attemptId.value, list, answers.value, entry)
     if (!body) return null
     submitFailure.value = null
@@ -167,6 +212,9 @@ export function useRiskProfileTest(readEntry?: () => SubmitEntry) {
 
   return {
     attemptId,
+    isGuestAttempt: () => asGuest,
+    pause,
+    resume,
     submit,
     restart,
     submitFailure,

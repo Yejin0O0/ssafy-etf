@@ -61,6 +61,6 @@ describe('남겨 둔 시도 (#190)', () => {
       },
     })
 
-    expect(() => savePausedAttempt(attempt)).toThrow()
+    expect(() => savePausedAttempt(attempt)).toThrow('full')
   })
 })
