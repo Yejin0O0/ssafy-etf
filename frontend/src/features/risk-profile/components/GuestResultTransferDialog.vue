@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useQueryClient } from '@tanstack/vue-query'
 
 import { useAuthStore } from '@/features/auth'
-import { ApiError } from '@/shared/api'
+import { ApiError, MemberAuthLostError } from '@/shared/api'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import BaseDialog from '@/shared/components/BaseDialog.vue'
 import { useToast } from '@/shared/composables/useToast'
@@ -85,9 +85,18 @@ async function save() {
   notice.value = ''
   // 사용자가 본 계정 결과의 버전. 결과 없음을 봤으면 null
   const expectedVersion = hasAccountResult.value ? account.data.value!.version : null
+  const memberAuthGeneration = auth.generation
   try {
-    await claim.mutateAsync({ resultId: current.resultId, expectedVersion })
+    await claim.mutateAsync({
+      body: { resultId: current.resultId, expectedVersion },
+      memberAuthGeneration,
+    })
   } catch (error) {
+    if (request.value !== current) return
+    if (error instanceof MemberAuthLostError || auth.generation !== memberAuthGeneration) {
+      finish()
+      return
+    }
     if (error instanceof ApiError && error.code === 'RISK_PROFILE_RESULT_VERSION_CHANGED') {
       // 덮어쓰지 않고 지금 계정 결과를 다시 보여 준 뒤 다시 고르게 한다
       notice.value = '그사이 계정 결과가 바뀌었어요. 다시 확인하고 골라 주세요.'
@@ -107,6 +116,11 @@ async function save() {
     }
     // 응답 유실·서버 오류: 저장됐는지 모르니 결과를 지우지 않고 같은 resultId로 다시 보내게 한다
     notice.value = '저장하지 못했어요. 다시 시도해 주세요.'
+    return
+  }
+  if (request.value !== current) return
+  if (auth.generation !== memberAuthGeneration) {
+    finish()
     return
   }
   clearGuestResult()

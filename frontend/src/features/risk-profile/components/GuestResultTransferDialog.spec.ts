@@ -4,7 +4,7 @@ import { VueQueryPlugin } from '@tanstack/vue-query'
 import { createPinia, setActivePinia } from 'pinia'
 
 import { useAuthStore } from '@/features/auth'
-import { ApiError, createQueryClient, http, NetworkError } from '@/shared/api'
+import { ApiError, configureAuth, createQueryClient, http, NetworkError } from '@/shared/api'
 import { useToast } from '@/shared/composables/useToast'
 import {
   clearGuestResult,
@@ -113,6 +113,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  configureAuth(null)
   // 고르지 않고 끝난 시험의 물음을 닫는다
   useGuestResultTransferRequest().value?.finish()
   mounted?.unmount()
@@ -230,6 +231,42 @@ describe('로그인·가입 뒤 비회원 결과 저장 선택 (MVP-T12 보충)'
       await flushPromises()
 
       expect(post.mock.calls[0]![1]).toStrictEqual({ resultId: RESULT_ID, expectedVersion: null })
+    })
+
+    it.each([
+      ['계정이 바뀌면', () => login('8')],
+      ['토큰이 사라지면', () => useAuthStore().$patch({ accessToken: null })],
+    ])('저장을 누른 뒤 요청 전 %s 전송하지 않고 비회원 결과를 유지한다', async (_, change) => {
+      login()
+      saveGuestResult(guest)
+      mockAccount(noResult())
+      const auth = useAuthStore()
+      configureAuth({
+        getAccessToken: () => auth.accessToken,
+        getGeneration: () => auth.generation,
+        refresh: vi.fn<() => Promise<string>>(),
+        onAuthFailure: vi.fn<() => void>(),
+      })
+      const adapter = vi
+        .fn<() => Promise<never>>()
+        .mockRejectedValue(new Error('예상하지 못한 POST'))
+      const post = http.post.bind(http)
+      const claim = vi.spyOn(http, 'post').mockImplementationOnce((url, body, config) => {
+        change()
+        return post(url, body, { ...config, adapter })
+      })
+      mountDialog()
+      const asked = ask()
+      await flushPromises()
+
+      button('저장').click()
+      await flushPromises()
+
+      expect(claim).toHaveBeenCalledOnce()
+      expect(adapter).not.toHaveBeenCalled()
+      expect(asked.isDone()).toBe(true)
+      expect(readGuestResult()).toEqual(guest)
+      expect(isTransferDeclined('7', RESULT_ID)).toBe(false)
     })
 
     it('성공하면 계정 결과를 쓰는 조회를 다시 읽게 하고 탭의 비회원 결과를 지운 뒤 알리고 끝난다', async () => {
