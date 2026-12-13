@@ -513,6 +513,28 @@ describe('AI 추천 카드 추천 갱신', () => {
       }
     })
 
+    it('본문 바로가기 뒤 같은 검색어로 다시 검색하면 새 기록이므로 카드를 다시 조회한다', async () => {
+      const previousUrl = window.location.href
+      const previousState = window.history.state
+      window.history.replaceState(null, '', '/etfs?q=AI')
+      const history = createWebHistory()
+      try {
+        const router = await render('/etfs?q=AI', history)
+        window.location.hash = 'main'
+        await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/etfs?q=AI#main'))
+        await flushPromises()
+        nextCard = cardWith('테스트ETF 바뀐 추천')
+        // 검색창 제출은 해시 없는 주소로 새 기록을 쌓는다
+        await router.push('/etfs?q=AI')
+        await flushPromises()
+        expect(cardCalls()).toHaveLength(2)
+        expect(cardText()).toContain('테스트ETF 바뀐 추천')
+      } finally {
+        history.destroy()
+        window.history.replaceState(previousState, '', previousUrl)
+      }
+    })
+
     it('카드를 다시 받는 중에 본문 바로가기로 이동해도 그 응답을 기다려 보여 준다', async () => {
       const previousUrl = window.location.href
       const previousState = window.history.state

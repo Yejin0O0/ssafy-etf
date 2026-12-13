@@ -88,9 +88,11 @@ export function useAiRecommendationCard({
       seenPath = path
       const nextEntry = toValue(historyEntryKey)
       if (nextEntry === entry.value) return
-      if (pathChanged) {
+      const restoring = isRestoring?.() ?? false
+      // 앱이 쌓은 기록(검색 제출)은 해시만 빠진 같은 주소여도 새 기록이다. 해시 이동은 브라우저가 쌓는다
+      if (pathChanged || !restoring) {
         const nextKey = recommendationKeys.aiCard(searchOf(), entryId(nextEntry))
-        keepOnlyIfRestored(nextKey, nextEntry, isRestoring?.() ?? false)
+        keepOnlyIfRestored(nextKey, nextEntry, restoring)
       } else {
         // 해시만 바뀐 이동(본문 바로가기)은 추천 갱신이 아니다. 이전 기록을 믿을 수 없어 식별자가 새로 생기면
         // 새 기록이 지금 카드의 기록 번호를 같이 쓰게 한다. 조회 키가 그대로라 받는 중인 카드도 끊기지 않고,
