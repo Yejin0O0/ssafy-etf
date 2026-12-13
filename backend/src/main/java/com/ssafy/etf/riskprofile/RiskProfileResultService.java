@@ -14,6 +14,7 @@ import java.util.UUID;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.etf.global.exception.BusinessException;
@@ -124,10 +125,12 @@ public class RiskProfileResultService {
 	 *     {@code RISK_PROFILE_RESULT_VERSION_CHANGED}, 임시 결과가 없거나 만료됐거나 다른 계정이 옮겼으면
 	 *     {@code RISK_PROFILE_GUEST_RESULT_UNAVAILABLE}
 	 */
-	@Transactional
+	// READ_COMMITTED: 같은 회원의 동시 재요청이 임시 결과 잠금을 기다린 뒤, 먼저 커밋된 계정 결과를 읽어 돌려준다
+	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public RiskProfileMemberResult claimGuestResult(long memberId, String resultId, Long expectedVersion) {
-		// 탈퇴한 회원의 남은 토큰. 쓰기가 FK에 걸려 500이 되지 않게 먼저 가른다
-		if (!riskProfileResultMapper.existsMember(memberId)) {
+		// 회원 행을 공유 잠금으로 읽는다. 탈퇴(회원 행 잠금 뒤 삭제)는 이전이 끝날 때까지 기다리고, 이미 탈퇴했으면
+		// 쓰기가 FK에 걸려 500이 되기 전에 가른다
+		if (!riskProfileResultMapper.lockMember(memberId)) {
 			throw new BusinessException(MemberErrorCode.MEMBER_NOT_FOUND, "회원이 없습니다.");
 		}
 		RiskProfileGuestResultRow guest = riskProfileResultMapper.findGuestResultForUpdate(resultId)

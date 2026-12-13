@@ -55,6 +55,10 @@
 		SELECT EXISTS (SELECT 1 FROM member WHERE id = #{memberId})
 	</select>
 
+	<select id="lockMember" resultType="boolean">
+		SELECT COUNT(*) > 0 FROM (SELECT id FROM member WHERE id = #{memberId} FOR SHARE) locked
+	</select>
+
 	<insert id="upsertMemberResult">
 		INSERT INTO risk_profile_result
 			(member_id, profile_type, investment_period, interest_topic, answers, question_version, completed_at,

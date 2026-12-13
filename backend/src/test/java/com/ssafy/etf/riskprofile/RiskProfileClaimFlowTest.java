@@ -6,9 +6,15 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import javax.sql.DataSource;
 
@@ -20,6 +26,8 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.etf.global.exception.BusinessException;
 import com.ssafy.etf.global.exception.ErrorCode;
@@ -145,6 +153,39 @@ class RiskProfileClaimFlowTest {
 
 		assertThat(retried).isEqualTo(first);
 		assertThat(riskProfileResultService.getMemberResult(memberId).version()).isEqualTo(1L);
+	}
+
+	@Test
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	@DisplayName("같은 회원이 같은 resultId로 동시에 여러 번 보내도 모두 성공하고 같은 계정 결과를 받는다")
+	void concurrentSameMemberClaims() throws Exception {
+		String resultId = submitAsGuest(2, 3);
+		long memberId = insertMember("동시투자자");
+		ExecutorService executor = Executors.newFixedThreadPool(4);
+		try {
+			CountDownLatch ready = new CountDownLatch(4);
+			List<Callable<RiskProfileMemberResult>> claims = new ArrayList<>();
+			for (int i = 0; i < 4; i++) {
+				claims.add(() -> {
+					ready.countDown();
+					ready.await();
+					return riskProfileResultService.claimGuestResult(memberId, resultId, null);
+				});
+			}
+			List<RiskProfileMemberResult> results = new ArrayList<>();
+			for (Future<RiskProfileMemberResult> result : executor.invokeAll(claims)) {
+				results.add(result.get());
+			}
+
+			assertThat(results).allSatisfy(result -> assertThat(result).isEqualTo(results.getFirst()));
+			assertThat(results.getFirst().version()).isEqualTo(1L);
+		} finally {
+			executor.shutdownNow();
+			// 트랜잭션 밖이라 직접 지운다. 회원을 지우면 계정 결과와 이전 기록이 함께 지워진다
+			jdbc.update("DELETE FROM member WHERE id = ?", memberId);
+			jdbc.update("DELETE FROM risk_profile_guest_result WHERE result_id = ?", resultId);
+			jdbc.update("DELETE FROM risk_profile_response_log WHERE result_id = ?", resultId);
+		}
 	}
 
 	@Test

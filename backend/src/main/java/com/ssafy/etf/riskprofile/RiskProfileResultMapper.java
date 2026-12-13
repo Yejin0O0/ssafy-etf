@@ -54,6 +54,9 @@ public interface RiskProfileResultMapper {
 
 	boolean existsMember(long memberId);
 
+	/** 회원 행을 공유 잠금으로 읽는다. 트랜잭션이 끝날 때까지 탈퇴(삭제)를 막는다 */
+	boolean lockMember(long memberId);
+
 	/** 회원 결과를 넣거나 덮어쓰고 version을 올린다 */
 	void upsertMemberResult(
 		@Param("memberId")
