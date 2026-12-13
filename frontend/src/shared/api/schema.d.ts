@@ -341,6 +341,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/posts/{postId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 게시글 상세 조회 */
+        get: operations["getPostDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 게시글 수정
+         * @description 작성자 본인만 제목·본문·ETF 태그를 바꾼다. 입력은 작성과 같고, 기존 태그는 상장폐지돼도 둘 수 있다(MVP-C04)
+         */
+        patch: operations["updatePost"];
+        trace?: never;
+    };
     "/api/v1/risk-profiles/questions": {
         parameters: {
             query?: never;
@@ -353,23 +374,6 @@ export interface paths {
          * @description 요청마다 판정 문항과 그 선택지를 섞어 준다. '잘 모르겠다'(q03-3)는 맨 아래, 보조 문항 q10·q11은 마지막이고 선택지를 섞지 않는다. FE는 받은 순서대로 보여 주고 한 시도 동안 다시 조회하지 않는다
          */
         get: operations["listRiskProfileQuestions"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/posts/{postId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 게시글 상세 조회 */
-        get: operations["getPostDetail"];
         put?: never;
         post?: never;
         delete?: never;
@@ -991,6 +995,11 @@ export interface components {
         VerificationProofResponse: {
             /** @description 인증 증표. 30분 동안 한 번 가입에 쓸 수 있다 */
             verificationProof?: string;
+        };
+        PostUpdateRequest: {
+            title: string;
+            content: string;
+            etfTicker?: string | null;
         };
         RiskProfileOptionItem: {
             /** @example q01-1 */
@@ -2236,26 +2245,6 @@ export interface operations {
             };
         };
     };
-    listRiskProfileQuestions: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 조회 성공 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["RiskProfileQuestionListResponse"];
-                };
-            };
-        };
-    };
     getPostDetail: {
         parameters: {
             query?: never;
@@ -2292,6 +2281,88 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    updatePost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                postId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PostUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description 수정 성공. 수정된 글을 돌려준다 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PostDetailItem"];
+                };
+            };
+            /** @description INVALID_INPUT (REQUIRED·TOO_LONG, ETF_NOT_SELECTABLE) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description FORBIDDEN (남의 글, 탈퇴한 회원의 글) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description POST_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    listRiskProfileQuestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 조회 성공 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RiskProfileQuestionListResponse"];
                 };
             };
         };
