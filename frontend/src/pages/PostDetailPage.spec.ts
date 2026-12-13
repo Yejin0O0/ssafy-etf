@@ -86,13 +86,20 @@ describe('PostDetailPage', () => {
 
   it('isOwner가 true면 수정·삭제 버튼을 표시한다', () => {
     const w = mountWith({ isOwner: true })
-    expect(w.find('button[data-testid="edit-button"]').exists()).toBe(true)
+    expect(w.find('[data-testid="edit-button"]').exists()).toBe(true)
     expect(w.find('button[data-testid="delete-button"]').exists()).toBe(true)
+  })
+
+  it('수정 버튼은 그 글의 수정 화면으로 간다 (MVP-C04)', () => {
+    const w = mountWith({ isOwner: true })
+    expect(w.findAllComponents(RouterLinkStub).map((link) => link.props('to'))).toContain(
+      '/community/42/edit',
+    )
   })
 
   it('isOwner가 false면 수정·삭제 버튼을 표시하지 않는다', () => {
     const w = mountWith({ isOwner: false })
-    expect(w.find('button[data-testid="edit-button"]').exists()).toBe(false)
+    expect(w.find('[data-testid="edit-button"]').exists()).toBe(false)
     expect(w.find('button[data-testid="delete-button"]').exists()).toBe(false)
   })
 

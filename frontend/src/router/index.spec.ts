@@ -41,6 +41,8 @@ describe('내 정보 라우트', () => {
     ['/community', false],
     ['/community/new', true],
     ['/community?tab=all', false],
+    ['/community/7/edit', true],
+    ['/community/7', false],
     ['/etfs', false],
   ])('로그인 화면 닫기가 판단하는 회원 화면: %s → %s', (path, memberOnly) => {
     expect(isMemberOnly(router.resolve(path))).toBe(memberOnly)
@@ -62,6 +64,20 @@ describe('글쓰기 라우트 (MVP-C03)', () => {
     useAuthStore().setAccessToken('access')
     await router.push('/community/new')
     expect(router.currentRoute.value.name).toBe('community-new')
+  })
+})
+
+describe('글 수정 라우트 (MVP-C04)', () => {
+  it('비회원이 /community/7/edit 주소로 오면 같은 주소를 돌아갈 곳으로 두고 로그인 화면으로 보낸다', async () => {
+    await router.push('/community/7/edit')
+    expect(router.currentRoute.value.path).toBe('/login')
+    expect(router.currentRoute.value.query.returnTo).toBe('/community/7/edit')
+  })
+  it('회원은 /community/7/edit 수정 화면에 들어온다', async () => {
+    useAuthStore().setAccessToken('access')
+    vi.spyOn(http, 'get').mockReturnValue(new Promise(() => {}))
+    await router.push('/community/7/edit')
+    expect(router.currentRoute.value.name).toBe('community-post-edit')
   })
 })
 

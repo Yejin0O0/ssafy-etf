@@ -79,6 +79,15 @@ const router = createRouter({
       component: () => import('@/pages/PostDetailPage.vue'),
     },
     {
+      // 글 수정은 회원(작성자 본인) 전용이다. 비회원은 이 주소로 돌아오게 로그인 화면으로 보내고,
+      // 본인이 아니면 수정 화면이 글 화면으로 보낸다 (MVP-C04, 화면 주소 표)
+      path: '/community/:postId/edit',
+      name: 'community-post-edit',
+      meta: { waitForAuth: true, requiresAuth: true },
+      component: () => import('@/pages/PostEditPage.vue'),
+      beforeEnter: (to) => (useAuthStore().isLoggedIn ? true : authPagePath('/login', to.fullPath)),
+    },
+    {
       // 이미 로그인했으면 메인으로 보낸다 (화면 주소 표)
       path: '/signup',
       name: 'signup',
