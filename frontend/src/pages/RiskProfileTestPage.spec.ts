@@ -113,6 +113,7 @@ async function clickStart() {
 const questionText = () => wrapper.get('[data-testid="question-text"]').text()
 
 const MY_RESULT_PATH = '/api/v1/members/me/risk-profile-result'
+const SUBMIT_PATH = '/api/v1/risk-profiles/results'
 const CANDIDATES_PATH = '/api/v1/etf-recommendations/test-result'
 /** 문항 조회와 계정 결과 조회, 결과 페이지의 후보 조회(후보 없음)를 주소로 나눠 답한다 */
 function serveGets(myResult: () => Promise<unknown>) {
@@ -1056,7 +1057,9 @@ describe('문항 도중 로그인이 지워진 뒤 (#190)', () => {
   /** 제출 때 로그인 상태를 남기고, 회원이면 회원 결과를 돌려준다 */
   function servePostByLogin() {
     const loggedInAtSubmit: boolean[] = []
-    const post = vi.spyOn(http, 'post').mockImplementation(async (_url, _body, config) => {
+    // 결과 제출만 센다. 로그인 복원 같은 다른 요청은 섞지 않는다
+    const post = vi.spyOn(http, 'post').mockImplementation(async (url, _body, config) => {
+      if (url !== SUBMIT_PATH) throw new ApiError(401, 'AUTH_REFRESH_INVALID', [])
       const loggedIn = !config?.authIndependent && useAuthStore().isLoggedIn
       loggedInAtSubmit.push(loggedIn)
       return { data: loggedIn ? MEMBER_RESULT : GUEST_RESULT }
@@ -1302,6 +1305,35 @@ describe('문항 도중 로그인이 지워진 뒤 (#190)', () => {
 
     expect(buttonByText('시작하기')).toBeDefined()
     expect(wrapper.find('[data-testid="question-text"]').exists()).toBe(false)
+  })
+
+  it('로그인하고 이어간 뒤 이 탭에서 로그아웃하면 복원 없이 비회원으로 제출된다', async () => {
+    const auth = await leaveToLogin()
+    auth.setAccessToken('login-access')
+    await remount()
+    auth.logout()
+    await flushPromises()
+    const refresh = vi.spyOn(auth, 'refresh')
+    const { loggedInAtSubmit } = servePostByLogin()
+
+    await submit()
+
+    expect(refresh).not.toHaveBeenCalled()
+    expect(loggedInAtSubmit).toEqual([false])
+  })
+
+  it('남긴 시도를 버리고 새로 시작한 비회원은 고르는 안내 없이 비회원으로 제출된다', async () => {
+    const auth = await leaveToLogin()
+    vi.spyOn(http, 'get').mockResolvedValue({ data: questionList(4) })
+    await remount()
+    const refresh = vi.spyOn(auth, 'refresh')
+    const { loggedInAtSubmit } = servePostByLogin()
+
+    await runTest()
+
+    expect(refresh).not.toHaveBeenCalled()
+    expect(loggedInAtSubmit).toEqual([false])
+    expect(router.currentRoute.value.fullPath).toBe('/test/result')
   })
 
   it('문항 도중 로그아웃한 사용자는 복원을 시도하지 않고 비회원으로 제출된다', async () => {

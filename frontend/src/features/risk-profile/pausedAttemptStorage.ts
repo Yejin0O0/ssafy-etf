@@ -42,6 +42,7 @@ function isPausedAttempt(value: unknown): value is PausedAttempt {
     typeof v.attemptId === 'string' &&
     typeof v.questionVersion === 'number' &&
     Number.isInteger(v.index) &&
+    (v.index as number) >= 0 &&
     isAnswers(v.answers) &&
     isEntry(v.entry)
   )

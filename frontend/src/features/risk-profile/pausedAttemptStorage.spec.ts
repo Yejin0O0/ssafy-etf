@@ -39,6 +39,9 @@ describe('남겨 둔 시도 (#190)', () => {
     expect(takePausedAttempt()).toBeNull()
     expect(sessionStorage.getItem('riskProfile.pausedAttempt')).toBeNull()
 
+    sessionStorage.setItem('riskProfile.pausedAttempt', JSON.stringify({ ...attempt, index: -1 }))
+    expect(takePausedAttempt()).toBeNull()
+
     const { entry: _, ...noEntry } = attempt
     sessionStorage.setItem('riskProfile.pausedAttempt', JSON.stringify(noEntry))
     expect(takePausedAttempt()).toBeNull()

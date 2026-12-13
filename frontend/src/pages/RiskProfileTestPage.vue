@@ -86,9 +86,13 @@ const loginChoice = ref<'start' | 'submit' | null>(null)
 const continuesAsGuest = ref(false)
 
 // 로그인하러 떠났다 돌아온 시도는 같은 시도로 이어간다. 로그인하지 않았으면 몰래 비회원으로 제출하지 않는다 (#190)
+// 이미 로그인한 채 돌아왔거나, 남긴 시도를 버리고 새로 시작했으면 해당하지 않는다
 const paused = takePausedAttempt()
 if (paused) test.resume(paused)
-let needsMember = paused !== null
+const needsMember = ref(paused !== null && !auth.isLoggedIn)
+const resumedAttemptId = paused?.attemptId ?? null
+const mustNotSubmitAsGuest = () =>
+  lostLogin.value || (needsMember.value && test.attemptId.value === resumedAttemptId)
 
 watch(
   () => auth.isLoggedIn,
@@ -96,7 +100,7 @@ watch(
     if (!loggedIn) return
     loginChoice.value = null
     continuesAsGuest.value = false
-    needsMember = false
+    needsMember.value = false
   },
 )
 
@@ -139,7 +143,7 @@ async function start() {
 // [결과 보기]·[다시 보내기]. 비회원을 고른 시도는 로그인 상태를 보지 않는다
 async function submit() {
   if (isRestoring.value) return
-  if (!test.isGuestAttempt() && (lostLogin.value || needsMember)) {
+  if (!test.isGuestAttempt() && mustNotSubmitAsGuest()) {
     // 카카오 로그인 뒤처럼 앱을 새로 띄웠으면 시작 복원이 끝나야 로그인 여부를 안다
     isRestoring.value = true
     await auth.whenRestored().finally(() => (isRestoring.value = false))
