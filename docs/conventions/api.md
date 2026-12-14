@@ -186,6 +186,7 @@
 | --- | --- |
 | `200 OK` | 조회·수정 성공 |
 | `201 Created` | 생성 성공. 생성된 리소스를 본문에 담는다 |
+| `202 Accepted` | 요청을 접수하고 처리는 뒤에서 한다. 지금은 배치 수동 실행 요청만 쓴다 |
 | `204 No Content` | 삭제 성공. 본문 없음 |
 | `400 Bad Request` | 요청 형식 오류, 입력값 검증 실패 |
 | `401 Unauthorized` | 로그인이 필요하거나 인증 정보가 유효하지 않음 |
@@ -398,7 +399,7 @@ Controller와 DTO에 아래 내용을 반드시 적는다. 빠지면 Swagger에 
 - 로그인한 사용자 본인의 회원 리소스는 `members/me`로 접근한다. `me`는 인증된 본인을 가리키는 경로일 뿐 인증을 자동 적용하지 않는다. 서버는 토큰에서 회원을 식별하고 본인 데이터의 접근을 확인한다. 요청 경로나 본문으로 받은 회원 ID를 인증 근거로 삼지 않는다.
 - `members/me` 경로 자체와 모든 하위 경로의 인증 여부를 서버 보안 설정과 구현 테스트로 확인한다. 별도 경로의 회원 전용 메서드도 빠짐없이 인증을 적용하고 비회원 읽기·회원가입 등 공개 API는 명세의 접근권한을 유지한다.
 - 역할은 `USER`, `ADMIN`이다. 권한이 없으면 403 `FORBIDDEN`을 반환한다.
-- 관리 API는 `/api/v1/admin` 아래에 두고, 보안 설정에서 이 경로 전체를 ADMIN만 허용한다. 지금은 수동 배치 실행·상태 조회(`/api/v1/admin/batch/...`)만 있다([데이터 수집 배치](../design/data-pipeline.md) 실행 방식). 토큰이 없으면 401 `UNAUTHORIZED`, USER면 403 `FORBIDDEN`이다. 경로 전체의 접근 제한을 보안 설정 테스트로 확인한다.
+- 관리 API는 `/api/v1/admin` 아래에 두고, 보안 설정에서 이 경로 전체를 ADMIN만 허용한다. 지금은 수동 배치 실행·상태 조회(`/api/v1/admin/batch/...`)와 투자성향 테스트 지표 조회(`/api/v1/admin/risk-profile-metrics`)가 있다([데이터 수집 배치](../design/data-pipeline.md) 실행 방식). 토큰이 없으면 401 `UNAUTHORIZED`, USER면 403 `FORBIDDEN`이다. 경로 전체의 접근 제한을 보안 설정 테스트로 확인한다.
 - 로그인이 필요한 API는 명세에 `@SecurityRequirement`로 표시한다.
 - 로그인 범위는 requirements의 접근권한을 따르며, 세 가지로 나눈다.
   - 인증 필수: `/api/v1/members/me`와 그 하위 경로 전체, 그리고 다른 경로의 회원 전용 API(예: ETF 평가 작성 MVP-D08, 커뮤니티 팔로잉 탭 글 목록 `GET /api/v1/posts/following` MVP-C20). 내 정보·탈퇴·계정 연결·비밀번호 변경·관심 ETF·회원 결과 저장·다시 보기는 `members/me` 아래에 둔다. 평가처럼 ETF 중심 경로에 있는 회원 전용 쓰기 API는 해당 메서드에 별도로 인증을 적용한다. 토큰이 없으면 401. 회원가입 `POST /api/v1/auth/signup` 등 공개 API는 공개 정책을 따른다.
