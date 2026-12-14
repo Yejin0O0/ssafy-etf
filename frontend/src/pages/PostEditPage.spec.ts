@@ -227,6 +227,25 @@ describe('PostEditPage 입력 검사 (작성과 같은 규칙)', () => {
 })
 
 describe('PostEditPage 태그', () => {
+  it('저장 응답을 기다리며 바꾼 태그에는 이전 태그의 오류를 표시하지 않는다', async () => {
+    let reject!: (error: ApiError) => void
+    const pending = new Promise<never>((_, fail) => (reject = fail))
+    vi.spyOn(http, 'patch').mockReturnValue(pending)
+    await render()
+    await pickTag(0)
+    await submit()
+    await pickTag(1)
+    reject(
+      new ApiError(400, 'INVALID_INPUT', [
+        { field: 'etfTicker', code: 'ETF_NOT_SELECTABLE', reason: '고를 수 없음' },
+      ]),
+    )
+    await flushPromises()
+    expect(wrapper.get('[data-etf-tag]').text()).toContain('테스트ETF 2호')
+    expect(wrapper.text()).not.toContain(TAG_NOT_SELECTABLE)
+    expect(wrapper.text()).toContain(FAILED)
+  })
+
   it('상장폐지된 기존 태그는 그대로 두고 저장할 수 있다', async () => {
     const patch = vi.spyOn(http, 'patch').mockResolvedValue({ data: post() })
     await render()
@@ -283,6 +302,25 @@ describe('PostEditPage 태그', () => {
 })
 
 describe('PostEditPage 저장', () => {
+  it('저장 전에 시작한 상세 조회가 늦게 끝나도 저장한 내용을 유지한다', async () => {
+    const saved = post({ title: '저장한 제목' })
+    vi.spyOn(http, 'patch').mockResolvedValue({ data: saved })
+    await render()
+    const queryKey = ['community', 'detail', 7]
+    let finishRead!: (result: ReturnType<typeof post>) => void
+    const oldRead = new Promise<ReturnType<typeof post>>((resolve) => (finishRead = resolve))
+    const fetching = queries.fetchQuery({ queryKey, queryFn: () => oldRead }).catch(() => undefined)
+
+    await fill('저장한 제목', '원래 본문')
+    await submit()
+    expect(queries.getQueryData(queryKey)).toMatchObject({ title: saved.title })
+    finishRead(current)
+    await fetching
+    await flushPromises()
+
+    expect(queries.getQueryData(queryKey)).toMatchObject({ title: saved.title })
+  })
+
   it.each(['성공', '실패'])(
     '다른 글로 이동한 뒤 이전 저장의 %s 응답이 도착해도 현재 폼을 유지한다',
     async (result) => {

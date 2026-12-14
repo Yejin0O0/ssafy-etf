@@ -85,10 +85,11 @@ const isTagRejected = (e: unknown) =>
 
 function submit(body: { title: string; content: string; etfTicker?: string | null }) {
   if (!active || !isFilled.value || update.isPending.value) return
+  const submittedTicker = body.etfTicker ?? null
   submitError.value = undefined
   tagError.value = undefined
   update.mutate(
-    { postId, body: { ...body, etfTicker: body.etfTicker ?? null } },
+    { postId, body: { ...body, etfTicker: submittedTicker } },
     {
       // 뒤로 가기로 수정 화면에 돌아오지 않게 수정 자리를 상세로 바꾼다
       onSuccess: (saved) => {
@@ -100,7 +101,8 @@ function submit(body: { title: string; content: string; etfTicker?: string | nul
         if (isPostNotFound(e)) leaveForNotFound(e)
         // 본인 글이 아니게 됐으면(다른 계정, 탈퇴) 다시 눌러도 안 되니 들어올 때처럼 글 화면으로 보낸다
         else if (isForbidden(e)) router.replace(`/community/${postId}`)
-        else if (isTagRejected(e)) tagError.value = TAG_NOT_SELECTABLE
+        else if (isTagRejected(e) && submittedTicker === (tag.value?.ticker ?? null))
+          tagError.value = TAG_NOT_SELECTABLE
         else submitError.value = FAILED
       },
     },
