@@ -1,0 +1,30 @@
+package com.ssafy.etf.etf;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+
+/**
+ * ETF 상세 조회의 DB 행. 공개 테이블({@code etf}, {@code etf_current_price})만 읽는다.
+ * <p>
+ * MyBatis가 칼럼 순서대로 생성자에 넣으므로 SQL의 SELECT 순서와 같게 둔다.
+ *
+ * @param themes 테마 이름 JSON 배열 원문. 걸리지 않으면 {@code []}
+ * @param changeRate 등락률(퍼센트)
+ * @param priceBaseDate 그 ETF의 가격 기준일
+ * @param stale 종가 미갱신
+ * @param return1m 기간 수익률(퍼센트). 2y까지 같다
+ * @param etfroAsOf ETFro 기준일
+ * @param etfroLastSuccessDate ETFro 마지막 성공 수집일
+ */
+record EtfDetailRow(String ticker, String name, String issuer, String indexNameKrx, String indexNameEtfro,
+	String assetClass, String region, String themes, Boolean currencyHedged, LocalDate listedDate,
+	String listingStatus, LocalDate delistedOn, Long closePrice, BigDecimal changeRate, Long netAssets,
+	LocalDate priceBaseDate, Boolean stale, BigDecimal return1m, BigDecimal return3m, BigDecimal return1y,
+	BigDecimal return2y, LocalDate etfroAsOf, LocalDate etfroLastSuccessDate) {
+
+	static final String DELISTED = "DELISTED";
+
+	boolean delisted() {
+		return DELISTED.equals(listingStatus);
+	}
+}
