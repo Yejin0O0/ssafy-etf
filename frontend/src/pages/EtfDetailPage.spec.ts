@@ -144,6 +144,12 @@ function mountWith(
         AppLayout: { template: '<slot />' },
         BaseErrorState: { template: '<div data-testid="error-state">오류</div>', emits: ['retry'] },
         BaseSkeleton: { template: '<div />' },
+        // 평가 영역은 로그인·조회 상태가 필요해 EtfRatingSection.spec이 따로 본다. 여기서는 붙는 자리와 받는 값만 본다
+        EtfRatingSection: {
+          props: ['ticker', 'isDelisted'],
+          template:
+            '<section data-testid="rating-section" :data-ticker="ticker" :data-delisted="String(isDelisted)" />',
+        },
         teleport: true,
       },
     },
@@ -201,6 +207,25 @@ describe('EtfDetailPage', () => {
     expect(info.find('[data-cell="listedDate"] dd').text()).toBe('2020.01.02')
     const html = wrapper.html()
     expect(html.indexOf('data-area="returns"')).toBeLessThan(html.indexOf('data-area="info"'))
+  })
+
+  it('평가 영역은 기본 정보 앞에 붙고 종목코드와 상장폐지 여부를 넘겨 받는다 (MVP-D08·D09)', () => {
+    const wrapper = mountWith(baseEtf)
+    const rating = wrapper.get('[data-testid="rating-section"]')
+    expect(rating.attributes('data-ticker')).toBe('000000')
+    expect(rating.attributes('data-delisted')).toBe('false')
+    const html = wrapper.html()
+    expect(html.indexOf('data-testid="rating-section"')).toBeLessThan(
+      html.indexOf('data-area="info"'),
+    )
+
+    const delisted = mountWith({
+      ...baseEtf,
+      listingStatus: 'DELISTED',
+      delistedOn: '2026-11-30',
+      returns: delistedReturns,
+    })
+    expect(delisted.get('[data-testid="rating-section"]').attributes('data-delisted')).toBe('true')
   })
 
   it('기간 수익률 4개를 분배금 재투자 기준으로 보여주고 1년을 강조한다 (MVP-D02)', () => {
