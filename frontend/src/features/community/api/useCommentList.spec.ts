@@ -70,4 +70,25 @@ describe('useCommentList', () => {
       expect(queryClient.getQueryData(communityKeys.confirmedComments(42))).toEqual([{ id: 9 }]),
     )
   })
+
+  it('취소된 조회의 응답이 늦게 와도 확인 캐시를 바꾸지 않는다', async () => {
+    let finish!: (value: { items: never[] }) => void
+    vi.mocked(fetchComments).mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+    )
+    const queryClient = mountHook(42, [{ id: 7 }, { id: 8 }])
+    await vi.waitFor(() => expect(fetchComments).toHaveBeenCalled())
+
+    // 댓글 삭제 등이 진행 중인 조회를 멈췄다
+    await queryClient.cancelQueries({ queryKey: communityKeys.comments(42), exact: true })
+    finish({ items: [] })
+    await flushPromises()
+
+    expect(queryClient.getQueryData(communityKeys.confirmedComments(42))).toEqual([
+      { id: 7 },
+      { id: 8 },
+    ])
+  })
 })
