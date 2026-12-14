@@ -5,6 +5,10 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.ssafy.etf.global.exception.BusinessException;
+import com.ssafy.etf.global.exception.CommonErrorCode;
 
 @Service
 public class CommentService {
@@ -27,6 +31,25 @@ public class CommentService {
 		return new CommentListResponse(commentMapper.findComments(postId).stream()
 			.map(row -> toItem(row, memberId))
 			.toList());
+	}
+
+	/**
+	 * 작성자 본인의 댓글을 소프트 삭제한다 (MVP-C09). 역할과 관계없이 본인인지만 본다.
+	 *
+	 * @throws PostNotFoundException 글이 없거나 삭제됨 (MVP-C05~C09 공통)
+	 * @throws CommentNotFoundException 그 글에 삭제되지 않은 해당 댓글이 없음
+	 * @throws BusinessException 작성자가 아니거나 작성자가 탈퇴한 댓글이면 {@code FORBIDDEN}
+	 */
+	@Transactional
+	public void deleteComment(long postId, long commentId, long memberId) {
+		postMapper.lockPostForCommentWrite(postId).orElseThrow(() -> new PostNotFoundException(postId));
+		CommentAuthorRow comment = commentMapper.lockCommentForDelete(postId, commentId)
+			.orElseThrow(() -> new CommentNotFoundException(postId, commentId));
+		if (comment.getMemberId() == null || comment.getMemberId() != memberId) {
+			throw new BusinessException(CommonErrorCode.FORBIDDEN,
+				"작성자만 댓글을 삭제할 수 있습니다. commentId=" + commentId);
+		}
+		commentMapper.softDeleteComment(commentId);
 	}
 
 	private CommentItem toItem(CommentRow row, Long memberId) {

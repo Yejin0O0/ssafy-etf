@@ -1,16 +1,20 @@
 package com.ssafy.etf.community;
 
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ssafy.etf.auth.AuthenticatedMember;
+import com.ssafy.etf.global.config.OpenApiConfig;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 @Tag(name = "community")
@@ -37,5 +41,24 @@ public class CommentController {
 		AuthenticatedMember member) {
 		Long memberId = member != null ? member.memberId() : null;
 		return commentService.getComments(postId, memberId);
+	}
+
+	@Operation(summary = "댓글 삭제", description = "작성자 본인만 소프트 삭제한다. 역할과 관계없고, 작성자가 탈퇴한 댓글은 누구도 지울 수 없다(MVP-C09)")
+	@ApiResponse(responseCode = "204", description = "삭제 성공")
+	@ApiResponse(responseCode = "401", description = "UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID")
+	@ApiResponse(responseCode = "403", description = "FORBIDDEN(작성자가 아니거나 작성자가 탈퇴함)")
+	@ApiResponse(responseCode = "404", description = "POST_NOT_FOUND(글이 없거나 삭제됨), COMMENT_NOT_FOUND(그 글에 댓글이 없거나 이미 삭제됨)")
+	@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
+	@DeleteMapping("/posts/{postId}/comments/{commentId}")
+	public ResponseEntity<Void> deleteComment(
+		@PathVariable
+		long postId,
+		@PathVariable
+		long commentId,
+		@Parameter(hidden = true)
+		@AuthenticationPrincipal
+		AuthenticatedMember member) {
+		commentService.deleteComment(postId, commentId, member.memberId());
+		return ResponseEntity.noContent().build();
 	}
 }

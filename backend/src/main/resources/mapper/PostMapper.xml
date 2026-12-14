@@ -135,4 +135,13 @@
         UPDATE post SET deleted_at = UTC_TIMESTAMP(6) WHERE id = #{postId}
     </update>
 
+    <!-- 댓글 작성·수정·삭제는 글 행을 FOR SHARE로 읽는다. 글 삭제(FOR UPDATE)가 먼저 잡았으면 끝나길 기다려 삭제된 상태를 본다 (ERD 6절) -->
+    <select id="lockPostForCommentWrite" resultType="long">
+        SELECT id
+        FROM post
+        WHERE id = #{postId}
+          AND deleted_at IS NULL
+        FOR SHARE
+    </select>
+
 </mapper>

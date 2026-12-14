@@ -85,4 +85,14 @@ public interface PostMapper {
 	void softDeletePost(
 		@Param("postId")
 		long postId);
+
+	/**
+	 * 댓글 작성·수정·삭제 전에 글 행을 FOR SHARE로 읽는다. 글 삭제의 FOR UPDATE가 끝나길 기다렸다가 삭제된 상태를 본다 (ERD 6절,
+	 * MVP-C05~C09 공통). 트랜잭션 안에서 불러야 잠금이 유지된다
+	 *
+	 * @return 삭제되지 않은 글이면 글 ID
+	 */
+	Optional<Long> lockPostForCommentWrite(
+		@Param("postId")
+		long postId);
 }
