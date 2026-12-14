@@ -22,7 +22,8 @@ import org.springframework.stereotype.Service;
  * 다음 날은 감지하지 않는다(세지도 초기화하지도 않는다, PR #227 리뷰).
  * <ul>
  *   <li>직전 거래일 비교 건수가 없어 90% 검사를 하지 못한 날: 목록이 충분한지 확인하지 못했다.</li>
- *   <li>더 늦은 기준일의 {@code KRX_DAILY}가 이미 성공한 날: 지난 목록으로 최신 판정을 되돌리지 않는다. 같은 기준일 재실행은 감지한다.</li>
+ *   <li>더 늦은 기준일의 {@code KRX_DAILY}를 이미 실행한 날(성공 여부 무관): 지난 목록으로 최신 판정을 되돌리지 않는다. 그 늦은 날의 재실행이
+ *   실패해 {@code SUCCESS}가 빠져도 그날 커밋한 감지 결과는 남아 있기 때문이다. 같은 기준일 재실행은 감지한다.</li>
  * </ul>
  * {@code KRX_DAILY} 기준일 트랜잭션 안에서만 부른다({@link KrxDailyPriceWriter#saveDaily}). 결과는 준비 테이블에만 쓰고 공개는
  * etf-data/08이 한다(ADR 0030). 기본 데이터는 지우지 않는다.
@@ -46,9 +47,9 @@ public class DelistingDetector {
 		if (!countChecked) {
 			return Detected.skipped(SkipReason.COUNT_UNCHECKED);
 		}
-		LocalDate latest = mapper.findLatestDailySuccessDate();
+		LocalDate latest = mapper.findLatestDailyBaseDate();
 		if (latest != null && latest.isAfter(baseDate)) {
-			return Detected.skipped(SkipReason.LATER_BASE_DATE_SUCCEEDED);
+			return Detected.skipped(SkipReason.LATER_BASE_DATE_RUN);
 		}
 		List<String> graceStarted = new ArrayList<>();
 		List<String> graceCleared = new ArrayList<>();
@@ -100,7 +101,7 @@ public class DelistingDetector {
 	public enum SkipReason {
 		/** 직전 거래일 비교 건수가 없어 90% 검사를 하지 못했다 */
 		COUNT_UNCHECKED,
-		/** 더 늦은 기준일의 KRX_DAILY가 이미 성공했다 */
-		LATER_BASE_DATE_SUCCEEDED
+		/** 더 늦은 기준일의 KRX_DAILY를 이미 실행했다 */
+		LATER_BASE_DATE_RUN
 	}
 }

@@ -15,8 +15,8 @@ public interface DelistingDetectionMapper {
 
 	List<EtfListingState> findStagingListingStates();
 
-	/** 가장 늦은 {@code KRX_DAILY} {@code SUCCESS} 기준일. 지금 실행 중인 시도는 {@code RUNNING}이라 들어가지 않는다 */
-	LocalDate findLatestDailySuccessDate();
+	/** 이력이 있는 가장 늦은 {@code KRX_DAILY} 기준일(상태 무관). 지금 실행 중인 시도의 기준일도 들어간다 */
+	LocalDate findLatestDailyBaseDate();
 
 	/** 처음 빠진 종목의 유예를 시작한다 */
 	void startGrace(

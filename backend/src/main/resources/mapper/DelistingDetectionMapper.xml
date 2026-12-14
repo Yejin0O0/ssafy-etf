@@ -15,8 +15,9 @@
 		SELECT ticker, listing_status, missing_since FROM etf_staging
 	</select>
 
-	<select id="findLatestDailySuccessDate" resultType="java.time.LocalDate">
-		SELECT MAX(base_date) FROM batch_run_log WHERE job_name = 'KRX_DAILY' AND status = 'SUCCESS'
+	<!-- 상태를 보지 않는다. 가장 늦은 날의 재실행이 실패해 SUCCESS가 빠져도 그날 커밋한 감지 결과는 남아 있다(PR #227 리뷰) -->
+	<select id="findLatestDailyBaseDate" resultType="java.time.LocalDate">
+		SELECT MAX(base_date) FROM batch_run_log WHERE job_name = 'KRX_DAILY'
 	</select>
 
 	<update id="startGrace">

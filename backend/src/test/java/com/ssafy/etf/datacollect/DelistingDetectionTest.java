@@ -190,6 +190,21 @@ class DelistingDetectionTest {
 	}
 
 	@Test
+	@DisplayName("가장 늦은 기준일의 재실행이 실패해 SUCCESS가 아니어도, 그보다 이른 기준일을 다시 실행하면 감지하지 않는다")
+	void earlierRerunAfterLatestRerunFailedKeepsLatestState() {
+		daily(DAY1, all());
+		daily(DAY2, without(TARGET));
+		daily(DAY3, without(TARGET));
+		when(client.fetch(DAY3)).thenReturn(List.of());
+		assertThat(collect(DAY3, BatchJob.KRX_DAILY)).isEqualTo(BatchStatus.FAILED);
+
+		daily(DAY2, all());
+
+		assertThat(state(TARGET)).containsEntry("listing_status", "DELISTED")
+			.containsEntry("delisted_detected_on", date(DAY2));
+	}
+
+	@Test
 	@DisplayName("검증에서 제외했지만 종목코드를 알 수 있는 종목은 그날 목록에 있는 것으로 본다")
 	void validationExcludedTickerCountsAsPresent() {
 		daily(DAY1, all());
