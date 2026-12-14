@@ -28,11 +28,12 @@ public final class EtfroProductParser {
 	private static final List<DateTimeFormatter> DATE_FORMATS = List.of(DateTimeFormatter.BASIC_ISO_DATE,
 		DateTimeFormatter.ISO_LOCAL_DATE);
 
-	/** 칼럼 길이·자릿수(V5 {@code etf}). 넘는 값은 형식 오류로 보고 {@code null}로 읽는다 */
+	/** 칼럼 길이·자릿수(V5·V16 {@code etf}). 넘는 값은 형식 오류로 보고 {@code null}로 읽는다 */
 	private static final int ISIN_LENGTH = 12;
 	private static final int ISSUER_LENGTH = 100;
 	private static final int NAME_LENGTH = 200;
 	private static final int THEME_CODE_LENGTH = 10;
+	private static final int DISCLOSURE_POLICY_LENGTH = 50;
 	private static final int YIELD_MULTIPLE_PRECISION = 5;
 	private static final int YIELD_MULTIPLE_SCALE = 2;
 	private static final int RATE_PRECISION = 10;
@@ -119,6 +120,8 @@ public final class EtfroProductParser {
 	public static EtfroProduct parse(JsonNode response) {
 		JsonNode classification = response.path("classification");
 		JsonNode returns = response.path("returns_pct");
+		JsonNode holdings = response.path("holdings");
+		JsonNode distributions = response.path("distributions");
 		return new EtfroProduct(
 			text(response.path("isin"), ISIN_LENGTH),
 			text(response.path("provider"), ISSUER_LENGTH),
@@ -133,7 +136,29 @@ public final class EtfroProductParser {
 			roundedDecimal(returns.path("3M"), RATE_PRECISION, RATE_SCALE),
 			roundedDecimal(returns.path("1Y"), RATE_PRECISION, RATE_SCALE),
 			roundedDecimal(returns.path("2Y"), RATE_PRECISION, RATE_SCALE),
-			integer(response.path("distributions").path("ttm_pay_count")));
+			integer(distributions.path("ttm_pay_count")),
+			holdingsCount(holdings.path("count")),
+			disclosurePolicy(holdings.path("disclosure").path("policy")),
+			roundedDecimal(distributions.path("ttm_distribute_rt_pct"), RATE_PRECISION, RATE_SCALE));
+	}
+
+	/** 전체 구성종목 수. 음수는 종목 수가 될 수 없어 형식 오류로 보고 {@code null}이다 */
+	private static Integer holdingsCount(JsonNode node) {
+		Integer count = integer(node);
+		return count == null || count < 0 ? null : count;
+	}
+
+	/**
+	 * 구성 공개 범위. 칼럼 길이를 넘는 값은 {@code null}이고 경고 로그를 남긴다. 종목 수까지 없으면 일부 공개 안내가 사라지므로 알아챌 수 있게 한다(값은 남기지
+	 * 않는다).
+	 */
+	private static String disclosurePolicy(JsonNode node) {
+		String value = rawText(node);
+		if (value != null && value.length() > DISCLOSURE_POLICY_LENGTH) {
+			log.warn("구성 공개 범위가 {}자를 넘어 미확인으로 둔다", DISCLOSURE_POLICY_LENGTH);
+			return null;
+		}
+		return value;
 	}
 
 	/**

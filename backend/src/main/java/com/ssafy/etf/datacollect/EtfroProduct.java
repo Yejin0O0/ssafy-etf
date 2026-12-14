@@ -20,8 +20,12 @@ import java.time.LocalDate;
  * @param return1y 1년 수익률(퍼센트, {@code returns_pct.1Y})
  * @param return2y 2년 수익률(퍼센트, {@code returns_pct.2Y})
  * @param ttmPayCount 최근 12개월 지급 횟수({@code distributions.ttm_pay_count})
+ * @param holdingsCount 운용사가 밝힌 전체 구성종목 수({@code holdings.count})
+ * @param holdingsDisclosurePolicy 구성 공개 범위 원본 문자열({@code holdings.disclosure.policy})
+ * @param distributionRate 최근 12개월 분배율(퍼센트, {@code distributions.ttm_distribute_rt_pct})
  */
 public record EtfroProduct(String isin, String issuer, LocalDate listedDate, String indexName, LocalDate asOf,
 	String assetPath, String marketPath, String themeCode, BigDecimal yieldMultiple, BigDecimal return1m,
-	BigDecimal return3m, BigDecimal return1y, BigDecimal return2y, Integer ttmPayCount) {
+	BigDecimal return3m, BigDecimal return1y, BigDecimal return2y, Integer ttmPayCount, Integer holdingsCount,
+	String holdingsDisclosurePolicy, BigDecimal distributionRate) {
 }

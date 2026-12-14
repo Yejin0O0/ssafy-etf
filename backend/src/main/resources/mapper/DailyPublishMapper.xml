@@ -21,15 +21,16 @@
 		INSERT INTO etf
 			(ticker, name, isin, issuer, listed_date, index_name_krx, index_name_etfro, asset_class, region, themes,
 			is_market_representative, is_short_term_cash, currency_hedged, yield_multiple, asset_path, market_path,
-			theme_code, distribution_frequency, return_1m, return_3m, return_1y, return_2y, etfro_as_of,
-			etfro_last_success_date, holdings_as_of, listing_status, missing_since, delisted_detected_on, delisted_on,
-			created_at, updated_at)
+			theme_code, distribution_frequency, distribution_rate, return_1m, return_3m, return_1y, return_2y,
+			etfro_as_of, etfro_last_success_date, holdings_as_of, holdings_count, holdings_disclosure_policy,
+			listing_status, missing_since, delisted_detected_on, delisted_on, created_at, updated_at)
 		SELECT * FROM (
 			SELECT ticker, name, isin, issuer, listed_date, index_name_krx, index_name_etfro, asset_class, region,
 				themes, is_market_representative, is_short_term_cash, currency_hedged, yield_multiple, asset_path,
-				market_path, theme_code, distribution_frequency, return_1m, return_3m, return_1y, return_2y,
-				etfro_as_of, etfro_last_success_date, holdings_as_of, listing_status, missing_since,
-				delisted_detected_on, delisted_on, created_at, updated_at
+				market_path, theme_code, distribution_frequency, distribution_rate, return_1m, return_3m, return_1y,
+				return_2y, etfro_as_of, etfro_last_success_date, holdings_as_of, holdings_count,
+				holdings_disclosure_policy, listing_status, missing_since, delisted_detected_on, delisted_on,
+				created_at, updated_at
 			FROM etf_staging
 		) AS s
 		ON DUPLICATE KEY UPDATE
@@ -50,6 +51,7 @@
 			market_path = s.market_path,
 			theme_code = s.theme_code,
 			distribution_frequency = s.distribution_frequency,
+			distribution_rate = s.distribution_rate,
 			return_1m = s.return_1m,
 			return_3m = s.return_3m,
 			return_1y = s.return_1y,
@@ -57,6 +59,8 @@
 			etfro_as_of = s.etfro_as_of,
 			etfro_last_success_date = s.etfro_last_success_date,
 			holdings_as_of = s.holdings_as_of,
+			holdings_count = s.holdings_count,
+			holdings_disclosure_policy = s.holdings_disclosure_policy,
 			listing_status = s.listing_status,
 			missing_since = s.missing_since,
 			delisted_detected_on = s.delisted_detected_on,
