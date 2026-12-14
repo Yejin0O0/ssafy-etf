@@ -177,6 +177,26 @@ class DailyPublishServiceTest {
 	}
 
 	@Test
+	@DisplayName("구성 공개 범위(전체 구성종목 수·공개 범위)와 분배율도 공개 테이블로 옮겨진다 (Issue #250)")
+	void publishesDisclosureAndDistributionRate() {
+		publishedKeptEtf(PREVIOUS);
+		jdbc.update("UPDATE etf SET holdings_count = 10, holdings_disclosure_policy = 'all', distribution_rate = 2.5"
+			+ " WHERE ticker = ?", KEPT);
+		stagedKeptEtf("새 이름");
+		jdbc.update("UPDATE etf_staging SET holdings_count = 30, holdings_disclosure_policy = 'top10',"
+			+ " distribution_rate = NULL WHERE ticker = ?", KEPT);
+		allSucceeded(TARGET);
+
+		assertThat(publish()).isEqualTo(DailyPublishService.Outcome.PUBLISHED);
+
+		assertThat(jdbc.queryForMap(
+			"SELECT holdings_count, holdings_disclosure_policy, distribution_rate FROM etf WHERE ticker = ?", KEPT))
+			.containsEntry("holdings_count", 30)
+			.containsEntry("holdings_disclosure_policy", "top10")
+			.containsEntry("distribution_rate", null);
+	}
+
+	@Test
 	@DisplayName("구성종목은 종목마다 준비 테이블 행으로 통째로 바뀌고 줄어든 순위는 지워진다")
 	void replacesHoldingsPerTicker() {
 		publishedKeptEtf(PREVIOUS);
@@ -208,15 +228,16 @@ class DailyPublishServiceTest {
 	}
 
 	@Test
-	@DisplayName("ETFro 수집에 실패한 종목은 준비 테이블에 남은 마지막 성공 값(보수·구성 기준일·구성종목)이 함께 공개된다")
+	@DisplayName("ETFro 수집에 실패한 종목은 준비 테이블에 남은 마지막 성공 값(보수·구성 기준일·구성 공개 범위·분배율·구성종목)이 함께 공개된다")
 	void publishesLastSuccessfulEtfroValuesForFailedTicker() {
 		LocalDate lastSuccess = LocalDate.of(2097, 3, 3);
 		publishedKeptEtf(OLDER);
 		publishedFee(KEPT, "0.500000", null, LocalDate.of(2097, 2, 1));
 		publishedHolding(KEPT, 1, "더 옛 구성종목");
 		stagedKeptEtf("이전 이름");
-		jdbc.update("UPDATE etf_staging SET holdings_as_of = ?, etfro_last_success_date = ? WHERE ticker = ?",
-			lastSuccess, lastSuccess, KEPT);
+		jdbc.update("UPDATE etf_staging SET holdings_as_of = ?, etfro_last_success_date = ?, holdings_count = 30,"
+			+ " holdings_disclosure_policy = 'all', distribution_rate = 0 WHERE ticker = ?", lastSuccess, lastSuccess,
+			KEPT);
 		stagedFee(KEPT, "0.400000", null, lastSuccess);
 		stagedHolding(KEPT, 1, "마지막 성공 구성종목");
 		allSucceeded(TARGET);
@@ -233,6 +254,10 @@ class DailyPublishServiceTest {
 			KEPT))
 			.containsEntry("holdings_as_of", Date.valueOf(lastSuccess))
 			.containsEntry("etfro_last_success_date", Date.valueOf(lastSuccess));
+		Map<String, Object> disclosure = jdbc.queryForMap(
+			"SELECT holdings_count, holdings_disclosure_policy, distribution_rate FROM etf WHERE ticker = ?", KEPT);
+		assertThat(disclosure).containsEntry("holdings_count", 30).containsEntry("holdings_disclosure_policy", "all");
+		assertThat((BigDecimal)disclosure.get("distribution_rate")).isEqualByComparingTo("0");
 		assertThat(holdingNames(KEPT)).containsExactly("마지막 성공 구성종목");
 	}
 

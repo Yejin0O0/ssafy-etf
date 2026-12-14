@@ -2,17 +2,21 @@ package com.ssafy.etf.etf;
 
 import static org.assertj.core.api.Assertions.*;
 
+import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.List;
 
 import javax.sql.DataSource;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -145,6 +149,152 @@ class EtfDetailFlowTest {
 		assertThat(service.get("D3100A").ticker()).isEqualTo("D3100A");
 		assertThatThrownBy(() -> service.get("D3100a")).isInstanceOfSatisfying(BusinessException.class,
 			e -> assertThat(e.getErrorCode()).isEqualTo(EtfErrorCode.ETF_NOT_FOUND));
+	}
+
+	@Test
+	@DisplayName("etf_holding 12행이면 순위순으로 12행 모두 주고, 각 행에 순위·이름·비중(소수)·현금·파생 여부를 담는다")
+	void holdingsAreAllTwelveRowsInRankOrder() {
+		etf("D31003");
+		jdbc.update("UPDATE etf SET holdings_as_of = '2026-12-04' WHERE ticker = 'D31003'");
+		// 순위 역순으로 넣어도 순위순으로 읽는다. 3위는 현금 행이다
+		for (int rank = 12; rank >= 1; rank--) {
+			holding("D31003", rank, "한글" + rank, "Name" + rank, new BigDecimal(rank == 1 ? "12.5" : "1"), rank == 3);
+		}
+
+		EtfDetailHoldings holdings = service.get("D31003").holdings();
+
+		assertThat(holdings.baseDate()).isEqualTo(LocalDate.parse("2026-12-04"));
+		assertThat(holdings.items()).hasSize(12);
+		assertThat(holdings.items()).extracting(EtfDetailHolding::rank)
+			.containsExactly(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
+		assertThat(holdings.items().get(0).name()).isEqualTo("한글1");
+		assertThat(holdings.items().get(0).weight()).isEqualByComparingTo("0.125");
+		assertThat(holdings.items().get(0).cashOrDerivative()).isFalse();
+		assertThat(holdings.items().get(2).cashOrDerivative()).isTrue();
+		assertThat(holdings.items().get(11).weight()).isEqualByComparingTo("0.01");
+	}
+
+	@Test
+	@DisplayName("구성종목 이름은 name_ko를 먼저 쓰고, 없으면 name, 둘 다 없으면 null이다")
+	void holdingNamePrefersKoreanName() {
+		etf("D31004");
+		holding("D31004", 1, "한글이름", "EnglishName", new BigDecimal("1"), false);
+		holding("D31004", 2, null, "EnglishName", new BigDecimal("1"), false);
+		holding("D31004", 3, null, null, new BigDecimal("1"), false);
+
+		List<EtfDetailHolding> items = service.get("D31004").holdings().items();
+
+		assertThat(items).extracting(EtfDetailHolding::name).containsExactly("한글이름", "EnglishName", null);
+	}
+
+	@Test
+	@DisplayName("구성종목의 비중이 없으면 null이고, 0은 0으로 구분한다")
+	void holdingWeightIsNullWhenMissing() {
+		etf("D31005");
+		holding("D31005", 1, "한글1", null, null, true);
+		holding("D31005", 2, "한글2", null, BigDecimal.ZERO, false);
+
+		List<EtfDetailHolding> items = service.get("D31005").holdings().items();
+
+		assertThat(items.get(0).weight()).isNull();
+		assertThat(items.get(1).weight()).isEqualByComparingTo("0");
+	}
+
+	@Test
+	@DisplayName("다른 ETF의 구성종목은 섞이지 않고, 구성종목 행이 없으면 빈 목록이다")
+	void holdingsBelongToTheEtfOnly() {
+		etf("D31006");
+		etf("D31007");
+		holding("D31007", 1, "한글1", null, new BigDecimal("1"), false);
+
+		assertThat(service.get("D31006").holdings().items()).isEmpty();
+		assertThat(service.get("D31007").holdings().items()).hasSize(1);
+	}
+
+	@Test
+	@DisplayName("상장폐지 ETF는 구성종목 행이 있어도 빈 목록이다")
+	void delistedEtfHasNoHoldings() {
+		etf("D31008");
+		jdbc.update("UPDATE etf SET listing_status = 'DELISTED' WHERE ticker = 'D31008'");
+		holding("D31008", 1, "한글1", null, new BigDecimal("1"), false);
+
+		assertThat(service.get("D31008").holdings().items()).isEmpty();
+	}
+
+	private void holding(String ticker, int rank, String nameKo, String name, BigDecimal weight, boolean cash) {
+		jdbc.update("INSERT INTO etf_holding (ticker, holding_rank, name, name_ko, weight, is_cash_or_derivative) "
+			+ "VALUES (?, ?, ?, ?, ?, ?)", ticker, rank, name, nameKo, weight, cash);
+	}
+
+	@Test
+	@DisplayName("지급 내역이 15건이면 지급기준일 최신순 12건을 지급기준일·실지급일·주당 분배금으로 읽는다 (MVP-D06)")
+	void readsLatestTwelveDistributions() {
+		etf("D32001");
+		for (int month = 1; month <= 12; month++) {
+			distribution("D32001", LocalDate.of(2025, month, 20), LocalDate.of(2025, month, 25), month * 10 + 0.5);
+		}
+		distribution("D32001", LocalDate.parse("2026-01-28"), null, 5);
+		distribution("D32001", LocalDate.parse("2026-02-28"), LocalDate.parse("2026-03-03"), 6);
+		distribution("D32001", LocalDate.parse("2026-03-28"), LocalDate.parse("2026-03-31"), 7);
+
+		List<EtfDistributionPayment> payments = service.get("D32001").distributions().payments();
+
+		assertThat(payments).hasSize(12);
+		assertThat(payments).extracting(EtfDistributionPayment::recordDate).isSortedAccordingTo(
+			java.util.Comparator.reverseOrder());
+		assertThat(payments.get(0).recordDate()).isEqualTo(LocalDate.parse("2026-03-28"));
+		assertThat(payments.get(0).payDate()).isEqualTo(LocalDate.parse("2026-03-31"));
+		assertThat(payments.get(0).amountPerShare()).isEqualByComparingTo("7");
+		assertThat(payments.get(1).payDate()).isEqualTo(LocalDate.parse("2026-03-03"));
+		assertThat(payments.get(2).payDate()).isNull();
+		assertThat(payments.get(3).amountPerShare()).isEqualByComparingTo("120.5");
+		assertThat(payments.get(11).recordDate()).isEqualTo(LocalDate.parse("2025-04-20"));
+	}
+
+	@Test
+	@DisplayName("지급 내역 행이 없으면 빈 목록이다 (MVP-D06)")
+	void noDistributionRowsIsEmptyList() {
+		etf("D32002");
+
+		assertThat(service.get("D32002").distributions().payments()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("상장폐지 ETF는 DB에 지급 내역이 남아 있어도 빈 목록이다 (MVP-D01)")
+	void delistedEtfHasNoDistributions() {
+		etf("D32003");
+		jdbc.update("UPDATE etf SET listing_status = 'DELISTED', distribution_frequency = 'MONTHLY', "
+			+ "etfro_as_of = '2026-11-30' WHERE ticker = 'D32003'");
+		distribution("D32003", LocalDate.parse("2026-11-28"), LocalDate.parse("2026-11-30"), 10);
+
+		EtfDetailDistributions distributions = service.get("D32003").distributions();
+
+		assertThat(distributions.payments()).isEmpty();
+		assertThat(distributions.frequency()).isNull();
+		assertThat(distributions.baseDate()).isNull();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"MONTHLY", "QUARTERLY", "SEMI_ANNUAL", "ANNUAL", "NONE", "UNDETERMINED"})
+	@DisplayName("지급 주기는 etf.distribution_frequency 코드를 그대로 담는다 (MVP-D06)")
+	void frequencyIsStoredCode(String code) {
+		etf("D32004");
+		jdbc.update("UPDATE etf SET distribution_frequency = ? WHERE ticker = 'D32004'", code);
+
+		assertThat(service.get("D32004").distributions().frequency()).isEqualTo(code);
+	}
+
+	@Test
+	@DisplayName("지급 주기 값이 없으면 null(정보 미확인)이다 (MVP-D06)")
+	void missingFrequencyIsNull() {
+		etf("D32005");
+
+		assertThat(service.get("D32005").distributions().frequency()).isNull();
+	}
+
+	private void distribution(String ticker, LocalDate recordDate, LocalDate payDate, double amount) {
+		jdbc.update("INSERT INTO etf_distribution (ticker, record_date, pay_date, amount_per_share, updated_at) "
+			+ "VALUES (?, ?, ?, ?, ?)", ticker, recordDate, payDate, amount, NOW);
 	}
 
 	private void etf(String ticker) {
