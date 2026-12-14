@@ -73,7 +73,13 @@ public class DailyPublishService {
 			// 예외 메시지에는 DB가 넣은 원본 값(종목코드·종목명·수치)이 있을 수 있어 예외 종류만 남긴다
 			log.error("공개 실패, 마지막 공개본을 유지한다: targetBaseDate={}, cause={}", targetBaseDate,
 				e.getClass().getSimpleName());
-			context.finish(attempt, BatchResult.failed(null, "공개 실패: " + e.getClass().getSimpleName()));
+			try {
+				context.finish(attempt, BatchResult.failed(null, "공개 실패: " + e.getClass().getSimpleName()));
+			} catch (RuntimeException recordFailure) {
+				// FAILED를 남기지 못해도 공개 실패의 원인을 잃지 않는다. 열린 시도는 실행 예외 처리가 FAILED로 남긴다
+				recordFailure.addSuppressed(e);
+				throw recordFailure;
+			}
 			return Outcome.FAILED;
 		}
 	}

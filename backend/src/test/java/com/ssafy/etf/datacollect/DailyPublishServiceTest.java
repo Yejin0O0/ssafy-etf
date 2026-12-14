@@ -403,9 +403,8 @@ class DailyPublishServiceTest {
 			VALUES (?, '이전 이름', 'LISTED', ?, ?)
 			""", KEPT, CREATED, CREATED);
 		jdbc.update("""
-			INSERT INTO publish_state (id, published_base_date, published_at) VALUES (1, ?, ?)
-			ON DUPLICATE KEY UPDATE published_base_date = VALUES(published_base_date),
-				published_at = VALUES(published_at)
+			INSERT INTO publish_state (id, published_base_date, published_at) VALUES (1, ?, ?) AS s
+			ON DUPLICATE KEY UPDATE published_base_date = s.published_base_date, published_at = s.published_at
 			""", publishedBaseDate, CREATED);
 	}
 
