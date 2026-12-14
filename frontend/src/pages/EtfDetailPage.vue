@@ -232,7 +232,11 @@ const closePrice = computed(() =>
       <!-- 비용·분배금·평가 영역 자리 (etf-detail 02·04·06) -->
 
       <!-- 구성종목 (MVP-D03). 상장폐지는 숨긴다 -->
-      <EtfHoldingsSection v-if="!isDelisted" :holdings="etf.holdings" />
+      <EtfHoldingsSection
+        v-if="!isDelisted && etf.holdings"
+        :key="etf.ticker"
+        :holdings="etf.holdings"
+      />
 
       <section data-area="info" aria-labelledby="ds-info" class="grid gap-3">
         <h2 id="ds-info" class="text-18 font-extrabold text-ink">기본 정보</h2>

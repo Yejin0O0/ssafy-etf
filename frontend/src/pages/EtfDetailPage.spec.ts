@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { computed, ref } from 'vue'
+import { computed, ref, type Ref } from 'vue'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 
 import { ApiError } from '@/shared/api'
@@ -82,7 +82,7 @@ const delistedReturns: EtfDetail['returns'] = {
   delayed: false,
 }
 
-function mountWith(etf: EtfDetail | null, { error = null as Error | null } = {}) {
+function mountWith(etf: EtfDetail | Ref<EtfDetail> | null, { error = null as Error | null } = {}) {
   const currentError = ref(error)
   vi.mocked(useEtfDetail).mockReturnValue({
     data: ref(etf ?? undefined),
@@ -273,6 +273,40 @@ describe('EtfDetailPage', () => {
     expect(holdings.text()).toContain('테스트종목A')
     expect(holdings.text()).toContain('공개된 구성종목 2개')
     expect(holdings.find('[data-testid="holdings-base-date"]').text()).toBe('2026.12.04 기준')
+  })
+
+  it('구버전 상세 응답에 구성종목이 없으면 기존 상세 정보는 계속 보여준다', () => {
+    const legacyEtf: Partial<EtfDetail> = { ...baseEtf }
+    delete legacyEtf.holdings
+
+    const wrapper = mountWith(legacyEtf as EtfDetail)
+
+    expect(wrapper.find('[data-area="holdings"]').exists()).toBe(false)
+    expect(wrapper.find('[data-area="info"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="error-state"]').exists()).toBe(false)
+  })
+
+  it('캐시된 다른 ETF로 바로 전환하면 구성종목을 다시 10행만 보여준다', async () => {
+    const holdings = {
+      ...baseEtf.holdings,
+      items: Array.from({ length: 12 }, (_, index) => ({
+        rank: index + 1,
+        name: `구성종목 ${index + 1}`,
+        weight: 0.05,
+        cashOrDerivative: false,
+      })),
+    }
+    const etf = ref({ ...baseEtf, holdings })
+    const wrapper = mountWith(etf)
+
+    await wrapper.get('[data-area="holdings"] button').trigger('click')
+    expect(wrapper.findAll('[data-holding]')).toHaveLength(12)
+
+    etf.value = { ...baseEtf, ticker: '000001', holdings }
+    await flushPromises()
+
+    expect(wrapper.findAll('[data-holding]')).toHaveLength(10)
+    expect(wrapper.get('[data-area="holdings"] button').text()).toBe('전체 보기')
   })
 
   it('상장폐지 ETF는 구성종목 값이 와도 구성종목 영역을 보여주지 않는다 (MVP-D01)', () => {
