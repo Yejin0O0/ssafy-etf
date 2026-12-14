@@ -474,6 +474,27 @@ describe('useEtfRatingSync', () => {
     expect(putArgs()).toEqual(['LIKE'])
   })
 
+  it('요청이 나가 있는 동안 다른 종목에 갔다가 돌아온 뒤 그 요청이 성공하면 돌아온 화면도 서버 상태로 맞춘다', async () => {
+    const put = deferred<EtfRatingResult>()
+    vi.mocked(putEtfRating).mockReturnValueOnce(put.promise)
+    const { sync, tickerRef } = await setup()
+
+    sync.select('LIKE')
+    tickerRef.value = '000001'
+    await flushPromises()
+    tickerRef.value = TICKER // PUT이 끝나기 전에 같은 종목으로 돌아와 평가 없음을 다시 받는다
+    await flushPromises()
+    expect(sync.myRating.value).toBeNull()
+
+    vi.mocked(fetchEtfRating).mockResolvedValue(result('LIKE', { totalCount: 7 }))
+    put.resolve(result('LIKE', { totalCount: 7 }))
+    await flushPromises()
+
+    expect(sync.myRating.value).toBe('LIKE')
+    expect(sync.result.value?.totalCount).toBe(7)
+    expect(putArgs()).toEqual(['LIKE'])
+  })
+
   it('실패 뒤 서버 상태를 다시 읽는 동안 누른 평가는 지워지지 않고, 새 서버 상태와 다르면 보낸다', async () => {
     const refetch = deferred<EtfRatingResult>()
     vi.mocked(putEtfRating).mockRejectedValueOnce(new ApiError(500, 'INTERNAL_ERROR', []))
