@@ -60,6 +60,8 @@ class EtfroProductStoreTest {
 	private EtfroProductStore store;
 	@Autowired
 	private DataSource dataSource;
+	@Autowired
+	private BatchFailedItemMapper failedItemMapper;
 
 	private JdbcTemplate jdbc;
 
@@ -144,9 +146,8 @@ class EtfroProductStoreTest {
 
 		save(TICKER, RESPONSE);
 
-		assertThat(jdbc.queryForList("SELECT CONCAT(ticker, '@', base_date) FROM batch_failed_item "
-			+ "WHERE job_name = 'ETFRO_DAILY' ORDER BY ticker, base_date", String.class))
-			.containsExactly(TICKER + "@" + PREVIOUS_DATE, OTHER_TICKER + "@" + TARGET_DATE);
+		assertThat(failedTickers(TARGET_DATE)).containsExactly(OTHER_TICKER);
+		assertThat(failedTickers(PREVIOUS_DATE)).containsExactly(TICKER);
 	}
 
 	@Test
@@ -249,11 +250,12 @@ class EtfroProductStoreTest {
 	}
 
 	private void insertFailed(String ticker, LocalDate baseDate) {
-		jdbc.update(
-			"INSERT INTO batch_failed_item (job_name, base_date, ticker, error_type, error_message, created_at) "
-				+ "VALUES ('ETFRO_DAILY', ?, ?, 'TRANSIENT_CALL', '가짜 사유', ?)",
-			baseDate, ticker,
+		failedItemMapper.upsert(BatchJob.ETFRO_DAILY, baseDate, ticker, BatchErrorType.TRANSIENT_CALL, "가짜 사유",
 			LocalDateTime.of(2026, 1, 1, 0, 0));
+	}
+
+	private List<String> failedTickers(LocalDate baseDate) {
+		return failedItemMapper.findAll(BatchJob.ETFRO_DAILY, baseDate).stream().map(BatchFailedItem::ticker).toList();
 	}
 
 	private int count(String table, String ticker) {
