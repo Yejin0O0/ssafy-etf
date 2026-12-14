@@ -1,15 +1,20 @@
 package com.ssafy.etf.global.config;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import javax.sql.DataSource;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.flyway.autoconfigure.FlywayConfigurationCustomizer;
 import org.springframework.context.annotation.Bean;
@@ -17,6 +22,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.BadSqlGrammarException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import com.ssafy.etf.datacollect.MarketHolidaySeed;
 import com.ssafy.etf.datacollect.TradingCalendar;
 
 /**
@@ -33,10 +39,18 @@ class FlywayTradingDayPlaceholderConfig {
 	private static final Logger log = LoggerFactory.getLogger(FlywayTradingDayPlaceholderConfig.class);
 
 	@Bean
-	FlywayConfigurationCustomizer tradingDayPlaceholders(Clock clock) {
+	FlywayConfigurationCustomizer tradingDayPlaceholders(Clock clock,
+		@Value("${etf.market-holiday.seed-file}")
+		String seedFileName) {
 		return configuration -> {
+			Path seedFile = Path.of(seedFileName);
+			Set<LocalDate> holidays = new HashSet<>(storedHolidays(configuration.getDataSource()));
+			// CSV를 DB에 넣는 러너는 Flyway 뒤에 실행된다. 첫 실행부터 같은 휴장일을 사용한다.
+			if (Files.isRegularFile(seedFile)) {
+				MarketHolidaySeed.read(seedFile).forEach(holiday -> holidays.add(holiday.date()));
+			}
 			TradingDayPlaceholders tradingDays = TradingDayPlaceholders
-				.at(new TradingCalendar(holidays(configuration.getDataSource())), clock.instant());
+				.at(new TradingCalendar(holidays), clock.instant());
 			Map<String, String> placeholders = new HashMap<>(configuration.getPlaceholders());
 			placeholders.putAll(tradingDays.placeholders());
 			configuration.placeholders(placeholders);
@@ -45,16 +59,20 @@ class FlywayTradingDayPlaceholderConfig {
 	}
 
 	/**
-	 * 마이그레이션 전에 들어 있는 휴장일. DB를 처음 만들 때는 표가 아직 없어 주말만 뺀다. 그때 고른 날은 휴장일을 넣은 달력의 기대 기준일과 같거나 더 최근이다
+	 * 마이그레이션 전에 들어 있는 휴장일. DB를 처음 만들 때는 표가 아직 없다.
 	 * <p>
 	 * SQL을 Mapper XML에 두지 않은 예외다. MyBatis Mapper는 Flyway 마이그레이션이 끝난 뒤에 만들어지므로, 마이그레이션 전에 도는 이 설정에서는 쓸 수 없다
 	 */
-	private static List<LocalDate> holidays(DataSource dataSource) {
+	private static List<LocalDate> storedHolidays(DataSource dataSource) {
 		try {
 			return new JdbcTemplate(dataSource).queryForList("SELECT holiday_date FROM market_holiday",
 				LocalDate.class);
 		} catch (BadSqlGrammarException e) {
-			return List.of();
+			// MySQL에서 테이블이 없을 때만 초기 DB로 취급한다.
+			if ("42S02".equals(e.getSQLException().getSQLState())) {
+				return List.of();
+			}
+			throw e;
 		}
 	}
 }

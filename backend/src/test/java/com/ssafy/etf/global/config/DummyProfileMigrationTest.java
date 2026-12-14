@@ -68,8 +68,11 @@ class DummyProfileMigrationTest {
 	@Autowired
 	private AiRecommendationCardService cardService;
 
-	/** 서버를 켠 때. 수요일 13:00 뒤라 기대 기준일은 화요일(2027-03-09)이다. 빈 더미 DB라 휴장일은 아직 없다 */
+	/** 서버를 켠 때. 수요일 13:00 뒤이고 화요일이 휴장일이라 기대 기준일은 월요일이다 */
 	static final Instant STARTED_AT = LocalDateTime.parse("2027-03-10T14:00").atZone(TradingCalendar.KOREA).toInstant();
+
+	private static final LocalDate SEED_HOLIDAY = LocalDate.parse("2027-03-09");
+	private static final LocalDate EXPECTED_BASE_DATE = LocalDate.parse("2027-03-08");
 
 	@TestConfiguration(proxyBeanMethods = false)
 	static class FixedClock {
@@ -86,6 +89,7 @@ class DummyProfileMigrationTest {
 		registry.add("DUMMY_DB_URL", DUMMY_DB::getJdbcUrl);
 		registry.add("DB_USERNAME", DUMMY_DB::getUsername);
 		registry.add("DB_PASSWORD", DUMMY_DB::getPassword);
+		registry.add("etf.market-holiday.seed-file", () -> "src/test/resources/dummy-profile-market-holiday.csv");
 	}
 
 	@Test
@@ -143,7 +147,7 @@ class DummyProfileMigrationTest {
 	@Test
 	@DisplayName("더미 데이터를 만든 날에서 한참 지나 켜도 공개 기준일이 기대 기준일이고, 비회원 AI 추천 카드가 비지 않는다 (Issue #241)")
 	void showsAiCardLongAfterDummyDataWasWritten() {
-		assertThat(publishedBaseDate()).isEqualTo(LocalDate.parse("2027-03-09"));
+		assertThat(publishedBaseDate()).isEqualTo(EXPECTED_BASE_DATE);
 
 		assertThat(cardService.forGuest("S-M-I", "3년+", "AI·기술", null).items()).isNotEmpty();
 	}
@@ -151,6 +155,7 @@ class DummyProfileMigrationTest {
 	@Test
 	@DisplayName("날짜 placeholder가 바뀌면 더미 데이터를 다시 적용하고, 같으면 다시 적용하지 않는다 (Issue #241)")
 	void reappliesDummyDataOnlyWhenDatesChange() {
+		assertThat(migrate(STARTED_AT)).as("CSV가 적재된 뒤 같은 시각에 다시 켬").isZero();
 		Instant nextDay = STARTED_AT.plusSeconds(24 * 60 * 60);
 		try {
 			assertThat(migrate(nextDay)).as("다음 날 켬").isPositive();
@@ -160,7 +165,7 @@ class DummyProfileMigrationTest {
 		} finally {
 			migrate(STARTED_AT);
 		}
-		assertThat(publishedBaseDate()).isEqualTo(LocalDate.parse("2027-03-09"));
+		assertThat(publishedBaseDate()).isEqualTo(EXPECTED_BASE_DATE);
 	}
 
 	/** dummy 프로필과 같은 위치·날짜 placeholder로 Flyway를 돌리고, 적용한 마이그레이션 수를 돌려준다 */
@@ -168,7 +173,8 @@ class DummyProfileMigrationTest {
 		return Flyway.configure()
 			.dataSource(dataSource)
 			.locations("classpath:db/migration", "filesystem:dummy-data")
-			.placeholders(TradingDayPlaceholders.at(new TradingCalendar(List.of()), startedAt).placeholders())
+			.placeholders(
+				TradingDayPlaceholders.at(new TradingCalendar(List.of(SEED_HOLIDAY)), startedAt).placeholders())
 			.load()
 			.migrate().migrationsExecuted;
 	}

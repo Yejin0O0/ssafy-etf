@@ -3,10 +3,8 @@ package com.ssafy.etf.global.config;
 import static org.assertj.core.api.Assertions.*;
 
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -22,10 +20,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.io.ByteArrayResource;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.init.DatabasePopulatorUtils;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
 import com.ssafy.etf.datacollect.TradingCalendar;
 import com.ssafy.etf.support.DbTest;
@@ -40,8 +35,6 @@ import com.ssafy.etf.support.DbTest;
 @DbTest
 class DummyEtfDataTest {
 
-	private static final Path SCRIPT = Path.of("dummy-data", "R__etf.sql");
-
 	private static final String DUMMY = "ticker LIKE 'D%'";
 
 	/** 더미 데이터를 적용하는 때. 수요일 13:00 뒤라 기대 기준일은 화요일(2027-03-09)이다 */
@@ -50,8 +43,6 @@ class DummyEtfDataTest {
 
 	/** 가짜 휴장일(월요일). 거래일 수와 달력 날 수가 달라지게 한다 */
 	private static final TradingCalendar CALENDAR = new TradingCalendar(List.of(LocalDate.parse("2027-03-08")));
-
-	private static final TradingDayPlaceholders DATES = TradingDayPlaceholders.at(CALENDAR, NOW);
 
 	/** 카드 안전 필터의 만료 거래일 수 (ADR 0028) */
 	private static final int CARD_STALE_TRADING_DAYS = 5;
@@ -76,7 +67,7 @@ class DummyEtfDataTest {
 	@BeforeEach
 	void applyDummyData() {
 		jdbc = new JdbcTemplate(dataSource);
-		runScript();
+		DummyEtfScript.apply(dataSource, CALENDAR, NOW);
 	}
 
 	@Test
@@ -134,7 +125,7 @@ class DummyEtfDataTest {
 	}
 
 	private static LocalDate tradingDaysBefore(int days) {
-		return DATES.tradingDays().get(days);
+		return TradingDayPlaceholders.at(CALENDAR, NOW).tradingDays().get(days);
 	}
 
 	private LocalDate lastPriceDate(String ticker) {
@@ -208,6 +199,14 @@ class DummyEtfDataTest {
 		assertThat(distinctValues("distribution_frequency"))
 			.contains("MONTHLY", "QUARTERLY", "SEMI_ANNUAL", "ANNUAL", "NONE", "UNDETERMINED");
 		assertThat(count("etf", DUMMY + " AND distribution_frequency IS NULL")).as("정보 미확인").isPositive();
+	}
+
+	@Test
+	@DisplayName("D00028은 기준일이 이동해도 상장 다음 달 말에 분배금 한 건이 있다")
+	void keepsOneDistributionForRecentlyListedEtf() {
+		assertThat(jdbc.queryForList(
+			"SELECT record_date FROM etf_distribution WHERE ticker = 'D00028'", LocalDate.class))
+			.containsExactly(LocalDate.parse("2027-01-31"));
 	}
 
 	@Test
@@ -390,7 +389,7 @@ class DummyEtfDataTest {
 	void reapplyingKeepsSameRows() {
 		Map<String, Integer> before = countDummyRows();
 
-		runScript();
+		DummyEtfScript.apply(dataSource, CALENDAR, NOW);
 
 		assertThat(countDummyRows()).isEqualTo(before);
 		assertThat(count("publish_state", "1 = 1")).isOne();
@@ -403,7 +402,7 @@ class DummyEtfDataTest {
 		assertThat(count("etf", DUMMY + " AND (name NOT LIKE '%더미%' OR index_name_krx NOT LIKE '%더미%')")).isZero();
 		assertThat(count("etf_holding", DUMMY + " AND NOT is_cash_or_derivative AND name NOT LIKE '%더미%'")).isZero();
 
-		String sql = Files.readAllLines(SCRIPT, StandardCharsets.UTF_8).stream()
+		String sql = Files.readAllLines(DummyEtfScript.PATH, StandardCharsets.UTF_8).stream()
 			.filter(line -> !line.strip().startsWith("--"))
 			.collect(Collectors.joining("\n"));
 		assertThat(REAL_NAMES.matcher(sql).results().map(match -> match.group()).toList()).isEmpty();
@@ -424,23 +423,6 @@ class DummyEtfDataTest {
 			case "UNDETERMINED" -> true;
 			default -> false;
 		};
-	}
-
-	/** Flyway처럼 날짜 placeholder를 값으로 바꿔 실행한다 */
-	private void runScript() {
-		String sql;
-		try {
-			sql = Files.readString(SCRIPT, StandardCharsets.UTF_8);
-		} catch (IOException e) {
-			throw new UncheckedIOException(e);
-		}
-		for (Map.Entry<String, String> placeholder : DATES.placeholders().entrySet()) {
-			sql = sql.replace("${" + placeholder.getKey() + "}", placeholder.getValue());
-		}
-		ResourceDatabasePopulator populator = new ResourceDatabasePopulator(
-			new ByteArrayResource(sql.getBytes(StandardCharsets.UTF_8)));
-		populator.setSqlScriptEncoding(StandardCharsets.UTF_8.name());
-		DatabasePopulatorUtils.execute(populator, dataSource);
 	}
 
 	private LocalDate publishedBaseDate() {

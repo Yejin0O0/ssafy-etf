@@ -385,7 +385,7 @@ WHERE h.ticker LIKE 'D%'
   AND NOT h.is_cash_or_derivative;
 
 -- 분배금. 공개 기준일 전달까지 12개월의 월말을 지급기준일로, 분배 주기에 맞는 달에만 넣는다. 상장일 전·상장폐지 뒤 달은 넣지 않는다
--- 월 12회, 분기 4회(1·4·7·10월), 반기 2회(4·10월), 연 1회(4월), 판단 불가는 상장 뒤 1회(10월), 없음·정보 미확인은 0회
+-- 월 12회, 분기 4회(1·4·7·10월), 반기 2회(4·10월), 연 1회(4월), 판단 불가는 상장 다음 달 말에 1회, 없음·정보 미확인은 0회
 INSERT INTO etf_distribution (ticker, record_date, pay_date, amount_per_share, updated_at)
 SELECT e.ticker,
        r.record_date,
@@ -409,7 +409,7 @@ WHERE e.ticker LIKE 'D%'
           WHEN 'QUARTERLY' THEN MONTH(r.record_date) IN (1, 4, 7, 10)
           WHEN 'SEMI_ANNUAL' THEN MONTH(r.record_date) IN (4, 10)
           WHEN 'ANNUAL' THEN MONTH(r.record_date) = 4
-          WHEN 'UNDETERMINED' THEN MONTH(r.record_date) = 10
+          WHEN 'UNDETERMINED' THEN r.record_date = LAST_DAY(DATE_ADD(e.listed_date, INTERVAL 1 MONTH))
           ELSE FALSE END;
 
 -- 위험 수준. 계산 기준일은 공개 기준일(상장폐지 종목은 마지막 시세일)

@@ -2,6 +2,8 @@ package com.ssafy.etf.recommendation;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -15,13 +17,19 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.DatabasePopulatorUtils;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
+import com.ssafy.etf.datacollect.TradingCalendar;
+import com.ssafy.etf.global.config.DummyEtfScript;
+
 /**
  * 더미 ETF 임베딩(dummy-data/R__etf_embedding.sql)의 입력과 규칙 (Issue #177). 생성기와 확인 테스트가 함께 쓴다.
  */
 final class DummyEmbeddingInputs {
 
-	static final Path ETF_SCRIPT = Path.of("dummy-data", "R__etf.sql");
 	static final Path EMBEDDING_SCRIPT = Path.of("dummy-data", "R__etf_embedding.sql");
+
+	/** 임베딩을 처음 만든 공개 기준일(2026-12-07)을 재현한다. */
+	private static final Instant ETF_SEED_TIME = LocalDateTime.parse("2026-12-08T14:00")
+		.atZone(TradingCalendar.KOREA).toInstant();
 
 	/** 더미 임베딩 모델. 설정 기본값과 같다 */
 	static final String MODEL = "text-embedding-3-small";
@@ -57,8 +65,12 @@ final class DummyEmbeddingInputs {
 		return texts;
 	}
 
-	static void runScript(DataSource dataSource, Path script) {
-		ResourceDatabasePopulator populator = new ResourceDatabasePopulator(new FileSystemResource(script));
+	static void applyEtfs(DataSource dataSource) {
+		DummyEtfScript.apply(dataSource, new TradingCalendar(List.of()), ETF_SEED_TIME);
+	}
+
+	static void applyEmbeddings(DataSource dataSource) {
+		ResourceDatabasePopulator populator = new ResourceDatabasePopulator(new FileSystemResource(EMBEDDING_SCRIPT));
 		populator.setSqlScriptEncoding(StandardCharsets.UTF_8.name());
 		DatabasePopulatorUtils.execute(populator, dataSource);
 	}

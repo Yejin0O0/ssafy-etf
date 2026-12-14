@@ -1,8 +1,5 @@
 package com.ssafy.etf.datacollect;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -45,16 +42,8 @@ class MarketHolidaySeedLoader implements ApplicationRunner {
 			log.warn("휴장일 CSV가 없어 휴장일을 넣지 않았습니다. 거래일은 이미 넣은 휴장일로 계산합니다: file={}", seedFile.toAbsolutePath());
 			return;
 		}
-		List<MarketHoliday> holidays = MarketHolidaySeed.parse(readLines());
+		List<MarketHoliday> holidays = MarketHolidaySeed.read(seedFile);
 		service.saveHolidays(holidays);
 		log.info("휴장일 CSV를 넣었습니다: file={}, count={}", seedFile.toAbsolutePath(), holidays.size());
-	}
-
-	private List<String> readLines() {
-		try {
-			return Files.readAllLines(seedFile, StandardCharsets.UTF_8);
-		} catch (IOException e) {
-			throw new UncheckedIOException("휴장일 CSV를 읽지 못했습니다: " + seedFile.toAbsolutePath(), e);
-		}
 	}
 }
