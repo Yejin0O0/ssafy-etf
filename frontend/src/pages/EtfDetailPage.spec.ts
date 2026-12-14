@@ -216,6 +216,17 @@ describe('EtfDetailPage', () => {
     expect(html.indexOf('data-area="distributions"')).toBeLessThan(html.indexOf('data-area="info"'))
   })
 
+  it('구버전 상세 응답에 분배금이 없으면 기존 상세 정보는 계속 보여준다', () => {
+    const legacyEtf: Partial<EtfDetail> = { ...baseEtf }
+    delete legacyEtf.distributions
+
+    const wrapper = mountWith(legacyEtf as EtfDetail)
+
+    expect(wrapper.find('[data-area="distributions"]').exists()).toBe(false)
+    expect(wrapper.find('[data-area="info"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="error-state"]').exists()).toBe(false)
+  })
+
   it('상장폐지 ETF는 분배금 값이 와도 분배금 영역을 보여주지 않는다 (MVP-D01)', () => {
     // 응답에 지급 내역이 남아 있어도 화면이 숨기는지 본다
     const wrapper = mountWith({ ...baseEtf, listingStatus: 'DELISTED', returns: delistedReturns })
