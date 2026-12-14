@@ -56,6 +56,10 @@ const ERROR_MESSAGES: Record<string, string> = {
     '결과를 다시 불러올 수 있는 시간이 지났어요. 처음부터 다시 해 주세요',
   // 계정에 저장된 테스트 결과가 없음 (MVP-T06·T12). 화면은 오류 안내 대신 '테스트 결과 없음'으로 다룬다
   RISK_PROFILE_RESULT_NOT_FOUND: '저장된 투자 스타일 테스트 결과가 없어요',
+  // 결과 이전 (MVP-T12 보충). 저장 선택창은 이 두 코드를 따로 안내한다
+  RISK_PROFILE_RESULT_VERSION_CHANGED: '그사이 계정 결과가 바뀌었어요. 다시 확인하고 골라 주세요.',
+  RISK_PROFILE_GUEST_RESULT_UNAVAILABLE:
+    '이 결과는 계정에 저장할 수 없어요. 다시 테스트하면 저장할 수 있어요.',
   // 커뮤니티 (MVP-C02). 삭제된 글에 댓글 쓰기·수정·삭제 시에도 같은 코드가 나온다
   POST_NOT_FOUND: '찾을 수 없는 글이에요',
 }

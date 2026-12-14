@@ -1,8 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { authPagePath, useAuthStore } from '@/features/auth'
-import { ApiError, isRequestCanceled, NetworkError } from '@/shared/api'
+import {
+  authPagePath,
+  deferAccountSwitchNavigationForTestSubmission,
+  useAuthStore,
+} from '@/features/auth'
+import { ApiError, isRequestCanceled, MemberAuthLostError, NetworkError } from '@/shared/api'
 import AppLayout from '@/shared/components/AppLayout.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import {
@@ -37,11 +41,78 @@ const auth = useAuthStore()
 // 받은 결과. 로딩 화면이 세 기준을 보여 준 뒤 결과 화면으로 간다
 const received = ref<RiskProfileResult | null>(null)
 let receivedGeneration = auth.generation
+const confirmationGeneration = ref<number | null>(null)
 
-async function send(options: { asGuest?: boolean } = {}) {
-  const result = await test.submit(options)
+// 거절된 회원 제출을 다시 확인하는 동안(복원과 현재 계정 저장 확인) 이 화면에 한해 계정 전환 이동을 미룬다 (#194)
+let resumeNavigation: (() => void) | null = null
+function holdAccountSwitchNavigation() {
+  resumeNavigation ??= deferAccountSwitchNavigationForTestSubmission()
+}
+function releaseAccountSwitchNavigation() {
+  resumeNavigation?.()
+  resumeNavigation = null
+}
+watch(confirmationGeneration, (generation) => {
+  if (generation === null) releaseAccountSwitchNavigation()
+})
+
+async function send(options: { asGuest?: boolean; memberAuthGeneration?: number } = {}) {
+  const memberId = auth.memberId
+  const startPath = route.fullPath
+  let result: RiskProfileResult | null
+  try {
+    result = await test.submit(options)
+  } catch (error) {
+    if (!(error instanceof MemberAuthLostError)) throw error
+    holdAccountSwitchNavigation()
+    let restored = false
+    try {
+      restored = await ensureMember()
+    } finally {
+      // 다른 계정이라 저장 확인을 띄울 때만 유예를 이어 간다
+      const confirming =
+        !hasUnmounted &&
+        route.fullPath === startPath &&
+        auth.isLoggedIn &&
+        !(restored && memberId && memberId === auth.memberId)
+      if (!confirming) releaseAccountSwitchNavigation()
+    }
+    if (hasUnmounted || route.fullPath !== startPath) return
+    if (!auth.isLoggedIn) {
+      loginChoice.value = 'submit'
+      return
+    }
+    if (restored && memberId && memberId === auth.memberId) {
+      await send({ memberAuthGeneration: auth.generation })
+    } else {
+      confirmationGeneration.value = auth.generation
+    }
+    return
+  }
   receivedGeneration = auth.generation
   received.value = result
+}
+
+/** 로그인돼 있으면 확인한 세대로만 보낸다 (#194) */
+function sendAsMember() {
+  return send(
+    auth.isLoggedIn && !test.isGuestAttempt() ? { memberAuthGeneration: auth.generation } : {},
+  )
+}
+
+async function confirmMemberSubmission() {
+  if (confirmationGeneration.value === null) return
+  if (!auth.isLoggedIn) {
+    confirmationGeneration.value = null
+    loginChoice.value = 'submit'
+    return
+  }
+  if (confirmationGeneration.value !== auth.generation) {
+    confirmationGeneration.value = auth.generation
+    return
+  }
+  confirmationGeneration.value = null
+  await send({ memberAuthGeneration: auth.generation })
 }
 
 // 비회원은 탭 결과를, 회원은 같은 로그인에서 받은 제출 응답을 본다 (MVP-T04).
@@ -110,6 +181,7 @@ watch(
 let hasUnmounted = false
 onBeforeUnmount(() => {
   hasUnmounted = true
+  releaseAccountSwitchNavigation()
 })
 
 /**
@@ -147,17 +219,25 @@ async function start() {
 async function submit() {
   if (isRestoring.value) return
   if (!test.isGuestAttempt() && mustNotSubmitAsGuest()) {
-    // 카카오 로그인 뒤처럼 앱을 새로 띄웠으면 시작 복원이 끝나야 로그인 여부를 안다
-    isRestoring.value = true
-    await auth.whenRestored().finally(() => (isRestoring.value = false))
-    if (hasUnmounted) return
-    if (!auth.isLoggedIn) {
-      const outcome = await restoreLogin()
-      if (outcome === 'choose') loginChoice.value = 'submit'
-      if (outcome !== 'restored') return
-    }
+    if (await ensureMember()) await send({ memberAuthGeneration: auth.generation })
+    return
   }
-  await send()
+  await sendAsMember()
+}
+
+/**
+ * 회원으로 제출할 수 있는지 확인한다. 로그인이 없으면 복원을 시도하고, 실패하면 고르기 안내를 띄운다.
+ * false: 고르기 안내를 띄웠거나 화면을 떠났거나 복원이 취소됐다. 보내지 않는다
+ */
+async function ensureMember(): Promise<boolean> {
+  // 카카오 로그인 뒤처럼 앱을 새로 띄웠으면 시작 복원이 끝나야 로그인 여부를 안다
+  isRestoring.value = true
+  await auth.whenRestored().finally(() => (isRestoring.value = false))
+  if (hasUnmounted) return false
+  if (auth.isLoggedIn) return true
+  const outcome = await restoreLogin()
+  if (outcome === 'choose') loginChoice.value = 'submit'
+  return outcome === 'restored'
 }
 
 // 제출에서 고른 로그인은 이 시도를 탭에 남겨, 로그인하고 돌아오면 이어간다 (#190)
@@ -219,6 +299,16 @@ const { step, startError, items, index, current, isLast, answers, isComplete, su
     <div v-if="step === 'resumeLoadFailed'" class="mx-auto mt-16 max-w-xl">
       <p role="alert" class="mb-4 text-ink-body">문항을 불러오지 못했어요. 답변은 남아 있어요.</p>
       <BaseButton @click="test.retryQuestions()">문항 다시 불러오기</BaseButton>
+    </div>
+    <div
+      v-else-if="confirmationGeneration !== null"
+      class="mx-auto mt-16 max-w-xl rounded-xl border border-line p-5"
+    >
+      <p role="alert" class="text-14 text-ink-body">
+        제출 전에 로그인 상태가 바뀌었어요. 답변은 남아 있어요. 현재 로그인한 계정에 결과를
+        저장할까요?
+      </p>
+      <BaseButton class="mt-4" @click="confirmMemberSubmission">현재 계정에 저장</BaseButton>
     </div>
     <RiskProfileLoginChoice
       v-else-if="loginChoice === 'submit'"

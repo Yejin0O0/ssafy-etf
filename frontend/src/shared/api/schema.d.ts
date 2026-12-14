@@ -116,6 +116,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 게시글 목록 조회 */
+        get: operations["getPosts"];
+        put?: never;
+        /**
+         * 게시글 작성
+         * @description 제목·본문은 줄바꿈을 LF로 바꾸고 앞뒤 공백을 뺀 값으로 검사·저장한다(MVP-C03)
+         */
+        post: operations["createPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/members/me/risk-profile-result/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 비회원 테스트 결과 계정 이전
+         * @description 비회원 임시 결과(resultId)를 계정 결과로 옮긴다(결과 이전). 결과 값은 받지 않는다. expectedVersion은 사용자가 확인한 계정 결과의 version(없었으면 null)이고, 그사이 바뀌었으면 덮어쓰지 않는다. 완료 시각은 비교하지 않는다. 같은 회원이 이미 옮긴 resultId를 다시 보내면 지금 계정 결과를 그대로 준다
+         */
+        post: operations["claimRiskProfileGuestResult"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/signup": {
         parameters: {
             query?: never;
@@ -332,23 +373,6 @@ export interface paths {
          * @description 요청마다 판정 문항과 그 선택지를 섞어 준다. '잘 모르겠다'(q03-3)는 맨 아래, 보조 문항 q10·q11은 마지막이고 선택지를 섞지 않는다. FE는 받은 순서대로 보여 주고 한 시도 동안 다시 조회하지 않는다
          */
         get: operations["listRiskProfileQuestions"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/posts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 게시글 목록 조회 */
-        get: operations["getPosts"];
         put?: never;
         post?: never;
         delete?: never;
@@ -628,7 +652,7 @@ export interface paths {
         };
         /**
          * AI 추천 카드 조회
-         * @description 추천 점수 상위 최대 3개(MVP-L03~L06). 인증 선택이다. 회원은 계정의 테스트 결과와 관심 ETF를 쓰고 비회원 입력은 무시한다. 비회원은 같은 탭의 테스트 결과 세 값을 보내고, 결과가 없으면 세 값을 모두 빼고 보낸다. 입력은 저장하지 않는다
+         * @description 추천 점수 상위 최대 3개(MVP-L03~L06). 인증 선택이다. 회원은 계정의 테스트 결과와 관심 ETF를 쓰고 비회원 입력은 무시한다. 비회원은 같은 탭의 테스트 결과 세 값을 보내고, 결과가 없으면 세 값을 모두 빼고 보낸다. 검색 중이면 q로 종목명·종목코드가 검색어에 맞는 ETF 안에서 고른다. 입력과 검색어는 저장하지 않는다
          */
         get: operations["getAiRecommendationCard"];
         put?: never;
@@ -882,6 +906,89 @@ export interface components {
              */
             etfTicker?: string | null;
         };
+        PostCreateRequest: {
+            title: string;
+            content: string;
+            etfTicker?: string | null;
+        };
+        PostDetailItem: {
+            /** Format: int64 */
+            id: number;
+            title: string;
+            content: string;
+            authorNickname?: string | null;
+            characterType?: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt?: string | null;
+            isOwner: boolean;
+            /** Format: int32 */
+            commentCount: number;
+            etfTicker?: string | null;
+            etfIsDelisted?: boolean | null;
+        };
+        RiskProfileClaimRequest: {
+            /**
+             * @description 비회원 제출 때 받은 resultId
+             * @example 6f1c2a4e-8b7d-4c3a-9e2f-1a2b3c4d5e6f
+             */
+            resultId: string;
+            /**
+             * Format: int64
+             * @description 저장 여부를 고르기 전에 확인한 계정 결과의 version. 계정 결과가 없었으면 null
+             * @example 3
+             */
+            expectedVersion?: number | null;
+        };
+        RiskProfileMemberResultResponse: {
+            /**
+             * @description 투자 성향 유형 코드
+             * @example S-M-I
+             */
+            profileType: string;
+            /**
+             * @description 투자 기간: 1년 안 / 1~3년 / 3년+
+             * @example 1년 안
+             */
+            investmentPeriod: string;
+            /**
+             * @description 관심 분야: 반도체 / AI·기술 / 2차전지 / 상관없음
+             * @example 반도체
+             */
+            interestTopic: string;
+            /**
+             * Format: int32
+             * @description 위험 한도(위험 수준 1~6). 1이 가장 위험하다. 비교는 isWithinRiskLimit로만 한다
+             * @example 4
+             */
+            riskLimit: number;
+            /** @description 흔들림-담는 방식-받는 방식 순. 문항 버전이 바뀌었으면 reason은 null */
+            axes: components["schemas"]["RiskProfileAxisItem"][];
+            /**
+             * Format: int32
+             * @description 저장된 문항 버전
+             * @example 1
+             */
+            questionVersion: number;
+            /**
+             * @description 저장된 문항 버전이 지금과 다르면 true. 근거 자리에 다시 하기를 안내한다(MVP-T06)
+             * @example false
+             */
+            questionVersionChanged: boolean;
+            /**
+             * Format: date-time
+             * @description 완료 시각
+             * @example 2026-12-10T09:05:00+09:00
+             */
+            completedAt: string;
+            /**
+             * Format: int64
+             * @description 결과 버전. 결과 이전(claim) 때 사용자가 확인한 계정 결과의 버전으로 보낸다
+             * @example 1
+             */
+            version: number;
+        };
         SignupRequest: {
             /** @description 이메일 인증 코드 확인에서 받은 인증 증표 */
             verificationProof?: string;
@@ -1018,23 +1125,6 @@ export interface components {
             etfTicker?: string | null;
             etfIsDelisted?: boolean | null;
         };
-        PostDetailItem: {
-            /** Format: int64 */
-            id: number;
-            title: string;
-            content: string;
-            authorNickname?: string | null;
-            characterType?: string | null;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            updatedAt?: string | null;
-            isOwner: boolean;
-            /** Format: int32 */
-            commentCount: number;
-            etfTicker?: string | null;
-            etfIsDelisted?: boolean | null;
-        };
         CommentItem: {
             /** Format: int64 */
             id: number;
@@ -1100,54 +1190,6 @@ export interface components {
             followerCount: number;
             /** Format: int64 */
             followingCount: number;
-        };
-        RiskProfileMemberResultResponse: {
-            /**
-             * @description 투자 성향 유형 코드
-             * @example S-M-I
-             */
-            profileType: string;
-            /**
-             * @description 투자 기간: 1년 안 / 1~3년 / 3년+
-             * @example 1년 안
-             */
-            investmentPeriod: string;
-            /**
-             * @description 관심 분야: 반도체 / AI·기술 / 2차전지 / 상관없음
-             * @example 반도체
-             */
-            interestTopic: string;
-            /**
-             * Format: int32
-             * @description 위험 한도(위험 수준 1~6). 1이 가장 위험하다. 비교는 isWithinRiskLimit로만 한다
-             * @example 4
-             */
-            riskLimit: number;
-            /** @description 흔들림-담는 방식-받는 방식 순. 문항 버전이 바뀌었으면 reason은 null */
-            axes: components["schemas"]["RiskProfileAxisItem"][];
-            /**
-             * Format: int32
-             * @description 저장된 문항 버전
-             * @example 1
-             */
-            questionVersion: number;
-            /**
-             * @description 저장된 문항 버전이 지금과 다르면 true. 근거 자리에 다시 하기를 안내한다(MVP-T06)
-             * @example false
-             */
-            questionVersionChanged: boolean;
-            /**
-             * Format: date-time
-             * @description 완료 시각
-             * @example 2026-12-10T09:05:00+09:00
-             */
-            completedAt: string;
-            /**
-             * Format: int64
-             * @description 결과 버전. 결과 이전(claim) 때 사용자가 확인한 계정 결과의 버전으로 보낸다
-             * @example 1
-             */
-            version: number;
         };
         InterestEtfListItem: {
             ticker: string;
@@ -1722,6 +1764,149 @@ export interface operations {
             };
         };
     };
+    getPosts: {
+        parameters: {
+            query?: {
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PostListResponse"];
+                };
+            };
+        };
+    };
+    createPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PostCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description 작성 성공. 만든 글을 돌려준다 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PostDetailItem"];
+                };
+            };
+            /** @description INVALID_INPUT (REQUIRED·TOO_LONG, ETF_NOT_SELECTABLE) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description MEMBER_NOT_FOUND (작성자가 그사이 탈퇴함) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    claimRiskProfileGuestResult: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RiskProfileClaimRequest"];
+            };
+        };
+        responses: {
+            /** @description 이전 성공 (같은 회원의 재요청이면 지금 계정 결과) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RiskProfileMemberResultResponse"];
+                };
+            };
+            /** @description INVALID_INPUT, MALFORMED_REQUEST */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description MEMBER_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description RISK_PROFILE_RESULT_VERSION_CHANGED */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description RISK_PROFILE_GUEST_RESULT_UNAVAILABLE (없음·만료·다른 계정이 이전함) */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
     signup: {
         parameters: {
             query?: never;
@@ -2173,29 +2358,6 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["RiskProfileQuestionListResponse"];
-                };
-            };
-        };
-    };
-    getPosts: {
-        parameters: {
-            query?: {
-                page?: number;
-                size?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["PostListResponse"];
                 };
             };
         };
@@ -2789,6 +2951,8 @@ export interface operations {
                 investmentPeriod?: string;
                 /** @description 비회원 테스트 결과의 관심 분야 */
                 interestTopic?: string;
+                /** @description 검색어. 검색 중 목록과 같은 규칙으로 정규화해 카드 후보를 좁힌다. 앞뒤 공백을 뺀 50자 이하, 정규화해 비면 검색어 없음 */
+                q?: string;
             };
             header?: never;
             path?: never;
@@ -2805,7 +2969,7 @@ export interface operations {
                     "*/*": components["schemas"]["AiRecommendationCardResponse"];
                 };
             };
-            /** @description INVALID_INPUT(비회원 입력이 일부만 있거나 허용되지 않은 값, 빈 문자열 포함) */
+            /** @description INVALID_INPUT(비회원 입력이 일부만 있거나 허용되지 않은 값, 빈 문자열 포함. 검색어가 50자를 넘으면 q·TOO_LONG) */
             400: {
                 headers: {
                     [name: string]: unknown;

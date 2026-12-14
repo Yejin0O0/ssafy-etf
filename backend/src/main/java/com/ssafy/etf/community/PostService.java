@@ -1,24 +1,39 @@
 package com.ssafy.etf.community;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.ssafy.etf.etf.EtfSelection;
 import com.ssafy.etf.global.exception.BusinessException;
 import com.ssafy.etf.global.exception.CommonErrorCode;
+import com.ssafy.etf.global.exception.FieldErrorResponse;
 import com.ssafy.etf.global.pagination.PageInfo;
+import com.ssafy.etf.member.MemberErrorCode;
 
 @Service
 public class PostService {
 
 	private static final ZoneOffset KST = ZoneOffset.ofHours(9);
+	private static final String ETF_TICKER_FIELD = "etfTicker";
+	private static final String ETF_NOT_SELECTABLE = "ETF_NOT_SELECTABLE";
 
 	private final PostMapper postMapper;
+	private final EtfSelection etfSelection;
+	private final Clock clock;
 
-	public PostService(PostMapper postMapper) {
+	public PostService(PostMapper postMapper, EtfSelection etfSelection, Clock clock) {
 		this.postMapper = postMapper;
+		this.etfSelection = etfSelection;
+		this.clock = clock;
 	}
 
 	public PostListResponse getPostList(int page, int size) {
@@ -50,6 +65,33 @@ public class PostService {
 		long followingCount = postMapper.countFollowings(memberId);
 		return new FollowingPostListResponse(rows.stream().map(this::toSummaryItem).toList(),
 			new PageInfo(page, size, ((long)page + 1) * size < totalCount, totalCount), followingCount);
+	}
+
+	/**
+	 * 글을 저장하고 만든 글을 돌려준다 (MVP-C03). 제목·본문은 요청에서 이미 정리·검증했다.
+	 * 작성 빈도 제한과 중복 방지는 두지 않는다.
+	 *
+	 * @throws BusinessException 새 태그가 고를 수 없는 ETF면 {@code INVALID_INPUT}({@code ETF_NOT_SELECTABLE}),
+	 *     작성자가 그사이 탈퇴했으면 {@code MEMBER_NOT_FOUND}
+	 */
+	@Transactional
+	public PostDetailItem createPost(long memberId, PostCreateRequest request) {
+		String etfTicker = request.etfTicker();
+		if (etfTicker != null && !etfSelection.isSelectable(etfTicker)) {
+			throw new BusinessException(CommonErrorCode.INVALID_INPUT, "고를 수 없는 ETF입니다: " + etfTicker,
+				Map.of(BusinessException.ERRORS, List.of(new FieldErrorResponse(ETF_TICKER_FIELD, ETF_NOT_SELECTABLE,
+					"상장 ETF만 태그로 고를 수 있습니다."))));
+		}
+		Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+		LocalDateTime createdAt = LocalDateTime.ofInstant(now, ZoneOffset.UTC);
+		NewPostRow row = new NewPostRow(memberId, request.title(), request.content(), etfTicker, createdAt);
+		try {
+			postMapper.insertPost(row);
+		} catch (DataIntegrityViolationException ex) {
+			// 토큰은 아직 유효한데 작성자가 그사이 탈퇴했다(fk_post_member)
+			throw new BusinessException(MemberErrorCode.MEMBER_NOT_FOUND, "작성자 회원이 없습니다.", ex);
+		}
+		return getPostDetail(row.getId(), memberId);
 	}
 
 	/**

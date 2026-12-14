@@ -26,6 +26,8 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.ssafy.etf.etf.EtfSelection;
+import com.ssafy.etf.global.config.ClockConfig;
 import com.ssafy.etf.global.exception.BusinessException;
 import com.ssafy.etf.global.exception.CommonErrorCode;
 import com.ssafy.etf.member.MemberMapper;
@@ -37,7 +39,7 @@ import com.ssafy.etf.support.DbTest;
  * 게시글 삭제를 실제 테이블로 확인한다 (MVP-C05, MVP-C05~C09 공통, ERD 6절, Issue #200).
  */
 @DbTest
-@Import({PostService.class, CommentService.class})
+@Import({PostService.class, CommentService.class, EtfSelection.class, ClockConfig.class})
 class PostDeleteFlowTest {
 
 	@Autowired

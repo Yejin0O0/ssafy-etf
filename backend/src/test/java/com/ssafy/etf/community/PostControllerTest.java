@@ -1,22 +1,27 @@
 package com.ssafy.etf.community;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -25,6 +30,7 @@ import com.ssafy.etf.auth.AuthenticatedMember;
 import com.ssafy.etf.auth.LoginTokenService;
 import com.ssafy.etf.global.exception.BusinessException;
 import com.ssafy.etf.global.exception.CommonErrorCode;
+import com.ssafy.etf.global.exception.FieldErrorResponse;
 import com.ssafy.etf.global.pagination.PageInfo;
 import com.ssafy.etf.member.MemberRole;
 import com.ssafy.etf.support.ApiSliceTest;
@@ -183,6 +189,122 @@ class PostControllerTest {
 		mockMvc.perform(head("/api/v1/posts/following"))
 			.andExpect(status().isUnauthorized());
 		then(postService).shouldHaveNoInteractions();
+	}
+
+	private static final PostDetailItem CREATED = new PostDetailItem(
+		7L, "제목", "본문", "닉네임", null,
+		OffsetDateTime.parse("2026-01-01T09:00:00+09:00"),
+		null, true, 0, null, null);
+
+	private void loginAsMember() {
+		given(loginTokenService.authenticate(ACCESS))
+			.willReturn(new AuthenticatedMember(42L, MemberRole.USER, FAMILY_ID));
+	}
+
+	private org.springframework.test.web.servlet.ResultActions createPost(String json) throws Exception {
+		return mockMvc.perform(post("/api/v1/posts")
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + ACCESS)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content(json));
+	}
+
+	@Test
+	@DisplayName("토큰 없이 게시글을 등록하면 401 UNAUTHORIZED이고 서비스를 부르지 않는다")
+	void createPostRequiresLogin() throws Exception {
+		mockMvc.perform(post("/api/v1/posts")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"title\":\"제목\",\"content\":\"본문\"}"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+		then(postService).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("회원이 게시글을 등록하면 201과 만든 글을 돌려준다")
+	void createPostReturnsCreatedPost() throws Exception {
+		loginAsMember();
+		given(postService.createPost(eq(42L), any())).willReturn(CREATED);
+
+		createPost("{\"title\":\"제목\",\"content\":\"본문\"}")
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.id").value(7));
+	}
+
+	@Test
+	@DisplayName("정리한 제목·본문을 서비스에 넘긴다: CRLF는 LF로, 앞뒤 White_Space는 지운다")
+	void createPostPassesNormalizedText() throws Exception {
+		loginAsMember();
+		given(postService.createPost(eq(42L), any())).willReturn(CREATED);
+
+		createPost("{\"title\":\"\\u00a0 제목 \\u0085\",\"content\":\"\\r\\n가\\r\\n나\\r \"}")
+			.andExpect(status().isCreated());
+
+		then(postService).should().createPost(42L, new PostCreateRequest("제목", "가\n나", null));
+	}
+
+	@Test
+	@DisplayName("공백만 있는 제목·본문은 400 INVALID_INPUT, REQUIRED로 거절한다")
+	void createPostRejectsBlankText() throws Exception {
+		loginAsMember();
+
+		createPost("{\"title\":\" \\u3000\",\"content\":\"\\r\\n\\u00a0\"}")
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+			.andExpect(jsonPath("$.errors[?(@.field == 'title')].code").value("REQUIRED"))
+			.andExpect(jsonPath("$.errors[?(@.field == 'content')].code").value("REQUIRED"));
+		then(postService).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("제목·본문이 없으면 400 INVALID_INPUT, REQUIRED로 거절한다")
+	void createPostRejectsMissingText() throws Exception {
+		loginAsMember();
+
+		createPost("{}")
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.errors[?(@.field == 'title')].code").value("REQUIRED"))
+			.andExpect(jsonPath("$.errors[?(@.field == 'content')].code").value("REQUIRED"));
+	}
+
+	@Test
+	@DisplayName("제목 51자, 본문 2,001자는 코드 포인트로 세어 TOO_LONG으로 거절한다")
+	void createPostRejectsTooLongText() throws Exception {
+		loginAsMember();
+		String title = "가".repeat(50) + "\uD83D\uDE00";
+		String content = "가".repeat(2001);
+
+		createPost("{\"title\":\"" + title + "\",\"content\":\"" + content + "\"}")
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.errors[?(@.field == 'title')].code").value("TOO_LONG"))
+			.andExpect(jsonPath("$.errors[?(@.field == 'content')].code").value("TOO_LONG"));
+	}
+
+	@Test
+	@DisplayName("제목 50자(가49+😀), 본문 2,000자(CRLF 포함)는 통과한다")
+	void createPostAcceptsMaxLengthText() throws Exception {
+		loginAsMember();
+		given(postService.createPost(eq(42L), any())).willReturn(CREATED);
+		String title = "가".repeat(49) + "\uD83D\uDE00";
+		String content = "가".repeat(1000) + "\\r\\n" + "나".repeat(999);
+
+		createPost("{\"title\":\"" + title + "\",\"content\":\"" + content + "\"}")
+			.andExpect(status().isCreated());
+	}
+
+	@Test
+	@DisplayName("고를 수 없는 ETF 태그면 400 INVALID_INPUT, etfTicker·ETF_NOT_SELECTABLE을 준다")
+	void createPostRejectsUnselectableEtf() throws Exception {
+		loginAsMember();
+		given(postService.createPost(eq(42L), any())).willThrow(new BusinessException(
+			CommonErrorCode.INVALID_INPUT, "고를 수 없는 ETF",
+			Map.of(BusinessException.ERRORS,
+				List.of(new FieldErrorResponse("etfTicker", "ETF_NOT_SELECTABLE", "고를 수 없는 ETF입니다.")))));
+
+		createPost("{\"title\":\"제목\",\"content\":\"본문\",\"etfTicker\":\"000000\"}")
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+			.andExpect(jsonPath("$.errors[0].field").value("etfTicker"))
+			.andExpect(jsonPath("$.errors[0].code").value("ETF_NOT_SELECTABLE"));
 	}
 
 	@Test

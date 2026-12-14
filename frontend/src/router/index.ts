@@ -65,6 +65,15 @@ const router = createRouter({
       component: () => import('@/pages/CommunityPage.vue'),
     },
     {
+      // 글쓰기는 회원 전용이다. 주소로 들어온 비회원은 이 주소를 돌아갈 곳으로 두고 로그인 화면으로 보낸다 (MVP-C03, 화면 주소 표).
+      // 글 상세(:postId)보다 먼저 둔다
+      path: '/community/new',
+      name: 'community-new',
+      meta: { waitForAuth: true, requiresAuth: true },
+      component: () => import('@/pages/PostCreatePage.vue'),
+      beforeEnter: (to) => (useAuthStore().isLoggedIn ? true : authPagePath('/login', to.fullPath)),
+    },
+    {
       path: '/community/:postId',
       name: 'community-post',
       component: () => import('@/pages/PostDetailPage.vue'),

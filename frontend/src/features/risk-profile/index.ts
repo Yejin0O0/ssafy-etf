@@ -1,4 +1,5 @@
 export { clearGuestResult, readGuestResult, saveGuestResult } from './guestResultStorage'
+export { askGuestResultTransfer } from './guestResultTransfer'
 export { savePausedAttempt, takePausedAttempt, type PausedAttempt } from './pausedAttemptStorage'
 export {
   findProfileTypeContent,
@@ -45,3 +46,4 @@ export { default as RiskProfileQuestionStep } from './components/RiskProfileQues
 export { default as RiskProfileSubmitFailure } from './components/RiskProfileSubmitFailure.vue'
 export { default as RiskProfileSubmitLoading } from './components/RiskProfileSubmitLoading.vue'
 export { default as RiskProfileResultView } from './components/RiskProfileResultView.vue'
+export { default as GuestResultTransferDialog } from './components/GuestResultTransferDialog.vue'
