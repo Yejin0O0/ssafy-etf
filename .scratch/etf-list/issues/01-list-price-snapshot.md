@@ -9,7 +9,7 @@
 접근권한: "시스템(내부 데이터)"
 기획범위: "MVP"
 _status: ready-for-agent
-_blocked_by: ["#207", "etf-data/01"]
+_blocked_by: ["#207", "etf-data/01", "etf-recommendation/14"]
 ---
 
 # 목록용 종가 스냅샷 준비

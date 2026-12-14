@@ -9,7 +9,7 @@
 접근권한: "시스템(내부 데이터)"
 기획범위: "MVP"
 _status: ready-for-agent
-_blocked_by: [04, 06, 07, "#207", "etf-list/01"]
+_blocked_by: [04, 06, 07, "#207", "etf-list/01", "etf-recommendation/14"]
 ---
 
 # 공개본 전환
@@ -36,3 +36,4 @@ _blocked_by: [04, 06, 07, "#207", "etf-list/01"]
 ## Comments
 
 - 2026-12-12: #172에서 [배치 설계](../../../docs/design/data-pipeline.md)를 구현 단위로 나눠 썼다.
+- 2026-12-14: PR #208 리뷰. 상장폐지 감지(`etf-recommendation/14`)를 선행 작업에 더했다. 감지 없이 첫 공개를 하면 폐지 종목이 상장 상태로 공개되고, 이미 성공한 `KRX_DAILY` 날짜는 다시 돌지 않아 그날 감지일을 되살릴 수 없다.
