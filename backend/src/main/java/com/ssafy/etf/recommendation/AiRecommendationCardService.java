@@ -18,6 +18,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.ssafy.etf.datacollect.TradingCalendar;
+import com.ssafy.etf.datacollect.TradingCalendarService;
 import com.ssafy.etf.etf.EtfRowValues;
 import com.ssafy.etf.etf.SearchKeyword;
 import com.ssafy.etf.global.exception.BusinessException;
@@ -44,15 +46,17 @@ public class AiRecommendationCardService {
 	private final InterestEtfMapper interestEtfMapper;
 	private final RecommendationRiskProfileService riskProfileService;
 	private final SimilarityScoreService similarityScoreService;
+	private final TradingCalendarService tradingCalendarService;
 	private final Clock clock;
 
 	public AiRecommendationCardService(AiRecommendationCardMapper cardMapper, InterestEtfMapper interestEtfMapper,
 		RecommendationRiskProfileService riskProfileService, SimilarityScoreService similarityScoreService,
-		Clock clock) {
+		TradingCalendarService tradingCalendarService, Clock clock) {
 		this.cardMapper = cardMapper;
 		this.interestEtfMapper = interestEtfMapper;
 		this.riskProfileService = riskProfileService;
 		this.similarityScoreService = similarityScoreService;
+		this.tradingCalendarService = tradingCalendarService;
 		this.clock = clock;
 	}
 
@@ -115,7 +119,9 @@ public class AiRecommendationCardService {
 		Set<String> interestTickers, SearchKeyword keyword) {
 		OptionalInt riskLimit = profile.map(present -> OptionalInt.of(present.riskLimit()))
 			.orElseGet(OptionalInt::empty);
-		CardSafetyFilter filter = new CardSafetyFilter(riskLimit, ExpectedBaseDate.at(clock.instant()));
+		// 수집 배치와 같은 거래일 달력(주말·market_holiday 제외)으로 기대 기준일과 거래일 수를 센다
+		TradingCalendar calendar = tradingCalendarService.calendar();
+		CardSafetyFilter filter = new CardSafetyFilter(riskLimit, calendar.expectedBaseDate(clock.instant()), calendar);
 		Map<String, AiRecommendationCardCandidate> byTicker = new LinkedHashMap<>();
 		for (AiRecommendationCardCandidate candidate : cardMapper.findCandidates()) {
 			if (candidate.ticker() != null && !interestTickers.contains(candidate.ticker())

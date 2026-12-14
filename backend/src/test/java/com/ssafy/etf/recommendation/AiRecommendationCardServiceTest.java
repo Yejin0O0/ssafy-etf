@@ -22,13 +22,15 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import com.ssafy.etf.datacollect.DistributionFrequency;
+import com.ssafy.etf.datacollect.TradingCalendar;
+import com.ssafy.etf.datacollect.TradingCalendarService;
 import com.ssafy.etf.etf.SearchKeyword;
 import com.ssafy.etf.global.exception.BusinessException;
 import com.ssafy.etf.global.exception.CommonErrorCode;
 import com.ssafy.etf.interestetf.InterestEtfMapper;
 
 /**
- * AI 추천 카드 (MVP-L03~L06, Issue #175). 후보·관심 ETF·테스트 결과·유사도는 대역으로 넣는다.
+ * AI 추천 카드 (MVP-L03~L06, Issue #175·#212). 후보·관심 ETF·테스트 결과·유사도·휴장일은 대역으로 넣는다. 휴장일은 가짜다.
  */
 class AiRecommendationCardServiceTest {
 
@@ -45,6 +47,7 @@ class AiRecommendationCardServiceTest {
 	private InterestEtfMapper interestEtfMapper;
 	private RecommendationRiskProfileService riskProfileService;
 	private SimilarityScoreService similarityScoreService;
+	private TradingCalendarService tradingCalendarService;
 	private AiRecommendationCardService service;
 
 	private final List<AiRecommendationCardCandidate> candidates = new ArrayList<>();
@@ -56,13 +59,15 @@ class AiRecommendationCardServiceTest {
 		interestEtfMapper = mock(InterestEtfMapper.class);
 		riskProfileService = mock(RecommendationRiskProfileService.class);
 		similarityScoreService = mock(SimilarityScoreService.class);
+		tradingCalendarService = mock(TradingCalendarService.class);
+		when(tradingCalendarService.calendar()).thenReturn(new TradingCalendar(List.of()));
 		when(cardMapper.findCandidates()).thenReturn(candidates);
 		when(cardMapper.findHoldings(any())).thenReturn(holdings);
 		when(interestEtfMapper.findTickers(MEMBER_ID)).thenReturn(List.of());
 		when(riskProfileService.forMember(MEMBER_ID)).thenReturn(Optional.of(PROFILE));
 		when(similarityScoreService.calculate(eq(MEMBER_ID), any())).thenReturn(SimilarityScores.noInterestEtf());
 		service = new AiRecommendationCardService(cardMapper, interestEtfMapper, riskProfileService,
-			similarityScoreService, CLOCK);
+			similarityScoreService, tradingCalendarService, CLOCK);
 	}
 
 	@Test
@@ -161,6 +166,17 @@ class AiRecommendationCardServiceTest {
 	@DisplayName("위험 수준이 위험 한도와 같거나 안전하고 데이터가 4거래일 전이면 카드에 나온다")
 	void keepsWithinLimitAndFourTradingDaysOld() {
 		candidates.add(etf("000001").riskLevel(2).priceBaseDate(LocalDate.parse("2026-12-04")).build());
+
+		assertThat(service.forMember(MEMBER_ID, null).items()).extracting(AiRecommendationCardItem::ticker)
+			.containsExactly("000001");
+	}
+
+	@Test
+	@DisplayName("휴장일 바로 뒤에도 휴장일을 빼고 5거래일이 지나지 않은 ETF는 카드에 남는다")
+	void keepsEtfNotYetFiveTradingDaysOldAfterHoliday() {
+		// 2026-12-07(월)을 가짜 휴장일로 둔다. 12-03(목) ~ 기대 기준일 12-10(목)은 평일로 5일이지만 4거래일이다
+		when(tradingCalendarService.calendar()).thenReturn(new TradingCalendar(List.of(LocalDate.parse("2026-12-07"))));
+		candidates.add(etf("000001").priceBaseDate(LocalDate.parse("2026-12-03")).build());
 
 		assertThat(service.forMember(MEMBER_ID, null).items()).extracting(AiRecommendationCardItem::ticker)
 			.containsExactly("000001");
