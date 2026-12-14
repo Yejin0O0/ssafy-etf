@@ -59,6 +59,13 @@ const baseEtf: EtfDetail = {
     source: 'ETFRO',
     delayed: false,
   },
+  distributions: {
+    frequency: 'MONTHLY',
+    payments: [{ recordDate: '2026-11-27', payDate: '2026-12-01', amountPerShare: 1200 }],
+    baseDate: '2026-12-10',
+    source: 'ETFRO',
+    delayed: false,
+  },
   missingReasons: {},
 }
 
@@ -195,6 +202,41 @@ describe('EtfDetailPage', () => {
     expect(wrapper.find('[data-area="returns"]').exists()).toBe(false)
     expect(wrapper.find('[data-cell="netAssets"]').exists()).toBe(false)
     expect(wrapper.find('[data-area="price"]').text()).not.toContain('%')
+  })
+
+  it('분배금 영역을 가격 움직임 영역 아래 기본 정보 영역 위에 둔다 (MVP-D06)', () => {
+    const wrapper = mountWith(baseEtf)
+    const area = wrapper.find('[data-area="distributions"]')
+    expect(area.exists()).toBe(true)
+    expect(area.text()).toContain('2026.11.27')
+    const html = wrapper.html()
+    expect(html.indexOf('data-area="returns"')).toBeLessThan(
+      html.indexOf('data-area="distributions"'),
+    )
+    expect(html.indexOf('data-area="distributions"')).toBeLessThan(html.indexOf('data-area="info"'))
+  })
+
+  it('상장폐지 ETF는 분배금 영역을 보여주지 않는다 (MVP-D01)', () => {
+    const wrapper = mountWith({
+      ...baseEtf,
+      listingStatus: 'DELISTED',
+      returns: delistedReturns,
+      distributions: { ...baseEtf.distributions, frequency: null, payments: [], baseDate: null },
+    })
+    expect(wrapper.find('[data-area="distributions"]').exists()).toBe(false)
+  })
+
+  it('다른 영역이 결측이어도 분배금 영역은 보인다 (MVP-D01)', () => {
+    const wrapper = mountWith({
+      ...baseEtf,
+      issuer: null,
+      indexName: null,
+      price: { ...baseEtf.price, closePrice: null, baseDate: null },
+      returns: { ...baseEtf.returns, oneYear: null, baseDate: null },
+    })
+    const area = wrapper.find('[data-area="distributions"]')
+    expect(area.exists()).toBe(true)
+    expect(area.text()).toContain('2026.11.27')
   })
 
   it('상장폐지일을 모르면 상장폐지만 보여준다 (MVP-D01)', () => {

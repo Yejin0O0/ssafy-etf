@@ -18,7 +18,13 @@ import {
   formatWon,
   missingReasonText,
 } from '@/shared/format'
-import { etfDetailTags, priceLabel, returnPeriods, useEtfDetail } from '@/features/etf'
+import {
+  EtfDistributionsSection,
+  etfDetailTags,
+  priceLabel,
+  returnPeriods,
+  useEtfDetail,
+} from '@/features/etf'
 
 /**
  * ETF 상세 (MVP-D01·D02·D07). 공개 데이터 한 번 조회로 그린다. 비용·구성종목·분배금·위험 수준·평가는 아래 영역 자리에 붙인다.
@@ -224,6 +230,9 @@ const closePrice = computed(() =>
       </section>
 
       <!-- 구성종목·비용·분배금·평가 영역 자리 (etf-detail 02~06) -->
+
+      <!-- 분배금 (MVP-D06). 상장폐지는 숨긴다 -->
+      <EtfDistributionsSection v-if="!isDelisted" :distributions="etf.distributions" />
 
       <section data-area="info" aria-labelledby="ds-info" class="grid gap-3">
         <h2 id="ds-info" class="text-18 font-extrabold text-ink">기본 정보</h2>
