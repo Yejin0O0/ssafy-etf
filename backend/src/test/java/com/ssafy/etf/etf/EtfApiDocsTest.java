@@ -73,8 +73,27 @@ class EtfApiDocsTest {
 			.containsExactly("LISTED", "DELISTED");
 		assertThat(values(schemas.at("/EtfDetailPrice/properties/source/enum"))).containsExactly("KRX", "ETFRO");
 		assertThat(values(schemas.at("/EtfDetailReturns/properties/source/enum"))).containsExactly("KRX", "ETFRO");
+		assertThat(values(schemas.at("/EtfDetailHoldings/properties/source/enum"))).containsExactly("KRX", "ETFRO");
 		assertThat(values(schemas.at("/EtfDetailDistributions/properties/source/enum")))
 			.containsExactly("KRX", "ETFRO");
+	}
+
+	@Test
+	@DisplayName("상세의 구성종목 영역은 기준일·출처·지연과 목록을 항상 주고, 이름·비중은 비어 올 수 있다고 명세에 나온다 (MVP-D03)")
+	void detailHoldingsSchema() throws Exception {
+		String body = mvc.perform(get("/v3/api-docs")).andReturn().getResponse().getContentAsString();
+		JsonNode schemas = JsonMapper.builder().build().readTree(body).at("/components/schemas");
+		assertThat(values(schemas.at("/EtfDetailResponse/required"))).contains("holdings");
+		assertThat(values(schemas.at("/EtfDetailHoldings/required")))
+			.containsExactlyInAnyOrder("items", "baseDate", "source", "delayed");
+		assertThat(schemas.at("/EtfDetailHoldings/properties/items/items/$ref").asText())
+			.endsWith("/EtfDetailHolding");
+		assertThat(values(schemas.at("/EtfDetailHolding/required")))
+			.containsExactlyInAnyOrder("rank", "name", "weight", "cashOrDerivative");
+		// OpenAPI 3.1은 비어 올 수 있는 값을 type 목록의 "null"로 나타낸다
+		assertThat(values(schemas.at("/EtfDetailHolding/properties/name/type"))).contains("null");
+		assertThat(values(schemas.at("/EtfDetailHolding/properties/weight/type"))).contains("null");
+		assertThat(values(schemas.at("/EtfDetailHolding/properties/rank/type"))).doesNotContain("null");
 	}
 
 	@Test
