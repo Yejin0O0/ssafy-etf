@@ -1,7 +1,8 @@
 # 리뷰 요청 자동 리뷰: 예진(Yejin0O0)에게 리뷰 요청이 오면 AI가 CONTRIBUTING.md "코드 리뷰" 규칙(P1~P3)으로
 # 리뷰를 쓰고, 예진 계정 토큰으로 게시한다. P1이 없으면 APPROVE, 있으면 REQUEST_CHANGES.
 # 같은 PR에 다시 요청이 오면 그때마다 새 head 기준으로 다시 리뷰한다.
-# 필요한 secrets: ANTHROPIC_API_KEY(리뷰 작성), YEJIN_REVIEW_TOKEN(예진 fine-grained PAT, Pull requests: Read and write).
+# 필요한 secrets: CLAUDE_CODE_OAUTH_TOKEN(예진 Claude 구독 토큰, `claude setup-token`으로 발급. API 요금 없이 구독 사용량으로 돈다),
+# YEJIN_REVIEW_TOKEN(예진 fine-grained PAT, Pull requests: Read and write).
 name: Review on request
 
 on:
@@ -43,7 +44,7 @@ jobs:
       - name: 리뷰 작성
         uses: anthropics/claude-code-action@v1
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
           claude_args: >-
             --allowedTools "Read,Glob,Grep,Write,Bash(git diff:*),Bash(git log:*),Bash(git show:*)"
