@@ -50,8 +50,16 @@ watch(
 )
 
 const isLoginOpen = ref(false)
-/** 비회원이 로그인 안내를 띄우며 마지막으로 누른 버튼. [로그인]을 눌러야 저장한다 */
-const guestChoice = ref<EtfRatingValue | null>(null)
+/** 비회원이 로그인 안내를 띄우며 마지막으로 누른 버튼과 그 종목. [로그인]을 눌러야 저장한다 */
+const guestChoice = ref<{ ticker: string; choice: EtfRatingValue } | null>(null)
+// 같은 화면에서 다른 종목으로 바뀌면 앞 종목의 안내와 선택을 버린다. 앞 선택이 새 종목에 저장되지 않게 한다
+watch(
+  () => props.ticker,
+  () => {
+    guestChoice.value = null
+    isLoginOpen.value = false
+  },
+)
 watch(rating.needsLogin, (needed) => {
   if (!needed) return
   // 회원이 보내다 로그인이 끊긴 경우는 어떤 상태를 원했는지 확정할 수 없어 이어서 반영하지 않는다(#239 범위는 비회원)
@@ -62,7 +70,7 @@ watch(rating.needsLogin, (needed) => {
 
 function press(value: EtfRatingValue) {
   if (!auth.isLoggedIn) {
-    guestChoice.value = value
+    guestChoice.value = { ticker: props.ticker, choice: value }
     isLoginOpen.value = true
     return
   }
@@ -71,8 +79,7 @@ function press(value: EtfRatingValue) {
 
 function login() {
   // 로그인 뒤 이 화면으로 돌아온다(MVP-A03). 누른 평가는 탭에 두었다가 돌아오면 이어서 반영한다
-  if (guestChoice.value !== null)
-    savePendingRating({ ticker: props.ticker, choice: guestChoice.value })
+  if (guestChoice.value !== null) savePendingRating(guestChoice.value)
   guestChoice.value = null
   router.push(authPagePath('/login', route.fullPath))
 }

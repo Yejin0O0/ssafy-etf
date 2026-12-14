@@ -180,6 +180,34 @@ describe('EtfRatingSection', () => {
     expect(putEtfRating).not.toHaveBeenCalled()
   })
 
+  it('비회원이 A에서 로그인 안내를 연 채 같은 화면에서 B로 바뀌면 안내와 A의 선택이 사라져 B에 저장되지 않는다', async () => {
+    const { wrapper: w } = await setup({ loggedIn: false })
+    await checkbox(w).setValue(true)
+    await button(w, 'LIKE').trigger('click')
+    await flushPromises()
+    expect(document.body.textContent).toContain('로그인이 필요해요')
+
+    // 같은 상세 컴포넌트를 재사용한 채 이미 받아 둔 다른 종목으로 바뀐다
+    await w.setProps({ ticker: '000001' })
+    await flushPromises()
+
+    const loginButton = [...document.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === '로그인',
+    )
+    loginButton?.click()
+    await flushPromises()
+    expect(document.body.textContent).not.toContain('로그인이 필요해요')
+    expect(peekPendingRatingTicker()).toBeNull()
+
+    // B에서 새로 고른 선택은 B로 둔다
+    await checkbox(w).setValue(true)
+    await button(w, 'DISLIKE').trigger('click')
+    await flushPromises()
+    dialogButton('로그인').click()
+    await flushPromises()
+    expect(takePendingRating('000001')).toBe('DISLIKE')
+  })
+
   describe('로그인 뒤 평가 이어서 반영 (#239)', () => {
     const httpCalls = () =>
       (['get', 'post', 'put', 'patch', 'delete'] as const).flatMap((method) =>
