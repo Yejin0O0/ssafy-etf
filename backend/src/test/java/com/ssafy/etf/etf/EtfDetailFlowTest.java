@@ -88,7 +88,24 @@ class EtfDetailFlowTest {
 	}
 
 	@Test
-	@DisplayName("가격·수익률 값이 없으면 그 값만 null이고 나머지는 그대로 온다")
+	@DisplayName("공개 etf_fee의 총보수·합성총보수·거래비용과 보수 기준일을 읽고, 준비 테이블 값은 읽지 않는다")
+	void readsPublishedFees() {
+		etf("D31003");
+		jdbc.update("INSERT INTO etf_fee (ticker, total_fee, ter, trading_cost, as_of) "
+			+ "VALUES ('D31003', 0.45, 0.52, 0.11, '2026-11-30')");
+		jdbc.update("INSERT INTO etf_fee_staging (ticker, total_fee, ter, trading_cost, as_of) "
+			+ "VALUES ('D31003', 0.99, 0.99, 0.99, '2026-12-10')");
+
+		EtfDetailFees fees = service.get("D31003").fees();
+
+		assertThat(fees.totalFee()).isEqualByComparingTo("0.0045");
+		assertThat(fees.ter()).isEqualByComparingTo("0.0052");
+		assertThat(fees.tradingCost()).isEqualByComparingTo("0.0011");
+		assertThat(fees.baseDate()).isEqualTo(LocalDate.parse("2026-11-30"));
+	}
+
+	@Test
+	@DisplayName("가격·수익률·비용 값이 없으면 그 값만 null이고 나머지는 그대로 온다")
 	void missingValuesAreNullOnly() {
 		etf("D31002");
 
@@ -99,6 +116,9 @@ class EtfDetailFlowTest {
 		assertThat(detail.price().baseDate()).isNull();
 		assertThat(detail.returns().oneYear()).isNull();
 		assertThat(detail.returns().baseDate()).isNull();
+		// etf_fee 행이 없어도 상세는 조회된다
+		assertThat(detail.fees().totalFee()).isNull();
+		assertThat(detail.fees().baseDate()).isNull();
 		assertThat(detail.missingReasons()).isEmpty();
 	}
 

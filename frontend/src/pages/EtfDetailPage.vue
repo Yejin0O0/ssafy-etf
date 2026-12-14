@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { ApiError, getErrorMessage } from '@/shared/api'
@@ -23,6 +23,7 @@ import {
   EtfHoldingsSection,
   EtfDistributionsSection,
   etfDetailTags,
+  feeItems,
   leverageGuide,
   priceLabel,
   returnPeriods,
@@ -32,7 +33,7 @@ import {
 import { EtfRatingSection } from '@/features/evaluation'
 
 /**
- * ETF 상세 (MVP-D01·D02·D03·D05·D06·D07). 공개 데이터 한 번 조회로 그린다. 비용은 아래 영역 자리에 붙이고, 평가는 따로 조회한다(회원별 값이 섞여서).
+ * ETF 상세 (MVP-D01·D02·D03·D04·D05·D06·D07). 공개 데이터 한 번 조회로 그리고, 평가는 따로 조회한다(회원별 값이 섞여서).
  * 화면 전체 조회 실패(오류 화면)와 일부 값 누락(그 자리만 결측 사유)을 나눈다.
  */
 const route = useRoute()
@@ -73,6 +74,22 @@ const periods = computed(() =>
 const riskText = computed(() => riskExplanation(etf.value?.risk?.method ?? null))
 const leverageText = computed(() => leverageGuide(etf.value?.risk?.yieldMultiple ?? null))
 const returnsBaseDate = computed(() => formatBaseDate(etf.value?.returns.baseDate ?? null))
+
+// 비용 (MVP-D04): 총보수만 먼저 보이고 펼치면 합성총보수·거래비용. 세 값을 더하지 않는다
+const feesExpanded = ref(false)
+// 같은 화면에서 다른 ETF로 옮기면 다시 총보수만 보인다
+watch(ticker, () => {
+  feesExpanded.value = false
+})
+// 이전 API 응답에 비용 객체가 없으면 비용 영역을 표시하지 않는다
+const feeDetails = computed(() => etf.value?.fees ?? null)
+const fees = computed(() => {
+  const detail = etf.value
+  if (!detail?.fees) return []
+  const items = feeItems(detail.fees, detail.missingReasons)
+  return feesExpanded.value ? items : items.filter((item) => item.primary)
+})
+const feesBaseDate = computed(() => formatBaseDate(feeDetails.value?.baseDate ?? null))
 
 /** 값이 없으면 결측 사유 문구, 사유가 없으면 미확인(`-`)과 '데이터 미확인' 툴팁 (ADR 0027) */
 function cell(value: string | number | null, text: string, key: string) {
@@ -252,7 +269,50 @@ const closePrice = computed(() =>
         </div>
       </section>
 
-      <!-- 비용 영역 자리 (etf-detail 02) -->
+      <!-- 비용 (MVP-D04·D07). 기준일은 보수 기준일, 지연은 ETFro 수집으로 서버가 판단한다. 상장폐지는 숨긴다 -->
+      <section
+        v-if="!isDelisted && feeDetails"
+        data-area="fees"
+        aria-labelledby="ds-fees"
+        class="grid gap-3"
+      >
+        <div class="flex flex-wrap items-center gap-1.5">
+          <h2 id="ds-fees" class="text-18 font-extrabold text-ink">보유 비용은 얼마일까요?</h2>
+          <span v-if="feeDetails.baseDate" class="text-12 text-ink-mute"
+            >{{ feesBaseDate }} 기준</span
+          >
+          <BaseBadge v-if="feeDetails.delayed" data-testid="fees-delayed">지연</BaseBadge>
+        </div>
+        <div class="grid gap-3 rounded-xl bg-surface px-5 py-4">
+          <dl id="ds-fees-items" class="grid grid-cols-1 gap-3 desktop:grid-cols-3">
+            <div v-for="item in fees" :key="item.key" :data-fee="item.key">
+              <dt class="flex items-center gap-1 text-12 text-ink-mute">
+                {{ item.label }}
+                <BaseInfoTip :label="item.label" :text="item.tip" />
+              </dt>
+              <dd
+                :class="[
+                  'tabular-nums text-ink',
+                  item.primary ? 'text-18 font-black' : 'text-14 font-semibold',
+                ]"
+              >
+                <BaseTooltip v-if="item.missing" :text="MISSING_HINT">{{ item.text }}</BaseTooltip>
+                <template v-else>{{ item.text }}</template>
+              </dd>
+            </div>
+          </dl>
+          <button
+            type="button"
+            class="justify-self-start text-13 font-semibold text-ink-mute hover:text-ink"
+            data-testid="fees-toggle"
+            aria-controls="ds-fees-items"
+            :aria-expanded="feesExpanded"
+            @click="feesExpanded = !feesExpanded"
+          >
+            {{ feesExpanded ? '접기' : '자세히 보기' }}
+          </button>
+        </div>
+      </section>
 
       <!-- 구성종목 (MVP-D03). 상장폐지는 숨긴다 -->
       <EtfHoldingsSection

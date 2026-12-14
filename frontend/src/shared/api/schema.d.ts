@@ -1542,6 +1542,23 @@ export interface components {
             /** @description ETFro 수집 지연 */
             delayed: boolean;
         };
+        EtfDetailFees: {
+            /** @description 총보수 */
+            totalFee: number | null;
+            /** @description 합성총보수(TER) */
+            ter: number | null;
+            /** @description 거래비용 */
+            tradingCost: number | null;
+            /**
+             * Format: date
+             * @description 보수 기준일
+             */
+            baseDate: string | null;
+            /** @enum {string} */
+            source: "KRX" | "ETFRO";
+            /** @description ETFro 수집 지연 */
+            delayed: boolean;
+        };
         EtfDetailHolding: {
             /**
              * Format: int32
@@ -1635,6 +1652,8 @@ export interface components {
             distributions: components["schemas"]["EtfDetailDistributions"];
             /** @description 위험 수준 */
             risk: components["schemas"]["EtfDetailRisk"];
+            /** @description 비용. 상장폐지면 값과 기준일이 모두 null */
+            fees: components["schemas"]["EtfDetailFees"];
             missingReasons: {
                 [key: string]: "UNDISCLOSED" | "NOT_APPLICABLE" | "CHECKING";
             };
@@ -1653,19 +1672,6 @@ export interface components {
             source: "KRX" | "ETFRO";
             /** @description ETFro 수집 지연 */
             delayed: boolean;
-        };
-        EtfDistributionPayment: {
-            /**
-             * Format: date
-             * @description 지급기준일
-             */
-            recordDate: string;
-            /**
-             * Format: date
-             * @description 실지급일
-             */
-            payDate: string | null;
-            amountPerShare: number | null;
         };
         EtfDetailRisk: {
             /**
@@ -1690,6 +1696,19 @@ export interface components {
             calcBaseDate: string | null;
             /** @description 추종 배수. 예: 1, 2, -1 */
             yieldMultiple: number | null;
+        };
+        EtfDistributionPayment: {
+            /**
+             * Format: date
+             * @description 지급기준일
+             */
+            recordDate: string;
+            /**
+             * Format: date
+             * @description 실지급일
+             */
+            payDate: string | null;
+            amountPerShare: number | null;
         };
         AiRecommendationCardItem: {
             ticker: string;
