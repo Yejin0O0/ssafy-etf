@@ -1,13 +1,32 @@
-import { useQuery } from '@tanstack/vue-query'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, type MaybeRef, toValue } from 'vue'
 import { communityKeys } from './communityKeys'
-import { fetchComments } from './communityApi'
+import { fetchComments, type CommentItem } from './communityApi'
 
-/** 글의 댓글 전체. 페이지 없이 오래된 순으로 받는다(MVP-C06) */
+/**
+ * 글의 댓글 전체. 페이지 없이 오래된 순으로 받는다(MVP-C06).
+ * 조회를 시작할 때 이미 확인된 댓글(useCreateComment)은 받은 전체 목록이 기준이라 확인 캐시에서 정리한다.
+ * 다른 탭에서 지운 댓글이 확인 캐시로 다시 합쳐져 남지 않게 한다. 조회 중에 새로 확인된 댓글은 남긴다
+ */
 export function useCommentList(postId: MaybeRef<number>) {
+  const queryClient = useQueryClient()
+
   return useQuery({
     queryKey: computed(() => communityKeys.comments(toValue(postId))),
-    queryFn: () => fetchComments(toValue(postId)),
+    queryFn: async () => {
+      const id = toValue(postId)
+      const confirmedKey = communityKeys.confirmedComments(id)
+      const before = new Set(
+        (queryClient.getQueryData<CommentItem[]>(confirmedKey) ?? []).map((comment) => comment.id),
+      )
+      const response = await fetchComments(id)
+      if (before.size > 0) {
+        queryClient.setQueryData<CommentItem[]>(confirmedKey, (old) =>
+          old?.filter((comment) => !before.has(comment.id)),
+        )
+      }
+      return response
+    },
     enabled: computed(() => !isNaN(toValue(postId))),
   })
 }
