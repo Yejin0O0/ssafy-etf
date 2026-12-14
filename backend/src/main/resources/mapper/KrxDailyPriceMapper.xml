@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.etf.datacollect.KrxDailyPriceMapper">
+
+	<!--
+		기준일별로 쌓는다(ADR 0030). 결측은 NULL 그대로 쓴다(field-mapping.md 공통 결측 규칙). 등락률은 원본 퍼센트 값이다.
+		재실행하면 같은 (ticker, base_date) 행을 새 값으로 덮어쓴다.
+	-->
+	<insert id="upsertPrices">
+		INSERT INTO etf_price_daily (ticker, base_date, close_price, change_price, change_rate, open_price, high_price,
+			low_price, volume, trade_value, market_cap, net_assets, nav, listed_shares, collected_at)
+		VALUES
+		<foreach collection="rows" item="row" separator=",">
+			(#{row.ticker}, #{baseDate}, #{row.closePrice}, #{row.changePrice}, #{row.changeRate}, #{row.openPrice},
+			#{row.highPrice}, #{row.lowPrice}, #{row.volume}, #{row.tradeValue}, #{row.marketCap}, #{row.netAssets},
+			#{row.nav}, #{row.listedShares}, #{now})
+		</foreach>
+		AS incoming
+		ON DUPLICATE KEY UPDATE
+			close_price = incoming.close_price,
+			change_price = incoming.change_price,
+			change_rate = incoming.change_rate,
+			open_price = incoming.open_price,
+			high_price = incoming.high_price,
+			low_price = incoming.low_price,
+			volume = incoming.volume,
+			trade_value = incoming.trade_value,
+			market_cap = incoming.market_cap,
+			net_assets = incoming.net_assets,
+			nav = incoming.nav,
+			listed_shares = incoming.listed_shares,
+			collected_at = incoming.collected_at
+	</insert>
+
+	<resultMap id="stagingKrxName" type="com.ssafy.etf.datacollect.EtfStagingKrxName">
+		<constructor>
+			<arg column="ticker" javaType="java.lang.String"/>
+			<arg column="name" javaType="java.lang.String"/>
+			<arg column="index_name_krx" javaType="java.lang.String"/>
+		</constructor>
+	</resultMap>
+
+	<select id="findStagingKrxNames" resultMap="stagingKrxName">
+		SELECT ticker, name, index_name_krx FROM etf_staging
+	</select>
+
+	<!-- 나머지 칼럼(ETFro 기본 속성·분류)은 ETFro 수집이 채운다. 공개 전이라 etf에는 쓰지 않는다 -->
+	<insert id="insertStaging">
+		INSERT INTO etf_staging (ticker, name, index_name_krx, listing_status, created_at, updated_at)
+		VALUES (#{row.ticker}, #{row.name}, #{row.indexName}, 'LISTED', #{now}, #{now})
+	</insert>
+
+	<update id="updateStagingKrxNames">
+		UPDATE etf_staging
+		SET name = #{row.name}, index_name_krx = #{row.indexName}, updated_at = #{now}
+		WHERE ticker = #{row.ticker}
+	</update>
+
+	<select id="findSuccessTotalCount" resultType="java.lang.Integer">
+		SELECT total_count
+		FROM batch_run_log
+		WHERE base_date = #{baseDate} AND job_name IN ('KRX_DAILY', 'KRX_BACKFILL') AND status = 'SUCCESS'
+			AND total_count IS NOT NULL
+		ORDER BY job_name = 'KRX_DAILY' DESC
+		LIMIT 1
+	</select>
+
+	<select id="findSuccessDates" resultType="java.time.LocalDate">
+		SELECT DISTINCT base_date
+		FROM batch_run_log
+		WHERE base_date BETWEEN #{from} AND #{to} AND job_name IN ('KRX_DAILY', 'KRX_BACKFILL') AND status = 'SUCCESS'
+	</select>
+</mapper>
