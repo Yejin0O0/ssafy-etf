@@ -346,4 +346,16 @@ describe('EtfRatingSection', () => {
 
     expect(w.find('[data-testid="rating-summary"]').exists()).toBe(true)
   })
+
+  it('같은 컴포넌트가 다른 종목으로 재사용되면 이전 종목에서 켠 보유 확인을 이어받지 않는다', async () => {
+    const { wrapper: w } = await setup()
+    await checkbox(w).setValue(true)
+    expect(button(w, 'LIKE').element.disabled).toBe(false)
+
+    await w.setProps({ ticker: '000001' })
+    await flushPromises()
+
+    expect(checkbox(w).element.checked).toBe(false)
+    expect(button(w, 'LIKE').element.disabled).toBe(true)
+  })
 })

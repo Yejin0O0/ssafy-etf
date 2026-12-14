@@ -47,13 +47,22 @@ export function useEtfRatingSync(
     return shown === 'NONE' ? null : shown
   })
 
-  // 로그인 상태가 바뀌면 이전 로그인 상태에서 기다리던 희망 상태를 버린다
+  /**
+   * 보내는 일(flush)이 속한 문맥(로그인 상태·종목)의 번호. 문맥이 바뀌면 올라가서, 이전 문맥에서 나가 있던 요청은
+   * 결과를 화면에 쓰지도, 새 문맥의 상태(desired·isSending)를 건드리지도 못한다.
+   */
+  let contextId = 0
+  // 로그인 상태나 종목이 바뀌면 이전 문맥의 희망 상태와 보내는 중 표시를 버려, 새 문맥에서 누른 평가가 바로 나가게 한다.
+  // 같은 컴포넌트를 재사용하는 라우트(/etf/:ticker)에서 종목만 바뀌는 경우도 같다
   watch(
-    () => auth.generation,
+    [() => auth.generation, () => toValue(ticker)],
     () => {
+      contextId += 1
       desired.value = null
+      isSending.value = false
       needsLogin.value = false
     },
+    { flush: 'sync' },
   )
 
   /** 좋아요·별로예요 버튼을 눌렀다. 같은 버튼을 다시 누르면 평가를 지운다 */
@@ -85,11 +94,12 @@ export function useEtfRatingSync(
   /** 마지막 희망 상태가 서버 상태와 같아질 때까지 한 번에 하나씩 보낸다 */
   async function flush() {
     isSending.value = true
-    // 보낸 시점의 로그인 상태와 조회 키. 그사이 로그인이 바뀌면 이 요청의 결과는 화면에 쓰지 않는다
+    // 보낸 시점의 문맥과 조회 키. 그사이 로그인 상태나 종목이 바뀌면 이 요청의 결과는 화면에 쓰지 않는다
+    const myContext = contextId
     const startedGeneration = auth.generation
     const key = queryKey.value
     const symbol = toValue(ticker)
-    const isCurrent = () => auth.generation === startedGeneration && toValue(ticker) === symbol
+    const isCurrent = () => contextId === myContext
     let known = confirmed.value
     try {
       while (isCurrent() && desired.value !== null && desired.value !== known) {
@@ -97,8 +107,11 @@ export function useEtfRatingSync(
         try {
           response = await sendWithRetry(symbol, startedGeneration, desired)
         } catch (error) {
-          if (isCurrent()) await handleFailure(error)
-          return
+          if (!isCurrent()) return
+          await handleFailure(error)
+          // 실패를 정리하는 동안 누른 평가가 남아 있으면, 갱신된 서버 상태를 기준으로 이어서 보낸다
+          known = confirmed.value
+          continue
         }
         if (!isCurrent()) return
         // 요청 중에 시작된 재조회가 변경 전 상태로 늦게 도착해 이 응답을 덮지 않게 한다
@@ -107,12 +120,17 @@ export function useEtfRatingSync(
         known = response.myRating ?? 'NONE'
       }
     } finally {
-      // 보낼 것이 없거나 실패했으면 화면은 서버 상태(조회 결과)를 따른다
-      if (isCurrent()) desired.value = null
-      isSending.value = false
+      // 이전 문맥의 요청은 새 문맥의 상태를 건드리지 않는다. 보낼 것이 없거나 실패했으면 화면은 서버 상태(조회 결과)를 따른다
+      if (isCurrent()) {
+        desired.value = null
+        isSending.value = false
+      }
     }
 
-    /** 확정 못 한 요청의 실패를 정리한다. 서버 상태로 돌아가므로 기다리던 희망 상태는 버린다 */
+    /**
+     * 확정 못 한 요청의 실패를 정리한다. 화면은 서버 상태로 돌아가므로 기다리던 희망 상태는 버린다.
+     * 다시 읽는 동안 새로 누른 평가는 버리지 않고 호출한 쪽이 이어서 보낸다.
+     */
     async function handleFailure(error: unknown) {
       desired.value = null
       if (error instanceof MemberAuthLostError) {
@@ -123,6 +141,8 @@ export function useEtfRatingSync(
       toast.show(getErrorMessage(error))
       // 다시 보내고도 확인하지 못했다(NetworkError)면 읽지 않고 마지막으로 확인한 서버 상태로 둔다
       if (error instanceof NetworkError) return
+      // 거절당했으니 서버 상태를 다시 읽어 맞춘다. 이 읽기도 실패하면 조회는 이전 결과를 지우지 않은 채 오류 상태가 되어,
+      // 버튼은 마지막으로 확인한 서버 상태로 남고 평가 영역은 오류와 '다시 시도'를 보여준다(화면이 서버와 어긋난 채 남지 않는다)
       await query.refetch()
     }
   }

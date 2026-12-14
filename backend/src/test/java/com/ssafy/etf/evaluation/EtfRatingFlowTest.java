@@ -7,6 +7,13 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import javax.sql.DataSource;
 
@@ -18,6 +25,8 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.etf.etf.EtfErrorCode;
 import com.ssafy.etf.global.exception.BusinessException;
@@ -222,6 +231,45 @@ class EtfRatingFlowTest {
 
 		assertThat(errorCodeOf(() -> service.put(-1L, TICKER, EtfRatingChoice.LIKE)))
 			.isEqualTo(MemberErrorCode.MEMBER_NOT_FOUND);
+	}
+
+	@Test
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	@DisplayName("같은 회원이 같은 ETF에 LIKE를 동시에 여러 번 보내도 모두 성공하고 행은 하나다")
+	void concurrentSameLikeKeepsOneRow() throws Exception {
+		int threads = 8;
+		String ticker = "D38002";
+		long memberId = insertMember("동시평가회원");
+		insertEtf(ticker, "LISTED");
+		ExecutorService executor = Executors.newFixedThreadPool(threads);
+		try {
+			CountDownLatch ready = new CountDownLatch(threads);
+			List<Callable<EtfRatingResponse>> puts = new ArrayList<>();
+			for (int i = 0; i < threads; i++) {
+				puts.add(() -> {
+					ready.countDown();
+					ready.await();
+					return service.put(memberId, ticker, EtfRatingChoice.LIKE);
+				});
+			}
+			List<EtfRatingResponse> results = new ArrayList<>();
+			for (Future<EtfRatingResponse> result : executor.invokeAll(puts)) {
+				// 하나라도 예외(데드락·중복 키)로 끝났다면 여기서 ExecutionException으로 드러난다
+				results.add(result.get());
+			}
+
+			assertThat(results).hasSize(threads)
+				.allSatisfy(response -> assertThat(response).isEqualTo(new EtfRatingResponse(1, 1, false,
+					EtfRating.LIKE)));
+			assertThat(countRows(ticker)).isEqualTo(1);
+			assertThat(jdbc.queryForObject("SELECT rating FROM etf_rating WHERE etf_ticker = ?", String.class, ticker))
+				.isEqualTo("LIKE");
+		} finally {
+			executor.shutdownNow();
+			// 트랜잭션 밖이라 직접 지운다. 평가는 회원·ETF와 함께 지워진다
+			jdbc.update("DELETE FROM member WHERE id = ?", memberId);
+			jdbc.update("DELETE FROM etf WHERE ticker = ?", ticker);
+		}
 	}
 
 	private long insertMember(String nickname) {

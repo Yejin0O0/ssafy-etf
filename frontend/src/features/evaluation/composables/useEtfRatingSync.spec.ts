@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent } from 'vue'
+import { defineComponent, ref } from 'vue'
 
 import { useAuthStore } from '@/features/auth'
 import { ApiError, MemberAuthLostError, NetworkError } from '@/shared/api'
@@ -46,18 +46,19 @@ async function setup({ loggedIn = true, enabled = true } = {}) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
+  const tickerRef = ref(TICKER)
   let sync!: ReturnType<typeof useEtfRatingSync>
   const wrapper = mount(
     defineComponent({
       setup() {
-        sync = useEtfRatingSync(() => TICKER, { enabled: () => enabled })
+        sync = useEtfRatingSync(() => tickerRef.value, { enabled: () => enabled })
         return () => null
       },
     }),
     { global: { plugins: [pinia, [VueQueryPlugin, { queryClient }]] } },
   )
   await flushPromises()
-  return { sync, auth, queryClient, wrapper }
+  return { sync, auth, queryClient, wrapper, tickerRef }
 }
 
 const putArgs = () => vi.mocked(putEtfRating).mock.calls.map(([, choice]) => choice)
@@ -368,5 +369,105 @@ describe('useEtfRatingSync', () => {
 
     expect(fetchEtfRating).not.toHaveBeenCalled()
     expect(sync.result.value).toBeUndefined()
+  })
+
+  it('요청이 나가 있는 동안 로그인 상태가 바뀌어도 새 로그인 상태에서 누른 평가는 서버로 간다', async () => {
+    const stale = deferred<EtfRatingResult>()
+    vi.mocked(putEtfRating).mockReturnValueOnce(stale.promise)
+    vi.mocked(putEtfRating).mockResolvedValueOnce(result('DISLIKE', { totalCount: 8 }))
+    const { sync, auth } = await setup()
+
+    sync.select('LIKE') // 이 요청은 응답이 오지 않은 채 남는다
+    auth.logout()
+    auth.setAccessToken('other-access')
+    await flushPromises()
+    sync.select('DISLIKE')
+    await flushPromises()
+
+    expect(putArgs()).toEqual(['LIKE', 'DISLIKE'])
+    expect(putEtfRating).toHaveBeenLastCalledWith(TICKER, 'DISLIKE', {
+      memberAuthGeneration: auth.generation,
+    })
+    expect(sync.myRating.value).toBe('DISLIKE')
+
+    // 이전 로그인 상태의 응답이 늦게 와도 새 화면을 바꾸지 않는다
+    stale.resolve(result('LIKE', { totalCount: 99 }))
+    await flushPromises()
+    expect(sync.myRating.value).toBe('DISLIKE')
+    expect(sync.result.value?.totalCount).toBe(8)
+  })
+
+  it('요청이 나가 있는 동안 종목이 바뀌어도 새 종목에서 누른 평가는 그 종목으로 간다', async () => {
+    const stale = deferred<EtfRatingResult>()
+    vi.mocked(putEtfRating).mockReturnValueOnce(stale.promise)
+    vi.mocked(putEtfRating).mockResolvedValueOnce(result('LIKE'))
+    const { sync, tickerRef } = await setup()
+
+    sync.select('LIKE')
+    tickerRef.value = '000001'
+    await flushPromises()
+    expect(sync.myRating.value).toBeNull()
+    sync.select('LIKE')
+    await flushPromises()
+
+    expect(vi.mocked(putEtfRating).mock.calls.map(([t, c]) => [t, c])).toEqual([
+      [TICKER, 'LIKE'],
+      ['000001', 'LIKE'],
+    ])
+    expect(sync.myRating.value).toBe('LIKE')
+  })
+
+  it('실패 뒤 서버 상태를 다시 읽는 동안 누른 평가는 지워지지 않고, 새 서버 상태와 다르면 보낸다', async () => {
+    const refetch = deferred<EtfRatingResult>()
+    vi.mocked(putEtfRating).mockRejectedValueOnce(new ApiError(500, 'INTERNAL_ERROR', []))
+    vi.mocked(putEtfRating).mockResolvedValueOnce(result('DISLIKE', { totalCount: 8 }))
+    vi.mocked(fetchEtfRating).mockResolvedValueOnce(result(null))
+    vi.mocked(fetchEtfRating).mockReturnValueOnce(refetch.promise)
+    const { sync } = await setup()
+
+    sync.select('LIKE')
+    await flushPromises()
+    expect(sync.myRating.value).toBeNull() // 다시 읽는 중에는 마지막으로 확인한 서버 상태
+    sync.select('DISLIKE')
+    await flushPromises()
+    expect(sync.myRating.value).toBe('DISLIKE')
+
+    refetch.resolve(result('LIKE'))
+    await flushPromises()
+
+    expect(putArgs()).toEqual(['LIKE', 'DISLIKE'])
+    expect(sync.myRating.value).toBe('DISLIKE')
+    expect(sync.result.value?.totalCount).toBe(8)
+  })
+
+  it('실패 뒤 다시 읽은 서버 상태가 그사이 누른 평가와 같으면 더 보내지 않는다', async () => {
+    const refetch = deferred<EtfRatingResult>()
+    vi.mocked(putEtfRating).mockRejectedValueOnce(new ApiError(500, 'INTERNAL_ERROR', []))
+    vi.mocked(fetchEtfRating).mockResolvedValueOnce(result(null))
+    vi.mocked(fetchEtfRating).mockReturnValueOnce(refetch.promise)
+    const { sync } = await setup()
+
+    sync.select('LIKE')
+    await flushPromises()
+    sync.select('DISLIKE')
+    refetch.resolve(result('DISLIKE'))
+    await flushPromises()
+
+    expect(putArgs()).toEqual(['LIKE'])
+    expect(sync.myRating.value).toBe('DISLIKE')
+  })
+
+  it('실패 뒤 다시 읽기도 실패하면 마지막으로 확인한 서버 상태를 그대로 두고 오류를 표시한다', async () => {
+    vi.mocked(fetchEtfRating).mockResolvedValueOnce(result('DISLIKE'))
+    vi.mocked(fetchEtfRating).mockRejectedValueOnce(new ApiError(500, 'INTERNAL_ERROR', []))
+    vi.mocked(putEtfRating).mockRejectedValueOnce(new ApiError(500, 'INTERNAL_ERROR', []))
+    const { sync } = await setup()
+
+    sync.select('LIKE')
+    await flushPromises()
+
+    expect(sync.myRating.value).toBe('DISLIKE')
+    expect(sync.result.value?.totalCount).toBe(6)
+    expect(sync.isError.value).toBe(true)
   })
 })
