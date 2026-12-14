@@ -272,6 +272,18 @@ describe('PostCreatePage 등록', () => {
     expect(router.currentRoute.value.path).toBe('/community/new')
   })
 
+  it('다른 탭의 로그인으로 다른 계정이 되면 이전 계정의 초안을 새 계정으로 등록하지 않는다', async () => {
+    const tokenFor = (memberId: string) => `h.${btoa(JSON.stringify({ sub: memberId }))}.s`
+    useAuthStore().setAccessToken(tokenFor('1'))
+    const post = vi.spyOn(http, 'post').mockResolvedValue({ data: created })
+    await render()
+    await fill('제목', '본문')
+    useAuthStore().setAccessToken(tokenFor('2'))
+    await submit()
+    expect(post).not.toHaveBeenCalled()
+    expect(router.currentRoute.value.path).toBe('/community/new')
+  })
+
   it('오프라인이어도 요청을 보내 실패 문구를 보여주고 다시 누를 수 있다', async () => {
     onlineManager.setOnline(false)
     try {

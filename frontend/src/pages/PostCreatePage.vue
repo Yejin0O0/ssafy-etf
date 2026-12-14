@@ -7,6 +7,7 @@ import {
   type PostCreateRequest,
   type PostEtfTag,
 } from '@/features/community'
+import { useAuthStore } from '@/features/auth'
 import { ApiError } from '@/shared/api'
 import AppLayout from '@/shared/components/AppLayout.vue'
 
@@ -17,6 +18,9 @@ const TAG_NOT_SELECTABLE = '이 ETF는 태그로 고를 수 없어요. 다른 ET
 
 const router = useRouter()
 const create = useCreatePost()
+const auth = useAuthStore()
+// 이 초안을 쓰기 시작한 계정. 회원 전용 화면이라 여기에 오면 로그인이 복원되어 있다
+const author = auth.memberId
 
 const title = ref('')
 const content = ref('')
@@ -32,6 +36,9 @@ const isTagRejected = (error: unknown) =>
   error.errors.some((e) => e.field === 'etfTicker' && e.code === 'ETF_NOT_SELECTABLE')
 
 function submit(body: PostCreateRequest) {
+  // 다른 탭의 로그인으로 다른 계정이 되었으면 이전 계정의 초안을 새 계정 글로 올리지 않는다.
+  // 화면은 계정 전환 이동(useAccountSwitchNavigation)이 옮긴다
+  if (author && auth.memberId && auth.memberId !== author) return
   submitError.value = undefined
   tagError.value = undefined
   create.mutate(body, {
