@@ -32,6 +32,9 @@ public final class EtfClassifier {
 	/** 상품명의 환헤지 표기. '(합성 H)'도 포함한다 */
 	private static final List<String> HEDGE_MARKS = List.of("(H)", "(합성 H)");
 
+	/** 상품명에 이 말이 있으면 (H) 표기가 있어도 환노출이다. 원화가 아니라 다른 통화로 헤지한 상품이다(예: '엔화노출') */
+	private static final String CURRENCY_EXPOSURE = "노출";
+
 	private static final Set<List<String>> SHORT_TERM_ASSET_PATHS = Set.of(
 		List.of("채권", "국공채", "단기"),
 		List.of("채권", "혼합", "단기"));
@@ -54,7 +57,7 @@ public final class EtfClassifier {
 	}
 
 	/**
-	 * 투자 지역이 해외면 상품명에 {@code (H)}·{@code (합성 H)}가 있을 때 참, 없을 때 거짓. 국내는 해당 없음, 투자 지역을 모르면 미확인이라 둘 다
+	 * 투자 지역이 해외면 상품명에 {@code (H)}·{@code (합성 H)}가 있을 때 참, 없을 때 거짓. 상품명에 '노출'이 있으면 표기가 있어도 거짓이다. 국내는 해당 없음, 투자 지역을 모르면 미확인이라 둘 다
 	 * {@code null}이다. 자산 유형과 관계없이 판정한다.
 	 */
 	@SuppressFBWarnings(value = "NP_BOOLEAN_RETURN_NULL", justification = NULL_IS_UNKNOWN)
@@ -62,7 +65,7 @@ public final class EtfClassifier {
 		if (region == null || region == Region.DOMESTIC) {
 			return null;
 		}
-		return HEDGE_MARKS.stream().anyMatch(name::contains);
+		return HEDGE_MARKS.stream().anyMatch(name::contains) && !name.contains(CURRENCY_EXPOSURE);
 	}
 
 	/**

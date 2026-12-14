@@ -314,6 +314,19 @@ class EtfClassifierTest {
 			assertThat(hedged("가짜 차이나항셍", MARKET_REPRESENTATIVE_PATH, "해외 > 아시아 > 중국")).isFalse();
 		}
 
+		@ParameterizedTest(name = "{0}")
+		@CsvSource({"가짜 미국지수엔화노출(H)", "가짜 미국지수엔화노출(합성 H)"})
+		@DisplayName("해외 ETF는 상품명에 '노출'이 있으면 (H)·(합성 H)가 있어도 환노출이다")
+		void overseasExposureNameIsNotHedgedEvenWithHedgeMark(String name) {
+			assertThat(hedged(name, MARKET_REPRESENTATIVE_PATH, "해외 > 북미 > 미국")).isFalse();
+		}
+
+		@Test
+		@DisplayName("국내 ETF는 상품명에 '노출'이 있어도 해당 없음(null)이다")
+		void domesticExposureNameIsNotApplicable() {
+			assertThat(hedged("가짜 국내엔화노출(H)", MARKET_REPRESENTATIVE_PATH, "국내")).isNull();
+		}
+
 		@Test
 		@DisplayName("국내 ETF는 상품명에 (H)가 있어도 해당 없음(null)이다")
 		void domesticIsNotApplicable() {
