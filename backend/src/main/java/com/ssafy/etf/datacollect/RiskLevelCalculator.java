@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
+import java.util.Optional;
 
 import org.springframework.stereotype.Component;
 
@@ -54,21 +55,12 @@ public class RiskLevelCalculator {
 	 */
 	public RiskLevelResult calculate(LocalDate baseDate, RiskTarget target, PriceHistory history,
 		boolean adjustmentUnresolved) {
+		Resolved resolved = resolve(baseDate, target, history, adjustmentUnresolved);
+		if (resolved.unavailable() != null) {
+			return resolved.unavailable();
+		}
 		String ticker = target.ticker();
-		if (adjustmentUnresolved) {
-			return RiskLevelResult.adjustmentUnresolved(ticker);
-		}
-		Weekly weekly = weeklyCloses(baseDate, history.closes(), target.listedDate());
-		if (weekly.missingWeek() && target.listedDate() == null) {
-			if (!isNewListing(baseDate, history)) {
-				return RiskLevelResult.missingWeek(ticker);
-			}
-			weekly = weeklyCloses(baseDate, history.closes(), history.firstAppearance());
-		}
-		if (weekly.missingWeek()) {
-			return RiskLevelResult.missingWeek(ticker);
-		}
-		List<WeeklyClose> closes = weekly.closes();
+		List<WeeklyClose> closes = resolved.closes();
 		int returns = Math.max(closes.size() - 1, 0);
 		if (returns < MIN_RETURNS_FOR_VOLATILITY) {
 			Integer level = assetClassLevel(target.classification());
@@ -79,6 +71,34 @@ public class RiskLevelCalculator {
 		RiskMethod method = returns >= MAX_RETURNS ? RiskMethod.STANDARD : RiskMethod.SHORT_HISTORY;
 		return new RiskLevelResult(ticker, levelOf(sigma), sigma, method, returns, closes.getLast().date(),
 			closes.getFirst().date(), null, false);
+	}
+
+	/**
+	 * 상장 후 빈 주간 구간이나 미해결 가격 단위 조정 때문에 계산하지 않는 ETF면 그 결과를 돌려준다. 계산 작업이 실패해도 이 ETF는 이전 값 대신
+	 * {@code null}로 둔다(risk-level.md 1-4 아래). 실패한 작업 뒤에도 쓸 수 있게 빈을 거치지 않는다.
+	 */
+	static Optional<RiskLevelResult> knownUnavailable(LocalDate baseDate, RiskTarget target, PriceHistory history,
+		boolean adjustmentUnresolved) {
+		return Optional.ofNullable(resolve(baseDate, target, history, adjustmentUnresolved).unavailable());
+	}
+
+	private static Resolved resolve(LocalDate baseDate, RiskTarget target, PriceHistory history,
+		boolean adjustmentUnresolved) {
+		String ticker = target.ticker();
+		if (adjustmentUnresolved) {
+			return Resolved.unavailable(RiskLevelResult.adjustmentUnresolved(ticker));
+		}
+		Weekly weekly = weeklyCloses(baseDate, history.closes(), target.listedDate());
+		if (weekly.missingWeek() && target.listedDate() == null) {
+			if (!isNewListing(baseDate, history)) {
+				return Resolved.unavailable(RiskLevelResult.missingWeek(ticker));
+			}
+			weekly = weeklyCloses(baseDate, history.closes(), history.firstAppearance());
+		}
+		if (weekly.missingWeek()) {
+			return Resolved.unavailable(RiskLevelResult.missingWeek(ticker));
+		}
+		return new Resolved(weekly.closes(), null);
 	}
 
 	/** 첫 등장일이 계산 기간 안에 있고 그 앞의 거래일이 모두 관측 가능하면 신규 상장이다 */
@@ -166,6 +186,14 @@ public class RiskLevelCalculator {
 	}
 
 	private record WeeklyClose(LocalDate date, long close) {
+	}
+
+	/** 계산할 주간 종가, 또는 계산하지 않는 결과 */
+	private record Resolved(List<WeeklyClose> closes, RiskLevelResult unavailable) {
+
+		static Resolved unavailable(RiskLevelResult result) {
+			return new Resolved(List.of(), result);
+		}
 	}
 
 	/** @param closes 최근 주간 종가부터 */
