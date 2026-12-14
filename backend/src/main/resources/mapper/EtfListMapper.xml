@@ -60,7 +60,13 @@
 	</select>
 	<!-- 잠금 읽기라 최신 커밋 상태를 보고, 트랜잭션이 끝날 때까지 이 ETF의 상장폐지 변경을 막는다 -->
 	<select id="lockListed" resultType="boolean">
-		SELECT EXISTS (SELECT 1 FROM etf WHERE ticker = #{ticker} AND listing_status = 'LISTED' FOR SHARE)
+		SELECT EXISTS (
+			SELECT 1 FROM etf
+			WHERE ticker = #{ticker}
+			  AND CAST(ticker AS BINARY) = CAST(#{ticker} AS BINARY)
+			  AND listing_status = 'LISTED'
+			FOR SHARE
+		)
 	</select>
 
 </mapper>

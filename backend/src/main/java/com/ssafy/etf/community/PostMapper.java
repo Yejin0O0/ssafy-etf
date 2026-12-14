@@ -1,5 +1,6 @@
 package com.ssafy.etf.community;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -57,6 +58,24 @@ public interface PostMapper {
 
 	/** 글을 넣고 만들어진 id를 {@code row}에 채운다 */
 	void insertPost(NewPostRow row);
+
+	/** 삭제되지 않은 글 행을 FOR UPDATE로 잠가 읽는다. 수정 권한·기존 태그 확인용 */
+	Optional<PostEditTarget> lockPostForUpdate(
+		@Param("postId")
+		long postId);
+
+	/** 제목·본문·태그와 수정 시각(UTC)을 바꾼다 */
+	void updatePost(
+		@Param("postId")
+		long postId,
+		@Param("title")
+		String title,
+		@Param("content")
+		String content,
+		@Param("etfTicker")
+		String etfTicker,
+		@Param("updatedAt")
+		LocalDateTime updatedAt);
 
 	Optional<PostDetailRow> findPostById(
 		@Param("postId")

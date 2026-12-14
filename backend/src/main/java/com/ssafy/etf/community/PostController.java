@@ -5,6 +5,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -99,6 +100,26 @@ public class PostController {
 		@AuthenticationPrincipal
 		AuthenticatedMember member) {
 		return postService.createPost(member.memberId(), request);
+	}
+
+	@Operation(summary = "게시글 수정", description = "작성자 본인만 제목·본문·ETF 태그를 바꾼다. 입력은 작성과 같고, 기존 태그는 상장폐지돼도 둘 수 있다(MVP-C04)")
+	@ApiResponse(responseCode = "200", description = "수정 성공. 수정된 글을 돌려준다")
+	@ApiResponse(responseCode = "400", description = "INVALID_INPUT (REQUIRED·TOO_LONG, ETF_NOT_SELECTABLE)")
+	@ApiResponse(responseCode = "401", description = "UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID")
+	@ApiResponse(responseCode = "403", description = "FORBIDDEN (남의 글, 탈퇴한 회원의 글)")
+	@ApiResponse(responseCode = "404", description = "POST_NOT_FOUND")
+	@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
+	@PatchMapping("/posts/{postId}")
+	public PostDetailItem updatePost(
+		@PathVariable
+		long postId,
+		@Valid
+		@RequestBody
+		PostUpdateRequest request,
+		@Parameter(hidden = true)
+		@AuthenticationPrincipal
+		AuthenticatedMember member) {
+		return postService.updatePost(postId, member.memberId(), request);
 	}
 
 	@Operation(summary = "게시글 삭제", description = "작성자 본인만 소프트 삭제한다. 역할과 관계없고, 작성자가 탈퇴한 글은 누구도 지울 수 없다(MVP-C05)")
