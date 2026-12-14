@@ -22,7 +22,7 @@ import com.ssafy.etf.global.exception.BusinessException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * ETF 상세 조회 (MVP-D01·D02·D07). 지연은 영역마다 서버가 판단한다: 가격은 공개 기준일, 수익률은 그 종목의 ETFro 마지막 성공 수집일을
+ * ETF 상세 조회 (MVP-D01·D02·D04·D07). 지연은 영역마다 서버가 판단한다: 가격은 공개 기준일, 수익률·비용은 그 종목의 ETFro 마지막 성공 수집일을
  * 기대 기준일과 비교한다.
  */
 @Service
@@ -55,7 +55,7 @@ public class EtfDetailService {
 		return new EtfDetailResponse(row.ticker(), row.name(), row.issuer(), indexName(row), row.assetClass(),
 			row.region(), themes(row.ticker(), row.themes()), row.currencyHedged(), row.listedDate(),
 			row.listingStatus(), row.delistedOn(), price(row, delay, mapper.findPublishedBaseDate()),
-			returns(row, delay), missingReasons(row));
+			returns(row, delay), fees(row, delay), missingReasons(row));
 	}
 
 	private static String indexName(EtfDetailRow row) {
@@ -83,6 +83,19 @@ public class EtfDetailService {
 		return new EtfDetailReturns(EtfRowValues.ratio(row.return1m()), EtfRowValues.ratio(row.return3m()),
 			EtfRowValues.ratio(row.return1y()), EtfRowValues.ratio(row.return2y()), row.etfroAsOf(),
 			EtfDataSource.ETFRO, delay.isLate(row.etfroLastSuccessDate()));
+	}
+
+	/**
+	 * 상장폐지는 수익률과 같이 값과 기준일을 비운다 (MVP-D01). 보수 기준일은 원래 드물게 바뀌므로 지연은 ETFro 수집으로만 보고,
+	 * 보수 행이 없으면 결측이라 지연으로 보지 않는다 (MVP-D07).
+	 */
+	private static EtfDetailFees fees(EtfDetailRow row, Delay delay) {
+		if (row.delisted()) {
+			return new EtfDetailFees(null, null, null, null, EtfDataSource.ETFRO, false);
+		}
+		boolean delayed = row.feeAsOf() != null && delay.isLate(row.etfroLastSuccessDate());
+		return new EtfDetailFees(EtfRowValues.ratio(row.totalFee()), EtfRowValues.ratio(row.ter()),
+			EtfRowValues.ratio(row.tradingCost()), row.feeAsOf(), EtfDataSource.ETFRO, delayed);
 	}
 
 	/**

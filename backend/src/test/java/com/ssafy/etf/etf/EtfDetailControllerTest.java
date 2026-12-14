@@ -39,6 +39,7 @@ class EtfDetailControllerTest {
 			"테스트지수", "STOCK", "DOMESTIC", List.of(), null, LocalDate.parse("2020-01-02"), "LISTED", null,
 			new EtfDetailPrice(10000L, new BigDecimal("0.0123"), 500L, false, BASE_DATE, EtfDataSource.KRX, false),
 			new EtfDetailReturns(null, null, new BigDecimal("0.12"), null, BASE_DATE, EtfDataSource.ETFRO, true),
+			new EtfDetailFees(new BigDecimal("0.0045"), null, null, BASE_DATE, EtfDataSource.ETFRO, false),
 			Map.of()));
 
 		mockMvc.perform(get(PATH, "000000"))
@@ -54,6 +55,9 @@ class EtfDetailControllerTest {
 			.andExpect(jsonPath("$.returns.oneYear").value(0.12))
 			.andExpect(jsonPath("$.returns.source").value("ETFRO"))
 			.andExpect(jsonPath("$.returns.delayed").value(true))
+			.andExpect(jsonPath("$.fees.totalFee").value(0.0045))
+			.andExpect(jsonPath("$.fees.ter").value(nullValue()))
+			.andExpect(jsonPath("$.fees.source").value("ETFRO"))
 			.andExpect(jsonPath("$.missingReasons").isMap());
 	}
 

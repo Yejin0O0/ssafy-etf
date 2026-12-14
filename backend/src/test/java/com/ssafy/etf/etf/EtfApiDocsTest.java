@@ -73,6 +73,7 @@ class EtfApiDocsTest {
 			.containsExactly("LISTED", "DELISTED");
 		assertThat(values(schemas.at("/EtfDetailPrice/properties/source/enum"))).containsExactly("KRX", "ETFRO");
 		assertThat(values(schemas.at("/EtfDetailReturns/properties/source/enum"))).containsExactly("KRX", "ETFRO");
+		assertThat(values(schemas.at("/EtfDetailFees/properties/source/enum"))).containsExactly("KRX", "ETFRO");
 	}
 
 	private static List<String> values(JsonNode array) {
