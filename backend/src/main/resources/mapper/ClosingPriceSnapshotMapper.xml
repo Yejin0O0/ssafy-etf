@@ -36,4 +36,19 @@
 			net_assets = snapshot.net_assets,
 			is_stale = snapshot.is_stale
 	</insert>
+
+	<!--
+		다시 만든 결과에 없는 행을 지운다: 준비 종목이 아니거나 목표 거래일 이하 시세 행이 없는 종목.
+		목표 거래일을 앞당겨 다시 만들거나 시세 행을 지운 뒤(etf-data/08 첫 공개 전 정리) 옛 행이 공개로 옮겨지지 않게 한다.
+	-->
+	<delete id="deleteOutsideSnapshot">
+		DELETE c FROM etf_current_price_staging c
+		WHERE NOT EXISTS (
+			SELECT 1
+			FROM etf_staging s
+			JOIN etf_price_daily p ON p.ticker = s.ticker
+			WHERE s.ticker = c.ticker
+				AND p.base_date &lt;= #{targetBaseDate}
+		)
+	</delete>
 </mapper>

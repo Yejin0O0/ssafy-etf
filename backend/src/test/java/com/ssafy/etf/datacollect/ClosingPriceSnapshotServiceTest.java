@@ -170,6 +170,43 @@ class ClosingPriceSnapshotServiceTest {
 	}
 
 	@Test
+	@DisplayName("이미 있는 종가 스냅샷 행을 정상 → 종가 미갱신 → 정상으로 다시 만들면 모든 값이 그때마다 바뀐다")
+	void overwritesEveryValueOfExistingRow() {
+		LocalDate nextDate = LocalDate.of(2026, 12, 14);
+		insertEtf(TICKER);
+		insertPrice(TICKER, PREVIOUS_DATE, 9_500L, new BigDecimal("5.555556"), 3_000_000L, 750_000_000L);
+
+		service.rebuild(PREVIOUS_DATE);
+		assertSnapshot(TICKER, PREVIOUS_DATE, 9_500L, "5.555556", 3_000_000L, 750_000_000L, false);
+
+		service.rebuild(TARGET_DATE);
+		assertSnapshot(TICKER, PREVIOUS_DATE, 9_500L, null, null, 750_000_000L, true);
+
+		insertPrice(TICKER, nextDate, 10_000L, new BigDecimal("-1.000000"), 5_000_000L, null);
+		service.rebuild(nextDate);
+		assertSnapshot(TICKER, nextDate, 10_000L, "-1", 5_000_000L, null, false);
+	}
+
+	@Test
+	@DisplayName("다시 만든 결과에 없는 준비 테이블 행(준비 종목이 아니거나 목표 거래일 이하 시세 행이 없는 종목)은 지운다")
+	void removesStagingRowsOutsideRebuiltSnapshot() {
+		insertEtf(TICKER);
+		insertEtf(OTHER_TICKER);
+		insertPrice(TICKER, TARGET_DATE, 10_000L, new BigDecimal("1.000000"), 5_000_000L, 900_000_000L);
+		insertPrice(OTHER_TICKER, LocalDate.of(2026, 12, 14), 20_000L, new BigDecimal("1.000000"), 7_000_000L,
+			800_000_000L);
+		service.rebuild(LocalDate.of(2026, 12, 14));
+		jdbc.update("INSERT INTO etf_current_price_staging (ticker, price_base_date, close_price, change_rate, "
+			+ "trade_value, net_assets, is_stale) VALUES ('900003', ?, 30000, NULL, NULL, NULL, FALSE)", PREVIOUS_DATE);
+
+		service.rebuild(TARGET_DATE);
+
+		assertThat(stagingRow(TICKER).get("price_base_date")).isEqualTo(Date.valueOf(TARGET_DATE));
+		assertThat(stagingCount(OTHER_TICKER)).isZero();
+		assertThat(stagingCount("900003")).isZero();
+	}
+
+	@Test
 	@DisplayName("상장폐지 ETF는 마지막 실제 종가를 두되 종가 미갱신이 아니다(종가 미갱신은 상장 상태인 ETF만)")
 	void doesNotMarkDelistedEtfAsStale() {
 		insertEtf(TICKER, "DELISTED");
@@ -205,6 +242,21 @@ class ClosingPriceSnapshotServiceTest {
 				+ "collected_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
 			ticker, baseDate, closePrice, changeRate, tradeValue,
 			netAssets, baseDate.atTime(16, 0));
+	}
+
+	private void assertSnapshot(String ticker, LocalDate priceBaseDate, long closePrice, String changeRate,
+		Long tradeValue, Long netAssets, boolean stale) {
+		Map<String, Object> row = stagingRow(ticker);
+		assertThat(row.get("price_base_date")).isEqualTo(Date.valueOf(priceBaseDate));
+		assertThat(row.get("close_price")).isEqualTo(closePrice);
+		if (changeRate == null) {
+			assertThat(row.get("change_rate")).isNull();
+		} else {
+			assertThat((BigDecimal)row.get("change_rate")).isEqualByComparingTo(changeRate);
+		}
+		assertThat(row.get("trade_value")).isEqualTo(tradeValue);
+		assertThat(row.get("net_assets")).isEqualTo(netAssets);
+		assertThat(row.get("is_stale")).isEqualTo(stale);
 	}
 
 	private Map<String, Object> stagingRow(String ticker) {

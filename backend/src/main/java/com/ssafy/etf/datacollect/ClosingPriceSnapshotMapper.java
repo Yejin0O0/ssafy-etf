@@ -19,4 +19,13 @@ public interface ClosingPriceSnapshotMapper {
 	int upsertFromLatestPrice(
 		@Param("targetBaseDate")
 		LocalDate targetBaseDate);
+
+	/**
+	 * 다시 만든 결과에 없는 행(준비 종목이 아니거나 목표 거래일 이하 시세 행이 없는 종목)을 지운다.
+	 *
+	 * @return 지운 행 수
+	 */
+	int deleteOutsideSnapshot(
+		@Param("targetBaseDate")
+		LocalDate targetBaseDate);
 }
