@@ -8,6 +8,9 @@
 *.dump
 dumps/
 
+# 휴장일 시드 (KRX 휴장일 페이지에서 받은 자료라 공개 레포에 올리지 않는다, Issue #210)
+backend/market-holiday.csv
+
 # BE (Maven)
 backend/target/
 !backend/.mvn/wrapper/maven-wrapper.jar

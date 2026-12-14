@@ -9,7 +9,7 @@
 접근권한: "시스템(내부 데이터)"
 기획범위: "MVP"
 _status: ready-for-human
-_blocked_by: [02, 03, "#207"]
+_blocked_by: [02, "#210", "#207"]
 ---
 
 # ETFro 상품 정보 수집

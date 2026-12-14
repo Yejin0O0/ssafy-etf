@@ -9,7 +9,7 @@
 접근권한: "시스템(내부 데이터)"
 기획범위: "MVP"
 _status: ready-for-human
-_blocked_by: [02, 03]
+_blocked_by: [02, "#210"]
 ---
 
 # KRX 일별 시세 수집과 누락분 채우기

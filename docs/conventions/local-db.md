@@ -97,6 +97,26 @@ JWT_SECRET=32자 이상 무작위 값
 - 서버 시작 옵션(`--batch.initial-load=true`)이나 ADMIN 수동 API(7절)로 실행한다. KRX를 약 760번 호출한다.
 - 적재한 데이터는 Git에 올리지 않는다. DB 덤프를 주고받지 않고 각자 적재한다([ADR 0029](../adr/0029-no-db-dump-restore.md)).
 
+### 휴장일 넣기
+
+거래일 계산(목표 거래일, 기대 기준일, 카드 만료 판단)은 `market_holiday`의 휴장일을 쓴다([데이터 수집 배치](../design/data-pipeline.md#휴장일)). 초기 적재 전에 넣는다.
+
+1. KRX [휴장일 페이지](https://open.krx.co.kr/contents/MKD/01/0110/01100305/MKD01100305.jsp)에서 초기 적재 시작일(T₀ − 1,106일)부터 시연 기간까지의 휴장일을 받는다. 토·일요일은 넣지 않아도 된다.
+2. `backend/market-holiday.csv`를 UTF-8로 만들고 한 줄에 하나씩 `날짜,이름`으로 적는다. 날짜는 `yyyy-MM-dd`이고 이름은 비워도 된다. 첫 줄 머리글 `holiday_date,name`, 빈 줄, `#`로 시작하는 줄은 건너뛴다.
+
+    ```text
+    holiday_date,name
+    2099-01-01,예시 휴장일
+    ```
+
+3. BE를 켜면 이 파일을 `market_holiday`에 넣는다. 이미 있는 날짜는 이름만 바뀌어 다시 켜도 겹치지 않는다. 로그에 `휴장일 CSV를 넣었습니다`가 나오면 된다. 형식이 틀린 줄이 있으면 줄 번호를 알리고 BE가 뜨지 않는다.
+
+- 파일은 `.gitignore`에 있어 커밋되지 않는다. KRX에서 받은 자료이고 레포가 공개 저장소라 Git에 올리지 않는다([데이터 출처](../data/sources.md) 이용 범위). 다른 노트북에는 각자 만든다.
+- 파일이 없으면 경고(`휴장일 CSV가 없어`)만 남기고 이미 넣은 휴장일로 계산한다. 휴장일이 하나도 없으면 토·일요일만 빼고 센다.
+- 파일에서 날짜를 지워도 `market_holiday`의 행은 지워지지 않는다. 잘못 넣은 날짜는 `DELETE FROM market_holiday WHERE holiday_date = '날짜';`로 지운다.
+- 다른 위치의 파일을 쓰려면 `backend/.env`나 환경변수의 `MARKET_HOLIDAY_SEED_FILE`에 경로를 준다. `.env`는 properties 형식으로 읽혀 역슬래시(`\`)가 사라지므로 Windows 경로도 슬래시로 쓴다(예: `C:/data/market-holiday.csv`). 경로가 틀리면 파일이 없는 것과 같이 경고만 남으므로, 켠 뒤 로그에 `휴장일 CSV를 넣었습니다`가 나오는지 확인한다.
+- 시연 전에 임시 휴장이 생겼는지 다시 확인하고 파일에 더한다.
+
 ## 7. 담당자 계정을 ADMIN으로 바꾸기
 
 수동 배치 API(`/api/v1/admin/batch/...`)는 ADMIN 역할만 부를 수 있다([데이터 수집 배치](../design/data-pipeline.md) 실행 방식). ADMIN 가입 화면은 없으므로, 담당자가 일반 가입을 한 뒤 SQL로 역할을 바꾼다.

@@ -9,7 +9,7 @@
 접근권한: "시스템(내부 데이터)"
 기획범위: "MVP"
 _status: ready-for-human
-_blocked_by: ["etf-data/03", "etf-data/04"]
+_blocked_by: ["#210", "etf-data/04"]
 ---
 
 # 상장폐지 감지
