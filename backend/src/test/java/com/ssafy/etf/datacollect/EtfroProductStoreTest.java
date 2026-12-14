@@ -77,8 +77,8 @@ class EtfroProductStoreTest {
 	@BeforeEach
 	void setUp() {
 		jdbc = new JdbcTemplate(dataSource);
-		insertEtf(TICKER);
-		insertEtf(OTHER_TICKER);
+		insertStagingEtf(TICKER);
+		insertStagingEtf(OTHER_TICKER);
 	}
 
 	@Test
@@ -106,6 +106,7 @@ class EtfroProductStoreTest {
 	@Test
 	@DisplayName("보수·전체 구성종목·분배금은 준비 테이블에만 쓰이고 공개 테이블은 바뀌지 않는다")
 	void leavesPublishedTablesUntouched() {
+		insertPublishedEtf(TICKER);
 		jdbc.update("INSERT INTO etf_fee (ticker, total_fee) VALUES (?, 0.99)", TICKER);
 		jdbc.update(
 			"INSERT INTO etf_holding (ticker, holding_rank, name, is_cash_or_derivative) VALUES (?, 1, '공개본', false)",
@@ -164,7 +165,7 @@ class EtfroProductStoreTest {
 	}
 
 	@Test
-	@DisplayName("상위 10종목을 (종목, 목표 거래일)로 쌓고, 같은 날을 다시 저장하면 그날 행만 바꾼다")
+	@DisplayName("공개 etf 행이 없는 종목도 상위 10종목을 (종목, 목표 거래일)로 쌓고, 같은 날을 다시 저장하면 그날 행만 바꾼다")
 	void stacksTopHoldingSnapshotByTargetDate() {
 		jdbc.update(
 			"INSERT INTO etf_holding_top10_snapshot (ticker, base_date, holding_rank, name) VALUES (?, ?, 1, '전날')",
@@ -241,12 +242,19 @@ class EtfroProductStoreTest {
 		store.save(ticker, tree, EtfroProductDetailParser.parse(tree), TARGET_DATE);
 	}
 
-	private void insertEtf(String ticker) {
+	/** 공개 etf 행 없이 준비 테이블에만 넣는다. 공개 전 신규 상장 종목과 같다(V14로 스냅샷의 etf FK가 없다) */
+	private void insertStagingEtf(String ticker) {
+		insertEtfRow("etf_staging", ticker);
+	}
+
+	private void insertPublishedEtf(String ticker) {
+		insertEtfRow("etf", ticker);
+	}
+
+	private void insertEtfRow(String table, String ticker) {
 		LocalDateTime createdAt = LocalDateTime.of(2026, 1, 1, 0, 0);
-		for (String table : List.of("etf", "etf_staging")) {
-			jdbc.update("INSERT INTO " + table + " (ticker, name, listing_status, created_at, updated_at) "
-				+ "VALUES (?, '가짜 ETF', 'LISTED', ?, ?)", ticker, createdAt, createdAt);
-		}
+		jdbc.update("INSERT INTO " + table + " (ticker, name, listing_status, created_at, updated_at) "
+			+ "VALUES (?, '가짜 ETF', 'LISTED', ?, ?)", ticker, createdAt, createdAt);
 	}
 
 	private void insertFailed(String ticker, LocalDate baseDate) {

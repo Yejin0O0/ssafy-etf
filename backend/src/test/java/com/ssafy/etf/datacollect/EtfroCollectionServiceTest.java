@@ -336,10 +336,9 @@ class EtfroCollectionServiceTest {
 		for (int number = 1; number <= count; number++) {
 			rows.add(new Object[] {ticker(number), createdAt, createdAt});
 		}
-		for (String table : List.of("etf", "etf_staging")) {
-			jdbc.batchUpdate("INSERT INTO " + table + " (ticker, name, listing_status, created_at, updated_at) "
-				+ "VALUES (?, '가짜 ETF', 'LISTED', ?, ?)", rows);
-		}
+		// 공개 etf 행은 넣지 않는다. 공개 전 신규 상장 종목처럼 준비 테이블에만 있어도 수집·스냅샷 저장이 되어야 한다(V14)
+		jdbc.batchUpdate("INSERT INTO etf_staging (ticker, name, listing_status, created_at, updated_at) "
+			+ "VALUES (?, '가짜 ETF', 'LISTED', ?, ?)", rows);
 	}
 
 	private Map<String, Object> runLog() {

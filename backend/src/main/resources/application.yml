@@ -65,7 +65,7 @@ etf:
     auth-key: ${KRX_AUTH_KEY:}
     # ① 일시적 호출 실패 재시도의 첫 간격. 재시도마다 두 배로 늘린다
     retry-backoff: 1s
-  # ETFro 종목 JSON 수집 (data-pipeline.md 호출 간격). 인증이 없다. 간격은 실측(미결 C10)에 따라 조정한다
+  # ETFro 종목 JSON 수집 (data-pipeline.md 호출 간격). 인증이 없다. 간격 200ms는 2026-12-14 실측에서 429·차단이 없었던 값이다
   etfro:
     base-url: ${ETFRO_BASE_URL:https://etfro.com}
     call-interval: ${ETFRO_CALL_INTERVAL:200ms}
