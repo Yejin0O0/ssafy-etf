@@ -9,6 +9,13 @@ import { useEtfRating } from '../api/useEtfRating'
 import type { EtfRatingChoice, EtfRatingResult, EtfRatingValue } from '../types'
 
 /**
+ * 조회 키마다, 화면을 떠난 요청이 끝난 횟수. 요청을 보내는 동안 이 값이 바뀌었으면 떠난 요청이 그 뒤에 반영됐을 수 있어
+ * 자기 응답을 서버 상태로 믿지 않는다.
+ */
+const leftCompletions = new Map<string, number>()
+const leftCount = (key: readonly unknown[]) => leftCompletions.get(JSON.stringify(key)) ?? 0
+
+/**
  * 평가 조회와 남기기 (MVP-D08·D09, MVP-D08 보충 평가 동시성 처리). 화면은 이 합성 함수만 쓴다.
  * 평가 요청은 원하는 최종 상태(LIKE·DISLIKE·NONE)를 보내는 멱등 요청이고, 같은 화면의 요청은 순서대로 보낸다.
  * <ul>
@@ -92,6 +99,7 @@ export function useEtfRatingSync(
     try {
       while (isCurrent() && desired.value !== null && desired.value !== known) {
         let response: EtfRatingResult
+        const leftBefore = leftCount(key)
         try {
           response = await sendWithRetry(symbol, startedGeneration, desired, isCurrent)
         } catch (error) {
@@ -102,6 +110,13 @@ export function useEtfRatingSync(
           continue
         }
         if (!isCurrent()) return refreshLeftQuery()
+        if (leftCount(key) !== leftBefore) {
+          // 그사이 떠난 화면의 요청이 끝나 이 응답보다 나중에 반영됐을 수 있다. 서버 상태를 다시 읽고, 마지막 선택과 다르면 다시 보낸다
+          await query.refetch()
+          if (!isCurrent()) return
+          known = confirmed.value
+          continue
+        }
         // 요청 중에 시작된 재조회가 변경 전 상태로 늦게 도착해 이 응답을 덮지 않게 한다
         await queryClient.cancelQueries({ queryKey: key, exact: true })
         queryClient.setQueryData(key, response)
@@ -121,6 +136,7 @@ export function useEtfRatingSync(
      * 응답을 그대로 쓰지 않는 것은 돌아온 화면에서 그사이 보낸 더 새로운 평가를 덮지 않기 위해서다.
      */
     function refreshLeftQuery() {
+      leftCompletions.set(JSON.stringify(key), leftCount(key) + 1)
       void queryClient.invalidateQueries({ queryKey: key, exact: true })
     }
 
