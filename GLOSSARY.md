@@ -330,6 +330,10 @@ _Avoid_: 상폐(줄임말), 비상장
 코드: `<테이블>_staging`
 _Avoid_: 임시 테이블(MySQL `TEMPORARY TABLE`과 다르다)
 
+**기본 속성**:
+ETF 테이블(`etf`)에 두는 ETF별 값 중 ETFro 종목 응답에서 오는 것. ISIN·운용사·상장일·ETFro 지수명·ETFro 기준일·기간 수익률·분류 원본(`asset_path`·`market_path`·`theme_code`·`yield_multiple`)과, 이 값과 KRX 상품명·기초지수명으로 계산한 분류 값·환헤지 여부·분배 주기다. 배치가 준비 테이블에 쓰고 공개 때 옮긴다. 시세·보수·구성종목·분배금·위험 수준은 따로 둔다.
+코드: `EtfBaseAttributeService`, `EtfroProduct`
+
 **실행 잠금**:
 정기 수집·수동 갱신·재시도·누락분 채우기·초기 적재·임베딩 작업이 함께 쓰는 잠금 하나. 먼저 얻은 실행만 돌고, 이미 실행 중이면 새 실행을 시작하지 않고 현재 실행 정보를 돌려준다. 단일 서버 안에서 확인과 획득을 한 번에 하며, `RUNNING` 이력 조회로 대신하지 않는다([배치 설계](docs/design/data-pipeline.md#동시-실행-방지)).
 코드: `BatchRunner`

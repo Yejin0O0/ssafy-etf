@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.etf.datacollect.EtfStagingBaseAttributeMapper">
+
+	<resultMap id="krxNames" type="com.ssafy.etf.datacollect.EtfStagingKrxNames">
+		<constructor>
+			<arg column="name" javaType="java.lang.String"/>
+			<arg column="index_name_krx" javaType="java.lang.String"/>
+		</constructor>
+	</resultMap>
+
+	<select id="findKrxNames" resultMap="krxNames">
+		SELECT name, index_name_krx FROM etf_staging WHERE ticker = #{ticker}
+	</select>
+
+	<!-- 결측은 NULL 그대로 쓴다(field-mapping.md 공통 결측 규칙). 비율은 원본 퍼센트 값이다 -->
+	<update id="updateBaseAttributes">
+		UPDATE etf_staging
+		SET isin = #{product.isin},
+			issuer = #{product.issuer},
+			listed_date = #{product.listedDate},
+			index_name_etfro = #{product.indexName},
+			etfro_as_of = #{product.asOf},
+			asset_path = #{product.assetPath},
+			market_path = #{product.marketPath},
+			theme_code = #{product.themeCode},
+			yield_multiple = #{product.yieldMultiple},
+			return_1m = #{product.return1m},
+			return_3m = #{product.return3m},
+			return_1y = #{product.return1y},
+			return_2y = #{product.return2y},
+			asset_class = #{classification.assetClass},
+			region = #{classification.region},
+			themes = CAST(#{themesJson} AS JSON),
+			is_market_representative = #{classification.isMarketRepresentative},
+			is_short_term_cash = #{classification.isShortTermCash},
+			currency_hedged = #{classification.currencyHedged},
+			distribution_frequency = #{distributionFrequency},
+			updated_at = #{now}
+		WHERE ticker = #{ticker}
+	</update>
+
+	<resultMap id="classificationSource" type="com.ssafy.etf.datacollect.EtfClassificationSource">
+		<constructor>
+			<arg column="name" javaType="java.lang.String"/>
+			<arg column="index_name_krx" javaType="java.lang.String"/>
+			<arg column="asset_path" javaType="java.lang.String"/>
+			<arg column="market_path" javaType="java.lang.String"/>
+			<arg column="theme_code" javaType="java.lang.String"/>
+			<arg column="yield_multiple" javaType="java.math.BigDecimal"/>
+		</constructor>
+	</resultMap>
+
+	<select id="findClassificationSource" resultMap="classificationSource">
+		SELECT name, index_name_krx, asset_path, market_path, theme_code, yield_multiple
+		FROM etf_staging
+		WHERE ticker = #{ticker}
+	</select>
+
+	<update id="updateClassification">
+		UPDATE etf_staging
+		SET asset_class = #{classification.assetClass},
+			region = #{classification.region},
+			themes = CAST(#{themesJson} AS JSON),
+			is_market_representative = #{classification.isMarketRepresentative},
+			is_short_term_cash = #{classification.isShortTermCash},
+			currency_hedged = #{classification.currencyHedged},
+			updated_at = #{now}
+		WHERE ticker = #{ticker}
+	</update>
+</mapper>

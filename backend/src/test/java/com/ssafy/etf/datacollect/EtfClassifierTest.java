@@ -290,4 +290,46 @@ class EtfClassifierTest {
 			assertThat(classify(MARKET_REPRESENTATIVE_PATH, marketPath).region()).isEqualTo(expected);
 		}
 	}
+
+	@Nested
+	@DisplayName("환헤지 여부")
+	class CurrencyHedgedRule {
+
+		private Boolean hedged(String name, String assetPath, String marketPath) {
+			return EtfClassifier.classify(
+				new EtfClassificationSource(name, null, assetPath, marketPath, "0101999", BigDecimal.ONE))
+				.currencyHedged();
+		}
+
+		@ParameterizedTest(name = "{0}")
+		@CsvSource({"가짜 미국나스닥100(H)", "가짜 미국S&P500(합성 H)"})
+		@DisplayName("해외 ETF는 상품명에 (H)·(합성 H)가 있으면 환헤지다")
+		void overseasWithHedgeMarkIsHedged(String name) {
+			assertThat(hedged(name, MARKET_REPRESENTATIVE_PATH, "해외 > 북미 > 미국")).isTrue();
+		}
+
+		@Test
+		@DisplayName("해외 ETF는 상품명에 (H)가 없으면 환노출이다")
+		void overseasWithoutHedgeMarkIsNotHedged() {
+			assertThat(hedged("가짜 차이나항셍", MARKET_REPRESENTATIVE_PATH, "해외 > 아시아 > 중국")).isFalse();
+		}
+
+		@Test
+		@DisplayName("국내 ETF는 상품명에 (H)가 있어도 해당 없음(null)이다")
+		void domesticIsNotApplicable() {
+			assertThat(hedged("가짜 국내(H)", MARKET_REPRESENTATIVE_PATH, "국내")).isNull();
+		}
+
+		@Test
+		@DisplayName("투자 지역이 미확인이면 환헤지 여부도 미확인(null)이다")
+		void unknownRegionIsUnknown() {
+			assertThat(hedged("가짜 미국(H)", MARKET_REPRESENTATIVE_PATH, null)).isNull();
+		}
+
+		@Test
+		@DisplayName("자산 유형이 주식이 아니어도 투자 지역으로 판정한다")
+		void judgedByRegionRegardlessOfAssetClass() {
+			assertThat(hedged("가짜 미국채10년선물(H)", "채권 > 국공채 > 장기", "해외 > 북미 > 미국")).isTrue();
+		}
+	}
 }
