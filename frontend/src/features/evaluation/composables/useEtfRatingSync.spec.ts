@@ -495,6 +495,33 @@ describe('useEtfRatingSync', () => {
     expect(putArgs()).toEqual(['LIKE'])
   })
 
+  it('돌아온 화면의 요청 중에 떠난 화면의 요청이 끝나면, 돌아온 화면의 응답을 그대로 쓰지 않고 서버 상태를 다시 읽어 마지막 선택을 보낸다', async () => {
+    const left = deferred<EtfRatingResult>()
+    const back = deferred<EtfRatingResult>()
+    vi.mocked(putEtfRating).mockReturnValueOnce(left.promise)
+    vi.mocked(putEtfRating).mockReturnValueOnce(back.promise)
+    vi.mocked(putEtfRating).mockResolvedValueOnce(result('DISLIKE'))
+    const { sync, tickerRef } = await setup()
+
+    sync.select('LIKE') // 떠난 화면의 요청
+    tickerRef.value = '000001'
+    await flushPromises()
+    tickerRef.value = TICKER
+    await flushPromises()
+    sync.select('DISLIKE') // 돌아온 화면의 요청
+    await flushPromises()
+
+    // 떠난 화면의 LIKE가 나중에 반영돼 서버는 좋아요다. 그 응답이 먼저 오고, 돌아온 화면의 응답은 늦게 온다
+    vi.mocked(fetchEtfRating).mockResolvedValue(result('LIKE'))
+    left.resolve(result('LIKE'))
+    await flushPromises()
+    back.resolve(result('DISLIKE'))
+    await flushPromises()
+
+    expect(putArgs()).toEqual(['LIKE', 'DISLIKE', 'DISLIKE'])
+    expect(sync.myRating.value).toBe('DISLIKE')
+  })
+
   it('실패 뒤 서버 상태를 다시 읽는 동안 누른 평가는 지워지지 않고, 새 서버 상태와 다르면 보낸다', async () => {
     const refetch = deferred<EtfRatingResult>()
     vi.mocked(putEtfRating).mockRejectedValueOnce(new ApiError(500, 'INTERNAL_ERROR', []))
