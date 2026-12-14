@@ -84,7 +84,7 @@
                NULL                                                            AS character_type,
                p.created_at,
                p.updated_at,
-               COUNT(CASE WHEN c.deleted_at IS NULL THEN 1 END)               AS comment_count,
+               COUNT(CASE WHEN c.deleted_at IS NULL THEN c.id END)            AS comment_count,
                p.etf_ticker,
                CASE WHEN p.etf_ticker IS NULL THEN NULL
                     WHEN e.listing_status = 'DELISTED' THEN TRUE
@@ -98,5 +98,10 @@
         GROUP BY p.id, p.member_id, p.title, p.content, m.nickname,
                  p.created_at, p.updated_at, p.etf_ticker, e.listing_status
     </select>
+
+    <insert id="insertPost" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO post (member_id, title, content, etf_ticker, created_at)
+        VALUES (#{memberId}, #{title}, #{content}, #{etfTicker}, #{createdAt})
+    </insert>
 
 </mapper>

@@ -39,6 +39,7 @@ describe('내 정보 라우트', () => {
     ['/me', true],
     ['/community?tab=following&page=2', true],
     ['/community', false],
+    ['/community/new', true],
     ['/community?tab=all', false],
     ['/etfs', false],
   ])('로그인 화면 닫기가 판단하는 회원 화면: %s → %s', (path, memberOnly) => {
@@ -48,6 +49,19 @@ describe('내 정보 라우트', () => {
     useAuthStore().setAccessToken('access')
     await router.push('/me')
     expect(router.currentRoute.value.name).toBe('my-info')
+  })
+})
+
+describe('글쓰기 라우트 (MVP-C03)', () => {
+  it('비회원이 /community/new 주소로 오면 같은 주소를 돌아갈 곳으로 두고 로그인 화면으로 보낸다', async () => {
+    await router.push('/community/new')
+    expect(router.currentRoute.value.path).toBe('/login')
+    expect(router.currentRoute.value.query.returnTo).toBe('/community/new')
+  })
+  it('회원은 /community/new 글쓰기 화면에 들어온다 (글 상세 주소로 읽지 않는다)', async () => {
+    useAuthStore().setAccessToken('access')
+    await router.push('/community/new')
+    expect(router.currentRoute.value.name).toBe('community-new')
   })
 })
 

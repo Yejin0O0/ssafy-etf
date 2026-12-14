@@ -46,6 +46,9 @@ public interface PostMapper {
 		@Param("postId")
 		long postId);
 
+	/** 글을 넣고 만들어진 id를 {@code row}에 채운다 */
+	void insertPost(NewPostRow row);
+
 	Optional<PostDetailRow> findPostById(
 		@Param("postId")
 		long postId);

@@ -116,6 +116,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 게시글 목록 조회 */
+        get: operations["getPosts"];
+        put?: never;
+        /**
+         * 게시글 작성
+         * @description 제목·본문은 줄바꿈을 LF로 바꾸고 앞뒤 공백을 뺀 값으로 검사·저장한다(MVP-C03)
+         */
+        post: operations["createPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/members/me/risk-profile-result/claim": {
         parameters: {
             query?: never;
@@ -352,23 +373,6 @@ export interface paths {
          * @description 요청마다 판정 문항과 그 선택지를 섞어 준다. '잘 모르겠다'(q03-3)는 맨 아래, 보조 문항 q10·q11은 마지막이고 선택지를 섞지 않는다. FE는 받은 순서대로 보여 주고 한 시도 동안 다시 조회하지 않는다
          */
         get: operations["listRiskProfileQuestions"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/posts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 게시글 목록 조회 */
-        get: operations["getPosts"];
         put?: never;
         post?: never;
         delete?: never;
@@ -898,6 +902,28 @@ export interface components {
              */
             etfTicker?: string | null;
         };
+        PostCreateRequest: {
+            title: string;
+            content: string;
+            etfTicker?: string | null;
+        };
+        PostDetailItem: {
+            /** Format: int64 */
+            id: number;
+            title: string;
+            content: string;
+            authorNickname?: string | null;
+            characterType?: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt?: string | null;
+            isOwner: boolean;
+            /** Format: int32 */
+            commentCount: number;
+            etfTicker?: string | null;
+            etfIsDelisted?: boolean | null;
+        };
         RiskProfileClaimRequest: {
             /**
              * @description 비회원 제출 때 받은 resultId
@@ -1090,23 +1116,6 @@ export interface components {
             characterType?: string | null;
             /** Format: date-time */
             createdAt: string;
-            /** Format: int32 */
-            commentCount: number;
-            etfTicker?: string | null;
-            etfIsDelisted?: boolean | null;
-        };
-        PostDetailItem: {
-            /** Format: int64 */
-            id: number;
-            title: string;
-            content: string;
-            authorNickname?: string | null;
-            characterType?: string | null;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            updatedAt?: string | null;
-            isOwner: boolean;
             /** Format: int32 */
             commentCount: number;
             etfTicker?: string | null;
@@ -1751,6 +1760,80 @@ export interface operations {
             };
         };
     };
+    getPosts: {
+        parameters: {
+            query?: {
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PostListResponse"];
+                };
+            };
+        };
+    };
+    createPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PostCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description 작성 성공. 만든 글을 돌려준다 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PostDetailItem"];
+                };
+            };
+            /** @description INVALID_INPUT (REQUIRED·TOO_LONG, ETF_NOT_SELECTABLE) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description MEMBER_NOT_FOUND (작성자가 그사이 탈퇴함) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
     claimRiskProfileGuestResult: {
         parameters: {
             query?: never;
@@ -2271,29 +2354,6 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["RiskProfileQuestionListResponse"];
-                };
-            };
-        };
-    };
-    getPosts: {
-        parameters: {
-            query?: {
-                page?: number;
-                size?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["PostListResponse"];
                 };
             };
         };

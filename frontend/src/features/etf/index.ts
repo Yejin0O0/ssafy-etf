@@ -12,7 +12,8 @@ export {
   etfListSorts,
   parseEtfListSort,
 } from './etfListSorts'
-export { etfClassTag } from './etfRowLabels'
+export { etfClassTag, etfLeverageBadge } from './etfRowLabels'
+export { useEtfSearchSuggestions } from './api/useEtfSearchSuggestions'
 export { useEtfList } from './api/useEtfList'
 export { useHomeEtfIndex } from './api/useHomeEtfIndex'
 export type {

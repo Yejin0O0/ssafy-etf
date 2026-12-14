@@ -1,5 +1,7 @@
 package com.ssafy.etf.global.validation;
 
+import com.ssafy.etf.global.text.UserText;
+
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;
 
@@ -14,6 +16,6 @@ public class MaxCodePointsValidator implements ConstraintValidator<MaxCodePoints
 
 	@Override
 	public boolean isValid(String value, ConstraintValidatorContext context) {
-		return value == null || value.codePointCount(0, value.length()) <= max;
+		return value == null || UserText.length(value) <= max;
 	}
 }

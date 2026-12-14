@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/features/auth'
 import {
@@ -10,7 +10,9 @@ import {
   usePostList,
 } from '@/features/community'
 import AppLayout from '@/shared/components/AppLayout.vue'
+import BaseButton from '@/shared/components/BaseButton.vue'
 import BaseTabs from '@/shared/components/BaseTabs.vue'
+import LoginPromptDialog from '@/shared/components/LoginPromptDialog.vue'
 
 type Tab = 'all' | 'following'
 
@@ -82,6 +84,22 @@ const totalPages = computed(() => {
 
 const hasPosts = computed(() => !!data.value && Number(data.value.page.totalCount) > 0)
 
+// 비회원은 글쓰기 화면에 들르지 않고 로그인을 안내한다. 로그인하면 보던 목록으로 돌아온다 (MVP-C03, 화면 주소 표)
+const loginOpen = ref(false)
+let left = false
+onBeforeUnmount(() => (left = true))
+// 새로고침 직후 로그인 복원이 끝나기 전에 누를 수 있어 복원을 기다린 뒤 판단한다 (MVP-A02)
+async function write() {
+  await auth.whenRestored()
+  // 기다리는 동안 다른 화면으로 떠났으면 그 화면을 바꾸지 않는다
+  if (left) return
+  if (auth.isLoggedIn) router.push('/community/new')
+  else loginOpen.value = true
+}
+function login() {
+  router.push({ path: '/login', query: { returnTo: route.fullPath } })
+}
+
 function goToPage(page: number) {
   const tabQuery = tab.value === 'following' ? { tab: 'following' } : {}
   router.push({ query: { ...tabQuery, page: String(page) } })
@@ -92,7 +110,7 @@ function goToPage(page: number) {
   <AppLayout :nav="NAV" tone="page">
     <div class="flex items-center justify-between">
       <h1 class="text-24 font-black tracking-tighter text-ink desktop:text-30">커뮤니티</h1>
-      <!-- 글쓰기 버튼: /community/new 라우트·비회원 로그인 유도 구현 후 활성화 (#18) -->
+      <BaseButton size="sm" @click="write">글쓰기</BaseButton>
     </div>
 
     <BaseTabs
@@ -137,5 +155,10 @@ function goToPage(page: number) {
         {{ p }}
       </button>
     </nav>
+    <LoginPromptDialog
+      v-model:is-open="loginOpen"
+      reason="로그인하면 글을 쓸 수 있어요."
+      @login="login"
+    />
   </AppLayout>
 </template>
