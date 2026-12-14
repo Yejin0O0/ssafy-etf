@@ -105,7 +105,7 @@ export function useEtfRatingSync(
       while (isCurrent() && desired.value !== null && desired.value !== known) {
         let response: EtfRatingResult
         try {
-          response = await sendWithRetry(symbol, startedGeneration, desired)
+          response = await sendWithRetry(symbol, startedGeneration, desired, isCurrent)
         } catch (error) {
           if (!isCurrent()) return
           await handleFailure(error)
@@ -165,17 +165,19 @@ export function useEtfRatingSync(
 /**
  * 첫 시도가 시간 초과·끊김이면 서버가 받았는지 모르므로, 그때의 최종 희망 상태로 같은 PUT을 한 번만 다시 보낸다.
  * 희망 상태는 멱등이라 앞 요청이 반영됐어도 결과가 같다.
+ * 그사이 종목이나 로그인 상태가 바뀌었으면 지금의 희망 상태는 다른 종목·회원의 것이므로 다시 보내지 않고 끝낸다.
  */
 async function sendWithRetry(
   ticker: string,
   memberAuthGeneration: number,
   desired: { value: EtfRatingChoice | null },
+  isCurrent: () => boolean,
 ): Promise<EtfRatingResult> {
   const first = desired.value ?? 'NONE'
   try {
     return await putEtfRating(ticker, first, { memberAuthGeneration })
   } catch (error) {
-    if (!(error instanceof NetworkError)) throw error
+    if (!(error instanceof NetworkError) || !isCurrent()) throw error
     return await putEtfRating(ticker, desired.value ?? first, { memberAuthGeneration })
   }
 }
