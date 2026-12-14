@@ -2,8 +2,10 @@ package com.ssafy.etf.community;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willAnswer;
@@ -30,6 +32,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import com.ssafy.etf.global.exception.BusinessException;
+import com.ssafy.etf.global.exception.CommonErrorCode;
 import com.ssafy.etf.member.MemberErrorCode;
 
 @ExtendWith(MockitoExtension.class)
@@ -138,6 +141,75 @@ class CommentServiceTest {
 			.extracting(e -> ((BusinessException)e).getErrorCode())
 			.isEqualTo(PostErrorCode.POST_NOT_FOUND);
 		then(commentMapper).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("작성자 본인이 댓글을 삭제하면 소프트 삭제한다")
+	void ownerSoftDeletesComment() {
+		given(postMapper.lockPostForCommentWrite(POST_ID)).willReturn(Optional.of(POST_ID));
+		given(commentMapper.lockCommentForDelete(POST_ID, 5L)).willReturn(Optional.of(commentAuthor(5L, 42L)));
+
+		commentService.deleteComment(POST_ID, 5L, 42L);
+
+		verify(commentMapper).softDeleteComment(5L);
+	}
+
+	@Test
+	@DisplayName("다른 회원의 댓글을 삭제하면 FORBIDDEN이고 댓글을 지우지 않는다")
+	void rejectsDeletingOthersComment() {
+		given(postMapper.lockPostForCommentWrite(POST_ID)).willReturn(Optional.of(POST_ID));
+		given(commentMapper.lockCommentForDelete(POST_ID, 5L)).willReturn(Optional.of(commentAuthor(5L, 42L)));
+
+		BusinessException failure = catchThrowableOfType(BusinessException.class,
+			() -> commentService.deleteComment(POST_ID, 5L, 7L));
+
+		assertThat(failure.getErrorCode()).isEqualTo(CommonErrorCode.FORBIDDEN);
+		verify(commentMapper, never()).softDeleteComment(anyLong());
+	}
+
+	@Test
+	@DisplayName("작성자가 탈퇴한 댓글은 어느 회원이 삭제해도 FORBIDDEN이고 댓글이 남는다")
+	void rejectsDeletingWithdrawnMembersComment() {
+		given(postMapper.lockPostForCommentWrite(POST_ID)).willReturn(Optional.of(POST_ID));
+		given(commentMapper.lockCommentForDelete(POST_ID, 5L)).willReturn(Optional.of(commentAuthor(5L, null)));
+
+		BusinessException failure = catchThrowableOfType(BusinessException.class,
+			() -> commentService.deleteComment(POST_ID, 5L, 42L));
+
+		assertThat(failure.getErrorCode()).isEqualTo(CommonErrorCode.FORBIDDEN);
+		verify(commentMapper, never()).softDeleteComment(anyLong());
+	}
+
+	@Test
+	@DisplayName("없거나 삭제된 글의 댓글을 삭제하면 본인 댓글이어도 POST_NOT_FOUND이고 댓글을 보지 않는다")
+	void deletingCommentOfMissingPostIsPostNotFound() {
+		given(postMapper.lockPostForCommentWrite(POST_ID)).willReturn(Optional.empty());
+
+		BusinessException failure = catchThrowableOfType(BusinessException.class,
+			() -> commentService.deleteComment(POST_ID, 5L, 42L));
+
+		assertThat(failure.getErrorCode()).isEqualTo(PostErrorCode.POST_NOT_FOUND);
+		then(commentMapper).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("없거나 이미 삭제됐거나 다른 글의 댓글을 삭제하면 COMMENT_NOT_FOUND다")
+	void deletingMissingCommentIsCommentNotFound() {
+		given(postMapper.lockPostForCommentWrite(POST_ID)).willReturn(Optional.of(POST_ID));
+		given(commentMapper.lockCommentForDelete(POST_ID, 5L)).willReturn(Optional.empty());
+
+		BusinessException failure = catchThrowableOfType(BusinessException.class,
+			() -> commentService.deleteComment(POST_ID, 5L, 42L));
+
+		assertThat(failure.getErrorCode()).isEqualTo(CommentErrorCode.COMMENT_NOT_FOUND);
+		verify(commentMapper, never()).softDeleteComment(anyLong());
+	}
+
+	private static CommentAuthorRow commentAuthor(long commentId, Long memberId) {
+		CommentAuthorRow row = new CommentAuthorRow();
+		row.setId(commentId);
+		row.setMemberId(memberId);
+		return row;
 	}
 
 	private CommentRow row(long id, Long memberId, String nickname) {

@@ -21,4 +21,16 @@ public interface CommentMapper {
 	Optional<CommentRow> findComment(
 		@Param("commentId")
 		long commentId);
+
+	/** 삭제할 댓글을 FOR UPDATE로 잠가 읽는다. 그 글의 삭제되지 않은 댓글만 찾는다 (MVP-C09) */
+	Optional<CommentAuthorRow> lockCommentForDelete(
+		@Param("postId")
+		long postId,
+		@Param("commentId")
+		long commentId);
+
+	/** 댓글을 소프트 삭제한다 (MVP-C09) */
+	void softDeleteComment(
+		@Param("commentId")
+		long commentId);
 }

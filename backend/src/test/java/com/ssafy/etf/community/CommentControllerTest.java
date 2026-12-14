@@ -4,8 +4,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.BDDMockito.willThrow;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -24,6 +27,7 @@ import com.ssafy.etf.auth.AuthErrorCode;
 import com.ssafy.etf.auth.AuthenticatedMember;
 import com.ssafy.etf.auth.LoginTokenService;
 import com.ssafy.etf.global.exception.BusinessException;
+import com.ssafy.etf.global.exception.CommonErrorCode;
 import com.ssafy.etf.member.MemberRole;
 import com.ssafy.etf.support.ApiSliceTest;
 
@@ -204,5 +208,63 @@ class CommentControllerTest {
 		createComment("{\"content\":\"댓글\"}")
 			.andExpect(status().isNotFound())
 			.andExpect(jsonPath("$.code").value("POST_NOT_FOUND"));
+	}
+
+	@Test
+	@DisplayName("작성자가 댓글을 삭제하면 본문 없이 204다")
+	void deleteCommentReturnsNoContent() throws Exception {
+		loginAs(MemberRole.USER);
+
+		mockMvc.perform(delete("/api/v1/posts/1/comments/5").header(HttpHeaders.AUTHORIZATION, "Bearer " + ACCESS))
+			.andExpect(status().isNoContent())
+			.andExpect(content().string(""));
+		then(commentService).should().deleteComment(1L, 5L, 42L);
+	}
+
+	@Test
+	@DisplayName("비회원이 댓글을 삭제하면 401 UNAUTHORIZED이고 서비스를 부르지 않는다")
+	void deleteCommentRequiresLogin() throws Exception {
+		mockMvc.perform(delete("/api/v1/posts/1/comments/5"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+		then(commentService).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("ADMIN도 역할로 통과하지 않고 남의 댓글이면 403 FORBIDDEN이다")
+	void adminCannotDeleteOthersComment() throws Exception {
+		loginAs(MemberRole.ADMIN);
+		willThrow(new BusinessException(CommonErrorCode.FORBIDDEN, "작성자 아님"))
+			.given(commentService).deleteComment(1L, 5L, 42L);
+
+		mockMvc.perform(delete("/api/v1/posts/1/comments/5").header(HttpHeaders.AUTHORIZATION, "Bearer " + ACCESS))
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.code").value("FORBIDDEN"));
+	}
+
+	@Test
+	@DisplayName("없거나 삭제된 글의 댓글을 삭제하면 404 POST_NOT_FOUND다")
+	void deleteCommentOfMissingPostReturns404() throws Exception {
+		loginAs(MemberRole.USER);
+		willThrow(new PostNotFoundException(1L)).given(commentService).deleteComment(1L, 5L, 42L);
+
+		mockMvc.perform(delete("/api/v1/posts/1/comments/5").header(HttpHeaders.AUTHORIZATION, "Bearer " + ACCESS))
+			.andExpect(status().isNotFound())
+			.andExpect(jsonPath("$.code").value("POST_NOT_FOUND"));
+	}
+
+	@Test
+	@DisplayName("없거나 이미 삭제된 댓글을 삭제하면 404 COMMENT_NOT_FOUND다")
+	void deleteMissingCommentReturns404() throws Exception {
+		loginAs(MemberRole.USER);
+		willThrow(new CommentNotFoundException(1L, 5L)).given(commentService).deleteComment(1L, 5L, 42L);
+
+		mockMvc.perform(delete("/api/v1/posts/1/comments/5").header(HttpHeaders.AUTHORIZATION, "Bearer " + ACCESS))
+			.andExpect(status().isNotFound())
+			.andExpect(jsonPath("$.code").value("COMMENT_NOT_FOUND"));
+	}
+
+	private void loginAs(MemberRole role) {
+		given(loginTokenService.authenticate(ACCESS)).willReturn(new AuthenticatedMember(42L, role, FAMILY_ID));
 	}
 }
