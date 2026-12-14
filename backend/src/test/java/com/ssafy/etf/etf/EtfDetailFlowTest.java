@@ -7,12 +7,15 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.List;
 
 import javax.sql.DataSource;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -106,6 +109,77 @@ class EtfDetailFlowTest {
 		assertThat(service.get("D3100A").ticker()).isEqualTo("D3100A");
 		assertThatThrownBy(() -> service.get("D3100a")).isInstanceOfSatisfying(BusinessException.class,
 			e -> assertThat(e.getErrorCode()).isEqualTo(EtfErrorCode.ETF_NOT_FOUND));
+	}
+
+	@Test
+	@DisplayName("지급 내역이 15건이면 지급기준일 최신순 12건을 지급기준일·실지급일·주당 분배금으로 읽는다 (MVP-D06)")
+	void readsLatestTwelveDistributions() {
+		etf("D32001");
+		for (int month = 1; month <= 12; month++) {
+			distribution("D32001", LocalDate.of(2025, month, 20), LocalDate.of(2025, month, 25), month * 10 + 0.5);
+		}
+		distribution("D32001", LocalDate.parse("2026-01-28"), null, 5);
+		distribution("D32001", LocalDate.parse("2026-02-28"), LocalDate.parse("2026-03-03"), 6);
+		distribution("D32001", LocalDate.parse("2026-03-28"), LocalDate.parse("2026-03-31"), 7);
+
+		List<EtfDistributionPayment> payments = service.get("D32001").distributions().payments();
+
+		assertThat(payments).hasSize(12);
+		assertThat(payments).extracting(EtfDistributionPayment::recordDate).isSortedAccordingTo(
+			java.util.Comparator.reverseOrder());
+		assertThat(payments.get(0).recordDate()).isEqualTo(LocalDate.parse("2026-03-28"));
+		assertThat(payments.get(0).payDate()).isEqualTo(LocalDate.parse("2026-03-31"));
+		assertThat(payments.get(0).amountPerShare()).isEqualByComparingTo("7");
+		assertThat(payments.get(1).payDate()).isEqualTo(LocalDate.parse("2026-03-03"));
+		assertThat(payments.get(2).payDate()).isNull();
+		assertThat(payments.get(3).amountPerShare()).isEqualByComparingTo("120.5");
+		assertThat(payments.get(11).recordDate()).isEqualTo(LocalDate.parse("2025-04-20"));
+	}
+
+	@Test
+	@DisplayName("지급 내역 행이 없으면 빈 목록이다 (MVP-D06)")
+	void noDistributionRowsIsEmptyList() {
+		etf("D32002");
+
+		assertThat(service.get("D32002").distributions().payments()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("상장폐지 ETF는 DB에 지급 내역이 남아 있어도 빈 목록이다 (MVP-D01)")
+	void delistedEtfHasNoDistributions() {
+		etf("D32003");
+		jdbc.update("UPDATE etf SET listing_status = 'DELISTED', distribution_frequency = 'MONTHLY', "
+			+ "etfro_as_of = '2026-11-30' WHERE ticker = 'D32003'");
+		distribution("D32003", LocalDate.parse("2026-11-28"), LocalDate.parse("2026-11-30"), 10);
+
+		EtfDetailDistributions distributions = service.get("D32003").distributions();
+
+		assertThat(distributions.payments()).isEmpty();
+		assertThat(distributions.frequency()).isNull();
+		assertThat(distributions.baseDate()).isNull();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"MONTHLY", "QUARTERLY", "SEMI_ANNUAL", "ANNUAL", "NONE", "UNDETERMINED"})
+	@DisplayName("지급 주기는 etf.distribution_frequency 코드를 그대로 담는다 (MVP-D06)")
+	void frequencyIsStoredCode(String code) {
+		etf("D32004");
+		jdbc.update("UPDATE etf SET distribution_frequency = ? WHERE ticker = 'D32004'", code);
+
+		assertThat(service.get("D32004").distributions().frequency()).isEqualTo(code);
+	}
+
+	@Test
+	@DisplayName("지급 주기 값이 없으면 null(정보 미확인)이다 (MVP-D06)")
+	void missingFrequencyIsNull() {
+		etf("D32005");
+
+		assertThat(service.get("D32005").distributions().frequency()).isNull();
+	}
+
+	private void distribution(String ticker, LocalDate recordDate, LocalDate payDate, double amount) {
+		jdbc.update("INSERT INTO etf_distribution (ticker, record_date, pay_date, amount_per_share, updated_at) "
+			+ "VALUES (?, ?, ?, ?, ?)", ticker, recordDate, payDate, amount, NOW);
 	}
 
 	private void etf(String ticker) {
