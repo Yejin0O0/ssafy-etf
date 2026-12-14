@@ -113,7 +113,7 @@
 | 기능·서비스 필드 | 원본 Key | 단위·사용처 | 결측·검증 상태 |
 | --- | --- | --- | --- |
 | 구성 기준일 | `holdings.as_of` | 날짜; 상세·구성 기준일 표시 | 가격 기준일과 별도로 유지; 공통 규칙(표시). 표본 확인 |
-| 구성 공개 범위 | `holdings.count`, `holdings.disclosure.policy`, `.disclosed`, `.limit`, `.top_n`, `.note` | 전체·공개분 구별에 필요한 정보 | `policy`가 'all'이 아니거나 `count`가 받은 종목 수보다 크면 일부 공개로 표시(MVP-D03). `policy`·`count`가 없으면 일부 공개 안내 없이 '공개된 구성종목 N개'만 표시. 0·null의 실제 의미는 수집 때 확인. 단일 표본으로 전체 공개 단정 금지. 키는 표본 확인 |
+| 구성 공개 범위 | `holdings.count`, `holdings.disclosure.policy`, `.disclosed`, `.limit`, `.top_n`, `.note` | 전체·공개분 구별에 필요한 정보 | `policy`가 'all'이 아니거나 `count`가 받은 종목 수보다 크면 일부 공개로 표시(MVP-D03). `policy`·`count`가 없으면 일부 공개 안내 없이 '공개된 구성종목 N개'만 표시. 0·null의 실제 의미는 수집 때 확인. 단일 표본으로 전체 공개 단정 금지. 키는 표본 확인. 저장은 `etf.holdings_count`(0 이상 정수만)·`etf.holdings_disclosure_policy`(원본 문자열 그대로, 대소문자 포함, 50자 이내. 넘으면 경고 로그)이고 결측·형식 오류는 NULL(#250). `.disclosed`·`.limit`·`.top_n`·`.note`는 MVP-D03 규칙에 쓰지 않아 저장하지 않는다 |
 | 상위 구성종목 | `holdings.top[]` 안의 `rank`, `name`, `symbol`, `code`, `weight_pct`, `evaluation_price`, `market` | 카드 상위 3개·상세 상위 10개·임베딩 후보 텍스트 | 빈 배열과 미제공 구분 필요. 상위 목록 구조는 엑셀 표본 확인; 임베딩 입력은 현금·파생 행을 뺀 rank 순 상위 최대 10개의 `name`(MVP-L09). `rank`가 없는 행은 상위 10종목 스냅샷에 넣지 않는다(2026-12-14 실측, #216) |
 | 전체 구성종목 | `holdings.items[]` 안의 `rank`, `name`, `name_ko`, `symbol`, `code`, `weight_pct`, `evaluation_price`, `unit1_cu_stocks`, `market` | 상세 목록; 종목 식별·비중 | 값 제공이 종목마다 다름. 현금·파생 행(`rank`가 없거나 `code`가 비어 있거나 이름에 '현금'·'설정현금액'이 들어간 행)은 상세에서 종목과 구분해 표시하고, 카드 상위 3개·임베딩 입력에서는 뺀다. 공개 범위는 위 행. ETFro 안내상 `items`는 현금을 뺀 전 종목이다. 2026-12-14 실측에서 일부 ETF에 `rank`가 `null`인 행이 있었고, 이 행은 `holdings.count` 밖의 비중 없는 행(선물 등)이었다. 이 행은 순위가 있는 행 뒤에 원래 순서대로 순위를 매겨 저장하고 현금·파생 행으로 본다(#216). 2026-12-14 실측(유형별 564종목): `rank`가 없는 행은 모두 스왑·TRS·선물·옵션·포워드였고 `holdings.derivatives.count`가 있는 ETF와 일치했다. `code`가 빈 행과 이름에 '현금'이 든 행은 없었다. `rank`가 있는데 이름에 '선물'이 든 행은 모두 상장 ETF·ETN이어서 이름의 '선물'로는 가르지 않는다(C15, 코드 반영은 `.scratch/etf-data/issues/11`) |
 | 구성 비중 | `holdings.items[].weight_pct`, `holdings.top[].weight_pct` | 원본 % → API 소수; 구성 표시 | 엑셀의 해당 필드 설명은 현금·선물을 분모에서 뺀 평가금액 기준. 다른 분모와 합산 금지; null과 0 구분. 표본 확인 |
@@ -128,7 +128,7 @@
 | 실지급일 | `distributions.recent[].actual_ymd` | 날짜; 최근 지급 이력 | 지급 기준일과 별도. 키와 의미는 엑셀 표·상세 화면 대조 기록 기준 |
 | 주당 분배금 | `distributions.recent[].distribution` | 원; 지급 이력 | 실제 0·null·없는 항목 구분. 표본 확인 |
 | 최근 12개월 지급 횟수 | `distributions.ttm_pay_count` | 횟수; 분배 주기 판단 | 숫자 0·null·키 누락·이력 미공개는 별도. 표본 확인; 누락 시 단순히 0회로 취급하지 않음 |
-| 12개월 분배율 | `distributions.ttm_distribute_rt_pct` | 원본 % → API 소수; 상세 | 실제 0·null 구분. 표본 확인 |
+| 12개월 분배율 | `distributions.ttm_distribute_rt_pct` | 원본 % → API 소수; 상세 | 실제 0·null 구분. 표본 확인. 저장은 `etf.distribution_rate`(퍼센트, 소수 6자리 반올림), 결측·형식 오류는 NULL(#250) |
 | 최근 이력 | `distributions.recent[]` | 최대 12건; 상세 | 빈 배열만으로 미공개와 분배 없음의 의미를 확정하지 않음. 표본 확인 |
 | 분배 주기 | `listed_date`, `distributions.ttm_pay_count` 및 분배정보 존재 상태 | 서비스 규칙으로 산출; 성향 점수 | 정보 미확인·상장 기간 부족·확인된 0회를 구분. [상세 요구사항](../requirements/etf-detail.md)과 원본 빈 값 의미 대조 필요 |
 
