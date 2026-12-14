@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.etf.datacollect.EtfroStagingMapper">
+
+	<select id="countTargets" resultType="int">
+		SELECT COUNT(*) FROM etf_staging WHERE listing_status = 'LISTED'
+	</select>
+
+	<!-- ④는 같은 목표 거래일에 다시 호출하지 않는다(data-pipeline.md ETFro 종목 실패) -->
+	<select id="findTickersToCall" resultType="string">
+		SELECT s.ticker
+		FROM etf_staging s
+		WHERE s.listing_status = 'LISTED'
+			AND (s.etfro_last_success_date IS NULL OR s.etfro_last_success_date &lt;&gt; #{baseDate})
+			AND NOT EXISTS (
+				SELECT 1 FROM batch_failed_item f
+				WHERE f.job_name = 'ETFRO_DAILY' AND f.base_date = #{baseDate} AND f.ticker = s.ticker
+					AND f.error_type = 'VALIDATION')
+		ORDER BY s.ticker
+	</select>
+
+	<!-- 결측은 NULL 그대로 쓴다(field-mapping.md 공통 결측 규칙). 비율은 원본 퍼센트 값이다 -->
+	<insert id="upsertFee">
+		INSERT INTO etf_fee_staging (ticker, total_fee, ter, trading_cost, components, as_of)
+		VALUES (#{ticker}, #{fee.totalFee}, #{fee.ter}, #{fee.tradingCost}, CAST(#{components} AS JSON), #{asOf})
+		ON DUPLICATE KEY UPDATE
+			total_fee = #{fee.totalFee},
+			ter = #{fee.ter},
+			trading_cost = #{fee.tradingCost},
+			components = CAST(#{components} AS JSON),
+			as_of = #{asOf}
+	</insert>
+
+	<delete id="deleteHoldings">
+		DELETE FROM etf_holding_staging WHERE ticker = #{ticker}
+	</delete>
+
+	<insert id="insertHoldings">
+		INSERT INTO etf_holding_staging (ticker, holding_rank, name, name_ko, symbol, code, market, weight,
+			evaluation_amount, unit_per_cu, is_cash_or_derivative)
+		VALUES
+		<foreach collection="holdings" item="h" separator=",">
+			(#{ticker}, #{h.rank}, #{h.name}, #{h.nameKo}, #{h.symbol}, #{h.code}, #{h.market}, #{h.weight},
+				#{h.evaluationAmount}, #{h.unitPerCu}, #{h.cashOrDerivative})
+		</foreach>
+	</insert>
+
+	<delete id="deleteTopSnapshot">
+		DELETE FROM etf_holding_top10_snapshot WHERE ticker = #{ticker} AND base_date = #{baseDate}
+	</delete>
+
+	<insert id="insertTopSnapshot">
+		INSERT INTO etf_holding_top10_snapshot (ticker, base_date, holding_rank, name, code, weight)
+		VALUES
+		<foreach collection="holdings" item="h" separator=",">
+			(#{ticker}, #{baseDate}, #{h.rank}, #{h.name}, #{h.code}, #{h.weight})
+		</foreach>
+	</insert>
+
+	<resultMap id="distribution" type="com.ssafy.etf.datacollect.EtfroProductDetail$Distribution">
+		<constructor>
+			<arg column="record_date" javaType="java.time.LocalDate"/>
+			<arg column="pay_date" javaType="java.time.LocalDate"/>
+			<arg column="amount_per_share" javaType="java.math.BigDecimal"/>
+		</constructor>
+	</resultMap>
+
+	<select id="findDistributions" resultMap="distribution">
+		SELECT record_date, pay_date, amount_per_share FROM etf_distribution_staging WHERE ticker = #{ticker}
+	</select>
+
+	<!-- 응답에서 빠진 과거 건은 지우지 않는다(data-pipeline.md 저장 방식) -->
+	<insert id="upsertDistribution">
+		INSERT INTO etf_distribution_staging (ticker, record_date, pay_date, amount_per_share, updated_at)
+		VALUES (#{ticker}, #{distribution.recordDate}, #{distribution.payDate}, #{distribution.amountPerShare}, #{now})
+		ON DUPLICATE KEY UPDATE
+			pay_date = #{distribution.payDate},
+			amount_per_share = #{distribution.amountPerShare},
+			updated_at = #{now}
+	</insert>
+
+	<update id="markSuccess">
+		UPDATE etf_staging
+		SET etfro_last_success_date = #{baseDate},
+			holdings_as_of = #{holdingsAsOf},
+			updated_at = #{now}
+		WHERE ticker = #{ticker}
+	</update>
+</mapper>
