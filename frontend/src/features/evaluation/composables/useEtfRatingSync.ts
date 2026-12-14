@@ -68,7 +68,11 @@ export function useEtfRatingSync(
   }
   watch([() => auth.generation, () => toValue(ticker)], startNewContext, { flush: 'sync' })
   // 평가 영역이 사라지면(다른 화면으로 떠남) 나가 있던 요청도 이전 문맥이 되어, 실패해도 다시 보내지 않는다
-  onScopeDispose(startNewContext)
+  let disposed = false
+  onScopeDispose(() => {
+    disposed = true
+    startNewContext()
+  })
 
   /** 좋아요·별로예요 버튼을 눌렀다. 같은 버튼을 다시 누르면 평가를 지운다 */
   function select(choice: EtfRatingValue) {
@@ -95,7 +99,8 @@ export function useEtfRatingSync(
     const key = queryKey.value
     const symbol = toValue(ticker)
     const isCurrent = () => contextId === myContext
-    let known = confirmed.value
+    // 서버 상태로 확인한 평가. 확인하지 못했으면 undefined라, 남은 희망 상태를 그대로 보낸다(최종 상태 요청이라 다시 보내도 결과가 같다)
+    let known: EtfRatingChoice | undefined = confirmed.value
     try {
       while (isCurrent() && desired.value !== null && desired.value !== known) {
         let response: EtfRatingResult
@@ -103,18 +108,25 @@ export function useEtfRatingSync(
         try {
           response = await sendWithRetry(symbol, startedGeneration, desired, isCurrent)
         } catch (error) {
-          if (!isCurrent()) return refreshLeftQuery()
-          await handleFailure(error)
-          // 실패를 정리하는 동안 누른 평가가 남아 있으면, 갱신된 서버 상태를 기준으로 이어서 보낸다
-          known = confirmed.value
+          if (!isCurrent()) {
+            // 이 요청이 로그인 만료로 실패하며 로그인 상태를 지웠다면, 같은 화면에 남아 있는 한 첫 클릭에 로그인 안내를 띄운다.
+            // 다른 종목으로 옮겼거나 화면을 떠났으면 안내하지 않는다. 어느 쪽이든 다시 보내지는 않는다
+            if (error instanceof MemberAuthLostError && !disposed && toValue(ticker) === symbol) {
+              needsLogin.value = true
+            }
+            return refreshLeftQuery()
+          }
+          const refreshed = await handleFailure(error)
+          // 실패를 정리하는 동안 누른 평가가 남아 있으면 이어서 보낸다. 서버 상태를 다시 읽었으면 그것과 비교하고,
+          // 읽지 못했으면 이전 조회 결과를 확인된 값으로 보지 않는다
+          known = refreshed ? confirmed.value : undefined
           continue
         }
         if (!isCurrent()) return refreshLeftQuery()
         if (leftCount(key) !== leftBefore) {
-          // 그사이 떠난 화면의 요청이 끝나 이 응답보다 나중에 반영됐을 수 있다. 서버 상태를 다시 읽고, 마지막 선택과 다르면 다시 보낸다
-          await query.refetch()
-          if (!isCurrent()) return
-          known = confirmed.value
+          // 그사이 떠난 화면의 요청이 끝나 이 응답보다 나중에 반영됐을 수 있어 이 응답을 서버 상태로 믿지 않는다.
+          // 마지막 선택을 최종 상태로 한 번 더 보내 서버를 그 선택에 맞춘다(조회 결과에 기대지 않아 조회가 실패해도 선택을 잃지 않는다)
+          known = undefined
           continue
         }
         // 요청 중에 시작된 재조회가 변경 전 상태로 늦게 도착해 이 응답을 덮지 않게 한다
@@ -143,20 +155,23 @@ export function useEtfRatingSync(
     /**
      * 확정 못 한 요청의 실패를 정리한다. 화면은 서버 상태로 돌아가므로 기다리던 희망 상태는 버린다.
      * 다시 읽는 동안 새로 누른 평가는 버리지 않고 호출한 쪽이 이어서 보낸다.
+     *
+     * @returns 서버 상태를 다시 읽어 확인했으면 true
      */
-    async function handleFailure(error: unknown) {
+    async function handleFailure(error: unknown): Promise<boolean> {
       desired.value = null
       if (error instanceof MemberAuthLostError) {
         needsLogin.value = true
-        return
+        return false
       }
-      if (isRequestCanceled(error)) return
+      if (isRequestCanceled(error)) return false
       toast.show(getErrorMessage(error))
       // 다시 보내고도 확인하지 못했다(NetworkError)면 읽지 않고 마지막으로 확인한 서버 상태로 둔다
-      if (error instanceof NetworkError) return
+      if (error instanceof NetworkError) return false
       // 거절당했으니 서버 상태를 다시 읽어 맞춘다. 이 읽기도 실패하면 조회는 이전 결과를 지우지 않은 채 오류 상태가 되어,
       // 버튼은 마지막으로 확인한 서버 상태로 남고 평가 영역은 오류와 '다시 시도'를 보여준다(화면이 서버와 어긋난 채 남지 않는다)
-      await query.refetch()
+      const refetched = await query.refetch()
+      return !refetched.isError
     }
   }
 

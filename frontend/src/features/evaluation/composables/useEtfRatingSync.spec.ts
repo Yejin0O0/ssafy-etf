@@ -463,7 +463,7 @@ describe('useEtfRatingSync', () => {
     expect(putArgs()).toEqual(['LIKE'])
   })
 
-  it('돌아온 화면의 요청 중에 떠난 화면의 요청이 끝나면, 돌아온 화면의 응답을 그대로 쓰지 않고 서버 상태를 다시 읽어 마지막 선택을 보낸다', async () => {
+  it('돌아온 화면의 요청 중에 떠난 화면의 요청이 끝나면, 돌아온 화면의 응답을 그대로 쓰지 않고 마지막 선택을 다시 보낸다', async () => {
     const left = deferred<EtfRatingResult>()
     const back = deferred<EtfRatingResult>()
     vi.mocked(putEtfRating).mockReturnValueOnce(left.promise)
@@ -488,6 +488,61 @@ describe('useEtfRatingSync', () => {
 
     expect(putArgs()).toEqual(['LIKE', 'DISLIKE', 'DISLIKE'])
     expect(sync.myRating.value).toBe('DISLIKE')
+  })
+
+  it('요청이 로그인 만료로 실패하며 그사이 로그인 상태가 풀렸으면, 같은 화면에서는 첫 클릭에 로그인 안내를 요청한다', async () => {
+    const put = deferred<EtfRatingResult>()
+    vi.mocked(putEtfRating).mockReturnValueOnce(put.promise)
+    const { sync, auth } = await setup()
+
+    sync.select('LIKE')
+    auth.logout() // 다시 발급도 실패해 HTTP 클라이언트가 로그인 상태를 지운 뒤 오류를 돌려준다
+    put.reject(new MemberAuthLostError())
+    await flushPromises()
+
+    expect(sync.needsLogin.value).toBe(true)
+    expect(putEtfRating).toHaveBeenCalledTimes(1)
+  })
+
+  it('요청이 로그인 만료로 실패했어도 그사이 다른 종목으로 옮겼으면 로그인 안내를 요청하지 않는다', async () => {
+    const put = deferred<EtfRatingResult>()
+    vi.mocked(putEtfRating).mockReturnValueOnce(put.promise)
+    const { sync, auth, tickerRef } = await setup()
+
+    sync.select('LIKE')
+    tickerRef.value = '000001'
+    auth.logout()
+    put.reject(new MemberAuthLostError())
+    await flushPromises()
+
+    expect(sync.needsLogin.value).toBe(false)
+  })
+
+  it('돌아온 화면의 응답을 믿을 수 없고 서버 상태도 읽지 못하면, 마지막 선택(취소)을 이미 반영된 것으로 보지 않고 보낸다', async () => {
+    const left = deferred<EtfRatingResult>()
+    const back = deferred<EtfRatingResult>()
+    vi.mocked(putEtfRating).mockReturnValueOnce(left.promise)
+    vi.mocked(putEtfRating).mockReturnValueOnce(back.promise)
+    vi.mocked(putEtfRating).mockResolvedValueOnce(result(null))
+    const { sync, tickerRef } = await setup()
+
+    sync.select('LIKE')
+    tickerRef.value = '000001'
+    await flushPromises()
+    tickerRef.value = TICKER
+    await flushPromises()
+    sync.select('DISLIKE')
+    sync.select('DISLIKE') // 마지막 선택은 취소(NONE)
+    await flushPromises()
+
+    vi.mocked(fetchEtfRating).mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR', []))
+    left.resolve(result('LIKE'))
+    await flushPromises()
+    back.resolve(result('DISLIKE'))
+    await flushPromises()
+
+    expect(putArgs()).toEqual(['LIKE', 'DISLIKE', 'NONE'])
+    expect(sync.myRating.value).toBeNull()
   })
 
   it('실패 뒤 서버 상태를 다시 읽는 동안 누른 평가는 지워지지 않고, 새 서버 상태와 다르면 보낸다', async () => {
