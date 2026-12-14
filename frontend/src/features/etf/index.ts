@@ -1,6 +1,7 @@
 export { default as EtfList } from './components/EtfList.vue'
 export { default as EtfListRow } from './components/EtfListRow.vue'
 export { default as EtfListSortPicker } from './components/EtfListSortPicker.vue'
+export { default as EtfDistributionsSection } from './components/EtfDistributionsSection.vue'
 export { default as EtfSearchBox } from './components/EtfSearchBox.vue'
 export { default as EtfSearchStatus } from './components/EtfSearchStatus.vue'
 export { default as EtfIndexCarousel } from './components/EtfIndexCarousel.vue'
@@ -22,6 +23,8 @@ export { priceLabel } from './priceLabel'
 export { useHomeEtfIndex } from './api/useHomeEtfIndex'
 export type {
   EtfDetail,
+  EtfDetailDistributions,
+  EtfDistributionPayment,
   EtfListItem,
   EtfListResponse,
   EtfListSort,
