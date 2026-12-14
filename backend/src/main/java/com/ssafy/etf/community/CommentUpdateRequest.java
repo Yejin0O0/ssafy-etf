@@ -12,7 +12,9 @@ import jakarta.validation.constraints.NotEmpty;
  * @param content 앞뒤 공백을 뺀 1~500자(코드 포인트). 가운데 공백·줄바꿈은 둔다
  */
 public record CommentUpdateRequest(
-	@Schema(requiredMode = Schema.RequiredMode.REQUIRED) @NotEmpty @MaxCodePoints(CommentCreateRequest.CONTENT_MAX_LENGTH) String content) {
+	@Schema(requiredMode = Schema.RequiredMode.REQUIRED) @NotEmpty @MaxCodePoints(CONTENT_MAX_LENGTH) String content) {
+
+	public static final int CONTENT_MAX_LENGTH = CommentCreateRequest.CONTENT_MAX_LENGTH;
 
 	public CommentUpdateRequest {
 		content = content == null ? null : UserText.normalize(content);

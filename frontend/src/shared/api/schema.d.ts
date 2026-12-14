@@ -425,7 +425,7 @@ export interface paths {
         head?: never;
         /**
          * 댓글 수정
-         * @description 작성자 본인만 본문을 고친다. 역할과 관계없고, 작성자가 탈퇴한 댓글은 누구도 고칠 수 없다. 본문 규칙은 작성과 같다(MVP-C08)
+         * @description 작성자 본인만 고친다. 탈퇴한 회원의 댓글은 누구도 고칠 수 없다. 본문 규칙은 작성과 같다(MVP-C08)
          */
         patch: operations["updateComment"];
         trace?: never;

@@ -67,7 +67,7 @@ public class CommentController {
 		return commentService.createComment(postId, member.memberId(), request);
 	}
 
-	@Operation(summary = "댓글 수정", description = "작성자 본인만 본문을 고친다. 역할과 관계없고, 작성자가 탈퇴한 댓글은 누구도 고칠 수 없다. 본문 규칙은 작성과 같다(MVP-C08)")
+	@Operation(summary = "댓글 수정", description = "작성자 본인만 고친다. 탈퇴한 회원의 댓글은 누구도 고칠 수 없다. 본문 규칙은 작성과 같다(MVP-C08)")
 	@ApiResponse(responseCode = "200", description = "수정 성공. 고친 댓글을 돌려준다(updatedAt이 있으면 '(수정됨)')")
 	@ApiResponse(responseCode = "400", description = "INVALID_INPUT (REQUIRED·TOO_LONG)")
 	@ApiResponse(responseCode = "401", description = "UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID")
