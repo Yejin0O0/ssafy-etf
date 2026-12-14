@@ -27,7 +27,6 @@ public record EtfDetailResponse(
 	@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "상장폐지일") LocalDate delistedOn,
 	@Schema(requiredMode = Schema.RequiredMode.REQUIRED) EtfDetailPrice price,
 	@Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "기간 수익률") EtfDetailReturns returns,
-	@Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "비용. 상장폐지면 값과 기준일이 모두 null")
-	EtfDetailFees fees,
+	@Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "비용. 상장폐지면 값과 기준일이 모두 null") EtfDetailFees fees,
 	@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Map<String, MissingReason> missingReasons) {
 }

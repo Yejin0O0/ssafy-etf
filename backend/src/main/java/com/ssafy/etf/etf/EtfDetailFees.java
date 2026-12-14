@@ -12,10 +12,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
  */
 public record EtfDetailFees(
 	@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "총보수") BigDecimal totalFee,
-	@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "합성총보수(TER)")
-	BigDecimal ter,
-	@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "거래비용")
-	BigDecimal tradingCost,
+	@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "합성총보수(TER)") BigDecimal ter,
+	@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "거래비용") BigDecimal tradingCost,
 	@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "보수 기준일") LocalDate baseDate,
 	@Schema(requiredMode = Schema.RequiredMode.REQUIRED) EtfDataSource source,
 	@Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "ETFro 수집 지연") boolean delayed) {
