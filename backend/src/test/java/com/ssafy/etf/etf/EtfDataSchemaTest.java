@@ -154,6 +154,16 @@ class EtfDataSchemaTest {
 			Integer.class)).isOne();
 	}
 
+	@Test
+	@DisplayName("etf와 etf_staging에 구성 공개 범위(종목 수·공개 범위)와 분배율 칼럼이 NULL 허용으로 있다 (Issue #250)")
+	void addsDisclosureAndDistributionRateColumns() {
+		for (String table : List.of("etf", "etf_staging")) {
+			assertThat(columns(table)).as(table)
+				.contains("holdings_count|int|YES|-|", "holdings_disclosure_policy|varchar(50)|YES|-|",
+					"distribution_rate|decimal(10,6)|YES|-|");
+		}
+	}
+
 	private List<String> primaryKey(String table) {
 		return jdbc.queryForList("""
 			SELECT column_name FROM information_schema.key_column_usage
