@@ -49,3 +49,9 @@ export async function updatePost(postId: number, body: PostUpdateRequest): Promi
 export async function deletePost(postId: number): Promise<void> {
   await http.delete(apiPath('delete', '/api/v1/posts/{postId}', { postId }))
 }
+
+export async function deleteComment(postId: number, commentId: number): Promise<void> {
+  await http.delete(
+    apiPath('delete', '/api/v1/posts/{postId}/comments/{commentId}', { postId, commentId }),
+  )
+}
