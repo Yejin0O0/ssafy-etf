@@ -198,6 +198,46 @@ class EtfDetailServiceTest {
 	}
 
 	@Test
+	@DisplayName("구성종목 영역은 구성 기준일(holdings_as_of)과 ETFRO 출처를 담는다")
+	void holdingsCarryBaseDateAndSource() {
+		given(mapper.findByTicker(TICKER)).willReturn(row().holdingsAsOf(LocalDate.parse("2026-12-04")).build());
+
+		EtfDetailHoldings holdings = service.get(TICKER).holdings();
+
+		assertThat(holdings.baseDate()).isEqualTo(LocalDate.parse("2026-12-04"));
+		assertThat(holdings.source()).isEqualTo(EtfDataSource.ETFRO);
+	}
+
+	@Test
+	@DisplayName("구성 기준일이 오래돼도 ETFro 마지막 성공 수집일이 정상이면 구성종목 영역은 지연이 아니고, 수집일이 늦으면 지연이다")
+	void holdingsDelayedByEtfroLastSuccessDateNotHoldingsAsOf() {
+		given(mapper.findByTicker("000001")).willReturn(row().ticker("000001")
+			.holdingsAsOf(LocalDate.parse("2026-11-20")).etfroLastSuccessDate(EXPECTED).build());
+		given(mapper.findByTicker("000002")).willReturn(row().ticker("000002")
+			.holdingsAsOf(EXPECTED).etfroLastSuccessDate(LocalDate.parse("2026-12-09")).build());
+		given(mapper.findByTicker("000003")).willReturn(row().ticker("000003")
+			.holdingsAsOf(null).etfroLastSuccessDate(null).build());
+
+		assertThat(service.get("000001").holdings().delayed()).isFalse();
+		assertThat(service.get("000002").holdings().delayed()).isTrue();
+		assertThat(service.get("000003").holdings().delayed()).isFalse();
+	}
+
+	@Test
+	@DisplayName("상장폐지 ETF의 구성종목 영역은 목록과 기준일을 비우고 지연도 붙이지 않는다")
+	void delistedHoldingsAreEmpty() {
+		given(mapper.findByTicker(TICKER)).willReturn(row().listingStatus("DELISTED")
+			.etfroLastSuccessDate(LocalDate.parse("2026-11-01")).build());
+
+		EtfDetailHoldings holdings = service.get(TICKER).holdings();
+
+		assertThat(holdings.items()).isEmpty();
+		assertThat(holdings.baseDate()).isNull();
+		assertThat(holdings.delayed()).isFalse();
+		then(mapper).should(never()).findHoldings(anyString());
+	}
+
+	@Test
 	@DisplayName("ETF의 종가가 없으면 공개가 늦어도 가격 영역을 지연으로 보지 않는다")
 	void missingClosingPriceIsNotDelayed() {
 		given(mapper.findPublishedBaseDate()).willReturn(LocalDate.parse("2026-12-08"));
@@ -277,6 +317,7 @@ class EtfDetailServiceTest {
 		private Boolean currencyHedged = true;
 		private LocalDate listedDate = LocalDate.parse("2020-01-02");
 		private LocalDate etfroAsOf = LocalDate.parse("2026-12-09");
+		private LocalDate holdingsAsOf = LocalDate.parse("2026-12-09");
 		private BigDecimal return1m = new BigDecimal("1");
 		private BigDecimal return1y = new BigDecimal("12");
 
@@ -342,6 +383,11 @@ class EtfDetailServiceTest {
 			return this;
 		}
 
+		RowBuilder holdingsAsOf(LocalDate value) {
+			holdingsAsOf = value;
+			return this;
+		}
+
 		RowBuilder etfroLastSuccessDate(LocalDate value) {
 			etfroLastSuccessDate = value;
 			return this;
@@ -351,7 +397,7 @@ class EtfDetailServiceTest {
 			return new EtfDetailRow(ticker, "테스트ETF", "테스트운용", indexNameKrx, indexNameEtfro, "STOCK", region,
 				themes, currencyHedged, listedDate, listingStatus, delistedOn, priceBaseDate == null ? null : 10000L,
 				new BigDecimal("1.23"), 500_000_000L, priceBaseDate, stale, return1m, new BigDecimal("3"), return1y,
-				null, etfroAsOf, etfroLastSuccessDate);
+				null, etfroAsOf, etfroLastSuccessDate, holdingsAsOf);
 		}
 	}
 }

@@ -114,6 +114,7 @@ class EtfDetailFlowTest {
 	@DisplayName("etf_holding 12행이면 순위순으로 12행 모두 주고, 각 행에 순위·이름·비중(소수)·현금·파생 여부를 담는다")
 	void holdingsAreAllTwelveRowsInRankOrder() {
 		etf("D31003");
+		jdbc.update("UPDATE etf SET holdings_as_of = '2026-12-04' WHERE ticker = 'D31003'");
 		// 순위 역순으로 넣어도 순위순으로 읽는다. 3위는 현금 행이다
 		for (int rank = 12; rank >= 1; rank--) {
 			holding("D31003", rank, "한글" + rank, "Name" + rank, new BigDecimal(rank == 1 ? "12.5" : "1"), rank == 3);
@@ -121,6 +122,7 @@ class EtfDetailFlowTest {
 
 		EtfDetailHoldings holdings = service.get("D31003").holdings();
 
+		assertThat(holdings.baseDate()).isEqualTo(LocalDate.parse("2026-12-04"));
 		assertThat(holdings.items()).hasSize(12);
 		assertThat(holdings.items()).extracting(EtfDetailHolding::rank)
 			.containsExactly(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);

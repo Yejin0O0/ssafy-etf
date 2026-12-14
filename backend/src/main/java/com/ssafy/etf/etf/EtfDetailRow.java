@@ -15,12 +15,13 @@ import java.time.LocalDate;
  * @param return1m 기간 수익률(퍼센트). 2y까지 같다
  * @param etfroAsOf ETFro 기준일
  * @param etfroLastSuccessDate ETFro 마지막 성공 수집일
+ * @param holdingsAsOf 구성종목 기준일
  */
 record EtfDetailRow(String ticker, String name, String issuer, String indexNameKrx, String indexNameEtfro,
 	String assetClass, String region, String themes, Boolean currencyHedged, LocalDate listedDate,
 	String listingStatus, LocalDate delistedOn, Long closePrice, BigDecimal changeRate, Long netAssets,
 	LocalDate priceBaseDate, Boolean stale, BigDecimal return1m, BigDecimal return3m, BigDecimal return1y,
-	BigDecimal return2y, LocalDate etfroAsOf, LocalDate etfroLastSuccessDate) {
+	BigDecimal return2y, LocalDate etfroAsOf, LocalDate etfroLastSuccessDate, LocalDate holdingsAsOf) {
 
 	static final String DELISTED = "DELISTED";
 

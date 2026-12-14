@@ -22,8 +22,8 @@ import com.ssafy.etf.global.exception.BusinessException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * ETF 상세 조회 (MVP-D01·D02·D07). 지연은 영역마다 서버가 판단한다: 가격은 공개 기준일, 수익률은 그 종목의 ETFro 마지막 성공 수집일을
- * 기대 기준일과 비교한다.
+ * ETF 상세 조회 (MVP-D01·D02·D03·D07). 지연은 영역마다 서버가 판단한다: 가격은 공개 기준일, 수익률·구성종목은 그 종목의 ETFro 마지막
+ * 성공 수집일을 기대 기준일과 비교한다(운용사 공시가 늦어 구성 기준일이 오래된 것은 지연이 아니다).
  */
 @Service
 public class EtfDetailService {
@@ -95,7 +95,8 @@ public class EtfDetailService {
 			.map(holding -> new EtfDetailHolding(holding.holdingRank(), holdingName(holding),
 				EtfRowValues.ratio(holding.weight()), holding.cashOrDerivative()))
 			.toList();
-		return new EtfDetailHoldings(items, null, EtfDataSource.ETFRO, false);
+		return new EtfDetailHoldings(items, row.holdingsAsOf(), EtfDataSource.ETFRO,
+			delay.isLate(row.etfroLastSuccessDate()));
 	}
 
 	private static String holdingName(EtfDetailHoldingRow holding) {
