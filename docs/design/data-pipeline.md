@@ -172,6 +172,9 @@
 - 방식: KRX 종가로 **3년 연환산 주간 수익률 변동성**을 계산하고, 금융투자협회 펀드 위험등급의 6단계 구간을 참고해 단계로 변환. 주간 수익률은 일별 종가에서 계산(별도 저장 없음)
 - 공식 등급과 다를 수 있으므로(신용위험 미반영, 재산정 주기 다름) 화면에 '서비스 산출 기준'으로 표시
 - 주간 종가 정의, 6단계 경계, 이력이 짧은 ETF의 대체 기준, 계산 예는 [risk-level.md](risk-level.md)
+- 대상: 준비 테이블(`etf_staging`)의 상장 종목. 결과는 `etf_risk_level_staging`에만 쓰고, 공개 테이블은 공개본 전환이 옮긴다. 상장폐지 종목은 계산하지 않고 준비 테이블의 이전 값을 둔다
+- 결과 전체와 `RISK_CALC` `SUCCESS` 이력을 한 트랜잭션으로 커밋한다. 계산이 예외로 끝나면 `FAILED`이고 이전 값을 유지하되, 빈 주간 구간·미해결 가격 단위 조정 ETF만 `null`로 바꾼다(risk-level.md 1-4 아래)
+- 미해결 가격 단위 조정을 확인한 기록을 담을 곳은 아직 없다. 지금은 확인된 조정이 없는 것으로 계산한다(Issue #230 후속)
 
 ## 수집 이력
 
@@ -181,6 +184,8 @@
   - `job_name`: `KRX_DAILY`, `ETFRO_DAILY`, `KRX_BACKFILL`, `INITIAL_LOAD`, `RISK_CALC`, `DAILY_PUBLISH`, `EMBEDDING`
   - `base_date`, `status`: 아래 작업 상태 표를 따른다. 데이터 지연 여부는 `status`와 별도로 판단·표시한다.
   - `total_count`, `success_count`, `fail_count`, `error_type`(재시도 표의 ①~⑤), `error_message`, `retry_count`(같은 행을 다시 시작한 횟수)
+  - `unidentified_count`: KRX 수집(`KRX_DAILY`·`KRX_BACKFILL`)이 종목코드를 알 수 없어 제외한 행 수. 위험 수준의 관측 가능 판정([risk-level.md](risk-level.md) 1-1)에 쓴다. `fail_count`와 ④ 행 수의 차이로 추정하지 않는다(중복 종목코드는 한 종목이 여러 행으로 빠진다). 다른 작업과 칼럼을 더하기 전의 이력은 비어 있다
+  - `RISK_CALC`의 `total_count`는 계산 대상(준비 테이블의 상장 종목), `success_count`는 위험 수준이 나온 종목, `fail_count`는 위험 수준을 비운 종목 수다
   - `error_type`은 ① `TRANSIENT_CALL`, ② `NOT_REFLECTED`, ③ `AUTH_REQUEST`, ④ `VALIDATION`, ⑤ `PARTIAL_FAILURE`로 저장한다. 서버 종료처럼 표에 없는 중단은 비워 두고 `error_message`에 사유를 남긴다
   - `started_at`, `heartbeat_at`(실행 중 1분마다 갱신), `finished_at`
   - `EMBEDDING`은 별도 작업의 성공·부분 실패와 실패 대상을 기록한다. `DAILY_PUBLISH`는 목표 거래일별 시세·상품 정보 공개 성공을 기록한다. KRX·ETFro·위험 계산의 개별 성공과 구분하며, 공개 기준일 전환과 전체 성공 기록을 일관되게 처리한다. 진행 중 작업은 13:00에도 `RUNNING`을 유지하고 지연 여부를 별도로 표시한다.
@@ -209,7 +214,7 @@
 | --- | --- | --- |
 | KRX 전체 | 수집 건수가 직전 거래일의 90% 미만 | 그 기준일 전체를 저장하지 않음 (④). 비교 건수는 직전 거래일 `KRX_DAILY`(없으면 `KRX_BACKFILL`) `SUCCESS` 이력의 `total_count`(받은 행 수)다. 그 이력이 없으면 검사 불가로 보고 `SUCCESS` 이력의 `error_message`와 경고 로그에 남겨 담당자 확인 대상으로 둔다(2026-12-14 결정) |
 | KRX 전체 | 아래 'KRX 종목' 규칙으로 제외되는 종목이 1% 초과 | 그 기준일 전체를 저장하지 않음 (④) |
-| KRX 종목 | 종가가 0 이하이거나 비어 있음, 종목코드(`ISU_CD`)·종목명(`ISU_NM`)이 비어 있음, 같은 종목코드가 2행 이상 (1% 이하일 때) | 해당 종목만 제외하고 `batch_failed_item`에 ④로 기록 (재시도하지 않음). 종목코드가 중복되면 그 코드의 모든 행을 제외. 종목코드가 비었거나 6자가 아닌 행은 어느 종목인지 알 수 없어 `batch_failed_item`(ticker 필수)에 남기지 않고, 제외 비율과 이력의 `fail_count`에만 넣고 개수를 경고 로그에 남긴다(2026-12-14 결정) |
+| KRX 종목 | 종가가 0 이하이거나 비어 있음, 종목코드(`ISU_CD`)·종목명(`ISU_NM`)이 비어 있음, 같은 종목코드가 2행 이상 (1% 이하일 때) | 해당 종목만 제외하고 `batch_failed_item`에 ④로 기록 (재시도하지 않음). 종목코드가 중복되면 그 코드의 모든 행을 제외. 종목코드가 비었거나 6자가 아닌 행은 어느 종목인지 알 수 없어 `batch_failed_item`(ticker 필수)에 남기지 않고, 제외 비율과 이력의 `fail_count`에 넣고, 그 행 수를 이력의 `unidentified_count`에 따로 남기고 경고 로그에 남긴다(2026-12-14 결정, Issue #230) |
 | KRX 종목 | NAV가 0 이하이거나 비어 있음 | 종목은 저장하고 NAV만 `null`로 둔 뒤 로그에 경고. NAV는 MVP 화면에서 쓰지 않는다 |
 | KRX 전체 | 응답 기준일(`BAS_DD`)이 없거나 요청한 날짜와 다름 | 데이터 미반영 (②) |
 | ETFro 종목 | `as_of`가 T가 아님 | 데이터 미반영 (②). 잠정 규칙: 실제 기준일 제공 방식을 확인한 뒤 확정한다('남은 확인·결정') |
