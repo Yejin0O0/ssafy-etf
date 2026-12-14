@@ -97,6 +97,12 @@ const info = computed(() => {
             ),
           },
         ]),
+    {
+      key: 'listedDate',
+      label: '상장일',
+      tip: null,
+      ...cell(detail.listedDate, formatBaseDate(detail.listedDate), 'listedDate'),
+    },
   ]
 })
 const closePrice = computed(() =>
@@ -115,37 +121,43 @@ const closePrice = computed(() =>
     <article v-else-if="etf" class="grid gap-6 py-4">
       <p data-testid="source" class="text-12 text-ink-mute">{{ SOURCE_TEXT }}</p>
 
-      <header class="grid gap-2">
-        <div class="flex flex-wrap items-center gap-2">
+      <!-- 상단: 이름·종목코드, 이름표 붙은 분류 태그, 가격 한 줄 (목업 상세) -->
+      <header class="grid gap-3">
+        <div data-testid="title" class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
           <h1 class="text-20 font-black tracking-tighter text-ink desktop:text-24">
             {{ etf.name }}
           </h1>
-          <BaseBadge v-if="isDelisted" data-testid="delisted" tone="neutral">{{
-            delistedText
-          }}</BaseBadge>
+          <span class="text-13 text-ink-mute tabular-nums">{{ etf.ticker }}</span>
         </div>
-        <p class="text-13 text-ink-mute tabular-nums">{{ etf.ticker }}</p>
         <ul class="flex flex-wrap items-center gap-1.5" aria-label="분류">
           <li v-for="tag in tags" :key="`${tag.kind}-${tag.text}`" :data-tag="tag.kind">
-            <BaseTooltip v-if="tag.missing" :text="MISSING_HINT">{{ tag.text }}</BaseTooltip>
-            <BaseBadge v-else-if="tag.kind === 'theme'" tone="brand"
-              >{{ tag.text }}<span class="sr-only"> (서비스 분류)</span></BaseBadge
+            <span
+              :class="[
+                'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-12',
+                tag.kind === 'theme' ? 'bg-brand-soft text-brand' : 'bg-surface text-ink',
+              ]"
             >
-            <BaseBadge v-else tone="neutral">{{ tag.text }}</BaseBadge>
+              <em class="not-italic text-ink-mute">{{ tag.label }}</em>
+              <BaseTooltip v-if="tag.missing" :text="MISSING_HINT">{{ tag.text }}</BaseTooltip>
+              <span v-else class="font-semibold">{{ tag.text }}</span>
+              <small v-if="tag.kind === 'theme'" class="text-12 text-ink-mute">서비스 분류</small>
+            </span>
           </li>
-          <li v-if="tags.some((t) => t.kind === 'theme')" class="flex items-center gap-1">
-            <span class="text-12 text-ink-mute" aria-hidden="true">서비스 분류</span>
+          <li v-if="tags.some((t) => t.kind === 'theme')" class="flex items-center">
             <BaseInfoTip
               label="서비스 분류"
               text="상품명과 기초지수에 들어간 단어로 서비스가 붙인 테마예요. 검수하지 않은 값이에요."
             />
           </li>
         </ul>
-      </header>
 
-      <!-- 가격 영역 (MVP-D02·D07). 상장폐지는 마지막 종가와 날짜만 -->
-      <section data-area="price" class="grid gap-1 rounded-xl bg-surface px-5 py-4">
-        <div class="flex flex-wrap items-baseline gap-2">
+        <p v-if="isDelisted" class="flex flex-wrap items-center gap-1.5 text-13 text-ink-mute">
+          <BaseBadge data-testid="delisted" tone="neutral">{{ delistedText }}</BaseBadge>
+          <span>기본 정보만 보여드려요</span>
+        </p>
+
+        <!-- 가격 (MVP-D02·D07). 상장폐지는 마지막 종가와 날짜만 -->
+        <div data-area="price" class="flex flex-wrap items-center gap-x-2 gap-y-1">
           <strong class="text-24 font-black text-ink tabular-nums">
             <BaseTooltip v-if="closePrice?.hint" :text="closePrice.hint">{{
               closePrice.text
@@ -153,16 +165,66 @@ const closePrice = computed(() =>
             <template v-else>{{ closePrice?.text }}</template>
           </strong>
           <BaseChangeRate v-if="!isDelisted" :rate="price?.changeRate ?? null" />
-        </div>
-        <div class="flex flex-wrap items-center gap-1.5 text-12 text-ink-mute">
-          <span data-testid="price-date">{{ price?.dateText }}</span>
+          <span class="h-3 w-px bg-line" aria-hidden="true" />
+          <span data-testid="price-date" class="text-12 text-ink-mute">{{ price?.dateText }}</span>
           <BaseBadge v-if="!isDelisted && price?.stale" tone="neutral">종가 미갱신</BaseBadge>
           <BaseBadge v-if="price?.delayed" data-testid="price-delayed">지연</BaseBadge>
         </div>
+      </header>
+
+      <!-- 가격 움직임: 기간 수익률 (MVP-D02). 위험 수준 게이지(05)도 여기에 붙는다. 상장폐지는 숨긴다 -->
+      <section
+        v-if="!isDelisted"
+        data-area="returns"
+        aria-labelledby="ds-returns"
+        class="grid gap-3"
+      >
+        <h2 id="ds-returns" class="text-18 font-extrabold text-ink">가격은 얼마나 움직였을까요?</h2>
+        <div class="grid gap-3 rounded-xl bg-surface px-5 py-4">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <h3 class="text-14 font-bold text-ink">기간 수익률</h3>
+            <BaseInfoTip
+              label="기간 수익률"
+              text="그 기간 동안 받은 분배금을 다시 투자했다고 보고 계산한 수익률이에요."
+            />
+            <span class="text-12 text-ink-mute">분배금 재투자 기준</span>
+            <span v-if="etf.returns.baseDate" class="text-12 text-ink-mute"
+              >· {{ returnsBaseDate }} 기준</span
+            >
+            <BaseBadge v-if="etf.returns.delayed" data-testid="returns-delayed">지연</BaseBadge>
+          </div>
+          <dl class="grid grid-cols-2 gap-3 desktop:grid-cols-4">
+            <div
+              v-for="period in periods"
+              :key="period.key"
+              :data-period="period.key"
+              :class="period.emphasized ? 'rounded-lg bg-brand-soft px-3 py-2' : 'px-3 py-2'"
+            >
+              <dt class="text-12 text-ink-mute">{{ period.label }}</dt>
+              <dd
+                :class="[
+                  'tabular-nums text-ink',
+                  period.emphasized ? 'text-18 font-black' : 'text-14 font-semibold',
+                ]"
+              >
+                <BaseTooltip v-if="period.missing" :text="MISSING_HINT">{{
+                  period.text
+                }}</BaseTooltip>
+                <template v-else>{{ period.text }}</template>
+                <span v-if="period.listedNote" class="ml-1 text-12 font-normal text-ink-mute">{{
+                  period.listedNote
+                }}</span>
+              </dd>
+            </div>
+          </dl>
+        </div>
       </section>
 
-      <section class="grid gap-2 rounded-xl bg-surface px-5 py-4">
-        <dl class="grid grid-cols-1 gap-3 desktop:grid-cols-3">
+      <!-- 구성종목·비용·분배금·평가 영역 자리 (etf-detail 02~06) -->
+
+      <section data-area="info" aria-labelledby="ds-info" class="grid gap-3">
+        <h2 id="ds-info" class="text-18 font-extrabold text-ink">기본 정보</h2>
+        <dl class="grid grid-cols-1 gap-3 rounded-xl bg-surface px-5 py-4 desktop:grid-cols-4">
           <div v-for="item in info" :key="item.key" :data-cell="item.key">
             <dt class="flex items-center gap-1 text-12 text-ink-mute">
               {{ item.label }}
@@ -175,52 +237,6 @@ const closePrice = computed(() =>
           </div>
         </dl>
       </section>
-
-      <!-- 기간 수익률 (MVP-D02). 상장폐지는 지난 값을 현재 값처럼 보이지 않게 숨긴다 -->
-      <section
-        v-if="!isDelisted"
-        data-area="returns"
-        class="grid gap-3 rounded-xl bg-surface px-5 py-4"
-      >
-        <div class="flex flex-wrap items-center gap-1.5">
-          <h2 class="text-16 font-extrabold text-ink">기간 수익률</h2>
-          <BaseInfoTip
-            label="기간 수익률"
-            text="그 기간 동안 받은 분배금을 다시 투자했다고 보고 계산한 수익률이에요."
-          />
-          <span class="text-12 text-ink-mute">분배금 재투자 기준</span>
-          <span v-if="etf.returns.baseDate" class="text-12 text-ink-mute"
-            >· {{ returnsBaseDate }} 기준</span
-          >
-          <BaseBadge v-if="etf.returns.delayed" data-testid="returns-delayed">지연</BaseBadge>
-        </div>
-        <dl class="grid grid-cols-2 gap-3 desktop:grid-cols-4">
-          <div
-            v-for="period in periods"
-            :key="period.key"
-            :data-period="period.key"
-            :class="period.emphasized ? 'rounded-lg bg-brand-soft px-3 py-2' : 'px-3 py-2'"
-          >
-            <dt class="text-12 text-ink-mute">{{ period.label }}</dt>
-            <dd
-              :class="[
-                'tabular-nums text-ink',
-                period.emphasized ? 'text-18 font-black' : 'text-14 font-semibold',
-              ]"
-            >
-              <BaseTooltip v-if="period.missing" :text="MISSING_HINT">{{
-                period.text
-              }}</BaseTooltip>
-              <template v-else>{{ period.text }}</template>
-              <span v-if="period.listedNote" class="ml-1 text-12 font-normal text-ink-mute">{{
-                period.listedNote
-              }}</span>
-            </dd>
-          </div>
-        </dl>
-      </section>
-
-      <!-- 비용·구성종목·분배금·위험 수준·평가 영역 자리 (etf-detail 02~06) -->
 
       <footer data-testid="disclaimer" class="rounded-xl bg-page px-4 py-3 text-13 text-ink-mute">
         최종 판단은 직접 해주세요.

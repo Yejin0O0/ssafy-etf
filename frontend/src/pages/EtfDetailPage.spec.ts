@@ -121,6 +121,33 @@ describe('EtfDetailPage', () => {
     expect(mountWith(baseEtf).find('[data-cell="netAssets"]').text()).not.toContain('-')
   })
 
+  it('종목코드는 이름 옆에, 종가·등락률·기준일은 상단 한 줄에 둔다 (목업 상세)', () => {
+    const wrapper = mountWith(baseEtf)
+    const title = wrapper.find('[data-testid="title"]')
+    expect(title.text()).toContain('테스트ETF')
+    expect(title.text()).toContain('000000')
+    const header = wrapper.find('header')
+    expect(header.find('[data-area="price"]').exists()).toBe(true)
+    expect(header.find('[data-tag="assetClass"]').text()).toContain('자산 유형')
+    expect(header.find('[data-tag="theme"]').text()).toContain('서비스 분류')
+  })
+
+  it('수익률은 가격 움직임 영역에, 운용사·기초지수·순자산·상장일은 아래 기본 정보 영역에 둔다 (목업 상세)', () => {
+    const wrapper = mountWith(baseEtf)
+    expect(wrapper.find('[data-area="returns"] h2').text()).toBe('가격은 얼마나 움직였을까요?')
+    const info = wrapper.find('[data-area="info"]')
+    expect(info.find('h2').text()).toBe('기본 정보')
+    expect(info.findAll('[data-cell]').map((c) => c.attributes('data-cell'))).toEqual([
+      'issuer',
+      'indexName',
+      'netAssets',
+      'listedDate',
+    ])
+    expect(info.find('[data-cell="listedDate"] dd').text()).toBe('2020.01.02')
+    const html = wrapper.html()
+    expect(html.indexOf('data-area="returns"')).toBeLessThan(html.indexOf('data-area="info"'))
+  })
+
   it('기간 수익률 4개를 분배금 재투자 기준으로 보여주고 1년을 강조한다 (MVP-D02)', () => {
     const wrapper = mountWith(baseEtf)
     const returns = wrapper.find('[data-area="returns"]')
@@ -161,6 +188,8 @@ describe('EtfDetailPage', () => {
       returns: delistedReturns,
     })
     expect(wrapper.find('[data-testid="delisted"]').text()).toBe('상장폐지(2026.12.01)')
+    expect(wrapper.text()).toContain('기본 정보만 보여드려요')
+    expect(wrapper.find('[data-cell="listedDate"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('10,000원')
     expect(wrapper.text()).toContain('2026.11.27 종가')
     expect(wrapper.find('[data-area="returns"]').exists()).toBe(false)

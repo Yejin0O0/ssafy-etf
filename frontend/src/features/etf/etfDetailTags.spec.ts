@@ -10,6 +10,16 @@ const texts = (source: Partial<TagSource>) =>
   etfDetailTags({ ...base, ...source }).map((t) => t.text)
 
 describe('etfDetailTags', () => {
+  it('태그마다 무엇의 값인지 이름표를 붙인다 (목업 상세 태그)', () => {
+    const tags = etfDetailTags({ ...base, themes: ['반도체'] })
+    expect(tags.map((t) => [t.label, t.text])).toEqual([
+      ['자산 유형', '주식'],
+      ['투자 지역', '미국'],
+      ['환헤지', '환헤지'],
+      ['테마', '반도체'],
+    ])
+  })
+
   it('주식은 자산 유형과 투자 지역 태그를 붙인다', () => {
     expect(texts({ currencyHedged: null })).toEqual(['주식', '미국'])
   })
@@ -42,11 +52,11 @@ describe('etfDetailTags', () => {
 
   it('자산 유형이나 주식의 투자 지역을 모르면 그 자리를 미확인(-)으로 둔다', () => {
     expect(etfDetailTags({ ...base, assetClass: null, currencyHedged: null })).toEqual([
-      { kind: 'assetClass', text: '-', missing: true },
+      { kind: 'assetClass', label: '자산 유형', text: '-', missing: true },
     ])
     expect(etfDetailTags({ ...base, region: null, currencyHedged: null })).toEqual([
-      { kind: 'assetClass', text: '주식', missing: false },
-      { kind: 'region', text: '-', missing: true },
+      { kind: 'assetClass', label: '자산 유형', text: '주식', missing: false },
+      { kind: 'region', label: '투자 지역', text: '-', missing: true },
     ])
   })
 
@@ -57,7 +67,7 @@ describe('etfDetailTags', () => {
   it('명세에 없는 코드는 화면에 보이지 않고 미확인(-)으로 본다', () => {
     const unknown = 'GOLD' as TagSource['assetClass']
     expect(etfDetailTags({ ...base, assetClass: unknown, currencyHedged: null })).toEqual([
-      { kind: 'assetClass', text: '-', missing: true },
+      { kind: 'assetClass', label: '자산 유형', text: '-', missing: true },
     ])
   })
 })

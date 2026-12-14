@@ -5,6 +5,8 @@ import type { EtfDetail } from './types'
 
 export type EtfDetailTag = {
   kind: 'assetClass' | 'region' | 'currencyHedge' | 'theme'
+  /** 무엇의 값인지 태그 앞에 붙이는 이름표 */
+  label: string
   text: string
   /** 미확인이라 '데이터 미확인' 툴팁을 붙인다 */
   missing: boolean
@@ -22,19 +24,31 @@ export function etfDetailTags(
   const assetLabel = detail.assetClass === null ? undefined : ASSET_CLASS_LABEL[detail.assetClass]
   // 자산 유형을 몰라도 환헤지 여부와 테마는 따로 정해지므로 이어서 붙인다
   const tags: EtfDetailTag[] = [
-    { kind: 'assetClass', text: assetLabel ?? MISSING, missing: assetLabel === undefined },
+    {
+      kind: 'assetClass',
+      label: '자산 유형',
+      text: assetLabel ?? MISSING,
+      missing: assetLabel === undefined,
+    },
   ]
   if (detail.assetClass === 'STOCK') {
     const regionLabel = detail.region === null ? undefined : REGION_LABEL[detail.region]
-    tags.push({ kind: 'region', text: regionLabel ?? MISSING, missing: regionLabel === undefined })
+    tags.push({
+      kind: 'region',
+      label: '투자 지역',
+      text: regionLabel ?? MISSING,
+      missing: regionLabel === undefined,
+    })
   }
   if (OVERSEAS.has(detail.region) && detail.currencyHedged !== null) {
     tags.push({
       kind: 'currencyHedge',
+      label: '환헤지',
       text: detail.currencyHedged ? '환헤지' : '환노출',
       missing: false,
     })
   }
-  for (const theme of detail.themes ?? []) tags.push({ kind: 'theme', text: theme, missing: false })
+  for (const theme of detail.themes ?? [])
+    tags.push({ kind: 'theme', label: '테마', text: theme, missing: false })
   return tags
 }
