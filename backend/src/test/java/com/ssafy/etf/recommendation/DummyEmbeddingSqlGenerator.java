@@ -52,7 +52,7 @@ class DummyEmbeddingSqlGenerator {
 	@Test
 	@DisplayName("더미 ETF 임베딩 SQL을 GMS로 다시 만든다")
 	void generate() throws IOException {
-		DummyEmbeddingInputs.runScript(dataSource, DummyEmbeddingInputs.ETF_SCRIPT);
+		DummyEmbeddingInputs.applyEtfs(dataSource);
 		Map<String, String> texts = DummyEmbeddingInputs.texts(new JdbcTemplate(dataSource));
 		texts.keySet().removeAll(DummyEmbeddingInputs.WITHOUT_EMBEDDING);
 		TestTransaction.flagForRollback();
