@@ -140,7 +140,7 @@ public final class EtfroProductParser {
 	 * 문자열 값만 앞뒤 공백 없이 읽는다. 숫자·객체·배열·불리언, 빈 문자열, 칼럼 길이를 넘는 값은 {@code null}이다. 숫자는 받지 않는다:
 	 * {@code theme_code} 0108001이 숫자로 오면 앞자리 0이 사라져 다른 값이 된다.
 	 */
-	private static String text(JsonNode node, int maxLength) {
+	static String text(JsonNode node, int maxLength) {
 		String value = rawText(node);
 		return value == null || value.length() > maxLength ? null : value;
 	}
@@ -172,7 +172,7 @@ public final class EtfroProductParser {
 	}
 
 	/** 비율을 칼럼 소수 자리로 반올림해 읽는다. 정수부가 칼럼 범위를 넘으면 {@code null} */
-	private static BigDecimal roundedDecimal(JsonNode node, int precision, int scale) {
+	static BigDecimal roundedDecimal(JsonNode node, int precision, int scale) {
 		BigDecimal value = number(node);
 		if (value == null) {
 			return null;
@@ -213,7 +213,7 @@ public final class EtfroProductParser {
 	}
 
 	/** 정수로 떨어지는 숫자만 읽는다. 2.5처럼 소수가 남거나 int 범위를 넘으면 {@code null} */
-	private static Integer integer(JsonNode node) {
+	static Integer integer(JsonNode node) {
 		BigDecimal value = number(node);
 		if (value == null) {
 			return null;
@@ -229,7 +229,7 @@ public final class EtfroProductParser {
 	 * 문자열이나 정수로 떨어지는 숫자({@code 20261118}, {@code 20261118.0})를 날짜로 읽는다. MySQL {@code DATE} 범위(1000~9999년) 밖이면
 	 * {@code null}이다.
 	 */
-	private static LocalDate date(JsonNode node) {
+	static LocalDate date(JsonNode node) {
 		String value = node.isNumber() ? basicDate(node) : rawText(node);
 		if (value == null) {
 			return null;
