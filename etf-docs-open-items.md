@@ -45,7 +45,7 @@
 
 | 할 일 | 언제 | 근거 | 수정 완료 |
 |---|---|---|---|
-| C10 → C11 → C12 → C13 → C8 → C9 → C7 순서로 확인하고, 그다음 C15를 본다. C1·C3~C6은 우선순위가 낮다. 수집 이슈의 수용 기준에 넣어도 된다 | 데이터 수집 구현 때 | 2-2 | ⬜ |
+| C11 → C12 → C13 → C8 → C9 → C7 순서로 확인하고, 그다음 C15를 본다. C1·C3~C6은 우선순위가 낮다. 수집 이슈의 수용 기준에 넣어도 된다 | 데이터 수집 구현 때 | 2-2 | ⬜ |
 
 ### 1-4. 시연·검증 준비 때
 
@@ -112,7 +112,6 @@
 | C7 | 환헤지 상품명 표기가 `(H)`·`(합성 H)` 말고 더 있는지(전체 상품명으로 확인) | [classification.md](docs/data/classification.md) `currency_hedged` | ⬜ |
 | C8 | ETFro 상장폐지 목록(HTML 표)에서 종목코드와 폐지일을 안정적으로 연결하는 방법, 이용 조건 | [field-mapping.md](docs/data/field-mapping.md) 상장폐지일 | ⬜ |
 | C9 | 이미 상장폐지된 ETF의 기초지수명·구성종목명을 ETFro·KRX에서 구할 수 있는지(없으면 그 ETF는 임베딩 '생성 불가'로 관심 기반 계산에서 빠진다) | [etf-list.md](docs/requirements/etf-list.md) MVP-L09, [data-pipeline.md](docs/design/data-pipeline.md) 임베딩 누락 | ⬜ |
-| C10 | ETFro 종목별 JSON(`/etf/{코드}.json`)의 호출 제한(내부 API는 IP당 분당 10회 기록. 같으면 1,191종목 수집에 약 2시간) | [data-pipeline.md](docs/design/data-pipeline.md) 남은 확인·결정 | ⬜ |
 | C11 | 08:30에 KRX T일 데이터가 들어오는지 | [data-pipeline.md](docs/design/data-pipeline.md) 남은 확인·결정 | ⬜ |
 | C12 | ETFro `as_of`가 08:30에 T인지, 구성·분배처럼 늦게 갱신되는 항목이 있는지(있으면 `as_of` 검증 잠정 규칙을 고친다) | [data-pipeline.md](docs/design/data-pipeline.md) 남은 확인·결정 | ⬜ |
 | C13 | KRX 휴장일 자료를 초기 적재 시작일(T₀ − 1,106일)부터 구할 수 있는지(초기 적재의 거래일 계산) | [data-pipeline.md](docs/design/data-pipeline.md) 남은 확인·결정 | ⬜ |

@@ -93,7 +93,7 @@ JWT_SECRET=32자 이상 무작위 값
 
 화면에 ETF가 나오려면 KRX 시세 3년치를 먼저 적재해야 한다([데이터 수집 배치](../design/data-pipeline.md) 초기 적재). 수집 기능이 들어온 뒤에 한다.
 
-- KRX 인증키는 각자 발급해 `backend/.env`에만 둔다. 변수 이름은 수집 기능을 구현할 때 `.env.example`에 더한다.
+- KRX 인증키는 각자 발급해 `backend/.env`의 `KRX_AUTH_KEY`에만 둔다(`.env.example` 참고). 키를 채팅·커밋·로그에 붙이지 않는다.
 - 서버 시작 옵션(`--batch.initial-load=true`)이나 ADMIN 수동 API(7절)로 실행한다. KRX를 약 760번 호출한다.
 - 적재한 데이터는 Git에 올리지 않는다. DB 덤프를 주고받지 않고 각자 적재한다([ADR 0029](../adr/0029-no-db-dump-restore.md)).
 

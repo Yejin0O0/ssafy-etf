@@ -220,6 +220,23 @@ class EtfListSearchFlowTest {
 		assertThat(response.baseDate()).isEqualTo(BASE_DATE);
 	}
 
+	@Test
+	@DisplayName("공개 전 신규 상장 종목은 준비 테이블과 시세 행이 있어도 목록·검색에 나오지 않는다 (Issue #215)")
+	void newListingHiddenBeforePublish() {
+		listed("S12001", "가짜 공개 ETF", 100L);
+		jdbc.update("INSERT INTO etf_staging (ticker, name, listing_status, created_at, updated_at) "
+			+ "VALUES ('S12002', '가짜 신규 ETF', 'LISTED', ?, ?)", NOW, NOW);
+		jdbc.update("INSERT INTO etf_price_daily (ticker, base_date, close_price, net_assets, collected_at) "
+			+ "VALUES ('S12002', ?, 10000, 999, ?)", BASE_DATE, NOW);
+		jdbc.update("INSERT INTO etf_current_price_staging (ticker, price_base_date, close_price, net_assets, "
+			+ "is_stale) VALUES ('S12002', ?, 10000, 999, false)", BASE_DATE);
+
+		assertThat(service.list(null, EtfListSort.NET_ASSETS_DESC, 0, 20, null).items())
+			.extracting(EtfListItem::ticker).containsExactly("S12001");
+		assertThat(tickers("가짜", EtfListSort.RELEVANCE)).containsExactly("S12001");
+		assertThat(tickers("S12002", EtfListSort.RELEVANCE)).isEmpty();
+	}
+
 	private static SearchKeyword keyword(String query) {
 		return SearchKeyword.from(query).orElseThrow();
 	}

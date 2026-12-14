@@ -13,7 +13,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -39,6 +38,9 @@ class EtfDataSchemaTest {
 		Map.entry("etf_embedding", List.of("ticker")));
 
 	/** 준비 테이블이 있는 공개 테이블 (ADR 0030). */
+	/** 기준일별로 쌓는 테이블. 준비 테이블과 FK가 없다 */
+	private static final List<String> DAILY_TABLES = List.of("etf_price_daily", "etf_holding_top10_snapshot");
+
 	private static final List<String> STAGED_TABLES = List.of("etf", "etf_current_price", "etf_fee", "etf_holding",
 		"etf_distribution", "etf_risk_level");
 
@@ -83,19 +85,24 @@ class EtfDataSchemaTest {
 	}
 
 	@Test
-	@DisplayName("etf를 뺀 공개 테이블은 모두 ticker로 etf를 가리키고, publish_state는 FK가 없다")
+	@DisplayName("기준일별로 쌓는 두 테이블을 뺀 공개 테이블은 ticker로 etf를 가리키고, publish_state는 FK가 없다")
 	void childTablesReferenceEtf() {
-		PUBLISHED_PRIMARY_KEYS.keySet().stream().filter(table -> !table.equals("etf")).forEach(table -> assertThat(
-			foreignKeys(table)).as(table).containsExactly("ticker -> etf.ticker"));
+		PUBLISHED_PRIMARY_KEYS.keySet().stream()
+			.filter(table -> !table.equals("etf") && !DAILY_TABLES.contains(table))
+			.forEach(table -> assertThat(foreignKeys(table)).as(table).containsExactly("ticker -> etf.ticker"));
 		assertThat(foreignKeys("etf")).isEmpty();
 		assertThat(foreignKeys("publish_state")).isEmpty();
 	}
 
 	@Test
-	@DisplayName("etf에 없는 종목코드의 시세는 저장되지 않는다")
-	void rejectsPriceForUnknownTicker() {
-		assertThatThrownBy(() -> insertPriceDay("999999", "2026-12-04"))
-			.isInstanceOf(DataIntegrityViolationException.class);
+	@DisplayName("기준일별로 쌓는 시세·상위 10종목 스냅샷은 FK가 없어 공개 전 신규 종목의 행도 저장된다 (ADR 0030 2026-12-12 개정, Issue #215)")
+	void dailyTablesHaveNoForeignKeys() {
+		DAILY_TABLES.forEach(table -> assertThat(foreignKeys(table)).as(table).isEmpty());
+
+		insertPriceDay("999999", "2026-12-04");
+
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM etf_price_daily WHERE ticker = '999999'",
+			Integer.class)).isOne();
 	}
 
 	@Test
