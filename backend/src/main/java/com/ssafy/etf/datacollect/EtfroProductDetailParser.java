@@ -39,8 +39,11 @@ public final class EtfroProductDetailParser {
 	/** 상위 10종목 스냅샷 행 수 */
 	private static final int TOP_LIMIT = 10;
 
-	/** 이름에 들어 있으면 현금·파생 행으로 보는 말(field-mapping.md 구성종목) */
-	private static final List<String> CASH_OR_DERIVATIVE_WORDS = List.of("현금", "설정현금액", "선물");
+	/**
+	 * 이름에 들어 있으면 현금·파생 행으로 보는 말(field-mapping.md 전체 구성종목). '선물'은 넣지 않는다: 순위가 있고 이름에 '선물'이 든 행은 상장
+	 * ETF·ETN이었고, 선물 계약 행은 순위가 없어 순위로 가린다(2026-12-14 실측 C15).
+	 */
+	private static final List<String> CASH_OR_DERIVATIVE_WORDS = List.of("현금", "설정현금액");
 
 	private EtfroProductDetailParser() {
 		// 인스턴스를 만들지 않는다

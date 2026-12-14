@@ -64,13 +64,13 @@ class EtfroProductDetailParserTest {
 	}
 
 	@Test
-	@DisplayName("전체 구성종목은 순위·이름·코드·비중·평가금액·1CU당 수량을 읽고, 코드가 없거나 이름에 현금·선물이 든 행은 현금·파생 행이다")
+	@DisplayName("전체 구성종목은 순위·이름·코드·비중·평가금액·1CU당 수량을 읽고, 코드가 없는 행은 현금·파생 행이다")
 	void readsHoldings() {
 		EtfroProductDetail detail = parse("""
 			{"holdings": {"as_of": 20261211, "items": [
 				{"rank": 1, "name": "가짜전자", "name_ko": "가짜전자", "symbol": "A900100", "code": "900100",
 					"weight_pct": 25.1234567, "evaluation_price": 1000.555, "unit1_cu_stocks": 12.5, "market": "KOSPI"},
-				{"rank": 2, "name": "가짜 선물 2612", "code": "900200", "weight_pct": 1},
+				{"rank": 2, "name": "가짜이차", "code": "900200", "weight_pct": 1},
 				{"rank": 3, "name": "원화 예치", "code": ""}]}}
 			""");
 
@@ -83,13 +83,44 @@ class EtfroProductDetailParserTest {
 		assertThat(first.evaluationAmount()).isEqualByComparingTo("1000.56");
 		assertThat(first.unitPerCu()).isEqualByComparingTo("12.5");
 		assertThat(first.cashOrDerivative()).isFalse();
-		assertThat(detail.holdings().get(1).cashOrDerivative()).isTrue();
+		assertThat(detail.holdings().get(1).cashOrDerivative()).isFalse();
 		assertThat(detail.holdings().get(2).cashOrDerivative()).isTrue();
 		assertThat(detail.holdings().get(2).code()).isNull();
 	}
 
 	@Test
-	@DisplayName("순위가 없는 구성종목 행은 순위가 있는 행 뒤에 원래 순서대로 붙고 현금·파생 행이 된다")
+	@DisplayName("순위가 있어도 종목코드가 비었거나 없는 행은 현금·파생 행이다")
+	void treatsHoldingWithoutCodeAsCashOrDerivative() {
+		EtfroProductDetail detail = parse("""
+			{"holdings": {"items": [{"rank": 1, "name": "가짜A", "code": ""}, {"rank": 2, "name": "가짜B"}]}}
+			""");
+
+		assertThat(detail.holdings()).extracting(Holding::cashOrDerivative).containsExactly(true, true);
+	}
+
+	@Test
+	@DisplayName("순위·종목코드가 있어도 이름에 '현금'이나 '설정현금액'이 든 행은 현금·파생 행이다")
+	void treatsCashNamedHoldingAsCashOrDerivative() {
+		EtfroProductDetail detail = parse("""
+			{"holdings": {"items": [{"rank": 1, "name": "가짜 원화현금", "code": "900301"},
+				{"rank": 2, "name": "가짜 설정현금액", "code": "900302"}]}}
+			""");
+
+		assertThat(detail.holdings()).extracting(Holding::cashOrDerivative).containsExactly(true, true);
+	}
+
+	@Test
+	@DisplayName("순위·종목코드가 있고 이름에 '선물'만 든 행은 상장 ETF·ETN이라 현금·파생 행이 아니다")
+	void keepsRankedFuturesNamedHoldingAsStock() {
+		EtfroProductDetail detail = parse("""
+			{"holdings": {"items": [{"rank": 1, "name": "테스트 국채선물 ETF", "code": "900401"}]}}
+			""");
+
+		assertThat(detail.holdings()).extracting(Holding::cashOrDerivative).containsExactly(false);
+	}
+
+	@Test
+	@DisplayName("순위가 없는 구성종목 행은 순위가 있는 행 뒤에 원래 순서대로 붙고 이름·종목코드와 관계없이 현금·파생 행이 된다")
 	void appendsUnrankedHoldingsAfterRankedOnes() {
 		EtfroProductDetail detail = parse("""
 			{"holdings": {"items": [
