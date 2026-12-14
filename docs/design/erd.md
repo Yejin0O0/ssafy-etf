@@ -111,7 +111,7 @@ erDiagram
 
 | 테이블 | 칼럼 | 제약 |
 | --- | --- | --- |
-| `etf_rating` | `member_id`(FK → member), `etf_ticker`(FK → etf), `rating`(`like`/`dislike`), `created_at`, `updated_at` | PK(`member_id`, `etf_ticker`)로 1인 1표. '평가 없음'은 행이 없는 상태다(취소하면 행을 지운다). 탈퇴하면 함께 지워 집계에서 빠진다(`ON DELETE CASCADE`). 상장폐지 ETF는 새 평가를 받지 않고 행은 지우지 않는다 |
+| `etf_rating` | `member_id`(FK → member), `etf_ticker`(FK → etf), `rating`(`LIKE`/`DISLIKE`), `created_at`, `updated_at` | PK(`member_id`, `etf_ticker`)로 1인 1표. '평가 없음'은 행이 없는 상태다(취소하면 행을 지운다). 탈퇴하면 함께 지워 집계에서 빠진다(`ON DELETE CASCADE`). 상장폐지 ETF는 새 평가를 받지 않고 행은 지우지 않는다 |
 | `etf_rating_demo` | `etf_ticker`(PK, FK → etf), `like_count`, `dislike_count` | 시연용 예시 평가를 ETF별 개수로 둔다. 실제 평가와 따로 두고, 집계할 때 실제 평가 수에 더해 N과 5명 기준에 넣는다. 이 테이블에 행이 있는 ETF는 '시연용 예시 평가 포함'을 표시한다(MVP-D09). 시드로 넣는다 |
 
 ## 6. 커뮤니티 (확정)
