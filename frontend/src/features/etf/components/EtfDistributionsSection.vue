@@ -61,9 +61,17 @@ const isNone = computed(() => props.distributions.frequency === 'NONE')
         <tbody>
           <tr v-for="payment in distributions.payments" :key="payment.recordDate">
             <td class="py-1.5 text-ink">{{ formatBaseDate(payment.recordDate) }}</td>
-            <td class="py-1.5 text-ink">{{ formatBaseDate(payment.payDate) }}</td>
+            <td class="py-1.5 text-ink">
+              <BaseTooltip v-if="payment.payDate == null" :text="MISSING_HINT">{{
+                MISSING
+              }}</BaseTooltip>
+              <template v-else>{{ formatBaseDate(payment.payDate) }}</template>
+            </td>
             <td class="py-1.5 text-right font-semibold text-ink">
-              {{ formatDistributionAmount(payment.amountPerShare) }}
+              <BaseTooltip v-if="payment.amountPerShare == null" :text="MISSING_HINT">{{
+                MISSING
+              }}</BaseTooltip>
+              <template v-else>{{ formatDistributionAmount(payment.amountPerShare) }}</template>
             </td>
           </tr>
         </tbody>

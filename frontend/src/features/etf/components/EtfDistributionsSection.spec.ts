@@ -44,7 +44,23 @@ describe('EtfDistributionsSection', () => {
   })
 
   it('실지급일이 없으면 그 칸만 -다', () => {
-    expect(rows(mountWith())[2]).toEqual(['2026.09.30', '-', '1,100원'])
+    const row = mountWith().findAll('tbody tr')[2]!.findAll('td')
+    expect(row[0]!.text()).toBe('2026.09.30')
+    expect(row[1]!.text()).toContain('데이터 미확인')
+    expect(row[2]!.text()).toBe('1,100원')
+  })
+
+  it('실지급일과 주당 분배금이 없으면 해당 두 칸에 데이터 미확인을 표시한다', () => {
+    const wrapper = mountWith({
+      payments: [{ recordDate: '2026-09-30', payDate: null, amountPerShare: null }],
+    })
+    const cells = wrapper.findAll('tbody td')
+
+    expect(cells[0]!.text()).toBe('2026.09.30')
+    for (const cell of cells.slice(1)) {
+      expect(cell.text()).toContain('-')
+      expect(cell.text()).toContain('데이터 미확인')
+    }
   })
 
   it('지급 내역이 비면 표 대신 -와 데이터 미확인을 보여준다', () => {
