@@ -7,8 +7,11 @@ import java.time.LocalDate;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -16,6 +19,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * ETFro 종목 응답에서 기본 속성과 분류 원본을 읽는다 (Issue #207, field-mapping.md ETFro 절). 응답은 가짜 값이다.
  */
+@ExtendWith(OutputCaptureExtension.class)
 class EtfroProductParserTest {
 
 	/** 소수를 double로 읽는 기본 설정. {@link EtfroProductParser#readTree}를 쓰지 않은 경우를 재현한다 */
@@ -208,11 +212,12 @@ class EtfroProductParserTest {
 	}
 
 	@Test
-	@DisplayName("소수를 double로 읽은 트리에서는 추종 배수가 정확한 값인지 알 수 없어 null로 읽는다")
-	void yieldMultipleFromDoubleTreeIsNull() {
+	@DisplayName("소수를 double로 읽은 트리에서는 추종 배수가 정확한 값인지 알 수 없어 null로 읽고 경고 로그를 남긴다")
+	void yieldMultipleFromDoubleTreeIsNull(CapturedOutput output) {
 		JsonNode doubleTree = DEFAULT_JSON.readTree("{\"classification\": {\"yield_multiple\": 1.0}}");
 
 		assertThat(EtfroProductParser.parse(doubleTree).yieldMultiple()).isNull();
+		assertThat(output).contains("추종 배수가 double로 읽혀 미확인으로 둔다");
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -230,5 +235,19 @@ class EtfroProductParserTest {
 
 		assertThat(EtfroProductParser.parse(doubleTree).return1m()).isNull();
 		assertThat(EtfroProductParser.parse(doubleTree).asOf()).isNull();
+	}
+
+	@Test
+	@DisplayName("BigDecimal로 읽을 수 없는 숫자 토큰이 있어도 응답 전체를 버리지 않고 그 필드만 null로 읽는다")
+	void unreadableNumberTokenKeepsOtherFields() {
+		EtfroProduct product = parse("""
+			{"provider": "가짜운용", "classification": {"yield_multiple": 1},
+				"returns_pct": {"1M": 1e2147483648, "3M": 1.25}}
+			""");
+
+		assertThat(product.issuer()).isEqualTo("가짜운용");
+		assertThat(product.return1m()).isNull();
+		assertThat(product.return3m()).isEqualByComparingTo("1.25");
+		assertThat(product.yieldMultiple()).isEqualByComparingTo("1");
 	}
 }

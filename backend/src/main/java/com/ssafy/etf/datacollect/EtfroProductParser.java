@@ -7,6 +7,9 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -45,6 +48,11 @@ public final class EtfroProductParser {
 		.enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
 		.build();
 
+	/** BigDecimal로 읽을 수 없는 숫자 토큰이 있을 때 다시 읽는 설정. 그 숫자는 double 무한대·0이 되어 아래 검사에서 {@code null}이 된다 */
+	private static final JsonMapper DOUBLE_JSON = JsonMapper.builder().build();
+
+	private static final Logger log = LoggerFactory.getLogger(EtfroProductParser.class);
+
 	private EtfroProductParser() {
 		// 인스턴스를 만들지 않는다
 	}
@@ -54,7 +62,14 @@ public final class EtfroProductParser {
 	 * 읽어 1.0000000000000001이 1.0이 되므로, 추종 배수가 정확히 1인지 가릴 수 없다.
 	 */
 	public static JsonNode readTree(String body) {
-		return JSON.readTree(body);
+		try {
+			return JSON.readTree(body);
+		} catch (NumberFormatException e) {
+			// 1e2147483648처럼 BigDecimal 범위를 넘는 숫자 토큰 하나로 응답 전체를 버리지 않는다. double로 다시 읽으면 그 필드만 null이 되고,
+			// 소수 추종 배수는 정확한지 알 수 없어 미확인이 된다
+			log.warn("ETFro 응답에 BigDecimal로 읽을 수 없는 숫자가 있어 double로 다시 읽는다");
+			return DOUBLE_JSON.readTree(body);
+		}
 	}
 
 	/** 응답 트리에서 기본 속성과 분류 원본을 읽는다. 트리는 {@link #readTree}로 만든다 */
@@ -102,6 +117,8 @@ public final class EtfroProductParser {
 	private static BigDecimal exactDecimal(JsonNode node, int precision, int scale) {
 		// double로 읽힌 소수는 이미 자릿수를 잃었을 수 있어 정확한 값인지 알 수 없다
 		if (node.isDouble() || node.isFloat()) {
+			// readTree를 거치지 않으면 모든 종목의 배수가 조용히 미확인이 되므로 알아챌 수 있게 남긴다(종목코드·값은 남기지 않는다)
+			log.warn("추종 배수가 double로 읽혀 미확인으로 둔다. 응답은 EtfroProductParser.readTree로 읽어야 한다");
 			return null;
 		}
 		BigDecimal value = number(node);
