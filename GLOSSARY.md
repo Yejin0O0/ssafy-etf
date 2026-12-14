@@ -347,6 +347,11 @@ ETF 테이블(`etf`)에 두는 ETF별 값 중 ETFro 종목 응답에서 오는 �
 코드: `BatchRunner`
 _Avoid_: 배치 락(한글 문서에서), 로그인 잠금(다른 기능)
 
+**일상 수집**:
+목표 거래일 하나를 누락분 채우기 → KRX → ETFro → 위험 수준 계산 → 공개 순서로 처리하는 실행 한 번. 이미 성공한 작업은 건너뛰고, 앞 단계가 성공하지 않으면 뒤 단계를 부르지 않는다. 수동 갱신(ADMIN 배치 API)과 자동 실행이 같은 진입점을 쓰고, 목표 거래일을 받지 않는다([배치 설계](docs/design/data-pipeline.md#실행-방식과-일상-수집)).
+코드: `DailyCollectionService` (실행 종류는 `DAILY_COLLECTION`)
+_Avoid_: 정기 배치, 데일리 배치
+
 **수집 이력**:
 배치 작업(`BatchJob`)과 기준일마다 한 행으로 남기는 실행 결과. 상태(`RUNNING`·`SUCCESS`·`PARTIAL`·`FAILED`), 건수, 실패 유형·사유, heartbeat를 담고 재실행하면 같은 행을 갱신한다. 종목별 실패는 실패 종목으로 따로 남긴다([배치 설계](docs/design/data-pipeline.md#수집-이력)).
 코드: `batch_run_log` (실패 종목은 `batch_failed_item`), 작업은 `BatchRunContext`로 남긴다

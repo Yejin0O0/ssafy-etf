@@ -1,0 +1,80 @@
+package com.ssafy.etf.datacollect;
+
+import java.time.LocalDate;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+
+/**
+ * 일상 수집 한 번 (data-pipeline.md 실행 방식과 일상 수집, Issue #240). 목표 거래일 T를 누락분 채우기 → KRX → ETFro → 위험 수준 계산 → 공개
+ * 순서로 처리한다. 수동 갱신(ADMIN 배치 API)과 자동 실행이 같은 진입점을 부르고, 공통 실행 잠금 안에서 부른다.
+ * <ul>
+ *   <li>누락분 채우기는 T의 공개 여부와 따로 늘 확인한다.</li>
+ *   <li>T가 이미 공개됐으면 끝낸다. 이미 {@code SUCCESS}인 작업은 다시 부르지 않는다. 특히 {@code KRX_DAILY}는 상장폐지 감지가 기준일이 늘어나기만
+ *       한다는 전제를 쓰므로 성공한 기준일을 다시 받지 않는다(PR #227 리뷰).</li>
+ *   <li>앞 단계가 {@code SUCCESS}가 아니면 뒤 단계를 부르지 않는다. 공개 조건을 채울 수 없고, 다음 실행이 작업별 이력에 따라 이어 받는다.</li>
+ * </ul>
+ * 목표 거래일은 호출하는 쪽이 요청 시점의 직전 거래일로 정한다. 지난 기준일을 받는 진입점을 따로 두지 않는다.
+ */
+@Service
+public class DailyCollectionService {
+
+	private static final Logger log = LoggerFactory.getLogger(DailyCollectionService.class);
+
+	private final KrxBackfillService backfillService;
+	private final KrxDailyPriceService krxService;
+	private final EtfroCollectionService etfroService;
+	private final RiskCalcService riskCalcService;
+	private final DailyPublishService publishService;
+	private final BatchRunLogMapper runLogMapper;
+
+	public DailyCollectionService(KrxBackfillService backfillService, KrxDailyPriceService krxService,
+		EtfroCollectionService etfroService, RiskCalcService riskCalcService, DailyPublishService publishService,
+		BatchRunLogMapper runLogMapper) {
+		this.backfillService = backfillService;
+		this.krxService = krxService;
+		this.etfroService = etfroService;
+		this.riskCalcService = riskCalcService;
+		this.publishService = publishService;
+		this.runLogMapper = runLogMapper;
+	}
+
+	/**
+	 * @param target 목표 거래일 T
+	 */
+	public void run(BatchRunContext context, LocalDate target) {
+		backfillService.fillMissing(context, target);
+		if (succeeded(BatchJob.DAILY_PUBLISH, target)) {
+			log.info("목표 거래일이 이미 공개돼 일상 수집을 끝낸다: target={}", target);
+			return;
+		}
+		if (!succeeded(BatchJob.KRX_DAILY, target)
+			&& !proceeds(BatchJob.KRX_DAILY, target, krxService.collect(context, target, BatchJob.KRX_DAILY))) {
+			return;
+		}
+		if (!proceeds(BatchJob.ETFRO_DAILY, target, etfroService.collect(context, target))) {
+			return;
+		}
+		if (!succeeded(BatchJob.RISK_CALC, target)
+			&& !proceeds(BatchJob.RISK_CALC, target, riskCalcService.calculate(context, target))) {
+			return;
+		}
+		DailyPublishService.Outcome outcome = publishService.publish(context, target);
+		log.info("일상 수집 끝: target={}, publish={}", target, outcome);
+	}
+
+	private boolean proceeds(BatchJob job, LocalDate target, BatchStatus status) {
+		if (status == BatchStatus.SUCCESS) {
+			return true;
+		}
+		log.warn("작업이 성공하지 않아 일상 수집을 멈춘다. 다음 실행이 이력에 따라 이어 받는다: job={}, target={}, status={}", job, target,
+			status);
+		return false;
+	}
+
+	private boolean succeeded(BatchJob job, LocalDate baseDate) {
+		BatchRunLog runLog = runLogMapper.find(job, baseDate);
+		return runLog != null && runLog.status() == BatchStatus.SUCCESS;
+	}
+}
