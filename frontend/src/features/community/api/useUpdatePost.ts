@@ -12,6 +12,8 @@ export function useUpdatePost() {
     mutationFn: ({ postId, body }: { postId: number; body: PostUpdateRequest }) =>
       updatePost(postId, body),
     retry: false,
+    // 등록과 같이 오프라인 저장을 보류하지 않고 네트워크 오류로 처리한다
+    networkMode: 'always',
     onSuccess: async (post) => {
       // 저장 전에 시작된 상세 조회가 늦게 끝나 저장된 글을 이전 내용으로 덮지 않게 먼저 멈춘다
       await queryClient.cancelQueries({ queryKey: communityKeys.detail(post.id), exact: true })

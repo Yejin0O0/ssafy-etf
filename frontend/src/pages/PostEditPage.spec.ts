@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
+import { onlineManager, QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 import { useAuthStore } from '@/features/auth'
 import { ApiError, http, NetworkError } from '@/shared/api'
@@ -423,6 +423,25 @@ describe('PostEditPage 저장', () => {
     expect(fieldValues()).toEqual({ title: '새 제목', content: '새 본문' })
     expect(submitButton().attributes('disabled')).toBeUndefined()
     expect(router.currentRoute.value.path).toBe('/community/7/edit')
+  })
+
+  it('오프라인 저장은 보류하지 않고 실패 처리해 다시 저장할 수 있다', async () => {
+    const patch = vi.spyOn(http, 'patch').mockRejectedValue(new NetworkError('offline'))
+    await render()
+    await fill('새 제목', '새 본문')
+    const wasOnline = onlineManager.isOnline()
+    onlineManager.setOnline(false)
+    try {
+      await submit()
+      expect(patch).toHaveBeenCalledTimes(1)
+      expect(wrapper.text()).toContain(FAILED)
+      expect(fieldValues()).toEqual({ title: '새 제목', content: '새 본문' })
+      expect(submitButton().attributes('disabled')).toBeUndefined()
+    } finally {
+      onlineManager.setOnline(wasOnline)
+    }
+    await flushPromises()
+    expect(patch).toHaveBeenCalledTimes(1)
   })
 
   it('저장이 403(본인 글 아님)이면 실패 문구로 다시 누르게 두지 않고 글 화면으로 보낸다', async () => {
