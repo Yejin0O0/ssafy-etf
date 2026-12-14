@@ -6,6 +6,7 @@ import java.sql.PreparedStatement;
 import java.sql.Statement;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -162,11 +163,19 @@ class CommentDeleteFlowTest {
 			}));
 			assertThat(deleted.await(5, TimeUnit.SECONDS)).isTrue();
 
-			Future<BusinessException> commentDelete = executor.submit(
-				() -> fails(() -> commentService.deleteComment(postId, commentId, author)));
+			// 댓글 삭제를 트랜잭션 하나에 넣어, 서비스가 쓰는 연결의 ID를 먼저 알아 둔다
+			CompletableFuture<Long> commentDeleteConnection = new CompletableFuture<>();
+			Future<BusinessException> commentDelete = executor.submit(() -> tx.execute(status -> {
+				commentDeleteConnection.complete(committed.queryForObject("SELECT CONNECTION_ID()", Long.class));
+				BusinessException failure = fails(() -> commentService.deleteComment(postId, commentId, author));
+				// 서비스 예외로 이미 롤백 표시가 됐다. 커밋하지 않고 롤백으로 끝낸다
+				status.setRollbackOnly();
+				return failure;
+			}));
 			try {
-				// 잠금 없이 순서대로 실행되면 여기서 기다림이 보이지 않아 실패한다
-				assertThat(waitsForPostRowLock(committed)).isTrue();
+				long connectionId = commentDeleteConnection.get(5, TimeUnit.SECONDS);
+				// 잠금 없이 순서대로 실행되면 그 연결의 FOR SHARE 읽기가 머물지 않아 실패한다
+				assertThat(waitsOnPostRowRead(committed, connectionId)).isTrue();
 			} finally {
 				commentDeleteWaiting.countDown();
 			}
@@ -194,22 +203,22 @@ class CommentDeleteFlowTest {
 	}
 
 	/**
-	 * 댓글 삭제의 글 행 {@code FOR SHARE} 읽기가 끝나지 않고 머물러 있으면(글 삭제의 잠금을 기다리면) true.
-	 * 잠금 대기 표(performance_schema)는 테스트 계정이 읽을 수 없어, 같은 계정이 볼 수 있는 PROCESSLIST에서
-	 * 그 쿼리가 100ms 간격으로 두 번 연달아 보이는지로 판단한다. 잠금이 없으면 바로 끝나 보이지 않는다
+	 * 댓글 삭제 연결({@code connectionId})이 글 행 {@code FOR SHARE} 읽기에서 머물러 있으면(글 삭제의 잠금을 기다리면) true.
+	 * 잠금 대기 표(performance_schema·INNODB_TRX)는 테스트 계정이 읽을 수 없어, 같은 계정이 볼 수 있는 PROCESSLIST에서
+	 * 그 연결이 이 쿼리를 100ms 간격으로 세 번 연달아 실행 중인지로 판단한다. 기본키 한 행 읽기는 잠금이 없으면 바로 끝난다
 	 */
-	private static boolean waitsForPostRowLock(JdbcTemplate committed) {
+	private static boolean waitsOnPostRowRead(JdbcTemplate committed, long connectionId) {
 		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
 		int seen = 0;
 		while (System.nanoTime() < deadline) {
 			Integer running = committed.queryForObject("""
 				SELECT COUNT(*)
 				FROM information_schema.PROCESSLIST
-				WHERE INFO LIKE '%FROM post%FOR SHARE%'
-				  AND INFO NOT LIKE '%PROCESSLIST%'
-				""", Integer.class);
+				WHERE ID = ?
+				  AND INFO LIKE '%FROM post%FOR SHARE%'
+				""", Integer.class, connectionId);
 			seen = running != null && running > 0 ? seen + 1 : 0;
-			if (seen == 2) {
+			if (seen == 3) {
 				return true;
 			}
 			sleep(100);
