@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.etf.datacollect.DelistedDateMapper">
+
+	<!-- 감지일이 재시도 기한 밖인 종목은 JSON이 이미 404라 부르지 않는다(data-pipeline.md 신규 상장·상장폐지) -->
+	<select id="findTickersToLookUp" resultType="string">
+		SELECT ticker
+		FROM etf_staging
+		WHERE listing_status = 'DELISTED'
+			AND delisted_on IS NULL
+			AND delisted_detected_on &gt;= #{detectedSince}
+		ORDER BY ticker
+	</select>
+
+	<!-- 조회 사이에 되돌리기(상장)나 다른 기록이 끼어도 덮어쓰지 않는다 -->
+	<update id="recordDelistedOn">
+		UPDATE etf_staging
+		SET delisted_on = #{delistedOn}, updated_at = #{now}
+		WHERE ticker = #{ticker} AND listing_status = 'DELISTED' AND delisted_on IS NULL
+	</update>
+</mapper>
