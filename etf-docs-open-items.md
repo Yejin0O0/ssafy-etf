@@ -109,8 +109,6 @@
 | C4 | 공공데이터포털 '실시간' 표기와 실제 지연(다음 영업일 13시 이후)의 차이 | [sources.md](docs/data/sources.md) 출처별 갱신 | ⬜ |
 | C5 | 한국투자증권 Open API의 ETF 실수신, 지연, 인증·표시 권한 | [sources.md](docs/data/sources.md) 출처별 갱신 | ⬜ |
 | C6 | SEC N-PORT 월별 공개의 적용 시점 | [sources.md](docs/data/sources.md) 출처별 갱신 | ⬜ |
-| C11 | 08:30에 KRX T일 데이터가 들어오는지 | [data-pipeline.md](docs/design/data-pipeline.md) 남은 확인·결정 | ✅ |
-| C12 | ETFro `as_of`가 08:30에 T인지, 구성·분배처럼 늦게 갱신되는 항목이 있는지(있으면 `as_of` 검증 잠정 규칙을 고친다) | [data-pipeline.md](docs/design/data-pipeline.md) 남은 확인·결정 | ✅ |
 | C14 | 가격 단위 조정(분할·병합 등)을 확인하고 해제하는 근거: 확인 근거·대상 종목·효력일·비교 가능한 시세 구간·재계산 조건. 조정 확인, 단순 급등락, 해제 세 사례를 구별하고, 실제로 확보할 수 있는 근거는 수집 담당이 확인한 뒤 채택한다 | [field-mapping.md](docs/data/field-mapping.md) 확인되지 않은 Key, [risk-level.md](docs/design/risk-level.md) 1-1·4-5 | ⬜ |
 
 ### 2-3. 작은 것
