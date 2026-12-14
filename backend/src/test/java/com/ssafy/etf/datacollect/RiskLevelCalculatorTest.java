@@ -150,7 +150,7 @@ class RiskLevelCalculatorTest {
 		assertThat(result.riskLevel()).isNull();
 		assertThat(result.missingReason()).isNull();
 		assertThat(result.method()).isNull();
-		assertThat(result.isKnownUnavailable()).isTrue();
+		assertThat(result.knownUnavailable()).isTrue();
 	}
 
 	@Test
@@ -213,7 +213,7 @@ class RiskLevelCalculatorTest {
 		assertThat(observable.method()).isEqualTo(RiskMethod.SHORT_HISTORY);
 		assertThat(observable.weeksUsed()).isEqualTo(70);
 		assertThat(unobservable.riskLevel()).isNull();
-		assertThat(unobservable.isKnownUnavailable()).isTrue();
+		assertThat(unobservable.knownUnavailable()).isTrue();
 	}
 
 	@Test
@@ -241,6 +241,15 @@ class RiskLevelCalculatorTest {
 	}
 
 	@Test
+	@DisplayName("상장일이 계산 기준일보다 뒤면 주간 종가가 없어 미확인(null)이다")
+	void listedAfterBaseDateIsUnknown() {
+		RiskLevelResult result = calculator.calculate(T, new RiskTarget("993001", T.plusDays(1), MARKET_STOCK),
+			history(new TreeMap<>()), false);
+
+		assertThat(result.riskLevel()).isNull();
+	}
+
+	@Test
 	@DisplayName("미해결 가격 단위 조정이 확인된 ETF는 위험 수준이 null이고 확인 중(CHECKING)이다")
 	void unresolvedAdjustmentIsChecking() {
 		RiskLevelResult result = calculator.calculate(T, new RiskTarget("993001", null, MARKET_STOCK),
@@ -248,16 +257,16 @@ class RiskLevelCalculatorTest {
 
 		assertThat(result.riskLevel()).isNull();
 		assertThat(result.missingReason()).isEqualTo(MissingReason.CHECKING);
-		assertThat(result.isKnownUnavailable()).isTrue();
+		assertThat(result.knownUnavailable()).isTrue();
 	}
 
 	/** T에서 k주 전 날짜 */
-	static LocalDate weekDate(int k) {
-		return weekDate(k, T);
+	static LocalDate weekDate(int weeks) {
+		return weekDate(weeks, T);
 	}
 
-	private static LocalDate weekDate(int k, LocalDate base) {
-		return base.minusDays(7L * k);
+	private static LocalDate weekDate(int weeks, LocalDate base) {
+		return base.minusDays(7L * weeks);
 	}
 
 	private static PriceHistory history(NavigableMap<LocalDate, Long> closes) {

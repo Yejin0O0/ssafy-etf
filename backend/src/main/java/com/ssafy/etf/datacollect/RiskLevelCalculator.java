@@ -1,6 +1,7 @@
 package com.ssafy.etf.datacollect;
 
 import java.math.BigDecimal;
+import java.math.MathContext;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -35,6 +36,7 @@ public class RiskLevelCalculator {
 	static final int WINDOW_DAYS = 7 * (MAX_RETURNS + 1);
 
 	private static final int WEEKS_PER_YEAR = 52;
+	private static final MathContext MATH = MathContext.DECIMAL64;
 
 	/** 단계별 σ 하한(초과). 1단계부터 */
 	private static final List<Map.Entry<BigDecimal, Integer>> LEVEL_BOUNDS = List.of(
@@ -87,6 +89,10 @@ public class RiskLevelCalculator {
 		String ticker = target.ticker();
 		if (adjustmentUnresolved) {
 			return Resolved.unavailable(RiskLevelResult.adjustmentUnresolved(ticker));
+		}
+		if (target.listedDate() != null && target.listedDate().isAfter(baseDate)) {
+			// 상장 전이라 주간 종가가 하나도 없다
+			return Resolved.unavailable(RiskLevelResult.missingWeek(ticker));
 		}
 		Weekly weekly = weeklyCloses(baseDate, history.closes(), target.listedDate());
 		if (weekly.missingWeek() && target.listedDate() == null) {
@@ -143,22 +149,27 @@ public class RiskLevelCalculator {
 		return new Weekly(weekly, false);
 	}
 
-	/** σ = 표본표준편차(r) × √52, 넷째 자리 HALF_UP */
+	/** σ = 표본표준편차(r) × √52, 넷째 자리 HALF_UP. 비율이라 BigDecimal로 계산한다(BE 컨벤션) */
 	private static BigDecimal volatility(List<WeeklyClose> closes) {
-		int n = closes.size() - 1;
-		double[] returns = new double[n];
-		double sum = 0;
-		for (int k = 0; k < n; k++) {
-			returns[k] = (double)closes.get(k).close() / closes.get(k + 1).close() - 1;
-			sum += returns[k];
+		int count = closes.size() - 1;
+		List<BigDecimal> returns = new ArrayList<>(count);
+		BigDecimal sum = BigDecimal.ZERO;
+		for (int k = 0; k < count; k++) {
+			BigDecimal weeklyReturn = BigDecimal.valueOf(closes.get(k).close())
+				.divide(BigDecimal.valueOf(closes.get(k + 1).close()), MATH)
+				.subtract(BigDecimal.ONE);
+			returns.add(weeklyReturn);
+			sum = sum.add(weeklyReturn);
 		}
-		double mean = sum / n;
-		double squares = 0;
-		for (double r : returns) {
-			squares += (r - mean) * (r - mean);
+		BigDecimal mean = sum.divide(BigDecimal.valueOf(count), MATH);
+		BigDecimal squares = BigDecimal.ZERO;
+		for (BigDecimal weeklyReturn : returns) {
+			BigDecimal deviation = weeklyReturn.subtract(mean);
+			squares = squares.add(deviation.multiply(deviation, MATH));
 		}
-		double sigma = Math.sqrt(squares / (n - 1)) * Math.sqrt(WEEKS_PER_YEAR);
-		return BigDecimal.valueOf(sigma).setScale(4, RoundingMode.HALF_UP);
+		BigDecimal variance = squares.divide(BigDecimal.valueOf(count - 1L), MATH);
+		BigDecimal sigma = variance.sqrt(MATH).multiply(BigDecimal.valueOf(WEEKS_PER_YEAR).sqrt(MATH), MATH);
+		return sigma.setScale(4, RoundingMode.HALF_UP);
 	}
 
 	/** 자산 분류 표(risk-level.md 1-4). 위에서부터 처음 맞는 줄이고, 판정할 수 없으면 {@code null} */

@@ -49,12 +49,16 @@
 		GROUP BY ticker
 	</select>
 
-	<!-- unidentified_count가 NULL인 이력(칼럼을 더하기 전)은 모르므로 관측 가능으로 보지 않는다 -->
+	<!--
+		그날 성공한 KRX 이력이 모두 식별 불가 행 0개여야 한다. 하나라도 식별 불가 행이 있거나
+		unidentified_count가 NULL(칼럼을 더하기 전, 모름)이면 관측 가능으로 보지 않는다
+	-->
 	<select id="findObservableDates" resultType="java.time.LocalDate">
-		SELECT DISTINCT base_date
+		SELECT base_date
 		FROM batch_run_log
 		WHERE base_date BETWEEN #{from} AND #{to} AND job_name IN ('KRX_DAILY', 'KRX_BACKFILL') AND status = 'SUCCESS'
-			AND unidentified_count = 0
+		GROUP BY base_date
+		HAVING COUNT(*) = SUM(unidentified_count = 0)
 	</select>
 
 	<select id="findValidationExclusions" resultMap="dailyClose">

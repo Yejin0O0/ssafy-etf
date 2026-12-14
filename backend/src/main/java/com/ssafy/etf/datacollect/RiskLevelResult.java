@@ -20,10 +20,6 @@ public record RiskLevelResult(String ticker, Integer riskLevel, BigDecimal volat
 	Integer weeksUsed, LocalDate periodStart, LocalDate periodEnd, MissingReason missingReason,
 	boolean knownUnavailable) {
 
-	public boolean isKnownUnavailable() {
-		return knownUnavailable;
-	}
-
 	/** 상장 후 빈 주간 구간: 미확인(risk-level.md 1-1) */
 	static RiskLevelResult missingWeek(String ticker) {
 		return new RiskLevelResult(ticker, null, null, null, null, null, null, null, true);

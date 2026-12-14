@@ -200,6 +200,22 @@ class RiskCalcServiceTest {
 	}
 
 	@Test
+	@DisplayName("같은 날 성공한 KRX 이력 중 하나라도 식별 불가 행이 있으면 다른 이력이 0개여도 관측 불가다")
+	void unknownWhenAnySuccessOfDayHasUnidentifiedRows() {
+		LocalDate[] days = givenNewListingCandidate();
+		jdbc.update("""
+			INSERT INTO batch_run_log (job_name, base_date, status, total_count, success_count, fail_count,
+				unidentified_count, retry_count, started_at, heartbeat_at, finished_at)
+			VALUES ('KRX_DAILY', ?, 'SUCCESS', 3, 1, 2, 2, 0, '2097-06-07 09:00:00', '2097-06-07 09:00:00',
+				'2097-06-07 09:01:00')
+			""", days[3]);
+
+		calculate();
+
+		assertThat(staging(NEW_LISTING)).containsEntry("risk_level", null);
+	}
+
+	@Test
 	@DisplayName("식별 불가 행 수를 남기기 전의 이력(unidentified_count가 NULL)은 관측 불가로 본다")
 	void unknownWhenUnidentifiedCountIsNull() {
 		LocalDate[] days = givenNewListingCandidate();
