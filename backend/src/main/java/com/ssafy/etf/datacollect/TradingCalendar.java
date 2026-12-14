@@ -33,6 +33,11 @@ public final class TradingCalendar {
 		return day != DayOfWeek.SATURDAY && day != DayOfWeek.SUNDAY && !holidays.contains(date);
 	}
 
+	/** {@code from}부터 {@code to}까지(양 끝 포함)에 {@code market_holiday}의 날짜가 하나라도 있는지 */
+	public boolean hasHolidayBetween(LocalDate from, LocalDate to) {
+		return holidays.stream().anyMatch(holiday -> !holiday.isBefore(from) && !holiday.isAfter(to));
+	}
+
 	/** {@code date} 바로 전 거래일. {@code date}가 거래일이 아니어도 그 전 거래일이다 */
 	public LocalDate previousTradingDay(LocalDate date) {
 		LocalDate previous = date.minusDays(1);

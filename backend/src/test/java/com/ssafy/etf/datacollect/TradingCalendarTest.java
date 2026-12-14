@@ -96,4 +96,12 @@ class TradingCalendarTest {
 		assertThat(CALENDAR.isAtLeastTradingDaysOlder(LocalDate.parse(older), LocalDate.parse(newer), 5))
 			.isEqualTo(expected);
 	}
+
+	@ParameterizedTest
+	@CsvSource({"2026-12-21, 2026-12-21, true", "2026-12-01, 2026-12-31, true", "2026-12-22, 2026-12-31, false",
+		"2026-12-01, 2026-12-20, false"})
+	@DisplayName("범위 양 끝을 넣어 휴장일이 있는지 본다 (초기 적재의 휴장일 확인)")
+	void hasHolidayBetweenIncludesBothEnds(String from, String to, boolean expected) {
+		assertThat(CALENDAR.hasHolidayBetween(LocalDate.parse(from), LocalDate.parse(to))).isEqualTo(expected);
+	}
 }

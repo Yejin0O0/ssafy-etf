@@ -36,10 +36,23 @@ public class KrxBackfillService {
 	 * @return 채우려고 시도한 기준일(오래된 순서). 각 결과는 그 기준일의 {@code KRX_BACKFILL} 이력에 있다
 	 */
 	public List<LocalDate> fillMissing(BatchRunContext context, LocalDate target) {
-		List<LocalDate> window = window(target);
-		Set<LocalDate> skipped = new HashSet<>(mapper.findSuccessDates(window.getFirst(), window.getLast()));
-		skipped.addAll(mapper.findValidationFailedBackfillDates(window.getFirst(), window.getLast()));
-		List<LocalDate> missing = window.stream().filter(date -> !skipped.contains(date)).toList();
+		return fill(context, window(target));
+	}
+
+	/**
+	 * 주어진 거래일 가운데 KRX 시세가 성공하지 않았고 ④ 검증 실패로 끝나지도 않은 날을 기준일마다 {@code KRX_BACKFILL}로 받는다. 누락분 채우기와
+	 * 초기 적재가 기간만 바꿔 같이 쓴다(data-pipeline.md 초기 적재).
+	 *
+	 * @param dates 오래된 순서의 거래일
+	 * @return 받으려고 시도한 기준일(오래된 순서)
+	 */
+	public List<LocalDate> fill(BatchRunContext context, List<LocalDate> dates) {
+		if (dates.isEmpty()) {
+			return List.of();
+		}
+		Set<LocalDate> skipped = new HashSet<>(mapper.findSuccessDates(dates.getFirst(), dates.getLast()));
+		skipped.addAll(mapper.findValidationFailedBackfillDates(dates.getFirst(), dates.getLast()));
+		List<LocalDate> missing = dates.stream().filter(date -> !skipped.contains(date)).toList();
 		missing.forEach(date -> priceService.collect(context, date, BatchJob.KRX_BACKFILL));
 		return missing;
 	}
