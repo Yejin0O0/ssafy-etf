@@ -51,7 +51,8 @@ final class DummyEmbeddingInputs {
 		Map<String, List<String>> holdings = new LinkedHashMap<>();
 		jdbc.query("SELECT e.ticker, COALESCE(NULLIF(TRIM(e.index_name_krx), ''), e.index_name_etfro) AS index_name, "
 			+ "s.name AS holding_name FROM etf e "
-			+ "LEFT JOIN etf_holding_top10_snapshot s ON s.ticker = e.ticker AND s.base_date = e.etfro_last_success_date "
+			+ "LEFT JOIN etf_holding_top10_snapshot s ON s.ticker = e.ticker "
+			+ "AND s.base_date = e.etfro_last_success_date "
 			+ "AND s.code IS NOT NULL AND TRIM(s.code) <> '' AND s.name NOT LIKE '%현금%' "
 			+ "WHERE e.ticker LIKE 'D%' ORDER BY e.ticker, s.holding_rank", rs -> {
 				String ticker = rs.getString("ticker");
