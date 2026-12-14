@@ -12,7 +12,9 @@ import java.util.List;
 final class MarketHolidaySeed {
 
 	private static final String HEADER = "holiday_date";
-	private static final char BOM = '﻿';
+	private static final char BOM = '\uFEFF';
+	/** {@code market_holiday.name} 길이 */
+	private static final int MAX_NAME_LENGTH = 100;
 
 	private MarketHolidaySeed() {
 		// 인스턴스를 만들지 않는다
@@ -40,6 +42,10 @@ final class MarketHolidaySeed {
 		try {
 			LocalDate date = LocalDate.parse(columns[0].strip());
 			String name = columns.length < 2 || columns[1].isBlank() ? null : columns[1].strip();
+			if (name != null && name.length() > MAX_NAME_LENGTH) {
+				throw new IllegalArgumentException(
+					"휴장일 CSV " + lineNumber + "번째 줄의 이름이 " + MAX_NAME_LENGTH + "자를 넘습니다.");
+			}
 			return new MarketHoliday(date, name);
 		} catch (DateTimeParseException e) {
 			throw new IllegalArgumentException("휴장일 CSV " + lineNumber + "번째 줄의 날짜가 yyyy-MM-dd 형식이 아닙니다.", e);

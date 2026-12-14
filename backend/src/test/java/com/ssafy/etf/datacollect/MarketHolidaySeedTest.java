@@ -33,4 +33,13 @@ class MarketHolidaySeedTest {
 		assertThatThrownBy(() -> MarketHolidaySeed.parse(lines)).isInstanceOf(IllegalArgumentException.class)
 			.hasMessageContaining("3번째 줄");
 	}
+
+	@Test
+	@DisplayName("이름이 market_holiday.name 길이(100자)를 넘으면 몇 번째 줄인지 알린다")
+	void rejectsTooLongNameWithLineNumber() {
+		List<String> lines = List.of("2026-12-21," + "가".repeat(101));
+
+		assertThatThrownBy(() -> MarketHolidaySeed.parse(lines)).isInstanceOf(IllegalArgumentException.class)
+			.hasMessageContaining("1번째 줄");
+	}
 }
