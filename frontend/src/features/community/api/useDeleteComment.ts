@@ -36,6 +36,10 @@ export function useDeleteComment() {
     queries.setQueryData<CommentItem[]>(communityKeys.confirmedComments(postId), (old) =>
       old?.filter((comment) => comment.id !== commentId),
     )
+    // 첫 목록 조회 중이었으면 위에서 멈춘 조회를 다시 시작한다. 전체 목록을 받기 전이라 빈 목록을 넣지 않는다
+    if (queries.getQueryData(communityKeys.comments(postId)) === undefined) {
+      void queries.invalidateQueries({ queryKey: communityKeys.comments(postId), exact: true })
+    }
     invalidateCommentCounts(postId)
   }
 

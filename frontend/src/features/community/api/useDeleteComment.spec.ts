@@ -108,7 +108,7 @@ describe('useDeleteComment', () => {
     expect(isInvalidated(queryClient, communityKeys.comments(42))).toBe(false)
   })
 
-  it('작성 뒤 확인된 댓글에만 있던 댓글이 COMMENT_NOT_FOUND여도 두 캐시에서 빼 되살리지 않는다', async () => {
+  it('COMMENT_NOT_FOUND면 댓글 목록과 작성 뒤 확인된 댓글 두 캐시에서 빼 되살리지 않는다', async () => {
     vi.mocked(deleteComment).mockRejectedValue(new ApiError(404, 'COMMENT_NOT_FOUND', []))
     const { queryClient, mutation } = setup()
     queryClient.setQueryData(communityKeys.confirmedComments(42), [{ id: 7 }, { id: 8 }])
@@ -118,6 +118,44 @@ describe('useDeleteComment', () => {
 
     expect(queryClient.getQueryData(communityKeys.confirmedComments(42))).toEqual([{ id: 8 }])
     expect(queryClient.getQueryData(communityKeys.comments(42))).toEqual(comments(1))
+  })
+
+  it('작성 뒤 확인된 댓글에만 있고 댓글 목록에는 없는 댓글이 COMMENT_NOT_FOUND여도 되살리지 않는다', async () => {
+    vi.mocked(deleteComment).mockRejectedValue(new ApiError(404, 'COMMENT_NOT_FOUND', []))
+    const { queryClient, mutation } = setup()
+    queryClient.setQueryData(communityKeys.confirmedComments(42), [{ id: 7 }])
+
+    await expect(mutation.mutateAsync({ postId: 42, commentId: 7 })).rejects.toThrow(ApiError)
+
+    expect(queryClient.getQueryData(communityKeys.confirmedComments(42))).toEqual([])
+    expect(queryClient.getQueryData(communityKeys.comments(42))).toEqual(comments(1, 2, 3))
+  })
+
+  it('첫 댓글 목록 조회가 끝나기 전에 삭제하면 멈춘 조회를 다시 시작해 전체 목록을 받는다', async () => {
+    const { queryClient, mutation } = setup()
+    queryClient.removeQueries({ queryKey: communityKeys.comments(42), exact: true })
+    queryClient.setQueryData(communityKeys.confirmedComments(42), [{ id: 7 }])
+    const queryFn = vi
+      .fn<() => Promise<ReturnType<typeof comments>>>(() => Promise.resolve(comments(1)))
+      .mockReturnValueOnce(new Promise(() => {}))
+    const observer = new QueryObserver(queryClient, {
+      queryKey: communityKeys.comments(42),
+      queryFn,
+    })
+    const unsubscribe = observer.subscribe(() => {})
+    try {
+      await vi.waitFor(() => expect(queryFn).toHaveBeenCalledTimes(1))
+      vi.mocked(deleteComment).mockResolvedValue()
+
+      await mutation.mutateAsync({ postId: 42, commentId: 7 })
+
+      await vi.waitFor(() => {
+        expect(queryFn).toHaveBeenCalledTimes(2)
+        expect(queryClient.getQueryData(communityKeys.comments(42))).toEqual(comments(1))
+      })
+    } finally {
+      unsubscribe()
+    }
   })
 
   it('없거나 이미 삭제된 댓글(COMMENT_NOT_FOUND)이면 댓글 목록을 다시 불러오게 무효로 둔다', async () => {
