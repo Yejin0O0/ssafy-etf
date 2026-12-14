@@ -23,7 +23,7 @@ public record BatchJobStatusResponse(
 	@Schema(description = "실패 건수. 세지 못했으면 null", example = "1", nullable = true) Integer failCount,
 	@Schema(description = RETRY_COUNT, example = "0", nullable = true) Integer retryCount,
 	@Schema(description = STARTED_AT, example = "2026-12-14T08:30:00+09:00", nullable = true) OffsetDateTime startedAt,
-	@Schema(description = FINISHED_AT, example = "2026-12-14T08:35:00+09:00", nullable = true) OffsetDateTime finishedAt) {
+	@Schema(description = FINISHED_AT, example = FINISHED_EXAMPLE, nullable = true) OffsetDateTime finishedAt) {
 
 	private static final String BASE_DATE = "기준일. 초기 적재는 적재 시작일";
 	private static final String STATUS = "WAITING(기록 없음), RUNNING, SUCCESS, PARTIAL, FAILED";
@@ -31,6 +31,7 @@ public record BatchJobStatusResponse(
 	private static final String ERROR_MESSAGE = "실패 사유(건수·상태·사유 유형만, 종목명·수치 없음). 없으면 null";
 	private static final String RETRY_COUNT = "같은 행을 다시 시작한 횟수. 기록이 없으면 null";
 	private static final String STARTED_AT = "시작 시각(한국 시각). 기록이 없으면 null";
+	private static final String FINISHED_EXAMPLE = "2026-12-14T08:35:00+09:00";
 	private static final String FINISHED_AT = "종료 시각(한국 시각). 실행 중이거나 기록이 없으면 null";
 
 	static BatchJobStatusResponse of(BatchJob job, LocalDate baseDate, BatchRunLog runLog) {
