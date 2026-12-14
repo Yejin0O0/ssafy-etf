@@ -273,6 +273,17 @@ class EtfBaseAttributeServiceTest {
 	}
 
 	@Test
+	@DisplayName("이전 규칙으로 저장된 환헤지 여부도 다음 ETFro 반영에서 지금 규칙으로 다시 계산된다")
+	void reclassifiesStoredHedgeWithNewRule() {
+		insertStaging(TICKER, "가짜 미국지수엔화노출(H)", "가짜 반도체 지수");
+		jdbc.update("UPDATE etf_staging SET currency_hedged = TRUE WHERE ticker = ?", TICKER);
+
+		service.apply(TICKER, json(FULL_RESPONSE), TARGET_DATE);
+
+		assertThat(stagingRow(TICKER)).containsEntry("currency_hedged", false);
+	}
+
+	@Test
 	@DisplayName("같은 응답을 다시 반영해도 결과가 같다")
 	void reapplyingSameResponseGivesSameRow() {
 		insertStaging(TICKER, "가짜 미국반도체(H)", "가짜 반도체 지수");
