@@ -9,7 +9,7 @@
 접근권한: "시스템(내부 데이터)"
 기획범위: "MVP"
 _status: ready-for-agent
-_blocked_by: ["#251"]
+_blocked_by: []
 ---
 
 # 임베딩 입력을 상위 10종목 스냅샷으로 만들고 상장폐지 ETF도 생성
@@ -62,7 +62,7 @@ _blocked_by: ["#251"]
 - `EtfEmbeddingService` Javadoc의 "상장폐지 ETF는 다루지 않는다"와 `findSources` 주석을 위 규칙으로 고친다.
 - `EtfEmbeddingBatchResult`에 '생성 불가' 종목을 따로 돌려준다. `EMBEDDING` 이력의 `PARTIAL` 판정은 `etf-data/10`이 이 결과로 한다.
 - GLOSSARY에 '임베딩 생성 불가'를 코드에 쓰기 전에 추가한다.
-- 더미 데이터(`backend/dummy-data/R__etf.sql`)의 스냅샷 `base_date`를 `holdings_as_of`에서 `etfro_last_success_date`로 바꾼다. 수집 코드(`EtfroProductStore`)는 스냅샷을 목표 거래일(성공하면 `etfro_last_success_date`가 되는 날)에 쓴다. 지금 더미는 상장 ETF의 `etfro_last_success_date`가 공개 기준일 `@d0`인데 스냅샷은 `holdings_as_of`(`@d1`)에 넣어, 위 규칙으로는 상장 ETF가 모두 입력 누락이 된다.
+- 더미 데이터(`backend/dummy-data/R__etf.sql`)의 스냅샷 `base_date`를 `holdings_as_of`에서 `etfro_last_success_date`로 바꾸고, `DummyEtfDataTest.fillsBaseDates`의 스냅샷 날짜 검증도 `holdings_as_of`가 아니라 `etfro_last_success_date`와 같은지 보게 바꾼다. 수집 코드(`EtfroProductStore`)는 스냅샷을 목표 거래일(성공하면 `etfro_last_success_date`가 되는 날)에 쓴다. 지금 더미는 상장 ETF의 `etfro_last_success_date`가 공개 기준일 `@d0`인데 스냅샷은 `holdings_as_of`(`@d1`)에 넣어, 위 규칙으로는 상장 ETF가 모두 입력 누락이 된다.
 
 ## 수용 기준
 
@@ -95,3 +95,4 @@ _blocked_by: ["#251"]
 - 2026-12-14: `etf-data/10`(자동 실행과 재시도)이 `EMBEDDING` 작업으로 `generateAll`을 부르고 이력을 남긴다. 그 초안의 "'생성 불가' 종목은 다시 처리하지 않는다"는 이 초안이 만든다. 그래서 `etf-data/10`의 `_blocked_by`에 이 초안을 넣었다. 이 초안은 `generateAll(기준일)`과 `batch_failed_item` 기록까지만 하고 스케줄·`batch_run_log`는 건드리지 않는다.
 - 2026-12-14: 상장 ETF의 입력 누락을 `batch_failed_item`에 어떤 `error_type`으로 남길지는 정하지 않았다. 상장 중에는 다음 수집에서 스냅샷이 쌓일 수 있어 '생성 불가'와 다르다. 필요하면 따로 초안을 만든다.
 - 2026-12-14: PR #255 CodeRabbit 2차 리뷰. ① 더미 스냅샷이 `holdings_as_of`에 들어 있어 상장 ETF 규칙(`etfro_last_success_date`의 행)으로 읽히지 않는다. 빈 최신 스냅샷을 입력 누락으로 보는 규칙은 두고, 더미 스냅샷 기준일을 수집 코드와 같게 고치도록 '함께 고칠 것'과 수용 기준에 넣었다. ② 재상장 전 ④ 행이 다시 상장폐지된 뒤에도 처리를 막았다. 재시도 제외를 지금 폐지 기간(`base_date` ≥ `delisted_detected_on`)의 ④ 행으로 좁혔다. 행을 지우는 방식은 확인용 기록이 사라지고 재상장 때 지울 곳(감지 코드)이 늘어서 쓰지 않았다.
+- 2026-12-14: PR #255 CodeRabbit 3차 리뷰. ① 재폐지 종목을 다시 판단하는 규칙이 배치 설계 `batch_failed_item` 설명과 `etf-data/10` 수용 기준의 "'생성 불가'는 재처리하지 않는다"와 어긋나 보여, 두 곳에 '지금 폐지 기간의 행만 본다'를 넣었다. ② 더미 스냅샷 기준일을 바꾸면 `DummyEtfDataTest`의 날짜 검증(스냅샷 = `holdings_as_of`)이 깨지므로 그 검증 변경도 '함께 고칠 것'에 넣었다. #251(PR #252)이 develop에 머지되어 `_blocked_by`를 비웠다.
