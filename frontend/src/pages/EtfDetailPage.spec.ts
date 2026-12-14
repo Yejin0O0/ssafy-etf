@@ -208,6 +208,12 @@ describe('EtfDetailPage', () => {
     expect(mockRouter.replace).not.toHaveBeenCalled()
   })
 
+  it('남은 데이터가 있어도 다시 조회가 실패하면 화면 전체 오류를 보여준다 (MVP-D01)', () => {
+    const wrapper = mountWith(baseEtf, { error: new ApiError(500, 'INTERNAL_ERROR', []) })
+    expect(wrapper.find('[data-testid="error-state"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('테스트ETF')
+  })
+
   it('일부 값만 없으면 그 자리만 -와 데이터 미확인 툴팁, 사유가 있으면 사유 문구를 보여준다 (MVP-D01)', () => {
     const wrapper = mountWith({
       ...baseEtf,

@@ -118,6 +118,9 @@ const closePrice = computed(() =>
       <BaseSkeleton shape="text" :lines="4" />
     </div>
 
+    <!-- 남은 데이터가 있어도 다시 조회가 실패하면 오류를 먼저 보여준다 -->
+    <BaseErrorState v-else-if="isError && !isNotFound" @retry="refetch()" />
+
     <article v-else-if="etf" class="grid gap-6 py-4">
       <p data-testid="source" class="text-12 text-ink-mute">{{ SOURCE_TEXT }}</p>
 
@@ -242,7 +245,5 @@ const closePrice = computed(() =>
         최종 판단은 직접 해주세요.
       </footer>
     </article>
-
-    <BaseErrorState v-else-if="isError && !isNotFound" @retry="refetch()" />
   </AppLayout>
 </template>
