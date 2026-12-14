@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.etf.global.exception.BusinessException;
+import com.ssafy.etf.global.exception.CommonErrorCode;
 import com.ssafy.etf.member.MemberErrorCode;
 
 @Service
@@ -49,9 +50,7 @@ public class CommentService {
 	@Transactional
 	public CommentItem createComment(long postId, long memberId, CommentCreateRequest request) {
 		postMapper.lockPostForCommentWrite(postId).orElseThrow(() -> new PostNotFoundException(postId));
-		LocalDateTime createdAt = LocalDateTime.ofInstant(clock.instant().truncatedTo(ChronoUnit.MICROS),
-			ZoneOffset.UTC);
-		NewCommentRow row = new NewCommentRow(postId, memberId, request.content(), createdAt);
+		NewCommentRow row = new NewCommentRow(postId, memberId, request.content(), nowUtc());
 		try {
 			commentMapper.insertComment(row);
 		} catch (DataIntegrityViolationException ex) {
@@ -61,6 +60,35 @@ public class CommentService {
 		CommentRow saved = commentMapper.findComment(row.getId())
 			.orElseThrow(() -> new IllegalStateException("방금 저장한 댓글이 없습니다. commentId=" + row.getId()));
 		return toItem(saved, memberId);
+	}
+
+	/**
+	 * 작성자 본인의 댓글 본문을 고치고 고친 댓글을 돌려준다 (MVP-C08). 본문은 요청에서 이미 정리·검증했다.
+	 * 역할과 관계없이 본인인지만 보고, 작성자가 탈퇴한 댓글은 누구도 고칠 수 없다.
+	 * 글 행을 FOR SHARE로 읽은 같은 트랜잭션에서 고쳐, 글 삭제 뒤의 수정은 항상 거절된다 (ERD 6절).
+	 *
+	 * @throws PostNotFoundException 글이 없거나 삭제됨 (MVP-C05~C09 공통). 댓글보다 먼저 본다
+	 * @throws CommentNotFoundException 그 글에 삭제되지 않은 해당 댓글이 없음
+	 * @throws BusinessException 작성자가 아니거나 작성자가 탈퇴한 댓글이면 {@code FORBIDDEN}
+	 */
+	@Transactional
+	public CommentItem updateComment(long postId, long commentId, long memberId, CommentUpdateRequest request) {
+		postMapper.lockPostForCommentWrite(postId).orElseThrow(() -> new PostNotFoundException(postId));
+		CommentAuthorRow comment = commentMapper.lockCommentForUpdate(postId, commentId)
+			.orElseThrow(() -> new CommentNotFoundException(postId, commentId));
+		if (comment.getMemberId() == null || comment.getMemberId() != memberId) {
+			throw new BusinessException(CommonErrorCode.FORBIDDEN,
+				"작성자만 댓글을 수정할 수 있습니다. commentId=" + commentId);
+		}
+		commentMapper.updateComment(commentId, request.content(), nowUtc());
+		CommentRow saved = commentMapper.findComment(commentId)
+			.orElseThrow(() -> new IllegalStateException("방금 고친 댓글이 없습니다. commentId=" + commentId));
+		return toItem(saved, memberId);
+	}
+
+	/** DB에는 UTC로 마이크로초까지 저장한다 (ERD) */
+	private LocalDateTime nowUtc() {
+		return LocalDateTime.ofInstant(clock.instant().truncatedTo(ChronoUnit.MICROS), ZoneOffset.UTC);
 	}
 
 	private CommentItem toItem(CommentRow row, Long memberId) {
