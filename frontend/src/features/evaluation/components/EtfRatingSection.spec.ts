@@ -387,4 +387,19 @@ describe('EtfRatingSection', () => {
     expect(checkbox(w).element.checked).toBe(false)
     expect(button(w, 'LIKE').element.disabled).toBe(true)
   })
+
+  it('받아 둔 두 종목의 내 평가가 모두 좋아요여도 종목을 오가면 새 종목의 평가대로 보유 확인을 켠다', async () => {
+    vi.mocked(fetchEtfRating).mockResolvedValue(result({ myRating: 'LIKE' }))
+    const { wrapper: w } = await setup()
+    await w.setProps({ ticker: '000001' })
+    await flushPromises()
+
+    // 이미 받아 둔 종목으로 돌아와 내 평가가 같은 좋아요로 바로 보인다
+    await w.setProps({ ticker: '000000' })
+    await flushPromises()
+
+    expect(checkbox(w).element.checked).toBe(true)
+    expect(button(w, 'LIKE').attributes('aria-pressed')).toBe('true')
+    expect(button(w, 'LIKE').element.disabled).toBe(false)
+  })
 })

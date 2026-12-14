@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/vue-query'
-import { computed, ref, type MaybeRefOrGetter, toValue, watch } from 'vue'
+import { computed, onScopeDispose, ref, type MaybeRefOrGetter, toValue, watch } from 'vue'
 
 import { useAuthStore } from '@/features/auth'
 import { getErrorMessage, isRequestCanceled, MemberAuthLostError, NetworkError } from '@/shared/api'
@@ -54,16 +54,15 @@ export function useEtfRatingSync(
   let contextId = 0
   // 로그인 상태나 종목이 바뀌면 이전 문맥의 희망 상태와 보내는 중 표시를 버려, 새 문맥에서 누른 평가가 바로 나가게 한다.
   // 같은 컴포넌트를 재사용하는 라우트(/etf/:ticker)에서 종목만 바뀌는 경우도 같다
-  watch(
-    [() => auth.generation, () => toValue(ticker)],
-    () => {
-      contextId += 1
-      desired.value = null
-      isSending.value = false
-      needsLogin.value = false
-    },
-    { flush: 'sync' },
-  )
+  function startNewContext() {
+    contextId += 1
+    desired.value = null
+    isSending.value = false
+    needsLogin.value = false
+  }
+  watch([() => auth.generation, () => toValue(ticker)], startNewContext, { flush: 'sync' })
+  // 평가 영역이 사라지면(다른 화면으로 떠남) 나가 있던 요청도 이전 문맥이 되어, 실패해도 다시 보내지 않는다
+  onScopeDispose(startNewContext)
 
   /** 좋아요·별로예요 버튼을 눌렀다. 같은 버튼을 다시 누르면 평가를 지운다 */
   function select(choice: EtfRatingValue) {

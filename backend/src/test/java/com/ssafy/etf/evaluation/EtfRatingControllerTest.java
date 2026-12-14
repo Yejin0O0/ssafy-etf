@@ -4,6 +4,8 @@ import static org.mockito.BDDMockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import java.util.List;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -140,6 +142,18 @@ class EtfRatingControllerTest {
 			.andExpect(jsonPath("$.errors[0].code").value("REQUIRED"));
 		expectProblem(putJson(ACCESS, "000000", "{\"rating\":\"like\",\"holdingConfirmed\":true}"), 400,
 			"MALFORMED_REQUEST");
+		then(ratingService).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("rating을 숫자로 보내면 순서 값으로 읽지 않고 400 MALFORMED_REQUEST이며 서비스를 부르지 않는다")
+	void putRejectsNumericRating() throws Exception {
+		givenLoggedIn(1L);
+
+		for (String rating : List.of("0", "1", "2")) {
+			expectProblem(putJson(ACCESS, "000000", "{\"rating\":" + rating + ",\"holdingConfirmed\":true}"), 400,
+				"MALFORMED_REQUEST");
+		}
 		then(ratingService).shouldHaveNoInteractions();
 	}
 

@@ -36,15 +36,18 @@ const BUTTONS: { value: EtfRatingValue; label: string }[] = [
   { value: 'DISLIKE', label: '별로예요' },
 ]
 
-// 내 평가가 있으면 보유 확인을 켠 채로 시작한다. 로그인 상태나 종목이 바뀌면 이전 응답으로 돌아가 다시 정한다
+// 내 평가가 있으면 보유 확인을 켠 채로 시작한다. 로그인 상태나 종목이 바뀌면 이전 선택을 버리고 새 평가로 다시 정한다.
+// 받아 둔 새 종목의 평가가 앞 종목과 같아 값이 바뀌지 않아도 다시 정하도록 한 감시에서 함께 본다
 const isHoldingConfirmed = ref(false)
-watch([() => auth.generation, () => props.ticker], () => {
-  isHoldingConfirmed.value = false
-})
 watch(
-  () => rating.result.value?.myRating,
-  (mine) => {
-    if (mine) isHoldingConfirmed.value = true
+  [() => auth.generation, () => props.ticker, () => rating.result.value?.myRating],
+  ([generation, ticker, mine], previous) => {
+    const [previousGeneration, previousTicker] = previous ?? []
+    if (generation !== previousGeneration || ticker !== previousTicker) {
+      isHoldingConfirmed.value = Boolean(mine)
+    } else if (mine) {
+      isHoldingConfirmed.value = true
+    }
   },
   { immediate: true },
 )
