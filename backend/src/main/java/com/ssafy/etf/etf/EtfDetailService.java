@@ -72,9 +72,10 @@ public class EtfDetailService {
 			row.netAssets(), stale, row.priceBaseDate(), EtfDataSource.KRX, delayed);
 	}
 
+	/** 상장폐지는 지난 수익률을 현재 값처럼 보이지 않게 값과 기준일을 모두 비운다 (MVP-D01) */
 	private static EtfDetailReturns returns(EtfDetailRow row, Delay delay) {
 		if (row.delisted()) {
-			return null;
+			return new EtfDetailReturns(null, null, null, null, null, EtfDataSource.ETFRO, false);
 		}
 		return new EtfDetailReturns(EtfRowValues.ratio(row.return1m()), EtfRowValues.ratio(row.return3m()),
 			EtfRowValues.ratio(row.return1y()), EtfRowValues.ratio(row.return2y()), row.etfroAsOf(),

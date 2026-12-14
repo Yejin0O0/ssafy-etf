@@ -1434,7 +1434,7 @@ export interface components {
              */
             delistedOn: string | null;
             price: components["schemas"]["EtfDetailPrice"];
-            /** @description 기간 수익률. 상장폐지면 null */
+            /** @description 기간 수익률. 상장폐지면 값과 기준일이 모두 null */
             returns: components["schemas"]["EtfDetailReturns"];
             missingReasons: {
                 [key: string]: "UNDISCLOSED" | "NOT_APPLICABLE" | "CHECKING";

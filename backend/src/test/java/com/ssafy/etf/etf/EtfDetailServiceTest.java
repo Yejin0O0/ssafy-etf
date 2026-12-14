@@ -145,7 +145,12 @@ class EtfDetailServiceTest {
 		assertThat(detail.price().netAssets()).isNull();
 		assertThat(detail.price().stale()).isFalse();
 		assertThat(detail.price().delayed()).isFalse();
-		assertThat(detail.returns()).isNull();
+		assertThat(detail.returns().oneMonth()).isNull();
+		assertThat(detail.returns().threeMonth()).isNull();
+		assertThat(detail.returns().oneYear()).isNull();
+		assertThat(detail.returns().twoYear()).isNull();
+		assertThat(detail.returns().baseDate()).isNull();
+		assertThat(detail.returns().delayed()).isFalse();
 	}
 
 	@Test
