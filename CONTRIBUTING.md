@@ -441,6 +441,14 @@ git config --local commit.template .github/commit_template.txt
 > 표시 없이 · 오류 응답을 별도 타입으로 구분해 호출하는 쪽에서 처리 흐름을 이해하기 쉽네요.
 >
 
+### 자동 리뷰
+
+예진(Yejin0O0)에게 리뷰를 요청하면 GitHub Actions([`.github/workflows/review-on-request.yml`](.github/workflows/review-on-request.yml))가 위 규칙으로 리뷰를 쓰고 예진 계정으로 게시한다.
+
+- P1이 없으면 승인하고, 있으면 변경 요청한다. 게시 전 검사([`.github/scripts/post_review.py`](.github/scripts/post_review.py))가 P1 유무로 정한다.
+- 같은 PR에 다시 요청하면 그때 head 기준으로 다시 리뷰한다. 게시 직전에 head가 바뀌었으면 올리지 않는다.
+- fork PR은 리뷰하지 않는다.
+
 ### 병합 기준
 
 - P1 의견을 모두 해결합니다.

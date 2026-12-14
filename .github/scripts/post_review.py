@@ -1,0 +1,97 @@
+"""AI가 쓴 리뷰 JSON을 검사하고 예진 계정으로 PR 리뷰를 게시한다.
+
+review-on-request.yml에서 실행한다. 환경 변수: REVIEW_FILE, PR_NUMBER, HEAD_SHA, REPO, GH_TOKEN.
+"""
+
+import json
+import os
+import re
+import subprocess
+import sys
+
+REVIEWER = "Yejin0O0"
+BANNED = re.compile(r"generated (with|by)|co-authored-by|claude code|🤖", re.IGNORECASE)
+GRADE = re.compile(r"^\s*P([123])\s*·")
+
+
+def gh(*args, payload=None):
+    result = subprocess.run(
+        ["gh", "api", *args],
+        input=json.dumps(payload) if payload is not None else None,
+        capture_output=True,
+        text=True,
+    )
+    return result.returncode, result.stdout, result.stderr
+
+
+def fail(message):
+    print(f"::error::{message}")
+    sys.exit(1)
+
+
+def load_review(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            review = json.load(f)
+    except (OSError, json.JSONDecodeError) as e:
+        fail(f"리뷰 파일을 읽지 못했어요: {e}")
+
+    body = review.get("body")
+    comments = review.get("comments") or []
+    if not isinstance(body, str) or not body.strip():
+        fail("리뷰 본문이 비어 있어요.")
+    if not isinstance(comments, list):
+        fail("comments는 목록이어야 해요.")
+    for c in comments:
+        if not (isinstance(c, dict) and isinstance(c.get("path"), str)
+                and isinstance(c.get("line"), int) and isinstance(c.get("body"), str)):
+            fail(f"인라인 댓글 형식이 맞지 않아요: {c}")
+
+    texts = [body] + [c["body"] for c in comments]
+    if any(BANNED.search(t) for t in texts):
+        fail("AI 작성 표시가 들어 있어 게시하지 않아요.")
+
+    # 이벤트는 AI 판단이 아니라 P1 유무로 정한다.
+    has_p1 = any((m := GRADE.match(c["body"])) and m.group(1) == "1" for c in comments)
+    event = "REQUEST_CHANGES" if has_p1 else "APPROVE"
+    if review.get("event") != event:
+        print(f"event를 P1 유무에 맞춰 {event}로 정했어요.")
+    return event, body, comments
+
+
+def main():
+    repo = os.environ["REPO"]
+    pr = os.environ["PR_NUMBER"]
+    head = os.environ["HEAD_SHA"]
+    event, body, comments = load_review(os.environ["REVIEW_FILE"])
+
+    code, out, err = gh(f"repos/{repo}/pulls/{pr}", "--jq", "[.head.sha, .state] | @tsv")
+    if code != 0:
+        fail(f"PR을 조회하지 못했어요: {err}")
+    live_head, state = out.strip().split("\t")
+    if state != "open" or live_head != head:
+        print(f"PR 상태가 바뀌어 게시하지 않아요(state={state}, head={live_head[:7]}).")
+        return
+
+    payload = {
+        "commit_id": head,
+        "event": event,
+        "body": body,
+        "comments": [{**c, "side": "RIGHT"} for c in comments],
+    }
+    url = f"repos/{repo}/pulls/{pr}/reviews"
+    code, out, err = gh("-X", "POST", url, "--input", "-", "--jq", ".html_url", payload=payload)
+    if code != 0 and comments:
+        # diff 밖 줄을 가리킨 댓글이 있으면 422가 난다. 인라인 댓글을 본문으로 옮겨 다시 올린다.
+        print(f"인라인 게시 실패, 본문으로 옮겨 다시 올려요: {err.strip()}")
+        moved = "\n".join(f"- `{c['path']}:{c['line']}` {c['body']}" for c in comments)
+        payload["body"] = f"{body}\n\n**줄 댓글**\n{moved}"
+        payload["comments"] = []
+        code, out, err = gh("-X", "POST", url, "--input", "-", "--jq", ".html_url", payload=payload)
+    if code != 0:
+        fail(f"리뷰를 게시하지 못했어요: {err}")
+    print(f"{REVIEWER} 리뷰 게시({event}): {out.strip()}")
+
+
+if __name__ == "__main__":
+    main()
