@@ -65,6 +65,10 @@ etf:
     auth-key: ${KRX_AUTH_KEY:}
     # ① 일시적 호출 실패 재시도의 첫 간격. 재시도마다 두 배로 늘린다
     retry-backoff: 1s
+  # ETFro 종목 JSON 수집 (data-pipeline.md 호출 간격). 인증이 없다. 간격은 실측(미결 C10)에 따라 조정한다
+  etfro:
+    base-url: ${ETFRO_BASE_URL:https://etfro.com}
+    call-interval: ${ETFRO_CALL_INTERVAL:200ms}
   # 휴장일 CSV (data-pipeline.md '휴장일'). KRX에서 받은 자료라 Git에 올리지 않는다. 경로는 작업 폴더(backend/) 기준이고, 없으면 넣지 않고 넘어간다
   market-holiday:
     seed-file: ${MARKET_HOLIDAY_SEED_FILE:market-holiday.csv}
