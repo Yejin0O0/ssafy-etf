@@ -32,3 +32,4 @@ export type EtfRowValues = Pick<
 export type EtfDetail = components['schemas']['EtfDetailResponse']
 export type EtfDetailPrice = components['schemas']['EtfDetailPrice']
 export type EtfDetailReturns = components['schemas']['EtfDetailReturns']
+export type EtfDetailRisk = components['schemas']['EtfDetailRisk']
