@@ -16,6 +16,12 @@ import java.util.stream.Collectors;
  */
 public final class KrxDayValidator {
 
+	static final String NO_ROWS = "거래일인데 0건";
+	static final String BASE_DATE_MISSING = "응답 기준일(BAS_DD) 없음";
+	static final String BASE_DATE_MISMATCH = "응답 기준일이 요청 날짜와 다름";
+	static final String ROW_COUNT_TOO_LOW = "수집 건수가 직전 거래일의 90% 미만";
+	static final String TOO_MANY_EXCLUDED_ROWS = "검증에서 제외한 행이 1% 초과";
+
 	private static final DateTimeFormatter BAS_DD = DateTimeFormatter.BASIC_ISO_DATE;
 	private static final int TICKER_LENGTH = 6;
 
@@ -31,21 +37,21 @@ public final class KrxDayValidator {
 	public static KrxDayValidation validate(LocalDate baseDate, List<Map<String, String>> rows,
 		Integer previousCount) {
 		if (rows.isEmpty()) {
-			return new KrxDayValidation.NotReflected("거래일인데 0건");
+			return new KrxDayValidation.NotReflected(NO_ROWS);
 		}
 		String expected = baseDate.format(BAS_DD);
 		for (Map<String, String> row : rows) {
 			String basDd = text(row, "BAS_DD");
 			if (basDd == null) {
-				return new KrxDayValidation.NotReflected("응답 기준일(BAS_DD) 없음");
+				return new KrxDayValidation.NotReflected(BASE_DATE_MISSING);
 			}
 			if (!basDd.equals(expected)) {
-				return new KrxDayValidation.NotReflected("응답 기준일이 요청 날짜와 다름");
+				return new KrxDayValidation.NotReflected(BASE_DATE_MISMATCH);
 			}
 		}
 		int total = rows.size();
 		if (previousCount != null && (long)total * 10 < (long)previousCount * 9) {
-			return new KrxDayValidation.Rejected("수집 건수가 직전 거래일의 90% 미만", total, 0);
+			return new KrxDayValidation.Rejected(ROW_COUNT_TOO_LOW, total, 0);
 		}
 
 		int unidentified = 0;
@@ -85,7 +91,7 @@ public final class KrxDayValidator {
 				integer(row, "INVSTASST_NETASST_TOTAMT"), nav, integer(row, "LIST_SHRS")));
 		}
 		if ((long)excludedRows * 100 > total) {
-			return new KrxDayValidation.Rejected("검증에서 제외한 행이 1% 초과", total, excludedRows);
+			return new KrxDayValidation.Rejected(TOO_MANY_EXCLUDED_ROWS, total, excludedRows);
 		}
 		return new KrxDayValidation.Accepted(accepted, excluded, unidentified, excludedRows, total,
 			previousCount == null, navNulled);
