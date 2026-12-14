@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { onlineManager, QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
+import { communityKeys } from '../api/communityKeys'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 import { useAuthStore } from '@/features/auth'
 import { ApiError, http, NetworkError } from '@/shared/api'
@@ -273,6 +274,19 @@ describe('거절', () => {
     expect(editInput().exists()).toBe(false)
     expect(items()).toHaveLength(1)
     expect(router.currentRoute.value.path).toBe('/community/7')
+  })
+
+  it('목록 전에 등록이 확인된 댓글이 COMMENT_NOT_FOUND여도 폼이 사라지기 전에 안내가 빠지지 않는다', async () => {
+    comments = []
+    vi.spyOn(http, 'patch').mockRejectedValue(new ApiError(404, 'COMMENT_NOT_FOUND', []))
+    await render()
+    queries.setQueryData(communityKeys.confirmedComments(7), [comment(5)])
+    await flushPromises()
+    await startEdit()
+    await save()
+
+    expect(mockToast.show).toHaveBeenCalledWith('찾을 수 없는 댓글이에요')
+    expect(items()).toHaveLength(0)
   })
 
   it('FORBIDDEN이면 수정할 수 없다고 알리고 입력창을 닫으며, 다시 읽은 목록에서 수정 버튼이 사라진다', async () => {

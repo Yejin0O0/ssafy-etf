@@ -47,42 +47,43 @@ function cancel() {
   emit('close')
 }
 
-function submit() {
+async function submit() {
   if (update.isPending.value) return
   touched.value = true
   if (commentInputError(content.value)) return
   submitError.value = undefined
-  const { postId } = props
-  update.mutate(
-    { postId, commentId: props.comment.id, body: { content: normalizeUserText(content.value) } },
-    {
-      onSuccess: () => {
-        if (active) emit('close')
-      },
-      onError: (error) => {
-        // 화면을 떠났거나 다른 글로 바뀌었다
-        if (!active || postId !== props.postId) return
-        // 요청 중 로그인이 바뀌었다. 다시 읽은 목록이 수정 버튼을 정한다
-        if (isRequestCanceled(error)) return
-        const code = error instanceof ApiError ? error.code : undefined
-        if (code === 'POST_NOT_FOUND') {
-          // 글이 없거나 삭제됐다(MVP-C05~C09 공통). 쓰던 내용은 이어가지 않는다
-          toast.show(getErrorMessage(error))
-          router.replace('/community')
-        } else if (code === 'COMMENT_NOT_FOUND') {
-          // 다른 곳에서 지운 댓글이다. 글에 남고 목록은 다시 읽는다
-          toast.show(getErrorMessage(error))
-          emit('close')
-        } else if (code === 'FORBIDDEN') {
-          // 내 댓글이 아니게 됐다(다른 계정, 탈퇴). 다시 눌러도 안 되니 알리고 닫는다. 다시 읽은 목록에서 수정 버튼이 사라진다
-          toast.show(FORBIDDEN)
-          emit('close')
-        } else {
-          submitError.value = FAILED
-        }
-      },
-    },
-  )
+  // 실패 안내는 요청을 보낸 화면에 그대로 있을 때만 한다. 없는 댓글을 목록에서 빼면 이 폼이 먼저 사라질 수 있어
+  // 폼이 남아 있는지(active)가 아니라 보낸 주소에 머무는지로 판단한다
+  const sentFrom = router.currentRoute.value.fullPath
+  try {
+    await update.mutateAsync({
+      postId: props.postId,
+      commentId: props.comment.id,
+      body: { content: normalizeUserText(content.value) },
+    })
+    if (active) emit('close')
+  } catch (error) {
+    // 화면을 떠났거나 다른 글로 바뀌었다
+    if (router.currentRoute.value.fullPath !== sentFrom) return
+    // 요청 중 로그인이 바뀌었다. 다시 읽은 목록이 수정 버튼을 정한다
+    if (isRequestCanceled(error)) return
+    const code = error instanceof ApiError ? error.code : undefined
+    if (code === 'POST_NOT_FOUND') {
+      // 글이 없거나 삭제됐다(MVP-C05~C09 공통). 쓰던 내용은 이어가지 않는다
+      toast.show(getErrorMessage(error))
+      router.replace('/community')
+    } else if (code === 'COMMENT_NOT_FOUND') {
+      // 다른 곳에서 지운 댓글이다. 글에 남고 목록은 다시 읽는다
+      toast.show(getErrorMessage(error))
+      emit('close')
+    } else if (code === 'FORBIDDEN') {
+      // 내 댓글이 아니게 됐다(다른 계정, 탈퇴). 다시 눌러도 안 되니 알리고 닫는다. 다시 읽은 목록에서 수정 버튼이 사라진다
+      toast.show(FORBIDDEN)
+      emit('close')
+    } else if (active) {
+      submitError.value = FAILED
+    }
+  }
 }
 </script>
 
@@ -136,7 +137,7 @@ function submit() {
       <BaseButton
         type="button"
         data-testid="comment-edit-cancel"
-        variant="secondary"
+        variant="text"
         size="sm"
         :disabled="update.isPending.value"
         @click="cancel"
@@ -146,6 +147,7 @@ function submit() {
       <BaseButton
         type="submit"
         data-testid="comment-edit-submit"
+        variant="secondary"
         size="sm"
         :disabled="update.isPending.value"
       >
