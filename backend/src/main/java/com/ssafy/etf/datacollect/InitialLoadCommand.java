@@ -53,6 +53,12 @@ public class InitialLoadCommand implements ApplicationRunner, ExitCodeGenerator 
 
 	@Override
 	public void run(ApplicationArguments args) {
+		if (!isRequested(args.getSourceArgs())) {
+			// .env·환경변수·설정 파일로 켜진 옵션은 웹 서버 시작을 적재 시간만큼 막으므로 따르지 않는다
+			log.warn("초기 적재는 명령 인자 --{}=true로만 실행한다. 다른 곳에 적힌 옵션은 무시한다", OPTION);
+			exitCode = SUCCESS;
+			return;
+		}
 		LocalDate t0 = calendarService.calendar().targetTradingDay(clock.instant());
 		LocalDate start = InitialLoadService.startDate(t0);
 		CompletableFuture<BatchStatus> done = new CompletableFuture<>();

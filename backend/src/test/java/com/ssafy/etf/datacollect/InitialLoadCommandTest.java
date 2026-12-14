@@ -28,6 +28,8 @@ class InitialLoadCommandTest {
 	/** 실행 시각: 2099-03-12(목) 10:00 한국 시각. 목표 거래일 T₀는 3월 11일(수)이다 */
 	private static final Instant NOW = Instant.parse("2099-03-12T01:00:00Z");
 	private static final LocalDate T0 = LocalDate.of(2099, 3, 11);
+	private static final DefaultApplicationArguments ARGS = new DefaultApplicationArguments(
+		"--batch.initial-load=true");
 
 	private final InitialLoadService loadService = mock(InitialLoadService.class);
 	private final TradingCalendarService calendarService = mock(TradingCalendarService.class);
@@ -55,7 +57,7 @@ class InitialLoadCommandTest {
 	void loadsWithLockAndExitsZeroOnSuccess() throws Exception {
 		when(loadService.load(any(), eq(T0))).thenReturn(BatchStatus.SUCCESS);
 
-		command.run(new DefaultApplicationArguments());
+		command.run(ARGS);
 
 		verify(loadService).load(any(BatchRunContext.class), eq(T0));
 		assertThat(command.getExitCode()).isZero();
@@ -66,7 +68,7 @@ class InitialLoadCommandTest {
 	void exitsNonZeroOnFailure() throws Exception {
 		when(loadService.load(any(), eq(T0))).thenReturn(BatchStatus.FAILED);
 
-		command.run(new DefaultApplicationArguments());
+		command.run(ARGS);
 
 		assertThat(command.getExitCode()).isNotZero();
 	}
@@ -76,7 +78,7 @@ class InitialLoadCommandTest {
 	void exitsNonZeroOnException() throws Exception {
 		when(loadService.load(any(), eq(T0))).thenThrow(new IllegalStateException("가짜 DB 오류"));
 
-		command.run(new DefaultApplicationArguments());
+		command.run(ARGS);
 
 		assertThat(command.getExitCode()).isNotZero();
 	}
@@ -89,7 +91,7 @@ class InitialLoadCommandTest {
 			new BatchRun(BatchJob.KRX_DAILY, T0, NOW)));
 		InitialLoadCommand blocked = new InitialLoadCommand(busy, loadService, calendarService, clock);
 
-		blocked.run(new DefaultApplicationArguments());
+		blocked.run(ARGS);
 
 		verifyNoInteractions(loadService);
 		assertThat(blocked.getExitCode()).isNotZero();
@@ -117,5 +119,13 @@ class InitialLoadCommandTest {
 		context.run(started -> assertThat(started).doesNotHaveBean(InitialLoadCommand.class));
 		context.withPropertyValues("batch.initial-load=true")
 			.run(started -> assertThat(started).hasSingleBean(InitialLoadCommand.class));
+	}
+
+	@Test
+	@DisplayName("옵션이 명령 인자가 아니라 .env·환경변수로 들어와 명령이 만들어져도 적재하지 않는다(웹 서버 시작을 막지 않는다)")
+	void ignoresOptionOutsideCommandLine() {
+		command.run(new DefaultApplicationArguments());
+
+		verifyNoInteractions(loadService);
 	}
 }
