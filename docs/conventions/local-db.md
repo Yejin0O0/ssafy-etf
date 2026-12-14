@@ -114,7 +114,7 @@ JWT_SECRET=32자 이상 무작위 값
 - 파일은 `.gitignore`에 있어 커밋되지 않는다. KRX에서 받은 자료이고 레포가 공개 저장소라 Git에 올리지 않는다([데이터 출처](../data/sources.md) 이용 범위). 다른 노트북에는 각자 만든다.
 - 파일이 없으면 경고(`휴장일 CSV가 없어`)만 남기고 이미 넣은 휴장일로 계산한다. 휴장일이 하나도 없으면 토·일요일만 빼고 센다.
 - 파일에서 날짜를 지워도 `market_holiday`의 행은 지워지지 않는다. 잘못 넣은 날짜는 `DELETE FROM market_holiday WHERE holiday_date = '날짜';`로 지운다.
-- 다른 위치의 파일을 쓰려면 `backend/.env`나 환경변수의 `MARKET_HOLIDAY_SEED_FILE`에 경로를 준다.
+- 다른 위치의 파일을 쓰려면 `backend/.env`나 환경변수의 `MARKET_HOLIDAY_SEED_FILE`에 경로를 준다. `.env`는 properties 형식으로 읽혀 역슬래시(`\`)가 사라지므로 Windows 경로도 슬래시로 쓴다(예: `C:/data/market-holiday.csv`). 경로가 틀리면 파일이 없는 것과 같이 경고만 남으므로, 켠 뒤 로그에 `휴장일 CSV를 넣었습니다`가 나오는지 확인한다.
 - 시연 전에 임시 휴장이 생겼는지 다시 확인하고 파일에 더한다.
 
 ## 7. 담당자 계정을 ADMIN으로 바꾸기
