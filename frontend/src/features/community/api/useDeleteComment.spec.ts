@@ -108,17 +108,20 @@ describe('useDeleteComment', () => {
     expect(isInvalidated(queryClient, communityKeys.comments(42))).toBe(false)
   })
 
-  it('작성 뒤 확인된 댓글에만 있던 댓글이 COMMENT_NOT_FOUND여도 두 캐시에서 빼 되살리지 않는다', async () => {
-    vi.mocked(deleteComment).mockRejectedValue(new ApiError(404, 'COMMENT_NOT_FOUND', []))
-    const { queryClient, mutation } = setup()
-    queryClient.setQueryData(communityKeys.confirmedComments(42), [{ id: 7 }, { id: 8 }])
-    queryClient.setQueryData(communityKeys.comments(42), comments(1, 7))
+  it.each([false, true])(
+    'COMMENT_NOT_FOUND이면 일반 목록에 대상이 있는지(%s)와 관계없이 캐시에서 제거한다',
+    async (inList) => {
+      vi.mocked(deleteComment).mockRejectedValue(new ApiError(404, 'COMMENT_NOT_FOUND', []))
+      const { queryClient, mutation } = setup()
+      queryClient.setQueryData(communityKeys.confirmedComments(42), [{ id: 7 }, { id: 8 }])
+      queryClient.setQueryData(communityKeys.comments(42), inList ? comments(1, 7) : comments(1))
 
-    await expect(mutation.mutateAsync({ postId: 42, commentId: 7 })).rejects.toThrow(ApiError)
+      await expect(mutation.mutateAsync({ postId: 42, commentId: 7 })).rejects.toThrow(ApiError)
 
-    expect(queryClient.getQueryData(communityKeys.confirmedComments(42))).toEqual([{ id: 8 }])
-    expect(queryClient.getQueryData(communityKeys.comments(42))).toEqual(comments(1))
-  })
+      expect(queryClient.getQueryData(communityKeys.confirmedComments(42))).toEqual([{ id: 8 }])
+      expect(queryClient.getQueryData(communityKeys.comments(42))).toEqual(comments(1))
+    },
+  )
 
   it('없거나 이미 삭제된 댓글(COMMENT_NOT_FOUND)이면 댓글 목록을 다시 불러오게 무효로 둔다', async () => {
     vi.mocked(deleteComment).mockRejectedValue(new ApiError(404, 'COMMENT_NOT_FOUND', []))
