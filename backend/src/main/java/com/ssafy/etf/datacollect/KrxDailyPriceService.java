@@ -14,7 +14,7 @@ import org.springframework.stereotype.Service;
  * <ul>
  *   <li>①·③ 호출 실패, ② 데이터 미반영, ④ 기준일 전체 검증 실패는 저장하지 않고 {@code FAILED}로 남긴다.</li>
  *   <li>검증에서 제외한 종목은 저장하지 않고 {@code batch_failed_item}에 ④로 남긴다. 종목코드를 알 수 없는 행은 개수만 로그에 남긴다.</li>
- *   <li>저장 중 오류가 나면 그 기준일의 변경은 모두 취소되고 이력은 {@code FAILED}다.</li>
+ *   <li>저장 중 오류가 나면 그 기준일의 변경(시세 행·준비 테이블·실패 종목)은 모두 취소되고 이력은 {@code FAILED}다.</li>
  * </ul>
  * 로그에는 종목코드·종목명·수치를 남기지 않는다(CONTRIBUTING '스크린샷과 데이터').
  */
@@ -47,12 +47,12 @@ public class KrxDailyPriceService {
 			throw new IllegalArgumentException("KRX 시세 작업이 아니다: " + job);
 		}
 		BatchAttempt attempt = context.start(job, baseDate);
-		BatchResult result = run(context, baseDate, job);
+		BatchResult result = run(baseDate, job);
 		context.finish(attempt, result);
 		return result.status();
 	}
 
-	private BatchResult run(BatchRunContext context, LocalDate baseDate, BatchJob job) {
+	private BatchResult run(LocalDate baseDate, BatchJob job) {
 		List<Map<String, String>> rows;
 		try {
 			rows = client.fetch(baseDate);
@@ -74,22 +74,19 @@ public class KrxDailyPriceService {
 				yield new BatchResult(BatchStatus.FAILED, rejected.totalCount(), 0, rejected.excludedRowCount(),
 					BatchErrorType.VALIDATION, rejected.reason());
 			}
-			case KrxDayValidation.Accepted accepted -> save(context, baseDate, job, accepted);
+			case KrxDayValidation.Accepted accepted -> save(baseDate, job, accepted);
 		};
 	}
 
-	private BatchResult save(BatchRunContext context, LocalDate baseDate, BatchJob job,
-		KrxDayValidation.Accepted accepted) {
+	private BatchResult save(LocalDate baseDate, BatchJob job, KrxDayValidation.Accepted accepted) {
 		KrxDailyPriceWriter.Saved saved;
 		try {
-			saved = writer.save(job, baseDate, accepted.rows());
+			saved = writer.save(job, baseDate, accepted.rows(), accepted.excludedTickers());
 		} catch (RuntimeException e) {
 			log.error("KRX 시세 저장 실패, 기준일 변경을 모두 취소했다: job={}, baseDate={}", job, baseDate, e);
 			return new BatchResult(BatchStatus.FAILED, accepted.totalCount(), 0, accepted.excludedRowCount(), null,
 				"저장 실패: " + e.getClass().getSimpleName());
 		}
-		accepted.excludedTickers().forEach((ticker, reason) -> context.recordFailedItem(job, baseDate, ticker,
-			BatchErrorType.VALIDATION, reason));
 		if (accepted.unidentifiedRowCount() > 0) {
 			log.warn("종목코드가 없거나 형식이 맞지 않아 제외한 행: job={}, baseDate={}, count={}", job, baseDate,
 				accepted.unidentifiedRowCount());

@@ -19,7 +19,9 @@ public final class KrxDayValidator {
 	private static final DateTimeFormatter BAS_DD = DateTimeFormatter.BASIC_ISO_DATE;
 	private static final int TICKER_LENGTH = 6;
 
-	private KrxDayValidator() {}
+	private KrxDayValidator() {
+		// 인스턴스를 만들지 않는다
+	}
 
 	/**
 	 * @param baseDate 요청한 기준일

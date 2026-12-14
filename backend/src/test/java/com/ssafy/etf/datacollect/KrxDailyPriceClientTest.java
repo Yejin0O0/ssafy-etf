@@ -72,8 +72,8 @@ class KrxDailyPriceClientTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(ints = {500, 503, 429})
-	@DisplayName("5xx·429는 ① 일시적 호출 실패로 3회 재시도하고, 계속 실패하면 TRANSIENT_CALL이다")
+	@ValueSource(ints = {500, 503, 429, 408})
+	@DisplayName("5xx·429·408은 ① 일시적 호출 실패로 3회 재시도하고, 계속 실패하면 TRANSIENT_CALL이다")
 	void retriesTransientStatusThreeTimes(int status) {
 		server.expect(times(4), requestTo(URL)).andRespond(withStatus(HttpStatus.valueOf(status)));
 

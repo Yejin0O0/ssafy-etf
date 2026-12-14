@@ -39,6 +39,20 @@ public interface KrxDailyPriceMapper {
 		@Param("now")
 		LocalDateTime now);
 
+	/** 그 (작업, 기준일)의 실패 종목을 모두 지운다. 다시 실행한 결과만 남기기 위해서다 */
+	void deleteFailedItems(
+		@Param("job")
+		BatchJob job,
+		@Param("baseDate")
+		LocalDate baseDate);
+
+	/** 기간 안에서 {@code KRX_BACKFILL}이 ④ 검증 실패로 끝난 기준일. 다시 받아도 결과가 같아 누락분 채우기가 건너뛴다 */
+	List<LocalDate> findValidationFailedBackfillDates(
+		@Param("from")
+		LocalDate from,
+		@Param("to")
+		LocalDate to);
+
 	/** 그 기준일의 KRX 성공 이력({@code KRX_DAILY} 먼저, 없으면 {@code KRX_BACKFILL})이 받은 행 수. 없으면 {@code null} */
 	Integer findSuccessTotalCount(
 		@Param("baseDate")

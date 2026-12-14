@@ -56,6 +56,17 @@
 		WHERE ticker = #{row.ticker}
 	</update>
 
+	<delete id="deleteFailedItems">
+		DELETE FROM batch_failed_item WHERE job_name = #{job} AND base_date = #{baseDate}
+	</delete>
+
+	<select id="findValidationFailedBackfillDates" resultType="java.time.LocalDate">
+		SELECT base_date
+		FROM batch_run_log
+		WHERE base_date BETWEEN #{from} AND #{to} AND job_name = 'KRX_BACKFILL' AND status = 'FAILED'
+			AND error_type = 'VALIDATION'
+	</select>
+
 	<select id="findSuccessTotalCount" resultType="java.lang.Integer">
 		SELECT total_count
 		FROM batch_run_log

@@ -11,7 +11,8 @@ import org.springframework.stereotype.Service;
 
 /**
  * KRX 누락분 채우기 (data-pipeline.md 누락분 채우기·일상 수집 1단계, Issue #215). 목표 거래일 T를 뺀 직전 20거래일 안에서 KRX 시세가 성공하지
- * 않은 날짜를 오래된 순서로 기준일마다 {@code KRX_BACKFILL}로 받는다. T는 {@code KRX_DAILY}가 맡는다. 그보다 오래된 빈 날짜는 초기 적재가
+ * 않은 날짜를 오래된 순서로 기준일마다 {@code KRX_BACKFILL}로 받는다. ④ 검증 실패로 끝난 {@code KRX_BACKFILL} 날짜는 다시 받아도 결과가 같아
+ * 자동으로 다시 부르지 않는다(재시도 표 ④). T는 {@code KRX_DAILY}가 맡는다. 그보다 오래된 빈 날짜는 초기 적재가
  * 처리한다. 공통 실행 잠금 안에서 부른다.
  */
 @Service
@@ -36,8 +37,9 @@ public class KrxBackfillService {
 	 */
 	public List<LocalDate> fillMissing(BatchRunContext context, LocalDate target) {
 		List<LocalDate> window = window(target);
-		Set<LocalDate> succeeded = new HashSet<>(mapper.findSuccessDates(window.getFirst(), window.getLast()));
-		List<LocalDate> missing = window.stream().filter(date -> !succeeded.contains(date)).toList();
+		Set<LocalDate> skipped = new HashSet<>(mapper.findSuccessDates(window.getFirst(), window.getLast()));
+		skipped.addAll(mapper.findValidationFailedBackfillDates(window.getFirst(), window.getLast()));
+		List<LocalDate> missing = window.stream().filter(date -> !skipped.contains(date)).toList();
 		missing.forEach(date -> priceService.collect(context, date, BatchJob.KRX_BACKFILL));
 		return missing;
 	}

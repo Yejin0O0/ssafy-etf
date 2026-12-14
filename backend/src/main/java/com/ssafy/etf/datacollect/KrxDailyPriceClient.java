@@ -26,7 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * KRX Open API ETF 일별매매정보({@code etf_bydd_trd})를 기준일 단위로 부른다 (field-mapping.md KRX 절). 기준일 1회 호출로 전 종목을 받는다.
  * <ul>
- *   <li>① 네트워크 오류·타임아웃·5xx·429와 읽을 수 없는 응답은 같은 호출 안에서 간격을 두 배씩 늘려 3회 재시도한다.</li>
+ *   <li>① 네트워크 오류·타임아웃·5xx·408·429와 읽을 수 없는 응답은 같은 호출 안에서 간격을 두 배씩 늘려 3회 재시도한다.</li>
  *   <li>③ 401·403·400과 그 밖의 4xx는 재시도하지 않는다. 인증키가 비어 있으면 부르지 않는다.</li>
  * </ul>
  * 인증키·응답 본문은 로그와 예외 메시지에 남기지 않는다.
@@ -90,7 +90,7 @@ public class KrxDailyPriceClient {
 				.body(String.class);
 		} catch (RestClientResponseException e) {
 			int status = e.getStatusCode().value();
-			BatchErrorType type = status == 429 || e.getStatusCode().is5xxServerError()
+			BatchErrorType type = status == 408 || status == 429 || e.getStatusCode().is5xxServerError()
 				? BatchErrorType.TRANSIENT_CALL : BatchErrorType.AUTH_REQUEST;
 			throw new KrxCallException(type, "KRX 오류 응답 status=" + status, e);
 		} catch (RestClientException e) {
@@ -118,8 +118,8 @@ public class KrxDailyPriceClient {
 		return rows;
 	}
 
-	private static String rootCauseName(Throwable e) {
-		Throwable cause = e;
+	private static String rootCauseName(Throwable error) {
+		Throwable cause = error;
 		while (cause.getCause() != null) {
 			cause = cause.getCause();
 		}

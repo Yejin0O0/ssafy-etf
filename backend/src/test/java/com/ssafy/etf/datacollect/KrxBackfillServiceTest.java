@@ -61,6 +61,18 @@ class KrxBackfillServiceTest {
 	}
 
 	@Test
+	@DisplayName("④ 검증 실패로 끝난 KRX_BACKFILL 기준일은 다시 받아도 결과가 같아 자동으로 부르지 않는다")
+	void skipsValidationFailedBackfillDates() {
+		List<LocalDate> window = service.window(TARGET);
+		when(mapper.findSuccessDates(window.getFirst(), window.getLast())).thenReturn(window.subList(0, 19));
+		when(mapper.findValidationFailedBackfillDates(window.getFirst(), window.getLast()))
+			.thenReturn(List.of(window.get(19)));
+
+		assertThat(service.fillMissing(context, TARGET)).isEmpty();
+		verifyNoInteractions(priceService);
+	}
+
+	@Test
 	@DisplayName("KRX_DAILY 또는 KRX_BACKFILL이 이미 SUCCESS인 기준일은 건너뛴다")
 	void skipsSuccessfulBaseDates() {
 		List<LocalDate> window = service.window(TARGET);

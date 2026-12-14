@@ -8,4 +8,6 @@ import org.springframework.context.annotation.Configuration;
  */
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(KrxProperties.class)
-public class KrxConfig {}
+public class KrxConfig {
+	// 설정 클래스 등록만 한다
+}

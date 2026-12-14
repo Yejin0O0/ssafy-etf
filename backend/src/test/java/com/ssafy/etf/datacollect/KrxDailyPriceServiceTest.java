@@ -92,6 +92,23 @@ class KrxDailyPriceServiceTest {
 	}
 
 	@Test
+	@DisplayName("다시 실행하면 지난 시도의 실패 종목은 지워지고 이번에 제외한 종목만 남는다")
+	void rerunReplacesFailedItems() {
+		List<Map<String, String>> first = rows(BASE_DATE, 200);
+		first.get(0).put("TDD_CLSPRC", "0");
+		given(BASE_DATE, first);
+		collect(BASE_DATE, BatchJob.KRX_DAILY);
+		List<Map<String, String>> second = rows(BASE_DATE, 200);
+		second.get(1).put("TDD_CLSPRC", "0");
+		given(BASE_DATE, second);
+
+		collect(BASE_DATE, BatchJob.KRX_DAILY);
+
+		assertThat(failedItems(BatchJob.KRX_DAILY, BASE_DATE)).containsExactly("991001:VALIDATION");
+		assertThat(priceCount(BASE_DATE, "991000")).isOne();
+	}
+
+	@Test
 	@DisplayName("직전 거래일 성공 이력이 있으면 90% 검사를 하고, 미달이면 저장하지 않고 ④로 기록한다")
 	void rejectsWhenCountBelowNinetyPercentOfPrevious() {
 		insertSuccessHistory(BatchJob.KRX_BACKFILL, PREVIOUS, 100);
@@ -208,18 +225,21 @@ class KrxDailyPriceServiceTest {
 		try {
 			insertStaging("991000", "옛 이름", "가짜 지수");
 			doThrow(new IllegalStateException("가짜 재분류 실패")).when(baseAttributeService).reclassify("991000");
-			given(BASE_DATE, rows(BASE_DATE, 3));
+			List<Map<String, String>> rows = rows(BASE_DATE, 200);
+			rows.get(5).put("TDD_CLSPRC", "0");
+			given(BASE_DATE, rows);
 
 			assertThat(collect(BASE_DATE, BatchJob.KRX_DAILY)).isEqualTo(BatchStatus.FAILED);
 
 			assertThat(priceCount(BASE_DATE)).isZero();
 			assertThat(stagingName("991000")).isEqualTo("옛 이름");
-			assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM etf_staging WHERE ticker IN ('991001', '991002')",
-				Integer.class)).isZero();
+			assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM etf_staging WHERE ticker LIKE '991%'",
+				Integer.class)).isOne();
 			assertThat(history(BatchJob.KRX_DAILY, BASE_DATE)).containsEntry("status", "FAILED");
+			assertThat(failedItems(BatchJob.KRX_DAILY, BASE_DATE)).isEmpty();
 		} finally {
 			jdbc.update("DELETE FROM etf_price_daily WHERE base_date = ?", BASE_DATE);
-			jdbc.update("DELETE FROM etf_staging WHERE ticker LIKE '991%'");
+			jdbc.update("DELETE FROM etf_staging WHERE ticker BETWEEN '991000' AND '991199'");
 			jdbc.update("DELETE FROM batch_failed_item WHERE base_date = ?", BASE_DATE);
 			jdbc.update("DELETE FROM batch_run_log WHERE base_date = ?", BASE_DATE);
 		}
