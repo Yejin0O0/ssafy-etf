@@ -59,6 +59,12 @@ etf:
     # 모델이 돌려주는 벡터 차원. 모델을 바꾸면 함께 바꾼다
     dimensions: ${EMBEDDING_DIMENSIONS:1536}
     api-key: ${GMS_API_KEY:}
+  # KRX Open API 일별 시세 (data-pipeline.md, Issue #215). 인증키는 환경변수로만 넣는다. 비워 두면 수집이 ③ 인증·요청 오류로 기록된다
+  krx:
+    base-url: https://data-dbg.krx.co.kr
+    auth-key: ${KRX_AUTH_KEY:}
+    # ① 일시적 호출 실패 재시도의 첫 간격. 재시도마다 두 배로 늘린다
+    retry-backoff: 1s
   # 휴장일 CSV (data-pipeline.md '휴장일'). KRX에서 받은 자료라 Git에 올리지 않는다. 경로는 작업 폴더(backend/) 기준이고, 없으면 넣지 않고 넘어간다
   market-holiday:
     seed-file: ${MARKET_HOLIDAY_SEED_FILE:market-holiday.csv}
