@@ -169,7 +169,7 @@ class EtfEmbeddingServiceTest {
 
 	private static EtfEmbeddingSource source(String ticker, String indexNameKrx, String indexNameEtfro,
 		String holdingName) {
-		return new EtfEmbeddingSource(ticker, indexNameKrx, indexNameEtfro, holdingName);
+		return new EtfEmbeddingSource(ticker, indexNameKrx, indexNameEtfro, holdingName, false);
 	}
 
 	private List<EtfEmbeddingRow> savedRows() {
