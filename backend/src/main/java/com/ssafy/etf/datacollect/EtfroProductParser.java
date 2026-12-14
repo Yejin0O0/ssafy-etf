@@ -7,7 +7,9 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * ETFro 종목 응답({@code /etf/{코드}.json})에서 기본 속성과 분류 원본을 읽는다. 원본의 키 없음·{@code null}·빈 문자열, 날짜가 아닌 날짜 값,
@@ -38,10 +40,24 @@ public final class EtfroProductParser {
 	private static final int MAX_YEAR = 9999;
 	private static final int BASIC_DATE_LENGTH = 8;
 
+	/** 소수를 double이 아니라 BigDecimal로 읽어 원본 자릿수를 보존한다 */
+	private static final JsonMapper JSON = JsonMapper.builder()
+		.enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+		.build();
+
 	private EtfroProductParser() {
 		// 인스턴스를 만들지 않는다
 	}
 
+	/**
+	 * ETFro 응답 본문을 소수 자릿수를 보존해 읽는다. {@link #parse}에 넘길 트리는 이 메서드로 만든다. 기본 {@link JsonMapper}는 소수를 double로
+	 * 읽어 1.0000000000000001이 1.0이 되므로, 추종 배수가 정확히 1인지 가릴 수 없다.
+	 */
+	public static JsonNode readTree(String body) {
+		return JSON.readTree(body);
+	}
+
+	/** 응답 트리에서 기본 속성과 분류 원본을 읽는다. 트리는 {@link #readTree}로 만든다 */
 	public static EtfroProduct parse(JsonNode response) {
 		JsonNode classification = response.path("classification");
 		JsonNode returns = response.path("returns_pct");
@@ -80,10 +96,14 @@ public final class EtfroProductParser {
 	}
 
 	/**
-	 * 추종 배수를 읽는다. 소수부가 칼럼 자리보다 길어 반올림해야 담기는 값은 {@code null}이다. 1.004가 1.00으로 저장되면 배수 1로 읽혀 레버리지·인버스
+	 * 추종 배수를 읽는다. 소수부가 칼럼 자리보다 길어 반올림해야 담기는 값과 double로 읽힌 값은 {@code null}이다. 1.004가 1.00으로 저장되면 배수 1로 읽혀 레버리지·인버스
 	 * 판정과 카드 안전 필터를 잘못 통과하기 때문이다.
 	 */
 	private static BigDecimal exactDecimal(JsonNode node, int precision, int scale) {
+		// double로 읽힌 소수는 이미 자릿수를 잃었을 수 있어 정확한 값인지 알 수 없다
+		if (node.isDouble() || node.isFloat()) {
+			return null;
+		}
 		BigDecimal value = number(node);
 		if (value == null || value.stripTrailingZeros().scale() > scale) {
 			return null;
@@ -114,7 +134,7 @@ public final class EtfroProductParser {
 		BigDecimal value;
 		if (node.isNumber()) {
 			// JSON 숫자 1e400은 double 무한대로 읽혀 BigDecimal로 바꿀 수 없다
-			if (node.isFloatingPointNumber() && !Double.isFinite(node.doubleValue())) {
+			if ((node.isDouble() || node.isFloat()) && !Double.isFinite(node.doubleValue())) {
 				return null;
 			}
 			value = node.decimalValue();
@@ -129,7 +149,7 @@ public final class EtfroProductParser {
 				return null;
 			}
 		}
-		return Math.abs(value.scale()) > MAX_EXPONENT ? null : value;
+		return value.scale() < -MAX_EXPONENT || value.scale() > MAX_EXPONENT ? null : value;
 	}
 
 	/** 정수로 떨어지는 숫자만 읽는다. 2.5처럼 소수가 남거나 int 범위를 넘으면 {@code null} */

@@ -18,10 +18,11 @@ import tools.jackson.databind.json.JsonMapper;
  */
 class EtfroProductParserTest {
 
-	private static final JsonMapper JSON = JsonMapper.builder().build();
+	/** 소수를 double로 읽는 기본 설정. {@link EtfroProductParser#readTree}를 쓰지 않은 경우를 재현한다 */
+	private static final JsonMapper DEFAULT_JSON = JsonMapper.builder().build();
 
 	private static EtfroProduct parse(String json) {
-		JsonNode node = JSON.readTree(json);
+		JsonNode node = EtfroProductParser.readTree(json);
 		return EtfroProductParser.parse(node);
 	}
 
@@ -183,5 +184,51 @@ class EtfroProductParserTest {
 	@DisplayName("MySQL DATE 범위(1000~9999년) 밖의 날짜는 null로 읽는다")
 	void dateOutOfColumnRangeIsNull(String value) {
 		assertThat(parse("{\"as_of\": " + value + "}").asOf()).isNull();
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = {"1e2147483648", "-1e2147483648"})
+	@DisplayName("지수가 int 범위 끝에 걸리는 숫자 문자열도 예외 없이 null로 읽는다")
+	void exponentAtIntBoundaryIsNull(String value) {
+		EtfroProduct product = parse("{\"classification\": {\"yield_multiple\": \"" + value
+			+ "\"}, \"returns_pct\": {\"1M\": \"" + value + "\"}, \"distributions\": {\"ttm_pay_count\": \"" + value
+			+ "\"}, \"as_of\": \"" + value + "\"}");
+
+		assertThat(product.yieldMultiple()).isNull();
+		assertThat(product.return1m()).isNull();
+		assertThat(product.ttmPayCount()).isNull();
+		assertThat(product.asOf()).isNull();
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = {"1.0000000000000001", "\"1.0000000000000001\""})
+	@DisplayName("1과 아주 조금 다른 추종 배수는 JSON 숫자·문자열 모두 1로 읽지 않고 null로 읽는다")
+	void nearlyOneYieldMultipleIsNull(String value) {
+		assertThat(parse("{\"classification\": {\"yield_multiple\": " + value + "}}").yieldMultiple()).isNull();
+	}
+
+	@Test
+	@DisplayName("소수를 double로 읽은 트리에서는 추종 배수가 정확한 값인지 알 수 없어 null로 읽는다")
+	void yieldMultipleFromDoubleTreeIsNull() {
+		JsonNode doubleTree = DEFAULT_JSON.readTree("{\"classification\": {\"yield_multiple\": 1.0}}");
+
+		assertThat(EtfroProductParser.parse(doubleTree).yieldMultiple()).isNull();
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = {"1", "1.0", "-2", "2.00", "\"1\""})
+	@DisplayName("정확한 추종 배수는 JSON 숫자·문자열 모두 그 값으로 읽는다")
+	void exactYieldMultipleIsRead(String value) {
+		assertThat(parse("{\"classification\": {\"yield_multiple\": " + value + "}}").yieldMultiple())
+			.isEqualByComparingTo(new BigDecimal(value.replace("\"", "")));
+	}
+
+	@Test
+	@DisplayName("소수를 double로 읽은 트리에서 무한대가 된 숫자도 예외 없이 null로 읽는다")
+	void infiniteDoubleIsNull() {
+		JsonNode doubleTree = DEFAULT_JSON.readTree("{\"returns_pct\": {\"1M\": 1e400}, \"as_of\": 1e400}");
+
+		assertThat(EtfroProductParser.parse(doubleTree).return1m()).isNull();
+		assertThat(EtfroProductParser.parse(doubleTree).asOf()).isNull();
 	}
 }
