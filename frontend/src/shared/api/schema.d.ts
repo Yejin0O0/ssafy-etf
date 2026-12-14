@@ -410,6 +410,26 @@ export interface paths {
         patch: operations["updatePost"];
         trace?: never;
     };
+    "/api/v1/posts/{postId}/comments/{commentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 댓글 수정
+         * @description 작성자 본인만 본문을 고친다. 역할과 관계없고, 작성자가 탈퇴한 댓글은 누구도 고칠 수 없다. 본문 규칙은 작성과 같다(MVP-C08)
+         */
+        patch: operations["updateComment"];
+        trace?: never;
+    };
     "/api/v1/risk-profiles/questions": {
         parameters: {
             query?: never;
@@ -1104,6 +1124,9 @@ export interface components {
             title: string;
             content: string;
             etfTicker: string | null;
+        };
+        CommentUpdateRequest: {
+            content: string;
         };
         RiskProfileOptionItem: {
             /** @example q01-1 */
@@ -2590,6 +2613,69 @@ export interface operations {
                 };
             };
             /** @description POST_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    updateComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                postId: number;
+                commentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommentUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description 수정 성공. 고친 댓글을 돌려준다(updatedAt이 있으면 '(수정됨)') */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CommentItem"];
+                };
+            };
+            /** @description INVALID_INPUT (REQUIRED·TOO_LONG) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description FORBIDDEN(작성자가 아니거나 작성자가 탈퇴함) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description POST_NOT_FOUND(글이 없거나 삭제됨), COMMENT_NOT_FOUND(그 글에 댓글이 없거나 삭제됨) */
             404: {
                 headers: {
                     [name: string]: unknown;
