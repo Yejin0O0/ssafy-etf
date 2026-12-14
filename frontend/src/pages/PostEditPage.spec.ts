@@ -280,6 +280,31 @@ describe('PostEditPage 태그', () => {
     await pickTag(1)
     expect(wrapper.text()).not.toContain(TAG_NOT_SELECTABLE)
   })
+
+  it.each([
+    ['다른 ETF로 바꾸면', () => pickTag(1)],
+    ['태그를 빼면', () => wrapper.get('[data-etf-tag] button').trigger('click')],
+  ])(
+    '태그 A로 저장한 뒤 응답 전에 %s, A가 거절돼도 태그 안내 대신 일반 실패 문구를 보여준다',
+    async (_, change) => {
+      let reject!: (error: unknown) => void
+      vi.spyOn(http, 'patch').mockReturnValue(
+        new Promise((_, r) => (reject = r)) as ReturnType<typeof http.patch>,
+      )
+      await render()
+      await pickTag(0)
+      await submit()
+      await change()
+      reject(
+        new ApiError(400, 'INVALID_INPUT', [
+          { field: 'etfTicker', code: 'ETF_NOT_SELECTABLE', reason: '고를 수 없음' },
+        ]),
+      )
+      await flushPromises()
+      expect(wrapper.text()).not.toContain(TAG_NOT_SELECTABLE)
+      expect(wrapper.text()).toContain(FAILED)
+    },
+  )
 })
 
 describe('PostEditPage 저장', () => {

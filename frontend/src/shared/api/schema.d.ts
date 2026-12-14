@@ -1080,7 +1080,7 @@ export interface components {
         PostUpdateRequest: {
             title: string;
             content: string;
-            etfTicker?: string | null;
+            etfTicker: string | null;
         };
         RiskProfileOptionItem: {
             /** @example q01-1 */

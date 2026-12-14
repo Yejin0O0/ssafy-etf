@@ -12,10 +12,13 @@ export function useUpdatePost() {
     mutationFn: ({ postId, body }: { postId: number; body: PostUpdateRequest }) =>
       updatePost(postId, body),
     retry: false,
-    onSuccess: (post) => {
+    onSuccess: async (post) => {
+      // 저장 전에 시작된 상세 조회가 늦게 끝나 저장된 글을 이전 내용으로 덮지 않게 먼저 멈춘다
+      await queryClient.cancelQueries({ queryKey: communityKeys.detail(post.id), exact: true })
       queryClient.setQueryData(communityKeys.detail(post.id), post)
+      // 목록은 뒤에서 다시 읽는다. 저장 완료(화면 이동)는 목록 조회를 기다리지 않는다.
       // 회원 페이지 글 목록은 들어올 때 다시 읽는다(staleTime 0). 다른 도메인 키는 여기서 만들지 않는다
-      return queryClient.invalidateQueries({ queryKey: communityKeys.lists() })
+      void queryClient.invalidateQueries({ queryKey: communityKeys.lists() })
     },
   })
 }

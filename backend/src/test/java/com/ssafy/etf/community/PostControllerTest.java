@@ -318,6 +318,16 @@ class PostControllerTest {
 	}
 
 	@Test
+	@DisplayName("수정 요청에 etfTicker가 없으면 400 MALFORMED_REQUEST이고 서비스를 부르지 않는다(생략으로 태그가 빠지지 않게)")
+	void updatePostRequiresEtfTickerField() throws Exception {
+		loginAsMember();
+		updatePost("{\"title\":\"제목\",\"content\":\"본문\"}")
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
+		then(postService).shouldHaveNoInteractions();
+	}
+
+	@Test
 	@DisplayName("토큰 없이 게시글을 수정하면 401 UNAUTHORIZED이고 서비스를 부르지 않는다")
 	void updatePostRequiresLogin() throws Exception {
 		mockMvc.perform(patch("/api/v1/posts/7")
@@ -334,7 +344,7 @@ class PostControllerTest {
 		loginAsMember();
 		given(postService.updatePost(eq(7L), eq(42L), any())).willReturn(UPDATED);
 
-		updatePost("{\"title\":\"새 제목\",\"content\":\"새 본문\"}")
+		updatePost("{\"title\":\"새 제목\",\"content\":\"새 본문\",\"etfTicker\":null}")
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.title").value("새 제목"))
 			.andExpect(jsonPath("$.updatedAt").value("2026-01-02T09:00:00+09:00"));
@@ -347,7 +357,7 @@ class PostControllerTest {
 		given(postService.updatePost(eq(7L), eq(42L), any()))
 			.willThrow(new BusinessException(CommonErrorCode.FORBIDDEN, "작성자가 아님"));
 
-		updatePost("{\"title\":\"제목\",\"content\":\"본문\"}")
+		updatePost("{\"title\":\"제목\",\"content\":\"본문\",\"etfTicker\":null}")
 			.andExpect(status().isForbidden())
 			.andExpect(jsonPath("$.code").value("FORBIDDEN"));
 	}
@@ -358,7 +368,7 @@ class PostControllerTest {
 		loginAsMember();
 		given(postService.updatePost(eq(7L), eq(42L), any())).willThrow(new PostNotFoundException(7L));
 
-		updatePost("{\"title\":\"제목\",\"content\":\"본문\"}")
+		updatePost("{\"title\":\"제목\",\"content\":\"본문\",\"etfTicker\":null}")
 			.andExpect(status().isNotFound())
 			.andExpect(jsonPath("$.code").value("POST_NOT_FOUND"));
 	}
@@ -380,7 +390,7 @@ class PostControllerTest {
 	void updatePostRejectsBlankText() throws Exception {
 		loginAsMember();
 
-		updatePost("{\"title\":\" \\u3000\",\"content\":\"\\r\\n\\u00a0\"}")
+		updatePost("{\"title\":\" \\u3000\",\"content\":\"\\r\\n\\u00a0\",\"etfTicker\":null}")
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.errors[?(@.field == 'title')].code").value("REQUIRED"))
 			.andExpect(jsonPath("$.errors[?(@.field == 'content')].code").value("REQUIRED"));
@@ -394,9 +404,11 @@ class PostControllerTest {
 		given(postService.updatePost(eq(7L), eq(42L), any())).willReturn(UPDATED);
 		String family = "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67\u200D\uD83D\uDC66";
 
-		updatePost("{\"title\":\"" + "가".repeat(49) + "\uD83D\uDE00" + "\",\"content\":\"" + "가".repeat(2000) + "\"}")
+		updatePost("{\"title\":\"" + "가".repeat(49) + "\uD83D\uDE00" + "\",\"content\":\"" + "가".repeat(2000)
+			+ "\",\"etfTicker\":null}")
 			.andExpect(status().isOk());
-		updatePost("{\"title\":\"" + "가".repeat(44) + family + "\",\"content\":\"" + "가".repeat(2001) + "\"}")
+		updatePost("{\"title\":\"" + "가".repeat(44) + family + "\",\"content\":\"" + "가".repeat(2001)
+			+ "\",\"etfTicker\":null}")
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.errors[?(@.field == 'title')].code").value("TOO_LONG"))
 			.andExpect(jsonPath("$.errors[?(@.field == 'content')].code").value("TOO_LONG"));

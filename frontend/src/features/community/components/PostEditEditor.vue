@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { onScopeDispose, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { PostForm, usePostDetail, useUpdatePost, type PostEtfTag } from '@/features/community'
+import { usePostDetail } from '../api/usePostDetail'
+import { useUpdatePost } from '../api/useUpdatePost'
+import type { PostCreateRequest, PostUpdateRequest } from '../api/communityApi'
+import PostForm from './PostForm.vue'
+import type { PostEtfTag } from './PostEtfTagPicker.vue'
 import { ApiError, getErrorMessage } from '@/shared/api'
 import { useToast } from '@/shared/composables/useToast'
 import AppLayout from '@/shared/components/AppLayout.vue'
@@ -83,12 +87,14 @@ const isTagRejected = (e: unknown) =>
     (fieldError) => fieldError.field === 'etfTicker' && fieldError.code === 'ETF_NOT_SELECTABLE',
   )
 
-function submit(body: { title: string; content: string; etfTicker?: string | null }) {
+function submit(form: PostCreateRequest) {
   if (!active || !isFilled.value || update.isPending.value) return
+  // 폼은 태그가 없으면 etfTicker를 뺄 수 있다. 수정 API는 생략을 받지 않고 null을 '태그 빼기'로 받는다
+  const body: PostUpdateRequest = { ...form, etfTicker: form.etfTicker ?? null }
   submitError.value = undefined
   tagError.value = undefined
   update.mutate(
-    { postId, body: { ...body, etfTicker: body.etfTicker ?? null } },
+    { postId, body },
     {
       // 뒤로 가기로 수정 화면에 돌아오지 않게 수정 자리를 상세로 바꾼다
       onSuccess: (saved) => {
@@ -100,8 +106,10 @@ function submit(body: { title: string; content: string; etfTicker?: string | nul
         if (isPostNotFound(e)) leaveForNotFound(e)
         // 본인 글이 아니게 됐으면(다른 계정, 탈퇴) 다시 눌러도 안 되니 들어올 때처럼 글 화면으로 보낸다
         else if (isForbidden(e)) router.replace(`/community/${postId}`)
-        else if (isTagRejected(e)) tagError.value = TAG_NOT_SELECTABLE
-        else submitError.value = FAILED
+        // 응답을 기다리는 동안 태그를 바꾸거나 뺐으면 거절된 태그는 이미 없으니 일반 실패로 다시 누르게 한다
+        else if (isTagRejected(e) && body.etfTicker === (tag.value?.ticker ?? null)) {
+          tagError.value = TAG_NOT_SELECTABLE
+        } else submitError.value = FAILED
       },
     },
   )
