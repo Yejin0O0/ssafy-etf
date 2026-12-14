@@ -70,8 +70,9 @@ export function useDeleteComment() {
         if (cause instanceof ApiError && cause.code === 'POST_NOT_FOUND') {
           removeDeletedPost(input.postId)
         } else if (cause instanceof ApiError && cause.code === 'COMMENT_NOT_FOUND') {
+          // 다른 탭 등에서 이미 지워졌다. 작성 뒤 확인된 댓글에만 있어도 되살아나지 않게 두 캐시에서 빼고 목록을 다시 읽는다
+          await removeDeletedComment(input)
           void queries.invalidateQueries({ queryKey: communityKeys.comments(input.postId) })
-          invalidateCommentCounts(input.postId)
         }
         throw cause
       }
