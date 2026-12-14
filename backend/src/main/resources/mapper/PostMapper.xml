@@ -104,6 +104,15 @@
         VALUES (#{memberId}, #{title}, #{content}, #{etfTicker}, #{createdAt})
     </insert>
 
+    <!-- 글 수정은 글 행을 FOR UPDATE로 잠가 작성자·기존 태그를 확인한다. 삭제와 겹치면 먼저 끝난 쪽을 따른다 (MVP-C04) -->
+    <select id="lockPostForUpdate" resultType="com.ssafy.etf.community.PostEditTarget">
+        SELECT id, member_id, etf_ticker
+        FROM post
+        WHERE id = #{postId}
+          AND deleted_at IS NULL
+        FOR UPDATE
+    </select>
+
     <!-- 글 삭제는 글 행을 FOR UPDATE로 잠근다. 댓글 쓰기가 글 행을 FOR SHARE로 읽어야 삭제 뒤 삭제된 상태를 본다 (ERD 6절) -->
     <select id="lockPostForDelete" resultType="com.ssafy.etf.community.PostAuthorRow">
         SELECT id, member_id
@@ -112,6 +121,15 @@
           AND deleted_at IS NULL
         FOR UPDATE
     </select>
+
+    <update id="updatePost">
+        UPDATE post
+        SET title      = #{title},
+            content    = #{content},
+            etf_ticker = #{etfTicker},
+            updated_at = #{updatedAt}
+        WHERE id = #{postId}
+    </update>
 
     <update id="softDeletePost">
         UPDATE post SET deleted_at = UTC_TIMESTAMP(6) WHERE id = #{postId}

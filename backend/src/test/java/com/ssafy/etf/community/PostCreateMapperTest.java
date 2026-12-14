@@ -83,6 +83,17 @@ class PostCreateMapperTest {
 	}
 
 	@Test
+	@DisplayName("정확히 일치하는 ETF 종목코드만 고를 수 있다")
+	void rejectsTickerVariants() {
+		insertEtf("T95001", "LISTED");
+
+		assertThat(etfListMapper.lockListed("T95001")).isTrue();
+		assertThat(etfListMapper.lockListed("t95001")).isFalse();
+		assertThat(etfListMapper.lockListed("T95001\u200B")).isFalse();
+		assertThat(etfListMapper.lockListed("T95001 ")).isFalse();
+	}
+
+	@Test
 	@DisplayName("ETF 태그 종목코드를 함께 저장한다")
 	void insertsPostWithEtfTag() {
 		long memberId = insertMember("작성자");

@@ -148,14 +148,14 @@ function confirmDelete() {
       </section>
 
       <div v-if="post.isOwner" class="flex gap-2 border-t border-line-soft pt-4">
-        <!-- MVP-C04 구현 전 자리 표시 -->
-        <button
-          type="button"
+        <RouterLink
+          :to="`/community/${post.id}/edit`"
           data-testid="edit-button"
           class="text-14 text-ink-mute hover:text-ink"
         >
           수정
-        </button>
+        </RouterLink>
+        <!-- MVP-C05 구현 전 자리 표시 -->
         <button
           type="button"
           data-testid="delete-button"

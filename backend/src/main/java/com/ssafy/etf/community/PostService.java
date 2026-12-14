@@ -77,13 +77,10 @@ public class PostService {
 	@Transactional
 	public PostDetailItem createPost(long memberId, PostCreateRequest request) {
 		String etfTicker = request.etfTicker();
-		if (etfTicker != null && !etfSelection.isSelectable(etfTicker)) {
-			throw new BusinessException(CommonErrorCode.INVALID_INPUT, "고를 수 없는 ETF입니다: " + etfTicker,
-				Map.of(BusinessException.ERRORS, List.of(new FieldErrorResponse(ETF_TICKER_FIELD, ETF_NOT_SELECTABLE,
-					"상장 ETF만 태그로 고를 수 있습니다."))));
+		if (etfTicker != null) {
+			requireSelectable(etfTicker);
 		}
-		Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
-		LocalDateTime createdAt = LocalDateTime.ofInstant(now, ZoneOffset.UTC);
+		LocalDateTime createdAt = nowUtc();
 		NewPostRow row = new NewPostRow(memberId, request.title(), request.content(), etfTicker, createdAt);
 		try {
 			postMapper.insertPost(row);
@@ -92,6 +89,43 @@ public class PostService {
 			throw new BusinessException(MemberErrorCode.MEMBER_NOT_FOUND, "작성자 회원이 없습니다.", ex);
 		}
 		return getPostDetail(row.getId(), memberId);
+	}
+
+	/**
+	 * 작성자 본인이 글의 제목·본문·태그를 바꾼다 (MVP-C04). 글 행을 잠근 채 확인하고 저장한다.
+	 * 기존 태그를 그대로 두면 상장폐지됐어도 받고, 새로 붙이거나 바꾸는 태그만 상장 ETF인지 확인한다.
+	 *
+	 * @throws PostNotFoundException 없거나 삭제된 글 (남의 글이어도 404가 먼저다)
+	 * @throws BusinessException 작성자가 아니거나 작성자가 탈퇴한 글이면 {@code FORBIDDEN},
+	 *     새 태그가 고를 수 없는 ETF면 {@code INVALID_INPUT}({@code ETF_NOT_SELECTABLE})
+	 */
+	@Transactional
+	public PostDetailItem updatePost(long postId, long memberId, PostUpdateRequest request) {
+		PostEditTarget post = postMapper.lockPostForUpdate(postId)
+			.orElseThrow(() -> new PostNotFoundException(postId));
+		if (post.getMemberId() == null || post.getMemberId() != memberId) {
+			throw new BusinessException(CommonErrorCode.FORBIDDEN, "작성자만 게시글을 수정할 수 있습니다. postId=" + postId);
+		}
+		String etfTicker = request.etfTicker();
+		if (etfTicker != null && !etfTicker.equals(post.getEtfTicker())) {
+			requireSelectable(etfTicker);
+		}
+		postMapper.updatePost(postId, request.title(), request.content(), etfTicker, nowUtc());
+		return getPostDetail(postId, memberId);
+	}
+
+	private void requireSelectable(String etfTicker) {
+		if (!etfSelection.isSelectable(etfTicker)) {
+			throw new BusinessException(CommonErrorCode.INVALID_INPUT, "고를 수 없는 ETF입니다: " + etfTicker,
+				Map.of(BusinessException.ERRORS, List.of(new FieldErrorResponse(ETF_TICKER_FIELD, ETF_NOT_SELECTABLE,
+					"상장 ETF만 태그로 고를 수 있습니다."))));
+		}
+	}
+
+	/** DB에는 UTC로 마이크로초까지 저장한다 (ERD) */
+	private LocalDateTime nowUtc() {
+		Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+		return LocalDateTime.ofInstant(now, ZoneOffset.UTC);
 	}
 
 	/**
