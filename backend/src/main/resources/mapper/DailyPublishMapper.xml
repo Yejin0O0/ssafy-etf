@@ -1,0 +1,183 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.etf.datacollect.DailyPublishMapper">
+
+	<!--
+		공개본 전환 (ADR 0030, data-pipeline.md 저장 방식). 한 트랜잭션에서 순서대로 부른다.
+		- 대상은 etf_staging에 있는 종목이다. etf를 먼저 옮겨 나머지 공개 테이블의 FK가 맞게 한다.
+		- 공개 테이블에서 행을 지우지 않는다. etf_holding만 종목별로 통째로 바꾼다.
+		- 준비 테이블은 비우지 않는다. 다음 배치가 덮어쓴다.
+	-->
+
+	<select id="findPublishedBaseDate" resultType="java.time.LocalDate">
+		SELECT published_base_date FROM publish_state WHERE id = 1
+	</select>
+
+	<select id="countStaged" resultType="int">
+		SELECT COUNT(*) FROM etf_staging
+	</select>
+
+	<insert id="upsertEtf">
+		INSERT INTO etf
+			(ticker, name, isin, issuer, listed_date, index_name_krx, index_name_etfro, asset_class, region, themes,
+			is_market_representative, is_short_term_cash, currency_hedged, yield_multiple, asset_path, market_path,
+			theme_code, distribution_frequency, return_1m, return_3m, return_1y, return_2y, etfro_as_of,
+			etfro_last_success_date, holdings_as_of, listing_status, missing_since, delisted_detected_on, delisted_on,
+			created_at, updated_at)
+		SELECT * FROM (
+			SELECT ticker, name, isin, issuer, listed_date, index_name_krx, index_name_etfro, asset_class, region,
+				themes, is_market_representative, is_short_term_cash, currency_hedged, yield_multiple, asset_path,
+				market_path, theme_code, distribution_frequency, return_1m, return_3m, return_1y, return_2y,
+				etfro_as_of, etfro_last_success_date, holdings_as_of, listing_status, missing_since,
+				delisted_detected_on, delisted_on, created_at, updated_at
+			FROM etf_staging
+		) AS s
+		ON DUPLICATE KEY UPDATE
+			name = s.name,
+			isin = s.isin,
+			issuer = s.issuer,
+			listed_date = s.listed_date,
+			index_name_krx = s.index_name_krx,
+			index_name_etfro = s.index_name_etfro,
+			asset_class = s.asset_class,
+			region = s.region,
+			themes = s.themes,
+			is_market_representative = s.is_market_representative,
+			is_short_term_cash = s.is_short_term_cash,
+			currency_hedged = s.currency_hedged,
+			yield_multiple = s.yield_multiple,
+			asset_path = s.asset_path,
+			market_path = s.market_path,
+			theme_code = s.theme_code,
+			distribution_frequency = s.distribution_frequency,
+			return_1m = s.return_1m,
+			return_3m = s.return_3m,
+			return_1y = s.return_1y,
+			return_2y = s.return_2y,
+			etfro_as_of = s.etfro_as_of,
+			etfro_last_success_date = s.etfro_last_success_date,
+			holdings_as_of = s.holdings_as_of,
+			listing_status = s.listing_status,
+			missing_since = s.missing_since,
+			delisted_detected_on = s.delisted_detected_on,
+			delisted_on = s.delisted_on,
+			updated_at = s.updated_at
+	</insert>
+
+	<!--
+		값은 etf_fee 칼럼을 담은 JSON(퍼센트, V5 주석). <=>로 NULL끼리도 같다고 본다.
+		첫 공개에서는 모든 준비 종목이 before_value = NULL로 한 건씩 남는다. 실제로 바뀐 보수만 읽으려면 before_value IS NOT NULL로 거른다.
+	-->
+	<insert id="insertFeeChanges">
+		INSERT INTO etf_fee_change (ticker, base_date, before_value, after_value, created_at)
+		SELECT s.ticker,
+			#{baseDate},
+			CASE WHEN p.ticker IS NULL THEN NULL
+				ELSE JSON_OBJECT('total_fee', p.total_fee, 'ter', p.ter, 'trading_cost', p.trading_cost,
+					'components', p.components, 'as_of', p.as_of)
+			END,
+			JSON_OBJECT('total_fee', s.total_fee, 'ter', s.ter, 'trading_cost', s.trading_cost,
+				'components', s.components, 'as_of', s.as_of),
+			#{now}
+		FROM etf_fee_staging s
+		JOIN etf_staging e ON e.ticker = s.ticker
+		LEFT JOIN etf_fee p ON p.ticker = s.ticker
+		WHERE p.ticker IS NULL
+			OR NOT (p.total_fee &lt;=&gt; s.total_fee
+				AND p.ter &lt;=&gt; s.ter
+				AND p.trading_cost &lt;=&gt; s.trading_cost
+				AND p.components &lt;=&gt; s.components)
+	</insert>
+
+	<insert id="upsertFee">
+		INSERT INTO etf_fee (ticker, total_fee, ter, trading_cost, components, as_of)
+		SELECT * FROM (
+			SELECT f.ticker, f.total_fee, f.ter, f.trading_cost, f.components, f.as_of
+			FROM etf_fee_staging f
+			JOIN etf_staging e ON e.ticker = f.ticker
+		) AS s
+		ON DUPLICATE KEY UPDATE
+			total_fee = s.total_fee,
+			ter = s.ter,
+			trading_cost = s.trading_cost,
+			components = s.components,
+			as_of = s.as_of
+	</insert>
+
+	<!-- 준비 테이블은 같은 트랜잭션에서 ClosingPriceSnapshotService가 먼저 다시 만든다(#211) -->
+	<insert id="upsertCurrentPrice">
+		INSERT INTO etf_current_price
+			(ticker, price_base_date, close_price, change_rate, trade_value, net_assets, is_stale)
+		SELECT * FROM (
+			SELECT c.ticker, c.price_base_date, c.close_price, c.change_rate, c.trade_value, c.net_assets, c.is_stale
+			FROM etf_current_price_staging c
+			JOIN etf_staging e ON e.ticker = c.ticker
+		) AS s
+		ON DUPLICATE KEY UPDATE
+			price_base_date = s.price_base_date,
+			close_price = s.close_price,
+			change_rate = s.change_rate,
+			trade_value = s.trade_value,
+			net_assets = s.net_assets,
+			is_stale = s.is_stale
+	</insert>
+
+	<!-- 구성종목은 종목마다 통째로 바꾼다. 준비 테이블에 행이 없는 종목(빈 응답)은 공개 행도 남지 않는다 -->
+	<delete id="deleteStagedHoldings">
+		DELETE h FROM etf_holding h
+		JOIN etf_staging e ON e.ticker = h.ticker
+	</delete>
+
+	<insert id="insertStagedHoldings">
+		INSERT INTO etf_holding
+			(ticker, holding_rank, name, name_ko, symbol, code, market, weight, evaluation_amount, unit_per_cu,
+			is_cash_or_derivative)
+		SELECT h.ticker, h.holding_rank, h.name, h.name_ko, h.symbol, h.code, h.market, h.weight,
+			h.evaluation_amount, h.unit_per_cu, h.is_cash_or_derivative
+		FROM etf_holding_staging h
+		JOIN etf_staging e ON e.ticker = h.ticker
+	</insert>
+
+	<!-- 준비 테이블에 없는 지난 분배금은 지우지 않는다 -->
+	<insert id="upsertDistribution">
+		INSERT INTO etf_distribution (ticker, record_date, pay_date, amount_per_share, updated_at)
+		SELECT * FROM (
+			SELECT d.ticker, d.record_date, d.pay_date, d.amount_per_share, d.updated_at
+			FROM etf_distribution_staging d
+			JOIN etf_staging e ON e.ticker = d.ticker
+		) AS s
+		ON DUPLICATE KEY UPDATE
+			pay_date = s.pay_date,
+			amount_per_share = s.amount_per_share,
+			updated_at = s.updated_at
+	</insert>
+
+	<insert id="upsertRiskLevel">
+		INSERT INTO etf_risk_level
+			(ticker, risk_level, volatility, calc_base_date, method, weeks_used, calc_period_start, calc_period_end,
+			missing_reason)
+		SELECT * FROM (
+			SELECT r.ticker, r.risk_level, r.volatility, r.calc_base_date, r.method, r.weeks_used, r.calc_period_start,
+				r.calc_period_end, r.missing_reason
+			FROM etf_risk_level_staging r
+			JOIN etf_staging e ON e.ticker = r.ticker
+		) AS s
+		ON DUPLICATE KEY UPDATE
+			risk_level = s.risk_level,
+			volatility = s.volatility,
+			calc_base_date = s.calc_base_date,
+			method = s.method,
+			weeks_used = s.weeks_used,
+			calc_period_start = s.calc_period_start,
+			calc_period_end = s.calc_period_end,
+			missing_reason = s.missing_reason
+	</insert>
+
+	<insert id="upsertPublishState">
+		INSERT INTO publish_state (id, published_base_date, published_at)
+		VALUES (1, #{baseDate}, #{now}) AS s
+		ON DUPLICATE KEY UPDATE
+			published_base_date = s.published_base_date,
+			published_at = s.published_at
+	</insert>
+</mapper>
