@@ -19,6 +19,11 @@ import org.springframework.stereotype.Service;
  *   <li>유예 중인 종목이 다음 성공일에도 빠지면 {@code DELISTED}로 바꾸고 처음 빠진 거래일을 감지일로 남긴다.</li>
  *   <li>목록에 다시 나타나면 유예를 지우고, 상장폐지였으면 상장으로 되돌리고 감지일·폐지일을 지운다.</li>
  * </ul>
+ * 다음 날은 감지하지 않는다(세지도 초기화하지도 않는다, PR #227 리뷰).
+ * <ul>
+ *   <li>직전 거래일 비교 건수가 없어 90% 검사를 하지 못한 날: 목록이 충분한지 확인하지 못했다.</li>
+ *   <li>더 늦은 기준일의 {@code KRX_DAILY}가 이미 성공한 날: 지난 목록으로 최신 판정을 되돌리지 않는다. 같은 기준일 재실행은 감지한다.</li>
+ * </ul>
  * {@code KRX_DAILY} 기준일 트랜잭션 안에서만 부른다({@link KrxDailyPriceWriter#saveDaily}). 결과는 준비 테이블에만 쓰고 공개는
  * etf-data/08이 한다(ADR 0030). 기본 데이터는 지우지 않는다.
  */
@@ -35,8 +40,16 @@ public class DelistingDetector {
 
 	/**
 	 * @param presentTickers 그날 목록에 있는 종목코드. 검증에서 제외했지만 종목코드를 아는 종목(④)을 포함한다
+	 * @param countChecked 그날 목록이 90% 검사를 거쳤다
 	 */
-	public Detected detect(LocalDate baseDate, Set<String> presentTickers) {
+	public Detected detect(LocalDate baseDate, Set<String> presentTickers, boolean countChecked) {
+		if (!countChecked) {
+			return Detected.skipped(SkipReason.COUNT_UNCHECKED);
+		}
+		LocalDate latest = mapper.findLatestDailySuccessDate();
+		if (latest != null && latest.isAfter(baseDate)) {
+			return Detected.skipped(SkipReason.LATER_BASE_DATE_SUCCEEDED);
+		}
 		List<String> graceStarted = new ArrayList<>();
 		List<String> graceCleared = new ArrayList<>();
 		List<String> delisted = new ArrayList<>();
@@ -67,10 +80,27 @@ public class DelistingDetector {
 		if (!relisted.isEmpty()) {
 			mapper.relist(relisted, now);
 		}
-		return new Detected(graceStarted.size(), graceCleared.size(), delisted.size(), relisted.size());
+		return new Detected(graceStarted.size(), graceCleared.size(), delisted.size(), relisted.size(), null);
 	}
 
-	/** 바꾼 종목 수. 로그에는 종목코드 없이 이 수만 남긴다 */
-	public record Detected(int graceStartedCount, int graceClearedCount, int delistedCount, int relistedCount) {
+	/**
+	 * 바꾼 종목 수. 로그에는 종목코드 없이 이 수만 남긴다.
+	 *
+	 * @param skipReason 감지하지 않았으면 그 이유, 감지했으면 {@code null}
+	 */
+	public record Detected(int graceStartedCount, int graceClearedCount, int delistedCount, int relistedCount,
+		SkipReason skipReason) {
+
+		static Detected skipped(SkipReason reason) {
+			return new Detected(0, 0, 0, 0, reason);
+		}
+	}
+
+	/** 감지하지 않은 이유 */
+	public enum SkipReason {
+		/** 직전 거래일 비교 건수가 없어 90% 검사를 하지 못했다 */
+		COUNT_UNCHECKED,
+		/** 더 늦은 기준일의 KRX_DAILY가 이미 성공했다 */
+		LATER_BASE_DATE_SUCCEEDED
 	}
 }

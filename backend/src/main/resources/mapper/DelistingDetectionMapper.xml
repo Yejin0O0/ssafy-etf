@@ -15,6 +15,10 @@
 		SELECT ticker, listing_status, missing_since FROM etf_staging
 	</select>
 
+	<select id="findLatestDailySuccessDate" resultType="java.time.LocalDate">
+		SELECT MAX(base_date) FROM batch_run_log WHERE job_name = 'KRX_DAILY' AND status = 'SUCCESS'
+	</select>
+
 	<update id="startGrace">
 		UPDATE etf_staging
 		SET missing_since = #{baseDate}, updated_at = #{now}

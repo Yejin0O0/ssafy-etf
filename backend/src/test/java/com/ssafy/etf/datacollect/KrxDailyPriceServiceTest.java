@@ -91,7 +91,7 @@ class KrxDailyPriceServiceTest {
 		assertThat(priceCount(BASE_DATE, "991000")).isZero();
 		assertThat(history(BatchJob.KRX_DAILY, BASE_DATE)).containsEntry("status", "SUCCESS")
 			.containsEntry("total_count", 200).containsEntry("success_count", 199).containsEntry("fail_count", 1)
-			.containsEntry("error_message", KrxDailyPriceService.COUNT_CHECK_SKIPPED);
+			.containsEntry("error_message", KrxDailyPriceService.DETECTION_SKIPPED_UNCHECKED);
 		assertThat(failedItems(BatchJob.KRX_DAILY, BASE_DATE)).containsExactly("991000:VALIDATION");
 	}
 

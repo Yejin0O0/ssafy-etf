@@ -26,6 +26,9 @@ public class KrxDailyPriceService {
 
 	static final String COUNT_CHECK_SKIPPED = "90% 검사 불가: 직전 거래일 비교 건수 없음";
 
+	/** {@code KRX_DAILY}는 목록이 충분한지 확인하지 못한 날 상장폐지를 감지하지 않는다(PR #227 리뷰) */
+	static final String DETECTION_SKIPPED_UNCHECKED = COUNT_CHECK_SKIPPED + ", 상장폐지 감지 건너뜀";
+
 	private final KrxDailyPriceClient client;
 	private final KrxDailyPriceWriter writer;
 	private final KrxDailyPriceMapper mapper;
@@ -91,14 +94,16 @@ public class KrxDailyPriceService {
 
 	private Outcome save(BatchRunContext context, BatchAttempt attempt, LocalDate baseDate, BatchJob job,
 		KrxDayValidation.Accepted accepted) {
+		String note = !accepted.countCheckSkipped() ? null
+			: job == BatchJob.KRX_DAILY ? DETECTION_SKIPPED_UNCHECKED : COUNT_CHECK_SKIPPED;
 		BatchResult success = new BatchResult(BatchStatus.SUCCESS, accepted.totalCount(), accepted.rows().size(),
-			accepted.excludedRowCount(), null, accepted.countCheckSkipped() ? COUNT_CHECK_SKIPPED : null);
+			accepted.excludedRowCount(), null, note);
 		KrxDailyPriceWriter.Saved saved;
 		DelistingDetector.Detected detected = null;
 		try {
 			if (job == BatchJob.KRX_DAILY) {
 				KrxDailyPriceWriter.Daily daily = writer.saveDaily(context, attempt, baseDate, accepted.rows(),
-					accepted.excludedTickers(), success);
+					accepted.excludedTickers(), !accepted.countCheckSkipped(), success);
 				saved = daily.saved();
 				detected = daily.detected();
 			} else {
@@ -129,9 +134,13 @@ public class KrxDailyPriceService {
 		if (detected == null) {
 			return Outcome.pending(success);
 		}
-		log.info("상장폐지 감지: baseDate={}, graceStarted={}, graceCleared={}, delisted={}, relisted={}", baseDate,
-			detected.graceStartedCount(), detected.graceClearedCount(), detected.delistedCount(),
-			detected.relistedCount());
+		if (detected.skipReason() != null) {
+			log.warn("상장폐지 감지 건너뜀(세지도 초기화하지도 않는다): baseDate={}, reason={}", baseDate, detected.skipReason());
+		} else {
+			log.info("상장폐지 감지: baseDate={}, graceStarted={}, graceCleared={}, delisted={}, relisted={}", baseDate,
+				detected.graceStartedCount(), detected.graceClearedCount(), detected.delistedCount(),
+				detected.relistedCount());
+		}
 		return new Outcome(success, true);
 	}
 }

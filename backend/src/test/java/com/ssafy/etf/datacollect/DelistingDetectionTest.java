@@ -41,11 +41,11 @@ import com.ssafy.etf.support.MutableClock;
 	DelistingDetectionTest.Config.class})
 class DelistingDetectionTest {
 
-	/** 2098-03-02(월)부터 이어지는 거래일 */
-	private static final LocalDate DAY1 = LocalDate.of(2098, 3, 2);
-	private static final LocalDate DAY2 = LocalDate.of(2098, 3, 3);
-	private static final LocalDate DAY3 = LocalDate.of(2098, 3, 4);
-	private static final LocalDate DAY4 = LocalDate.of(2098, 3, 5);
+	/** 2098-03-03(월)부터 이어지는 거래일 */
+	private static final LocalDate DAY1 = LocalDate.of(2098, 3, 3);
+	private static final LocalDate DAY2 = LocalDate.of(2098, 3, 4);
+	private static final LocalDate DAY3 = LocalDate.of(2098, 3, 5);
+	private static final LocalDate DAY4 = LocalDate.of(2098, 3, 6);
 
 	/** 하루 행 수. 제외 행 1개가 1%를 넘지 않게 100개 이상 둔다 */
 	private static final int COUNT = 120;
@@ -70,7 +70,7 @@ class DelistingDetectionTest {
 
 		@Bean
 		MutableClock clock() {
-			return new MutableClock(Instant.parse("2098-03-05T23:30:00Z"));
+			return new MutableClock(Instant.parse("2098-03-06T23:30:00Z"));
 		}
 
 		@Bean
@@ -132,9 +132,45 @@ class DelistingDetectionTest {
 
 		assertThat(state(TARGET)).containsEntry("listing_status", "LISTED")
 			.containsEntry("missing_since", date(DAY2));
+		// 일상 수집은 KRX_DAILY 전에 빠진 날을 누락분 채우기로 채운다(data-pipeline.md 일상 수집 1단계)
+		backfill(DAY3, all());
 		daily(DAY4, without(TARGET));
 		assertThat(state(TARGET)).containsEntry("listing_status", "DELISTED")
 			.containsEntry("delisted_detected_on", date(DAY2));
+	}
+
+	@Test
+	@DisplayName("직전 거래일 비교 건수가 없어 90% 검사를 하지 못한 날은 감지하지 않아 세지도 초기화하지도 않는다")
+	void uncheckedCountDayDoesNotCountOrReset() {
+		daily(DAY1, all());
+		daily(DAY2, without(OTHER));
+		when(client.fetch(DAY3)).thenReturn(List.of());
+		collect(DAY3, BatchJob.KRX_DAILY);
+
+		daily(DAY4, without(TARGET, OTHER));
+
+		assertThat(state(TARGET)).containsEntry("listing_status", "LISTED").containsEntry("missing_since", null);
+		assertThat(state(OTHER)).containsEntry("listing_status", "LISTED")
+			.containsEntry("missing_since", date(DAY2));
+		assertThat(jdbc.queryForObject(
+			"SELECT error_message FROM batch_run_log WHERE job_name = 'KRX_DAILY' AND base_date = ?", String.class,
+			DAY4)).isEqualTo(KrxDailyPriceService.DETECTION_SKIPPED_UNCHECKED);
+	}
+
+	@Test
+	@DisplayName("더 늦은 기준일의 KRX_DAILY가 이미 성공했으면 지난 기준일을 다시 실행해도 상장 상태·유예·감지일이 바뀌지 않는다")
+	void rerunOfEarlierBaseDateKeepsLatestState() {
+		daily(DAY1, all());
+		daily(DAY2, without(TARGET));
+		daily(DAY3, without(TARGET));
+		daily(DAY4, without(TARGET, OTHER));
+
+		daily(DAY2, all());
+
+		assertThat(state(TARGET)).containsEntry("listing_status", "DELISTED")
+			.containsEntry("delisted_detected_on", date(DAY2));
+		assertThat(state(OTHER)).containsEntry("missing_since", date(DAY4));
+		assertThat(priceCount(DAY2)).isEqualTo(COUNT);
 	}
 
 	@Test
@@ -150,7 +186,7 @@ class DelistingDetectionTest {
 		assertThat(state(TARGET)).containsEntry("missing_since", date(DAY2));
 		backfill(DAY1, without(OTHER));
 		assertThat(state(OTHER)).containsEntry("missing_since", null);
-		verify(detector, never()).detect(eq(DAY3), anySet());
+		verify(detector, never()).detect(eq(DAY3), anySet(), anyBoolean());
 	}
 
 	@Test
@@ -229,12 +265,13 @@ class DelistingDetectionTest {
 	@Transactional(propagation = Propagation.NOT_SUPPORTED)
 	@DisplayName("감지가 실패하면 시세·감지 결과·SUCCESS가 모두 롤백되고, 다시 실행하면 처음 실행한 것과 결과가 같다")
 	void detectionFailureRollsBackAndRerunGivesSameResult() {
+		List<Map<String, Object>> others = otherStagingStates();
 		try {
 			daily(DAY1, all());
 			daily(DAY2, without(TARGET));
 			List<Map<String, String>> day3 = without(TARGET, OTHER);
 			given(DAY3, day3);
-			doThrow(new IllegalStateException("가짜 감지 오류")).when(detector).detect(eq(DAY3), anySet());
+			doThrow(new IllegalStateException("가짜 감지 오류")).when(detector).detect(eq(DAY3), anySet(), anyBoolean());
 
 			assertThat(collect(DAY3, BatchJob.KRX_DAILY)).isEqualTo(BatchStatus.FAILED);
 
@@ -244,7 +281,7 @@ class DelistingDetectionTest {
 				.containsEntry("missing_since", date(DAY2));
 			assertThat(state(OTHER)).containsEntry("missing_since", null);
 
-			doCallRealMethod().when(detector).detect(any(), anySet());
+			doCallRealMethod().when(detector).detect(any(), anySet(), anyBoolean());
 			assertThat(collect(DAY3, BatchJob.KRX_DAILY)).isEqualTo(BatchStatus.SUCCESS);
 
 			assertThat(priceCount(DAY3)).isEqualTo(COUNT - 2);
@@ -253,7 +290,7 @@ class DelistingDetectionTest {
 			assertThat(state(OTHER)).containsEntry("listing_status", "LISTED")
 				.containsEntry("missing_since", date(DAY3));
 		} finally {
-			cleanUp();
+			cleanUp(others);
 		}
 	}
 
@@ -261,6 +298,7 @@ class DelistingDetectionTest {
 	@Transactional(propagation = Propagation.NOT_SUPPORTED)
 	@DisplayName("기준일 트랜잭션 커밋이 실패하면 시세·감지 결과가 남지 않고 그 시도는 RUNNING이 아니라 FAILED로 남는다")
 	void commitFailureRecordsFailed() {
+		List<Map<String, Object>> others = otherStagingStates();
 		try {
 			daily(DAY1, all());
 			given(DAY2, without(TARGET));
@@ -272,7 +310,7 @@ class DelistingDetectionTest {
 					}
 				});
 				return invocation.callRealMethod();
-			}).when(detector).detect(eq(DAY2), anySet());
+			}).when(detector).detect(eq(DAY2), anySet(), anyBoolean());
 
 			assertThat(collect(DAY2, BatchJob.KRX_DAILY)).isEqualTo(BatchStatus.FAILED);
 
@@ -280,7 +318,7 @@ class DelistingDetectionTest {
 			assertThat(priceCount(DAY2)).isZero();
 			assertThat(state(TARGET)).containsEntry("missing_since", null);
 		} finally {
-			cleanUp();
+			cleanUp(others);
 		}
 	}
 
@@ -354,11 +392,24 @@ class DelistingDetectionTest {
 			String.class, baseDate);
 	}
 
-	/** 커밋하는 테스트가 남긴 행을 지운다. 로컬 DB를 쓸 때 다른 종목에 남긴 유예도 되돌린다 */
-	private void cleanUp() {
+	/** 가짜 종목 밖의 준비 테이블 행의 상장 상태. 로컬 DB({@code TEST_DB=local})에는 실제 종목이 있을 수 있다 */
+	private List<Map<String, Object>> otherStagingStates() {
+		return jdbc.queryForList("""
+			SELECT ticker, listing_status, missing_since, delisted_detected_on, delisted_on, updated_at
+			FROM etf_staging WHERE ticker NOT BETWEEN '994000' AND '994999'
+			""");
+	}
+
+	/** 커밋하는 테스트가 남긴 행을 지우고, 가짜 종목 밖의 행은 테스트 전 상장 상태로 되돌린다 */
+	private void cleanUp(List<Map<String, Object>> others) {
 		jdbc.update("DELETE FROM etf_price_daily WHERE base_date BETWEEN ? AND ?", DAY1, DAY4);
 		jdbc.update("DELETE FROM etf_staging WHERE ticker BETWEEN '994000' AND '994999'");
-		jdbc.update("UPDATE etf_staging SET missing_since = NULL WHERE missing_since BETWEEN ? AND ?", DAY1, DAY4);
+		others.forEach(row -> jdbc.update("""
+			UPDATE etf_staging
+			SET listing_status = ?, missing_since = ?, delisted_detected_on = ?, delisted_on = ?, updated_at = ?
+			WHERE ticker = ?
+			""", row.get("listing_status"), row.get("missing_since"), row.get("delisted_detected_on"),
+			row.get("delisted_on"), row.get("updated_at"), row.get("ticker")));
 		jdbc.update("DELETE FROM batch_failed_item WHERE base_date BETWEEN ? AND ?", DAY1, DAY4);
 		jdbc.update("DELETE FROM batch_run_log WHERE base_date BETWEEN ? AND ?", DAY1, DAY4);
 	}

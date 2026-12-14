@@ -55,11 +55,11 @@ public class KrxDailyPriceWriter {
 	 */
 	@Transactional
 	public Daily saveDaily(BatchRunContext context, BatchAttempt attempt, LocalDate baseDate, List<KrxPriceRow> rows,
-		Map<String, String> excludedTickers, BatchResult result) {
+		Map<String, String> excludedTickers, boolean countChecked, BatchResult result) {
 		Saved saved = write(BatchJob.KRX_DAILY, baseDate, rows, excludedTickers);
 		Set<String> present = new HashSet<>(excludedTickers.keySet());
 		rows.forEach(row -> present.add(row.ticker()));
-		DelistingDetector.Detected detected = delistingDetector.detect(baseDate, present);
+		DelistingDetector.Detected detected = delistingDetector.detect(baseDate, present, countChecked);
 		context.finishInTransaction(attempt, result);
 		return new Daily(saved, detected);
 	}
