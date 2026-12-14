@@ -5,8 +5,9 @@ import static org.assertj.core.api.Assertions.*;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.Path;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,25 +20,32 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.io.FileSystemResource;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.init.DatabasePopulatorUtils;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
+import com.ssafy.etf.datacollect.TradingCalendar;
 import com.ssafy.etf.support.DbTest;
 
 /**
  * 더미 ETF 데이터(dummy-data/R__etf.sql)가 목록·상세 화면의 경우를 모두 담고 다시 적용해도 겹치지 않는다 (Issue #35).
  * <p>
- * 스크립트를 테스트 트랜잭션 안에서 직접 실행하고 롤백한다. Docker가 없으면 {@code TEST_DB=local}로 로컬 MySQL에서 돈다.
+ * 스크립트를 테스트 트랜잭션 안에서 직접 실행하고 롤백한다. 날짜 placeholder는 처음 데이터를 만든 2026-12-07에서 먼 때({@link #NOW})와 가짜
+ * 휴장일로 계산해 Flyway처럼 바꿔 넣는다(Issue #241). Docker가 없으면 {@code TEST_DB=local}로 로컬 MySQL에서 돈다.
  * dummy 프로필이 이 스크립트를 실제로 적용하는지는 {@link DummyProfileMigrationTest}가 본다(Docker 전용).
  */
 @DbTest
 class DummyEtfDataTest {
 
-	private static final Path SCRIPT = Path.of("dummy-data", "R__etf.sql");
-
 	private static final String DUMMY = "ticker LIKE 'D%'";
+
+	/** 더미 데이터를 적용하는 때. 수요일 13:00 뒤라 기대 기준일은 화요일(2027-03-09)이다 */
+	private static final Instant NOW = LocalDateTime.parse("2027-03-10T14:00").atZone(TradingCalendar.KOREA)
+		.toInstant();
+
+	/** 가짜 휴장일(월요일). 거래일 수와 달력 날 수가 달라지게 한다 */
+	private static final TradingCalendar CALENDAR = new TradingCalendar(List.of(LocalDate.parse("2027-03-08")));
+
+	/** 카드 안전 필터의 만료 거래일 수 (ADR 0028) */
+	private static final int CARD_STALE_TRADING_DAYS = 5;
 
 	private static final List<String> PUBLISHED_TABLES = List.of("etf", "etf_price_daily", "etf_current_price",
 		"etf_fee", "etf_holding", "etf_holding_top10_snapshot", "etf_distribution", "etf_risk_level");
@@ -59,7 +67,7 @@ class DummyEtfDataTest {
 	@BeforeEach
 	void applyDummyData() {
 		jdbc = new JdbcTemplate(dataSource);
-		runScript();
+		DummyEtfScript.apply(dataSource, CALENDAR, NOW);
 	}
 
 	@Test
@@ -73,6 +81,64 @@ class DummyEtfDataTest {
 		assertThat(count("etf_price_daily", DUMMY + " AND base_date > '" + published + "'")).isZero();
 		assertThat(count("etf_holding_top10_snapshot", DUMMY + " AND base_date > '" + published + "'")).isZero();
 		assertThat(count("etf_current_price", DUMMY + " AND price_base_date > '" + published + "'")).isZero();
+	}
+
+	@Test
+	@DisplayName("공개 기준일이 서버를 켠 때의 기대 기준일이고, 종가 미갱신이 아닌 상장 ETF는 카드 데이터 기준일이 5거래일 만료에 걸리지 않는다 (Issue #241)")
+	void keepsCardDataFreshAtExpectedBaseDate() {
+		LocalDate expected = CALENDAR.expectedBaseDate(NOW);
+		assertThat(publishedBaseDate()).isEqualTo(expected);
+
+		List<Map<String, Object>> rows = jdbc.queryForList("""
+			SELECT e.ticker, LEAST(c.price_base_date, e.etfro_last_success_date) AS card_data_base_date
+			FROM etf e JOIN etf_current_price c ON c.ticker = e.ticker
+			WHERE e.ticker LIKE 'D%' AND e.listing_status = 'LISTED' AND NOT c.is_stale
+			""");
+		List<Object> expired = rows.stream()
+			.filter(row -> CALENDAR.isAtLeastTradingDaysOlder(toDate(row.get("card_data_base_date")), expected,
+				CARD_STALE_TRADING_DAYS))
+			.map(row -> row.get("ticker"))
+			.toList();
+
+		assertThat(rows).hasSizeGreaterThanOrEqualTo(29);
+		assertThat(expired).isEmpty();
+	}
+
+	@Test
+	@DisplayName("종가 미갱신·상장폐지 더미는 공개 기준일에서 정한 거래일 수만큼 떨어져 있다 (Issue #241)")
+	void keepsTradingDayGapsOfStaleAndDelistedEtfs() {
+		assertThat(lastPriceDate("D00031")).as("종가 미갱신").isEqualTo(tradingDaysBefore(2));
+		assertThat(count("etf_current_price", "ticker = 'D00031' AND is_stale")).isOne();
+
+		assertThat(lastPriceDate("D00032")).as("상장폐지, 폐지일 있음").isEqualTo(tradingDaysBefore(4));
+		assertThat(etfDate("D00032", "missing_since")).isEqualTo(tradingDaysBefore(3));
+		assertThat(etfDate("D00032", "delisted_detected_on")).isEqualTo(tradingDaysBefore(3));
+		assertThat(etfDate("D00032", "delisted_on")).isEqualTo(tradingDaysBefore(3));
+		assertThat(etfDate("D00032", "etfro_last_success_date")).isEqualTo(tradingDaysBefore(4));
+
+		assertThat(lastPriceDate("D00033")).as("상장폐지, 폐지일 미확인").isEqualTo(tradingDaysBefore(5));
+		assertThat(etfDate("D00033", "delisted_detected_on")).isEqualTo(tradingDaysBefore(4));
+		assertThat(etfDate("D00033", "delisted_on")).isNull();
+
+		assertThat(etfDate("D00001", "etfro_as_of")).as("ETFro 기준일").isEqualTo(tradingDaysBefore(1));
+		assertThat(etfDate("D00001", "etfro_last_success_date")).isEqualTo(tradingDaysBefore(0));
+	}
+
+	private static LocalDate tradingDaysBefore(int days) {
+		return TradingDayPlaceholders.at(CALENDAR, NOW).tradingDays().get(days);
+	}
+
+	private LocalDate lastPriceDate(String ticker) {
+		return jdbc.queryForObject("SELECT MAX(base_date) FROM etf_price_daily WHERE ticker = ?", LocalDate.class,
+			ticker);
+	}
+
+	private LocalDate etfDate(String ticker, String column) {
+		return jdbc.queryForObject("SELECT " + column + " FROM etf WHERE ticker = ?", LocalDate.class, ticker);
+	}
+
+	private static LocalDate toDate(Object value) {
+		return value instanceof java.sql.Date sqlDate ? sqlDate.toLocalDate() : (LocalDate)value;
 	}
 
 	@Test
@@ -133,6 +199,14 @@ class DummyEtfDataTest {
 		assertThat(distinctValues("distribution_frequency"))
 			.contains("MONTHLY", "QUARTERLY", "SEMI_ANNUAL", "ANNUAL", "NONE", "UNDETERMINED");
 		assertThat(count("etf", DUMMY + " AND distribution_frequency IS NULL")).as("정보 미확인").isPositive();
+	}
+
+	@Test
+	@DisplayName("D00028은 기준일이 이동해도 상장 다음 달 말에 분배금 한 건이 있다")
+	void keepsOneDistributionForRecentlyListedEtf() {
+		assertThat(jdbc.queryForList(
+			"SELECT record_date FROM etf_distribution WHERE ticker = 'D00028'", LocalDate.class))
+			.containsExactly(LocalDate.parse("2027-01-31"));
 	}
 
 	@Test
@@ -322,7 +396,7 @@ class DummyEtfDataTest {
 			.isPositive();
 		int before = count("etf_rating_demo", "etf_ticker LIKE 'D%'");
 
-		runScript();
+		DummyEtfScript.apply(dataSource, CALENDAR, NOW);
 
 		assertThat(count("etf_rating_demo", "etf_ticker LIKE 'D%'")).isEqualTo(before);
 	}
@@ -332,7 +406,7 @@ class DummyEtfDataTest {
 	void reapplyingKeepsSameRows() {
 		Map<String, Integer> before = countDummyRows();
 
-		runScript();
+		DummyEtfScript.apply(dataSource, CALENDAR, NOW);
 
 		assertThat(countDummyRows()).isEqualTo(before);
 		assertThat(count("publish_state", "1 = 1")).isOne();
@@ -345,7 +419,7 @@ class DummyEtfDataTest {
 		assertThat(count("etf", DUMMY + " AND (name NOT LIKE '%더미%' OR index_name_krx NOT LIKE '%더미%')")).isZero();
 		assertThat(count("etf_holding", DUMMY + " AND NOT is_cash_or_derivative AND name NOT LIKE '%더미%'")).isZero();
 
-		String sql = Files.readAllLines(SCRIPT, StandardCharsets.UTF_8).stream()
+		String sql = Files.readAllLines(DummyEtfScript.PATH, StandardCharsets.UTF_8).stream()
 			.filter(line -> !line.strip().startsWith("--"))
 			.collect(Collectors.joining("\n"));
 		assertThat(REAL_NAMES.matcher(sql).results().map(match -> match.group()).toList()).isEmpty();
@@ -366,12 +440,6 @@ class DummyEtfDataTest {
 			case "UNDETERMINED" -> true;
 			default -> false;
 		};
-	}
-
-	private void runScript() {
-		ResourceDatabasePopulator populator = new ResourceDatabasePopulator(new FileSystemResource(SCRIPT));
-		populator.setSqlScriptEncoding(StandardCharsets.UTF_8.name());
-		DatabasePopulatorUtils.execute(populator, dataSource);
 	}
 
 	private LocalDate publishedBaseDate() {

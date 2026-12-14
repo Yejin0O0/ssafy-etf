@@ -85,6 +85,19 @@ class BatchRunLogMapperTest {
 	}
 
 	@Test
+	@DisplayName("종목코드를 알 수 없어 제외한 행 수를 따로 남기고, 다시 시작하면 지운다")
+	void storesUnidentifiedCountAndClearsOnRestart() {
+		BatchAttempt first = start(BatchJob.KRX_BACKFILL, FIRST);
+		mapper.finish(first, new BatchResult(BatchStatus.SUCCESS, 100, 97, 3, null, null, 2), FIRST.plusMinutes(1));
+
+		assertThat(mapper.find(BatchJob.KRX_BACKFILL, BASE_DATE).unidentifiedCount()).isEqualTo(2);
+
+		start(BatchJob.KRX_BACKFILL, SECOND);
+
+		assertThat(mapper.find(BatchJob.KRX_BACKFILL, BASE_DATE).unidentifiedCount()).isNull();
+	}
+
+	@Test
 	@DisplayName("다시 시작하면 이전 실행의 건수·사유·종료 시각을 지운다")
 	void restartClearsPreviousResult() {
 		BatchAttempt first = start(BatchJob.RISK_CALC, FIRST);

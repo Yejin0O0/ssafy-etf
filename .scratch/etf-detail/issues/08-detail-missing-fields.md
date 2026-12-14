@@ -29,4 +29,5 @@ _blocked_by: [03, 04, 05, "#216", "etf-data/07"]
 
 ## Comments
 
+- 2026-12-14 (#230): 위험 수준 계산 기간은 `etf_risk_level`·`_staging`의 `calc_period_start`·`calc_period_end`(V15)로 정했다. σ로 계산한 경우(156개 포함)에 채우고, 자산 분류 대체 기준과 미확인은 비어 있다. 이 초안은 응답과 화면만 붙인다.
 - 2026-12-14 grill: 칼럼 이름과 위치는 명남이 정한다. 칼럼이 확정되면 `_status`를 `ready-for-agent`로 바꾼다.

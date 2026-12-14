@@ -45,8 +45,8 @@ class DummyEmbeddingDataTest {
 	@BeforeEach
 	void applyDummyData() {
 		jdbc = new JdbcTemplate(dataSource);
-		DummyEmbeddingInputs.runScript(dataSource, DummyEmbeddingInputs.ETF_SCRIPT);
-		DummyEmbeddingInputs.runScript(dataSource, DummyEmbeddingInputs.EMBEDDING_SCRIPT);
+		DummyEmbeddingInputs.applyEtfs(dataSource);
+		DummyEmbeddingInputs.applyEmbeddings(dataSource);
 		index = new EtfEmbeddingIndex(embeddingMapper, MODEL, DIMENSIONS);
 		index.reload();
 		interestEtfMapper = mock(InterestEtfMapper.class);
@@ -69,8 +69,8 @@ class DummyEmbeddingDataTest {
 		String count = "SELECT COUNT(*) FROM etf_embedding WHERE ticker LIKE 'D%'";
 		Integer before = jdbc.queryForObject(count, Integer.class);
 
-		DummyEmbeddingInputs.runScript(dataSource, DummyEmbeddingInputs.ETF_SCRIPT);
-		DummyEmbeddingInputs.runScript(dataSource, DummyEmbeddingInputs.EMBEDDING_SCRIPT);
+		DummyEmbeddingInputs.applyEtfs(dataSource);
+		DummyEmbeddingInputs.applyEmbeddings(dataSource);
 
 		assertThat(jdbc.queryForObject(count, Integer.class)).isEqualTo(before);
 	}
