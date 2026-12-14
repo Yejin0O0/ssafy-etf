@@ -18,7 +18,9 @@ export function useCreateComment() {
     networkMode: 'always',
     // 다시 읽기는 뒤에서 한다. 등록 완료(입력 비우기·잠금 풀기)는 다시 읽기를 기다리지 않는다
     onSuccess: (_, { postId }) => {
-      void queryClient.invalidateQueries({ queryKey: communityKeys.comments(postId) })
+      const comments = { queryKey: communityKeys.comments(postId), exact: true }
+      // 캐시 없는 최초 조회도 취소해야 저장 이전의 요청을 재사용하지 않는다
+      void queryClient.cancelQueries(comments).then(() => queryClient.invalidateQueries(comments))
       void queryClient.invalidateQueries({ queryKey: communityKeys.detail(postId), exact: true })
       void queryClient.invalidateQueries({ queryKey: communityKeys.lists() })
     },
