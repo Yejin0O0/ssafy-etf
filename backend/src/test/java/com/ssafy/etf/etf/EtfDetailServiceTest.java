@@ -258,6 +258,69 @@ class EtfDetailServiceTest {
 		assertThat(service.get("000002").missingReasons()).isEmpty();
 	}
 
+	@Test
+	@DisplayName("위험 영역에 위험 수준·산출 방식·사용한 주간 수·계산 기준일·추종 배수를 그대로 담는다")
+	void carriesRiskArea() {
+		given(mapper.findByTicker(TICKER)).willReturn(row().risk(4, "STANDARD", 156, "2026-12-10", null)
+			.yieldMultiple("2.00").build());
+
+		EtfDetailRisk risk = service.get(TICKER).risk();
+
+		assertThat(risk.riskLevel()).isEqualTo(4);
+		assertThat(risk.method()).isEqualTo("STANDARD");
+		assertThat(risk.weeksUsed()).isEqualTo(156);
+		assertThat(risk.calcBaseDate()).isEqualTo(EXPECTED);
+		assertThat(risk.yieldMultiple()).isEqualByComparingTo("2");
+	}
+
+	@Test
+	@DisplayName("위험 수준의 결측 사유가 CHECKING이면 missingReasons.riskLevel에 담고, 사유가 없거나 다른 값이면 키를 담지 않는다")
+	void checkingRiskLevelIsInMissingReasons() {
+		given(mapper.findByTicker("000001"))
+			.willReturn(row().ticker("000001").risk(null, null, null, "2026-12-10", "CHECKING").build());
+		given(mapper.findByTicker("000002"))
+			.willReturn(row().ticker("000002").risk(null, null, null, "2026-12-10", null).build());
+		given(mapper.findByTicker("000003"))
+			.willReturn(row().ticker("000003").risk(null, null, null, "2026-12-10", "UNKNOWN_CLASSIFICATION")
+				.build());
+
+		assertThat(service.get("000001").missingReasons())
+			.containsOnly(entry(EtfMissingKeys.RISK_LEVEL, MissingReason.CHECKING));
+		assertThat(service.get("000001").risk().riskLevel()).isNull();
+		assertThat(service.get("000002").missingReasons()).doesNotContainKey(EtfMissingKeys.RISK_LEVEL);
+		assertThat(service.get("000003").missingReasons()).doesNotContainKey(EtfMissingKeys.RISK_LEVEL);
+	}
+
+	@Test
+	@DisplayName("위험 수준 행이 없으면 위험 영역 값이 모두 비고 결측 사유도 없다")
+	void noRiskRowHasEmptyRiskArea() {
+		given(mapper.findByTicker(TICKER)).willReturn(row().build());
+
+		EtfDetailResponse detail = service.get(TICKER);
+
+		assertThat(detail.risk().riskLevel()).isNull();
+		assertThat(detail.risk().method()).isNull();
+		assertThat(detail.risk().weeksUsed()).isNull();
+		assertThat(detail.risk().calcBaseDate()).isNull();
+		assertThat(detail.missingReasons()).doesNotContainKey(EtfMissingKeys.RISK_LEVEL);
+	}
+
+	@Test
+	@DisplayName("상장폐지 ETF는 위험 영역 값을 모두 비우고 위험 수준 결측 사유 키도 담지 않는다")
+	void delistedEtfHasNoRiskArea() {
+		given(mapper.findByTicker(TICKER)).willReturn(row().listingStatus("DELISTED")
+			.risk(3, "STANDARD", 156, "2026-12-10", "CHECKING").yieldMultiple("2.00").build());
+
+		EtfDetailResponse detail = service.get(TICKER);
+
+		assertThat(detail.risk().riskLevel()).isNull();
+		assertThat(detail.risk().method()).isNull();
+		assertThat(detail.risk().weeksUsed()).isNull();
+		assertThat(detail.risk().calcBaseDate()).isNull();
+		assertThat(detail.risk().yieldMultiple()).isNull();
+		assertThat(detail.missingReasons()).doesNotContainKey(EtfMissingKeys.RISK_LEVEL);
+	}
+
 	private static RowBuilder row() {
 		return new RowBuilder();
 	}
@@ -279,6 +342,26 @@ class EtfDetailServiceTest {
 		private LocalDate etfroAsOf = LocalDate.parse("2026-12-09");
 		private BigDecimal return1m = new BigDecimal("1");
 		private BigDecimal return1y = new BigDecimal("12");
+		private Integer riskLevel;
+		private String riskMethod;
+		private Integer riskWeeksUsed;
+		private LocalDate riskCalcBaseDate;
+		private String riskMissingReason;
+		private BigDecimal yieldMultiple;
+
+		RowBuilder risk(Integer level, String method, Integer weeksUsed, String calcBaseDate, String missingReason) {
+			riskLevel = level;
+			riskMethod = method;
+			riskWeeksUsed = weeksUsed;
+			riskCalcBaseDate = LocalDate.parse(calcBaseDate);
+			riskMissingReason = missingReason;
+			return this;
+		}
+
+		RowBuilder yieldMultiple(String value) {
+			yieldMultiple = new BigDecimal(value);
+			return this;
+		}
 
 		RowBuilder region(String value, Boolean hedged) {
 			region = value;
@@ -351,7 +434,8 @@ class EtfDetailServiceTest {
 			return new EtfDetailRow(ticker, "테스트ETF", "테스트운용", indexNameKrx, indexNameEtfro, "STOCK", region,
 				themes, currencyHedged, listedDate, listingStatus, delistedOn, priceBaseDate == null ? null : 10000L,
 				new BigDecimal("1.23"), 500_000_000L, priceBaseDate, stale, return1m, new BigDecimal("3"), return1y,
-				null, etfroAsOf, etfroLastSuccessDate);
+				null, etfroAsOf, etfroLastSuccessDate, riskLevel, riskMethod, riskWeeksUsed, riskCalcBaseDate,
+				riskMissingReason, yieldMultiple);
 		}
 	}
 }
