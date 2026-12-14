@@ -193,6 +193,19 @@ describe('CommentList', () => {
     expect(wrapper.find('[data-testid="comment-count"]').exists()).toBe(false)
   })
 
+  it('첫 조회에 실패하면 확인된 댓글과 다시 시도 안내를 함께 표시한다', async () => {
+    const { wrapper, refetch } = mountWith(undefined, {
+      error: new Error('network'),
+      confirmed: [comment({ content: '저장된 댓글' })],
+    })
+    expect(items(wrapper)).toHaveLength(1)
+    expect(wrapper.text()).toContain('저장된 댓글')
+    expect(wrapper.text()).toContain('불러오지 못했어요')
+    expect(wrapper.find('[data-testid="comment-count"]').exists()).toBe(false)
+    wrapper.findComponent({ name: 'BaseErrorState' }).vm.$emit('retry')
+    expect(refetch).toHaveBeenCalledOnce()
+  })
+
   it('댓글 재조회가 삭제된 글을 확인하면 기존 댓글이 있어도 화면 이동을 알린다', () => {
     const { wrapper } = mountWith([comment()], {
       error: new ApiError(404, 'POST_NOT_FOUND', []),

@@ -1,13 +1,11 @@
 <script setup lang="ts">
 import { computed, toRef, watch } from 'vue'
-import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import BaseErrorState from '@/shared/components/BaseErrorState.vue'
 import BaseSkeleton from '@/shared/components/BaseSkeleton.vue'
 import { formatPostDate, getCharacterImage, getCharacterTypeName } from '@/shared/format'
 import { useCommentList } from '../api/useCommentList'
 import { ApiError } from '@/shared/api'
-import { communityKeys } from '../api/communityKeys'
-import type { CommentItem } from '../api/communityApi'
+import { useConfirmedComments } from '../api/useConfirmedComments'
 
 // 댓글 목록(MVP-C06). 오래된 순으로 한 번에 모두 보여주고 대댓글·페이지 번호는 없다.
 const props = defineProps<{ postId: number }>()
@@ -21,23 +19,12 @@ watch(
   },
   { immediate: true },
 )
-const queryClient = useQueryClient()
-const confirmed = useQuery({
-  queryKey: computed(() => communityKeys.confirmedComments(props.postId)),
-  queryFn: () =>
-    Promise.resolve(
-      queryClient.getQueryData<CommentItem[]>(communityKeys.confirmedComments(props.postId)) ?? [],
-    ),
-  enabled: false,
-  initialData: [] as CommentItem[],
-})
+const { data: confirmed } = useConfirmedComments(toRef(props, 'postId'))
 const displayed = computed(() => {
   const listed = data.value?.items ?? []
   return [
     ...listed,
-    ...(confirmed.data.value ?? []).filter(
-      (item) => !listed.some((comment) => comment.id === item.id),
-    ),
+    ...(confirmed.value ?? []).filter((item) => !listed.some((comment) => comment.id === item.id)),
   ]
 })
 </script>
@@ -98,6 +85,6 @@ const displayed = computed(() => {
       </li>
     </ul>
     <!-- 한 번 읽은 목록은 다시 읽다 실패해도 그대로 둔다 -->
-    <BaseErrorState v-else-if="isError" class="mt-4" @retry="refetch()" />
+    <BaseErrorState v-if="!data && isError" class="mt-4" @retry="refetch()" />
   </section>
 </template>
