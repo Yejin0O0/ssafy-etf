@@ -385,6 +385,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/batch/initial-loads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 초기 적재 수동 실행 요청
+         * @description 운영 중 20거래일보다 오래된 빈 날을 채우려고 시세 이력 초기 적재를 뒤에서 실행한다. 성공한 날은 건너뛰지만 도는 동안 일상 수집이 밀린다. 진행은 INITIAL_LOAD, 기준일별 결과는 KRX_BACKFILL 이력에 남는다. 목표 거래일은 받지 않고 요청 시점(한국 시각)의 직전 거래일로 정한다. 다른 배치가 돌고 있으면 시작하지 않고 200에 accepted=false와 지금 돌고 있는 실행을 준다. ADMIN만 부른다
+         */
+        post: operations["requestInitialLoad"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/batch/daily-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 일상 수집 수동 실행 요청
+         * @description 누락분 채우기 → KRX → ETFro → 위험 수준 계산 → 공개를 뒤에서 실행한다. 이미 성공한 수집은 건너뛰고, 위험 수준은 공개 전이면 다시 계산한다. 목표 거래일은 받지 않고 요청 시점(한국 시각)의 직전 거래일로 정한다. 다른 배치가 돌고 있으면 시작하지 않고 200에 accepted=false와 지금 돌고 있는 실행을 준다. ADMIN만 부른다
+         */
+        post: operations["requestDailyCollection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/posts/{postId}": {
         parameters: {
             query?: never;
@@ -775,6 +815,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/batch/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 배치 상태 조회
+         * @description 목표 거래일의 작업별 상태·실패 사유, 공개·임베딩 상태, 데이터 지연 여부, 지금 도는 실행을 준다. 개별 작업이 성공해도 publish가 SUCCESS가 아니면 전체 성공이 아니다. 공개 기록이 없으면 WAITING이다. ADMIN만 부른다
+         */
+        get: operations["getBatchStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1144,6 +1204,37 @@ export interface components {
             /** @description 인증 증표. 30분 동안 한 번 가입에 쓸 수 있다 */
             verificationProof?: string;
         };
+        /** @description 배치 수동 실행 요청 결과 */
+        BatchRunRequestResponse: {
+            /**
+             * @description 이번 요청으로 실행을 시작했는지. false면 다른 실행이 돌고 있어 시작하지 않았다
+             * @example true
+             */
+            accepted?: boolean;
+            /** @description accepted가 true면 이번에 시작한 실행, false면 지금 돌고 있는 실행 */
+            run?: components["schemas"]["BatchRunResponse"];
+        };
+        /** @description 공통 실행 잠금을 가진 실행 */
+        BatchRunResponse: {
+            /**
+             * @description 실행 종류. DAILY_COLLECTION(일상 수집), INITIAL_LOAD(초기 적재)
+             * @example DAILY_COLLECTION
+             * @enum {string}
+             */
+            type?: "DAILY_COLLECTION" | "INITIAL_LOAD";
+            /**
+             * Format: date
+             * @description 일상 수집은 목표 거래일, 초기 적재는 적재 시작일
+             * @example 2026-12-11
+             */
+            baseDate?: string;
+            /**
+             * Format: date-time
+             * @description 실행 시작 시각(한국 시각)
+             * @example 2026-12-14T08:30:00+09:00
+             */
+            startedAt?: string;
+        };
         PostUpdateRequest: {
             title: string;
             content: string;
@@ -1382,6 +1473,23 @@ export interface components {
             baseDate: string | null;
             page: components["schemas"]["PageInfo"];
         };
+        EtfDetailDistributions: {
+            /**
+             * @description 지급 주기 코드
+             * @enum {string|null}
+             */
+            frequency: "MONTHLY" | "QUARTERLY" | "SEMI_ANNUAL" | "ANNUAL" | "NONE" | "UNDETERMINED" | null;
+            payments: components["schemas"]["EtfDistributionPayment"][];
+            /**
+             * Format: date
+             * @description ETFro 기준일
+             */
+            baseDate: string | null;
+            /** @enum {string} */
+            source: "KRX" | "ETFRO";
+            /** @description ETFro 수집 지연 */
+            delayed: boolean;
+        };
         EtfDetailHolding: {
             /**
              * Format: int32
@@ -1471,6 +1579,8 @@ export interface components {
             returns: components["schemas"]["EtfDetailReturns"];
             /** @description 구성종목 */
             holdings: components["schemas"]["EtfDetailHoldings"];
+            /** @description 분배금 */
+            distributions: components["schemas"]["EtfDetailDistributions"];
             /** @description 위험 수준 */
             risk: components["schemas"]["EtfDetailRisk"];
             missingReasons: {
@@ -1491,6 +1601,19 @@ export interface components {
             source: "KRX" | "ETFRO";
             /** @description ETFro 수집 지연 */
             delayed: boolean;
+        };
+        EtfDistributionPayment: {
+            /**
+             * Format: date
+             * @description 지급기준일
+             */
+            recordDate: string;
+            /**
+             * Format: date
+             * @description 실지급일
+             */
+            payDate: string | null;
+            amountPerShare: number | null;
         };
         EtfDetailRisk: {
             /**
@@ -1610,6 +1733,110 @@ export interface components {
             all?: components["schemas"]["RiskProfileConversionResponse"];
             share?: components["schemas"]["RiskProfileConversionResponse"];
             copy?: components["schemas"]["RiskProfileConversionResponse"];
+        };
+        /** @description 작업 하나의 기준일별 상태. 이력이 없으면 status가 WAITING이고 나머지는 null이다 */
+        BatchJobStatusResponse: {
+            /**
+             * @description 작업
+             * @example KRX_DAILY
+             * @enum {string}
+             */
+            job?: "KRX_DAILY" | "ETFRO_DAILY" | "KRX_BACKFILL" | "INITIAL_LOAD" | "RISK_CALC" | "DAILY_PUBLISH" | "EMBEDDING";
+            /**
+             * Format: date
+             * @description 기준일. 초기 적재는 적재 시작일
+             * @example 2026-12-11
+             */
+            baseDate?: string;
+            /**
+             * @description WAITING(기록 없음), RUNNING, SUCCESS, PARTIAL, FAILED
+             * @example SUCCESS
+             * @enum {string}
+             */
+            status?: "WAITING" | "RUNNING" | "SUCCESS" | "PARTIAL" | "FAILED";
+            /**
+             * @description 실패 유형(재시도 표의 ①~⑤). 없거나 표에 없는 중단이면 null
+             * @example NOT_REFLECTED
+             * @enum {string|null}
+             */
+            errorType?: "TRANSIENT_CALL" | "NOT_REFLECTED" | "AUTH_REQUEST" | "VALIDATION" | "PARTIAL_FAILURE" | null;
+            /**
+             * @description 실패 사유(건수·상태·사유 유형만, 종목명·수치 없음). 없으면 null
+             * @example KRX 오류 응답 status=503
+             */
+            errorMessage?: string | null;
+            /**
+             * Format: int32
+             * @description 대상 건수. 세지 못했으면 null
+             * @example 100
+             */
+            totalCount?: number | null;
+            /**
+             * Format: int32
+             * @description 성공 건수. 세지 못했으면 null
+             * @example 99
+             */
+            successCount?: number | null;
+            /**
+             * Format: int32
+             * @description 실패 건수. 세지 못했으면 null
+             * @example 1
+             */
+            failCount?: number | null;
+            /**
+             * Format: int32
+             * @description 같은 행을 다시 시작한 횟수. 기록이 없으면 null
+             * @example 0
+             */
+            retryCount?: number | null;
+            /**
+             * Format: date-time
+             * @description 시작 시각(한국 시각). 기록이 없으면 null
+             * @example 2026-12-14T08:30:00+09:00
+             */
+            startedAt?: string | null;
+            /**
+             * Format: date-time
+             * @description 종료 시각(한국 시각). 실행 중이거나 기록이 없으면 null
+             * @example 2026-12-14T08:35:00+09:00
+             */
+            finishedAt?: string | null;
+        };
+        /** @description 배치 상태 */
+        BatchStatusResponse: {
+            /**
+             * Format: date
+             * @description 지금 일상 수집을 요청하면 받을 목표 거래일(요청 시점의 직전 거래일)
+             * @example 2026-12-11
+             */
+            targetBaseDate?: string;
+            /**
+             * Format: date
+             * @description 기대 기준일. 지연 판단에만 쓴다
+             * @example 2026-12-11
+             */
+            expectedBaseDate?: string;
+            /**
+             * Format: date
+             * @description 공개 기준일. 공개본이 없으면 null
+             * @example 2026-12-10
+             */
+            publishedBaseDate?: string | null;
+            /**
+             * @description 데이터 지연 여부. 공개 기준일이 기대 기준일보다 이르거나 공개본이 없으면 true
+             * @example true
+             */
+            delayed?: boolean;
+            /** @description 지금 공통 실행 잠금을 가진 실행. 없으면 null */
+            running?: components["schemas"]["BatchRunResponse"];
+            /** @description 목표 거래일의 KRX_DAILY, ETFRO_DAILY, RISK_CALC 상태(이 순서) */
+            jobs?: components["schemas"]["BatchJobStatusResponse"][];
+            /** @description 목표 거래일의 DAILY_PUBLISH 상태. 전체 성공은 이 값이 SUCCESS일 때만이다 */
+            publish?: components["schemas"]["BatchJobStatusResponse"];
+            /** @description 목표 거래일의 EMBEDDING 상태. 공개 성공과 따로 본다 */
+            embedding?: components["schemas"]["BatchJobStatusResponse"];
+            /** @description 지금 초기 적재를 요청하면 쓸 적재 시작일의 INITIAL_LOAD 상태. 적재 시작일은 목표 거래일마다 바뀌어, 다른 날 돌린 적재는 WAITING으로 보인다. 기준일별 결과는 KRX_BACKFILL 이력에 있다 */
+            initialLoad?: components["schemas"]["BatchJobStatusResponse"];
         };
         WithdrawalRequest: {
             /** @description 이메일 계정의 현재 비밀번호. 카카오 계정은 보내지 않는다 */
@@ -2632,6 +2859,100 @@ export interface operations {
             };
         };
     };
+    requestInitialLoad: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 다른 배치가 실행 중이라 시작하지 않음(accepted=false) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BatchRunRequestResponse"];
+                };
+            };
+            /** @description 접수. 적재는 뒤에서 진행된다 */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BatchRunRequestResponse"];
+                };
+            };
+            /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    requestDailyCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 다른 배치가 실행 중이라 시작하지 않음(accepted=false) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BatchRunRequestResponse"];
+                };
+            };
+            /** @description 접수. 실행은 뒤에서 진행된다 */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BatchRunRequestResponse"];
+                };
+            };
+            /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
     getPostDetail: {
         parameters: {
             query?: never;
@@ -3546,6 +3867,44 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    getBatchStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 조회 성공 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BatchStatusResponse"];
                 };
             };
             /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */

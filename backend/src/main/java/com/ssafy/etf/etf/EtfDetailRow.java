@@ -16,6 +16,7 @@ import java.time.LocalDate;
  * @param etfroAsOf ETFro 기준일
  * @param etfroLastSuccessDate ETFro 마지막 성공 수집일
  * @param holdingsAsOf 구성종목 기준일
+ * @param distributionFrequency 분배 주기 코드. 정보 미확인이면 {@code null}
  * @param riskLevel 위험 수준. {@code etf_risk_level} 행이 없으면 이 줄의 위험 값은 모두 null
  * @param riskMissingReason 위험 수준을 비운 사유 원문
  * @param yieldMultiple 추종 배수
@@ -25,6 +26,7 @@ record EtfDetailRow(String ticker, String name, String issuer, String indexNameK
 	String listingStatus, LocalDate delistedOn, Long closePrice, BigDecimal changeRate, Long netAssets,
 	LocalDate priceBaseDate, Boolean stale, BigDecimal return1m, BigDecimal return3m, BigDecimal return1y,
 	BigDecimal return2y, LocalDate etfroAsOf, LocalDate etfroLastSuccessDate, LocalDate holdingsAsOf,
+	String distributionFrequency,
 	Integer riskLevel, String riskMethod, Integer riskWeeksUsed, LocalDate riskCalcBaseDate, String riskMissingReason,
 	BigDecimal yieldMultiple) {
 

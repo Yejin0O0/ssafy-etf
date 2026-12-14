@@ -1,6 +1,7 @@
 export { default as EtfList } from './components/EtfList.vue'
 export { default as EtfListRow } from './components/EtfListRow.vue'
 export { default as EtfListSortPicker } from './components/EtfListSortPicker.vue'
+export { default as EtfDistributionsSection } from './components/EtfDistributionsSection.vue'
 export { default as EtfSearchBox } from './components/EtfSearchBox.vue'
 export { default as EtfSearchStatus } from './components/EtfSearchStatus.vue'
 export { default as EtfHoldingsSection } from './components/EtfHoldingsSection.vue'
@@ -27,6 +28,8 @@ export type {
   EtfDetail,
   EtfDetailHolding,
   EtfDetailHoldings,
+  EtfDetailDistributions,
+  EtfDistributionPayment,
   EtfDetailRisk,
   EtfListItem,
   EtfListResponse,

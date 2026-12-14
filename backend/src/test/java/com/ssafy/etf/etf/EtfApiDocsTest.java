@@ -74,6 +74,8 @@ class EtfApiDocsTest {
 		assertThat(values(schemas.at("/EtfDetailPrice/properties/source/enum"))).containsExactly("KRX", "ETFRO");
 		assertThat(values(schemas.at("/EtfDetailReturns/properties/source/enum"))).containsExactly("KRX", "ETFRO");
 		assertThat(values(schemas.at("/EtfDetailHoldings/properties/source/enum"))).containsExactly("KRX", "ETFRO");
+		assertThat(values(schemas.at("/EtfDetailDistributions/properties/source/enum")))
+			.containsExactly("KRX", "ETFRO");
 	}
 
 	@Test
@@ -92,6 +94,16 @@ class EtfApiDocsTest {
 		assertThat(values(schemas.at("/EtfDetailHolding/properties/name/type"))).contains("null");
 		assertThat(values(schemas.at("/EtfDetailHolding/properties/weight/type"))).contains("null");
 		assertThat(values(schemas.at("/EtfDetailHolding/properties/rank/type"))).doesNotContain("null");
+	}
+
+	@Test
+	@DisplayName("상세 분배금의 지급 주기는 여섯 코드 값만 받고 null은 정보 미확인이다 (MVP-D06)")
+	void detailDistributionFrequencyCodes() throws Exception {
+		String body = mvc.perform(get("/v3/api-docs")).andReturn().getResponse().getContentAsString();
+		JsonNode frequency = JsonMapper.builder().build().readTree(body)
+			.at("/components/schemas/EtfDetailDistributions/properties/frequency");
+		assertThat(values(frequency.path("enum")))
+			.containsExactly("MONTHLY", "QUARTERLY", "SEMI_ANNUAL", "ANNUAL", "NONE", "UNDETERMINED");
 	}
 
 	@Test
