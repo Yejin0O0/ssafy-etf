@@ -330,6 +330,24 @@ describe('목록이 바뀔 때', () => {
     expect(editValue()).toBe('쓰던 수정')
   })
 
+  it('목록 전에 등록된 댓글을 고치는 중 첫 목록이 도착해도, 확인 캐시에서 빠지는 사이에 입력창이 닫히지 않는다', async () => {
+    let resolve!: (value: unknown) => void
+    vi.spyOn(http, 'get').mockReturnValue(new Promise((done) => (resolve = done)) as never)
+    useAuthStore().setAccessToken('access')
+    queries.setQueryData(communityKeys.confirmedComments(7), [comment(5)])
+    await render()
+    await startEdit()
+    await editInput().setValue('고치는 중')
+
+    resolve({ data: { items: [comment(1), comment(5)] } })
+    await flushPromises()
+    await new Promise((done) => setTimeout(done, 0))
+    await flushPromises()
+
+    expect(editInput().exists()).toBe(true)
+    expect(editValue()).toBe('고치는 중')
+  })
+
   it('다시 읽은 목록에서 내 댓글이 아니게 되거나 사라지면 입력창을 닫는다', async () => {
     await render()
     await startEdit()
