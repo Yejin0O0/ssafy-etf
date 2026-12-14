@@ -23,4 +23,22 @@
         ORDER BY c.created_at, c.id
     </select>
 
+    <insert id="insertComment" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO comment (post_id, member_id, content, created_at)
+        VALUES (#{postId}, #{memberId}, #{content}, #{createdAt})
+    </insert>
+
+    <select id="findComment" resultType="com.ssafy.etf.community.CommentRow">
+        SELECT c.id,
+               c.member_id,
+               c.content,
+               m.nickname AS author_nickname,
+               NULL       AS character_type,
+               c.created_at,
+               c.updated_at
+        FROM comment c
+                 LEFT JOIN member m ON m.id = c.member_id
+        WHERE c.id = #{commentId}
+    </select>
+
 </mapper>

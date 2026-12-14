@@ -7,4 +7,6 @@ export const communityKeys = {
   details: () => [...communityKeys.all, 'detail'] as const,
   detail: (id: number) => [...communityKeys.details(), id] as const,
   comments: (postId: number) => [...communityKeys.detail(postId), 'comments'] as const,
+  confirmedComments: (postId: number) =>
+    [...communityKeys.detail(postId), 'confirmed-comments'] as const,
 }

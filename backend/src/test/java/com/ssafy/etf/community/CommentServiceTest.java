@@ -3,26 +3,40 @@ package com.ssafy.etf.community;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.BDDMockito.willAnswer;
+import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import com.ssafy.etf.global.exception.BusinessException;
+import com.ssafy.etf.member.MemberErrorCode;
 
 @ExtendWith(MockitoExtension.class)
 class CommentServiceTest {
 
 	private static final long POST_ID = 7L;
+	private static final Instant NOW = Instant.parse("2026-12-14T01:02:03.456789123Z");
 
 	@Mock
 	private CommentMapper commentMapper;
@@ -33,7 +47,7 @@ class CommentServiceTest {
 
 	@BeforeEach
 	void setUp() {
-		commentService = new CommentService(commentMapper, postMapper);
+		commentService = new CommentService(commentMapper, postMapper, Clock.fixed(NOW, ZoneOffset.UTC));
 	}
 
 	@Test
@@ -134,5 +148,65 @@ class CommentServiceTest {
 		row.setAuthorNickname(nickname);
 		row.setCreatedAt(LocalDateTime.of(2026, 12, 8, 0, 0));
 		return row;
+	}
+
+	private void givenPostAndInsertAssignsId(long commentId) {
+		given(postMapper.lockPostForCommentWrite(POST_ID)).willReturn(Optional.of(POST_ID));
+		willAnswer(invocation -> {
+			invocation.<NewCommentRow>getArgument(0).setId(commentId);
+			return null;
+		}).given(commentMapper).insertComment(any());
+		CommentRow saved = row(commentId, 42L, "나");
+		given(commentMapper.findComment(commentId)).willReturn(Optional.of(saved));
+	}
+
+	@Test
+	@DisplayName("회원이 댓글을 쓰면 글 행을 잠가 확인하고 정리한 본문과 UTC 작성 시각으로 저장해 본인 댓글로 돌려준다")
+	void createCommentSavesAndReturnsOwnComment() {
+		givenPostAndInsertAssignsId(9L);
+
+		CommentItem created = commentService.createComment(POST_ID, 42L, new CommentCreateRequest("댓글"));
+
+		ArgumentCaptor<NewCommentRow> saved = ArgumentCaptor.forClass(NewCommentRow.class);
+		verify(commentMapper).insertComment(saved.capture());
+		assertThat(saved.getValue().getPostId()).isEqualTo(POST_ID);
+		assertThat(saved.getValue().getMemberId()).isEqualTo(42L);
+		assertThat(saved.getValue().getContent()).isEqualTo("댓글");
+		assertThat(saved.getValue().getCreatedAt()).isEqualTo(LocalDateTime.of(2026, 12, 14, 1, 2, 3, 456_789_000));
+		assertThat(created.id()).isEqualTo(9L);
+		assertThat(created.isOwner()).isTrue();
+	}
+
+	@Test
+	@DisplayName("없거나 삭제된 글에 댓글을 쓰면 POST_NOT_FOUND로 거절하고 저장하지 않는다")
+	void createCommentOnMissingPostIsNotFound() {
+		given(postMapper.lockPostForCommentWrite(POST_ID)).willReturn(Optional.empty());
+
+		assertThatThrownBy(() -> commentService.createComment(POST_ID, 42L, new CommentCreateRequest("댓글")))
+			.isInstanceOfSatisfying(BusinessException.class,
+				ex -> assertThat(ex.getErrorCode()).isEqualTo(PostErrorCode.POST_NOT_FOUND));
+		verify(commentMapper, never()).insertComment(any());
+	}
+
+	@Test
+	@DisplayName("같은 회원이 같은 댓글을 연달아 두 번 써도 둘 다 저장한다 (작성 빈도 제한 없음)")
+	void createCommentHasNoRateLimit() {
+		givenPostAndInsertAssignsId(9L);
+
+		commentService.createComment(POST_ID, 42L, new CommentCreateRequest("댓글"));
+		commentService.createComment(POST_ID, 42L, new CommentCreateRequest("댓글"));
+
+		verify(commentMapper, times(2)).insertComment(any());
+	}
+
+	@Test
+	@DisplayName("쓰는 사이 작성자가 탈퇴해 저장이 막히면 500이 아니라 MEMBER_NOT_FOUND로 거절한다")
+	void createCommentByWithdrawnMember() {
+		given(postMapper.lockPostForCommentWrite(POST_ID)).willReturn(Optional.of(POST_ID));
+		willThrow(new DataIntegrityViolationException("fk_comment_member")).given(commentMapper).insertComment(any());
+
+		assertThatThrownBy(() -> commentService.createComment(POST_ID, 42L, new CommentCreateRequest("댓글")))
+			.isInstanceOfSatisfying(BusinessException.class,
+				ex -> assertThat(ex.getErrorCode()).isEqualTo(MemberErrorCode.MEMBER_NOT_FOUND));
 	}
 }

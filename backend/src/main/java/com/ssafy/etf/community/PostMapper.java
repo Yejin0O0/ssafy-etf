@@ -47,6 +47,15 @@ public interface PostMapper {
 		@Param("postId")
 		long postId);
 
+	/**
+	 * 댓글 쓰기 전에 삭제되지 않은 글 행을 FOR SHARE로 읽는다. 글 삭제의 FOR UPDATE와 겹치면 그 커밋을 기다린다 (ERD 6절)
+	 *
+	 * @return 글이 있으면 글 id
+	 */
+	Optional<Long> lockPostForCommentWrite(
+		@Param("postId")
+		long postId);
+
 	/** 글을 넣고 만들어진 id를 {@code row}에 채운다 */
 	void insertPost(NewPostRow row);
 

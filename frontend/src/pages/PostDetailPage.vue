@@ -10,7 +10,7 @@ import BaseDialog from '@/shared/components/BaseDialog.vue'
 import BaseErrorState from '@/shared/components/BaseErrorState.vue'
 import BaseSkeleton from '@/shared/components/BaseSkeleton.vue'
 import { formatPostDate, getCharacterImage, getCharacterTypeName } from '@/shared/format'
-import { CommentList, useDeletePost, usePostDetail } from '@/features/community'
+import { CommentForm, CommentList, useDeletePost, usePostDetail } from '@/features/community'
 
 const router = useRouter()
 const route = useRoute()
@@ -36,12 +36,17 @@ const screen = ref(0)
 // 삭제 결과를 이미 안내한 화면. 지운 상세를 다시 불러 404가 와도 '찾을 수 없는 글'을 또 안내하지 않는다
 const deletedScreen = ref<number | null>(null)
 
+function leaveMissingPost() {
+  if (deletedScreen.value === screen.value) return
+  deletedScreen.value = screen.value
+  toast.show(getErrorMessage(new ApiError(404, 'POST_NOT_FOUND', [])))
+  router.replace('/community')
+}
+
 watch(
   isPostNotFound,
   (val) => {
-    if (!val || deletedScreen.value === screen.value) return
-    toast.show(getErrorMessage(error.value))
-    router.replace('/community')
+    if (val) leaveMissingPost()
   },
   { immediate: true },
 )
@@ -105,8 +110,6 @@ function confirmDelete() {
     <div v-if="isPending" class="grid gap-3 py-4">
       <BaseSkeleton shape="text" :lines="3" />
     </div>
-
-    <BaseErrorState v-else-if="isError && !isPostNotFound" @retry="refetch()" />
 
     <article v-else-if="post">
       <header class="border-b border-line-soft pb-4">
@@ -189,7 +192,11 @@ function confirmDelete() {
         작성자 개인 의견이에요. 최종 판단은 직접 해주세요.
       </footer>
 
-      <CommentList :post-id="post.id" class="mt-8" />
+      <CommentList :post-id="post.id" class="mt-8" @post-not-found="leaveMissingPost" />
+      <CommentForm :key="post.id" :post-id="post.id" />
     </article>
+
+    <!-- 글을 한 번 읽은 뒤에는 다시 읽다 실패해도 글과 쓰던 댓글을 그대로 둔다 -->
+    <BaseErrorState v-else-if="isError && !isPostNotFound" @retry="refetch()" />
   </AppLayout>
 </template>

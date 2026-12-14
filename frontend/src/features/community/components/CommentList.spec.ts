@@ -1,9 +1,12 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { ref, toValue } from 'vue'
 import { mount } from '@vue/test-utils'
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import CommentList from './CommentList.vue'
 import type { CommentItem } from '../api/communityApi'
+import { communityKeys } from '../api/communityKeys'
 import peekLine from '@/assets/characters/peek-line.webp'
+import { ApiError } from '@/shared/api'
 
 vi.mock('../api/useCommentList', () => ({
   useCommentList: vi.fn<typeof import('../api/useCommentList').useCommentList>(),
@@ -28,8 +31,10 @@ const comment = (overrides: Partial<CommentItem> = {}): CommentItem => ({
 
 function mountWith(
   comments: CommentItem[] | undefined,
-  { isPending = false, error = null as Error | null } = {},
+  { isPending = false, error = null as Error | null, confirmed = [] as CommentItem[] } = {},
 ) {
+  const queryClient = new QueryClient()
+  queryClient.setQueryData(communityKeys.confirmedComments(42), confirmed)
   const refetch = vi.fn<() => void>()
   vi.mocked(useCommentList).mockReturnValue({
     data: ref(comments === undefined ? undefined : { items: comments }),
@@ -41,6 +46,7 @@ function mountWith(
   const wrapper = mount(CommentList, {
     props: { postId: 42 },
     global: {
+      plugins: [[VueQueryPlugin, { queryClient }]],
       stubs: {
         BaseErrorState: {
           name: 'BaseErrorState',
@@ -175,5 +181,35 @@ describe('CommentList', () => {
     expect(wrapper.text()).toContain('불러오지 못했어요')
     await wrapper.findComponent({ name: 'BaseErrorState' }).vm.$emit('retry')
     expect(refetch).toHaveBeenCalled()
+  })
+
+  it('첫 조회가 대기 중이면 확인된 댓글만 표시하고 전체 개수는 숨긴다', () => {
+    const { wrapper } = mountWith(undefined, {
+      isPending: true,
+      confirmed: [comment({ content: '저장된 댓글' })],
+    })
+    expect(items(wrapper)).toHaveLength(1)
+    expect(wrapper.text()).toContain('저장된 댓글')
+    expect(wrapper.find('[data-testid="comment-count"]').exists()).toBe(false)
+  })
+
+  it('첫 조회에 실패하면 확인된 댓글과 다시 시도 안내를 함께 표시한다', async () => {
+    const { wrapper, refetch } = mountWith(undefined, {
+      error: new Error('network'),
+      confirmed: [comment({ content: '저장된 댓글' })],
+    })
+    expect(items(wrapper)).toHaveLength(1)
+    expect(wrapper.text()).toContain('저장된 댓글')
+    expect(wrapper.text()).toContain('불러오지 못했어요')
+    expect(wrapper.find('[data-testid="comment-count"]').exists()).toBe(false)
+    wrapper.findComponent({ name: 'BaseErrorState' }).vm.$emit('retry')
+    expect(refetch).toHaveBeenCalledOnce()
+  })
+
+  it('댓글 재조회가 삭제된 글을 확인하면 기존 댓글이 있어도 화면 이동을 알린다', () => {
+    const { wrapper } = mountWith([comment()], {
+      error: new ApiError(404, 'POST_NOT_FOUND', []),
+    })
+    expect(wrapper.emitted('postNotFound')).toHaveLength(1)
   })
 })
