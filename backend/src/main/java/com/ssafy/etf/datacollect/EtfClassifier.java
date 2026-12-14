@@ -57,8 +57,8 @@ public final class EtfClassifier {
 	}
 
 	/**
-	 * 투자 지역이 해외면 상품명에 {@code (H)}·{@code (합성 H)}가 있을 때 참, 없을 때 거짓. 상품명에 '노출'이 있으면 표기가 있어도 거짓이다. 국내는 해당 없음, 투자 지역을 모르면 미확인이라 둘 다
-	 * {@code null}이다. 자산 유형과 관계없이 판정한다.
+	 * 투자 지역이 해외면 상품명에 {@code (H)}·{@code (합성 H)}가 있을 때 참, 없을 때 거짓. 상품명에 '노출'이 있으면 표기가 있어도 거짓이다.
+	 * 국내는 해당 없음, 투자 지역을 모르면 미확인이라 둘 다 {@code null}이다. 자산 유형과 관계없이 판정한다.
 	 */
 	@SuppressFBWarnings(value = "NP_BOOLEAN_RETURN_NULL", justification = NULL_IS_UNKNOWN)
 	private static Boolean isCurrencyHedged(String name, Region region) {
