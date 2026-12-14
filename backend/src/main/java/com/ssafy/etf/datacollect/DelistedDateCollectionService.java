@@ -22,7 +22,9 @@ import tools.jackson.databind.JsonNode;
  * <ul>
  * <li>대상은 상장폐지이고 폐지일이 비어 있으며 감지일이 목표 거래일에서 {@link #RETRY_WINDOW_DAYS}일 안인 종목이다. 폐지 종목 JSON은 폐지 뒤 약
  * 4개월이면 404가 되므로 그 뒤로는 부르지 않는다.</li>
- * <li>404·{@code delisted} 없음은 못 찾은 것이다. 비워 두고 다음 배치에서 다시 찾는다.</li>
+ * <li>404·{@code delisted} 없음은 못 찾은 것이다. 비워 두고 다음 배치에서 다시 찾는다. 폐지일이 목표 거래일보다 늦으면 지금 폐지 건과 맞지
+ * 않아 기록하지 않는다.</li>
+ * <li>종목 사이와 마지막 호출 뒤에 호출 간격을 둔다. 바로 뒤 ETFro 상품 정보 수집의 첫 호출과의 간격이다.</li>
  * <li>①은 ETFro 수집과 같이 간격을 늘려 3회까지 다시 부르고, 그래도 실패하면 그 종목만 건너뛴다. ③이면 남은 종목을 부르지 않는다.</li>
  * <li>이력({@code batch_run_log})·실패 종목({@code batch_failed_item})은 남기지 않는다. 대상 자체가 다음 배치의 재시도 목록이고, ETFro 수집의
  * 1% 판정·공개 조건과 섞지 않는다.</li>
@@ -67,18 +69,20 @@ public class DelistedDateCollectionService {
 				sleeper.sleep(callInterval);
 			}
 			String ticker = tickers.get(i);
-			if (!lookUp(ticker, now, counts)) {
+			if (!lookUp(ticker, targetDate, now, counts)) {
 				log.warn("ETFro 인증·요청 오류로 상장폐지일 조회를 멈춘다. 다음 배치에서 다시 찾는다: targetDate={}, ticker={}", targetDate,
 					ticker);
 				break;
 			}
 		}
+		// 바로 뒤 ETFro 상품 정보 수집의 첫 호출과도 호출 간격을 둔다
+		sleeper.sleep(callInterval);
 		log.info("상장폐지일 조회 끝: targetDate={}, 대상={}, 기록={}, 못 찾음={}, 건너뜀={}", targetDate, tickers.size(),
 			counts.recorded, counts.notFound, counts.skipped);
 	}
 
 	/** @return 다음 종목을 계속 부를지. ③이면 {@code false} */
-	private boolean lookUp(String ticker, LocalDateTime now, Counts counts) {
+	private boolean lookUp(String ticker, LocalDate targetDate, LocalDateTime now, Counts counts) {
 		String body;
 		try {
 			body = fetchWithRetry(ticker);
@@ -112,6 +116,12 @@ public class DelistedDateCollectionService {
 		}
 		if (result.delistedOn() == null) {
 			counts.notFound++;
+			return true;
+		}
+		if (result.delistedOn().isAfter(targetDate)) {
+			// 감지는 목록에서 빠진 뒤라 폐지일이 목표 거래일보다 늦을 수 없다. 지금 폐지 건과 맞지 않는 값은 기록하지 않는다
+			log.warn("상장폐지일이 목표 거래일보다 늦어 건너뛴다: ticker={}", ticker);
+			counts.skipped++;
 			return true;
 		}
 		mapper.recordDelistedOn(ticker, result.delistedOn(), now);

@@ -215,6 +215,23 @@ class DailyCollectionServiceTest {
 		verifyNoInteractions(etfroService, riskCalcService, publishService);
 	}
 
+	@Test
+	@DisplayName("상장폐지일 조회가 정상으로 끝나도 인터럽트 상태면 다음 단계로 넘어가지 않고 멈춘다")
+	void interruptedAfterDelistedDateReturnStopsRun() {
+		willAnswer(invocation -> {
+			Thread.currentThread().interrupt();
+			return null;
+		}).given(delistedDateService).collect(TARGET);
+
+		try {
+			assertThatThrownBy(() -> service.run(context, TARGET)).isInstanceOf(IllegalStateException.class);
+		} finally {
+			Thread.interrupted();
+		}
+
+		verifyNoInteractions(etfroService, riskCalcService, publishService);
+	}
+
 	private void succeeded(BatchJob job) {
 		given(runLogMapper.find(job, TARGET)).willReturn(new BatchRunLog(job, TARGET, BatchStatus.SUCCESS, null, null,
 			null, null, null, 0, null, null, null));

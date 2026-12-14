@@ -66,6 +66,7 @@ class DelistedDateCollectionServiceTest {
 
 		verify(mapper).findTickersToLookUp(TARGET.minusDays(180));
 		verifyNoInteractions(client);
+		assertThat(sleeps).isEmpty();
 	}
 
 	@Test
@@ -107,7 +108,7 @@ class DelistedDateCollectionServiceTest {
 		verify(mapper, never()).recordDelistedOn(eq("900001"), any(), any());
 		verify(mapper).recordDelistedOn("900002", DELISTED_ON, NOW_UTC);
 		assertThat(sleeps).containsExactly(Duration.ofSeconds(1), Duration.ofSeconds(2), Duration.ofSeconds(4),
-			INTERVAL);
+			INTERVAL, INTERVAL);
 	}
 
 	@Test
@@ -151,14 +152,27 @@ class DelistedDateCollectionServiceTest {
 	}
 
 	@Test
-	@DisplayName("종목 사이에는 설정한 호출 간격만큼 기다린다")
+	@DisplayName("종목 사이와 마지막 호출 뒤에 설정한 호출 간격만큼 기다린다(다음 ETFro 수집의 첫 호출과의 간격)")
 	void callsWithConfiguredInterval() {
 		targets("900001", "900002", "900003");
 		given(client.fetch(anyString())).willThrow(new EtfroCallException(Kind.NOT_FOUND, "ETFro 응답 상태 404", null));
 
 		service.collect(TARGET);
 
-		assertThat(sleeps).containsExactly(INTERVAL, INTERVAL);
+		assertThat(sleeps).containsExactly(INTERVAL, INTERVAL, INTERVAL);
+	}
+
+	@Test
+	@DisplayName("폐지일이 목표 거래일보다 늦으면 지금 폐지 건과 맞지 않아 기록하지 않고 다음 배치에서 다시 찾는다")
+	void delistedDateAfterTargetIsNotRecorded() {
+		targets("900001", "900002");
+		given(client.fetch("900001")).willReturn(delisted("900001", "20970307"));
+		given(client.fetch("900002")).willReturn(delisted("900002", "20970306"));
+
+		service.collect(TARGET);
+
+		verify(mapper, never()).recordDelistedOn(eq("900001"), any(), any());
+		verify(mapper).recordDelistedOn("900002", TARGET, NOW_UTC);
 	}
 
 	private void targets(String... tickers) {

@@ -96,6 +96,10 @@ public class DailyCollectionService {
 			log.warn("상장폐지일 조회가 실패했다. 다음 실행에서 다시 찾는다: target={}, cause={}", target,
 				e.getClass().getSimpleName());
 		}
+		// 호출 중 인터럽트는 ①로 바뀌어 정상 반환될 수 있다. 예외가 없어도 인터럽트 상태면 다음 단계로 넘어가지 않는다
+		if (Thread.currentThread().isInterrupted()) {
+			throw new IllegalStateException("상장폐지일 조회 중 인터럽트");
+		}
 	}
 
 	private boolean proceeds(BatchJob job, LocalDate target, BatchStatus status) {
