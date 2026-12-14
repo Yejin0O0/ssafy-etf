@@ -4,10 +4,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.BDDMockito.willThrow;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -339,6 +342,15 @@ class PostControllerTest {
 	}
 
 	@Test
+	@DisplayName("토큰 없이 게시글을 삭제하면 401 UNAUTHORIZED이고 삭제하지 않는다")
+	void deletePostRequiresLogin() throws Exception {
+		mockMvc.perform(delete("/api/v1/posts/1"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+		then(postService).shouldHaveNoInteractions();
+	}
+
+	@Test
 	@DisplayName("작성자가 수정하면 200과 수정된 글(updatedAt 포함)을 돌려준다")
 	void updatePostReturnsUpdatedPost() throws Exception {
 		loginAsMember();
@@ -412,5 +424,30 @@ class PostControllerTest {
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.errors[?(@.field == 'title')].code").value("TOO_LONG"))
 			.andExpect(jsonPath("$.errors[?(@.field == 'content')].code").value("TOO_LONG"));
+	}
+
+	@Test
+	@DisplayName("로그인한 회원이 게시글을 삭제하면 회원 ID로 삭제하고 본문 없는 204를 준다")
+	void deletePostReturnsNoContent() throws Exception {
+		given(loginTokenService.authenticate(ACCESS))
+			.willReturn(new AuthenticatedMember(42L, MemberRole.USER, FAMILY_ID));
+
+		mockMvc.perform(delete("/api/v1/posts/1").header(HttpHeaders.AUTHORIZATION, "Bearer " + ACCESS))
+			.andExpect(status().isNoContent())
+			.andExpect(content().string(""));
+		then(postService).should().deletePost(1L, 42L);
+	}
+
+	@Test
+	@DisplayName("ADMIN도 역할로 통과하지 않고 같은 본인 확인을 거쳐 남의 글이면 403 FORBIDDEN이다")
+	void adminCannotDeleteOthersPost() throws Exception {
+		given(loginTokenService.authenticate(ACCESS))
+			.willReturn(new AuthenticatedMember(1L, MemberRole.ADMIN, FAMILY_ID));
+		willThrow(new BusinessException(CommonErrorCode.FORBIDDEN, "작성자 아님"))
+			.given(postService).deletePost(9L, 1L);
+
+		mockMvc.perform(delete("/api/v1/posts/9").header(HttpHeaders.AUTHORIZATION, "Bearer " + ACCESS))
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.code").value("FORBIDDEN"));
 	}
 }

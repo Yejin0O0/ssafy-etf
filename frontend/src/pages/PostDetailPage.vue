@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ApiError, getErrorMessage } from '@/shared/api'
+import { ApiError, getErrorMessage, isRequestCanceled } from '@/shared/api'
 import { useToast } from '@/shared/composables/useToast'
 import AppLayout from '@/shared/components/AppLayout.vue'
 import BaseBadge from '@/shared/components/BaseBadge.vue'
+import BaseButton from '@/shared/components/BaseButton.vue'
+import BaseDialog from '@/shared/components/BaseDialog.vue'
 import BaseErrorState from '@/shared/components/BaseErrorState.vue'
 import BaseSkeleton from '@/shared/components/BaseSkeleton.vue'
 import { formatPostDate, getCharacterImage, getCharacterTypeName } from '@/shared/format'
-import { CommentList, usePostDetail } from '@/features/community'
+import { CommentList, useDeletePost, usePostDetail } from '@/features/community'
 
 const router = useRouter()
 const route = useRoute()
@@ -24,19 +26,78 @@ const NAV = [{ to: '/community', label: '커뮤니티' }]
 
 const { data: post, isPending, isError, error, refetch } = usePostDetail(postId)
 
-const isPostNotFound = computed(
-  () => isError.value && error.value instanceof ApiError && error.value.code === 'POST_NOT_FOUND',
-)
+const isNotFound = (e: unknown) => e instanceof ApiError && e.code === 'POST_NOT_FOUND'
+const isPostNotFound = computed(() => isError.value && isNotFound(error.value))
+
+// RouterView는 같은 상세 화면을 다른 글에 재사용한다(뒤로 가기 등). 글이 바뀔 때마다 화면 번호를 올려
+// 앞 글의 확인창과 늦게 온 삭제 결과가 새 글 화면을 바꾸지 않게 한다
+const screen = ref(0)
+
+// 삭제 결과를 이미 안내한 화면. 지운 상세를 다시 불러 404가 와도 '찾을 수 없는 글'을 또 안내하지 않는다
+const deletedScreen = ref<number | null>(null)
 
 watch(
   isPostNotFound,
   (val) => {
-    if (!val) return
+    if (!val || deletedScreen.value === screen.value) return
     toast.show(getErrorMessage(error.value))
     router.replace('/community')
   },
   { immediate: true },
 )
+
+// 글 삭제(MVP-C05). 확인창에서 확인해야 지우고, 지우면 목록으로 이동한다
+const deletion = useDeletePost()
+const deletingScreen = ref<number | null>(null)
+const isDeleting = computed(() => deletion.isPending.value && deletingScreen.value === screen.value)
+const isDeleteDialogOpen = ref(false)
+// 확인창을 연 글. 확인할 때 지금 경로의 글이 아니라 이 글만 지운다
+const deleteTargetId = ref<number | null>(null)
+
+watch(postId, () => {
+  screen.value++
+  isDeleteDialogOpen.value = false
+  deleteTargetId.value = null
+})
+
+function openDeleteDialog() {
+  deleteTargetId.value = postId.value
+  isDeleteDialogOpen.value = true
+}
+
+// 요청 중에는 창을 닫지 않는다. 닫아도 삭제는 멈추지 않아 취소한 것처럼 보이면 안 된다
+function setDeleteDialogOpen(open: boolean) {
+  if (!open && isDeleting.value) return
+  isDeleteDialogOpen.value = open
+}
+
+function confirmDelete() {
+  const target = deleteTargetId.value
+  if (target === null || target !== postId.value) return
+  const requestScreen = screen.value
+  deletingScreen.value = requestScreen
+  deletion.mutate(target, {
+    onSuccess: () => {
+      // 캐시 정리는 useDeletePost가 이미 했다. 화면이 다른 글로 바뀌었으면 그 화면은 건드리지 않는다
+      if (screen.value !== requestScreen) return
+      deletedScreen.value = requestScreen
+      isDeleteDialogOpen.value = false
+      router.replace('/community')
+    },
+    onError: (e) => {
+      if (screen.value !== requestScreen) return
+      isDeleteDialogOpen.value = false
+      // 요청 중 로그인이 바뀌었다. 새 로그인 화면에 앞 계정의 결과를 안내하지 않는다
+      if (isRequestCanceled(e)) return
+      toast.show(getErrorMessage(e))
+      // 다른 탭 등에서 이미 지워졌다(MVP-C05~C09 공통)
+      if (isNotFound(e)) {
+        deletedScreen.value = requestScreen
+        router.replace('/community')
+      }
+    },
+  })
+}
 </script>
 
 <template>
@@ -99,10 +160,30 @@ watch(
           type="button"
           data-testid="delete-button"
           class="text-14 text-ink-mute hover:text-caution"
+          @click="openDeleteDialog"
         >
           삭제
         </button>
       </div>
+
+      <BaseDialog
+        :is-open="isDeleteDialogOpen"
+        title="글을 삭제할까요?"
+        description="삭제하면 되돌릴 수 없어요."
+        @update:is-open="setDeleteDialogOpen"
+      >
+        <template #actions>
+          <BaseButton
+            variant="secondary"
+            size="sm"
+            :disabled="isDeleting"
+            @click="setDeleteDialogOpen(false)"
+          >
+            취소
+          </BaseButton>
+          <BaseButton size="sm" :disabled="isDeleting" @click="confirmDelete">삭제</BaseButton>
+        </template>
+      </BaseDialog>
 
       <footer class="mt-8 rounded-xl bg-page px-4 py-3 text-13 text-ink-mute">
         작성자 개인 의견이에요. 최종 판단은 직접 해주세요.

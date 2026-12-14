@@ -44,3 +44,8 @@ export async function updatePost(postId: number, body: PostUpdateRequest): Promi
   const res = await http.patch(apiPath('patch', '/api/v1/posts/{postId}', { postId }), body)
   return res.data
 }
+
+/** 작성자 본인만 지운다(MVP-C05). 남의 글은 FORBIDDEN, 없거나 이미 지운 글은 POST_NOT_FOUND */
+export async function deletePost(postId: number): Promise<void> {
+  await http.delete(apiPath('delete', '/api/v1/posts/{postId}', { postId }))
+}

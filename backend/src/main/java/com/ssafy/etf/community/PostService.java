@@ -128,6 +128,21 @@ public class PostService {
 		return LocalDateTime.ofInstant(now, ZoneOffset.UTC);
 	}
 
+	/**
+	 * 작성자 본인만 글을 소프트 삭제한다 (MVP-C05). 역할과 관계없이 본인인지만 보고, 작성자가 탈퇴한 글은 누구도 지울 수 없다.
+	 * 글 행을 잠근 채 확인하고 지워, 같은 글의 댓글 쓰기는 삭제 뒤 POST_NOT_FOUND가 된다 (ERD 6절)
+	 */
+	@Transactional
+	public void deletePost(long postId, long memberId) {
+		PostAuthorRow post = postMapper.lockPostForDelete(postId)
+			.orElseThrow(() -> new PostNotFoundException(postId));
+		if (post.getMemberId() == null || post.getMemberId() != memberId) {
+			throw new BusinessException(CommonErrorCode.FORBIDDEN,
+				"작성자만 게시글을 삭제할 수 있습니다. postId=" + postId);
+		}
+		postMapper.softDeletePost(postId);
+	}
+
 	private PostSummaryItem toSummaryItem(PostRow row) {
 		return new PostSummaryItem(
 			row.getId(),
