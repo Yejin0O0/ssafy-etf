@@ -92,6 +92,19 @@ class DummyProfileConfigTest {
 	}
 
 	@Test
+	@DisplayName("dummy 프로필만 Flyway 거래일 placeholder를 켠다 (Issue #241)")
+	void onlyDummyProfileEnablesTradingDayPlaceholders() throws IOException {
+		String property = "etf.flyway.trading-day-placeholders";
+
+		assertThat(binder(Map.of(), "application.yml", "application-dummy.yml").bind(property, Boolean.class).get())
+			.isTrue();
+		for (String profile : List.of("application-local.yml", "application-prod.yml")) {
+			assertThat(binder(Map.of(), "application.yml", profile).bind(property, Boolean.class).isBound())
+				.as(profile).isFalse();
+		}
+	}
+
+	@Test
 	@DisplayName("dummy 프로필은 배치 자동 실행을 끈다")
 	void dummyProfileDisablesBatch() throws IOException {
 		Binder binder = binder(Map.of(), "application.yml", "application-dummy.yml");

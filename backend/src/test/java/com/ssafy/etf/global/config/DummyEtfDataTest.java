@@ -51,7 +51,7 @@ class DummyEtfDataTest {
 	/** 가짜 휴장일(월요일). 거래일 수와 달력 날 수가 달라지게 한다 */
 	private static final TradingCalendar CALENDAR = new TradingCalendar(List.of(LocalDate.parse("2027-03-08")));
 
-	private static final DummyDataDates DATES = DummyDataDates.at(CALENDAR, NOW);
+	private static final TradingDayPlaceholders DATES = TradingDayPlaceholders.at(CALENDAR, NOW);
 
 	/** 카드 안전 필터의 만료 거래일 수 (ADR 0028) */
 	private static final int CARD_STALE_TRADING_DAYS = 5;

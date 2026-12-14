@@ -5,19 +5,27 @@ import static org.assertj.core.api.Assertions.*;
 import java.io.IOException;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
 import java.util.regex.Pattern;
 
 import javax.sql.DataSource;
 
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.core.env.Environment;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
@@ -29,10 +37,15 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.mysql.MySQLContainer;
 
+import com.ssafy.etf.datacollect.TradingCalendar;
+import com.ssafy.etf.recommendation.AiRecommendationCardService;
+
 /**
  * dummy 프로필로 BE를 켜면 더미 DB에 운영과 같은 스키마와 더미 데이터가 들어간다 (Issue #27).
  * <p>
  * 빈 더미 DB가 필요해 Docker로만 돈다(CI). 컨테이너 주소를 {@code DUMMY_DB_URL}로 넘겨 그 주소에 붙는지도 본다.
+ * <p>
+ * 시계는 더미 데이터를 처음 만든 2026-12-07에서 먼 {@link #STARTED_AT}에 고정한다. 더미 데이터 날짜가 그때를 따라가는지 본다(Issue #241).
  */
 @SpringBootTest(properties = "auth.jwt.secret=test-only-jwt-secret-0123456789abcdef")
 @ActiveProfiles("dummy")
@@ -51,6 +64,22 @@ class DummyProfileMigrationTest {
 
 	@Autowired
 	private Environment environment;
+
+	@Autowired
+	private AiRecommendationCardService cardService;
+
+	/** 서버를 켠 때. 수요일 13:00 뒤라 기대 기준일은 화요일(2027-03-09)이다. 빈 더미 DB라 휴장일은 아직 없다 */
+	static final Instant STARTED_AT = LocalDateTime.parse("2027-03-10T14:00").atZone(TradingCalendar.KOREA).toInstant();
+
+	@TestConfiguration(proxyBeanMethods = false)
+	static class FixedClock {
+
+		@Bean
+		@Primary
+		Clock fixedClock() {
+			return Clock.fixed(STARTED_AT, TradingCalendar.KOREA);
+		}
+	}
 
 	@DynamicPropertySource
 	static void dummyDb(DynamicPropertyRegistry registry) {
@@ -109,6 +138,43 @@ class DummyProfileMigrationTest {
 			.isPositive();
 		assertThat(Pattern.compile("임베딩을 메모리에 올렸다\\. model=\\S+, count=([1-9][0-9]*), skipped=0")
 			.matcher(output.getAll()).find()).isTrue();
+	}
+
+	@Test
+	@DisplayName("더미 데이터를 만든 날에서 한참 지나 켜도 공개 기준일이 기대 기준일이고, 비회원 AI 추천 카드가 비지 않는다 (Issue #241)")
+	void showsAiCardLongAfterDummyDataWasWritten() {
+		assertThat(publishedBaseDate()).isEqualTo(LocalDate.parse("2027-03-09"));
+
+		assertThat(cardService.forGuest("S-M-I", "3년+", "AI·기술", null).items()).isNotEmpty();
+	}
+
+	@Test
+	@DisplayName("날짜 placeholder가 바뀌면 더미 데이터를 다시 적용하고, 같으면 다시 적용하지 않는다 (Issue #241)")
+	void reappliesDummyDataOnlyWhenDatesChange() {
+		Instant nextDay = STARTED_AT.plusSeconds(24 * 60 * 60);
+		try {
+			assertThat(migrate(nextDay)).as("다음 날 켬").isPositive();
+			assertThat(publishedBaseDate()).isEqualTo(LocalDate.parse("2027-03-10"));
+
+			assertThat(migrate(nextDay)).as("같은 날 다시 켬").isZero();
+		} finally {
+			migrate(STARTED_AT);
+		}
+		assertThat(publishedBaseDate()).isEqualTo(LocalDate.parse("2027-03-09"));
+	}
+
+	/** dummy 프로필과 같은 위치·날짜 placeholder로 Flyway를 돌리고, 적용한 마이그레이션 수를 돌려준다 */
+	private int migrate(Instant startedAt) {
+		return Flyway.configure()
+			.dataSource(dataSource)
+			.locations("classpath:db/migration", "filesystem:dummy-data")
+			.placeholders(TradingDayPlaceholders.at(new TradingCalendar(List.of()), startedAt).placeholders())
+			.load()
+			.migrate().migrationsExecuted;
+	}
+
+	private LocalDate publishedBaseDate() {
+		return jdbc().queryForObject("SELECT published_base_date FROM publish_state WHERE id = 1", LocalDate.class);
 	}
 
 	@Test

@@ -8,7 +8,7 @@
 -- etf는 종목코드로 덮어쓰고(관심 ETF·게시글이 가리킬 수 있어 지우지 않는다), 나머지 공개 테이블은 더미 종목 행을 지우고 다시 넣는다
 --
 -- 날짜는 고정하지 않는다(Issue #241). dummy 프로필이 서버를 켤 때 그때의 기대 기준일과 직전 거래일 다섯 개를 placeholder
--- (dummy_trading_day_0~5)로 넘긴다(DummyDataDateConfig). 기대 기준일이 바뀐 뒤 켜면 placeholder 값이 바뀌어 체크섬이 달라지므로
+-- (trading_day_0~5)로 넘긴다(etf.flyway.trading-day-placeholders). 기대 기준일이 바뀐 뒤 켜면 placeholder 값이 바뀌어 체크섬이 달라지므로
 -- Flyway가 이 파일을 다시 적용한다. 그래서 날이 지나도 AI 추천 카드가 5거래일 만료(ADR 0028)에 걸리지 않는다
 --
 -- 화면 경우별 종목
@@ -22,12 +22,12 @@
 -- - 종가 미갱신: D00031(상장 상태, 2거래일 전 시세가 마지막) / 상장폐지: D00032(폐지일 있음), D00033(폐지일 미확인)
 
 -- 날짜. @d0이 공개 기준일이고 @dN은 그 N거래일 전이다
-SET @d0 = DATE '${dummy_trading_day_0}';
-SET @d1 = DATE '${dummy_trading_day_1}';
-SET @d2 = DATE '${dummy_trading_day_2}';
-SET @d3 = DATE '${dummy_trading_day_3}';
-SET @d4 = DATE '${dummy_trading_day_4}';
-SET @d5 = DATE '${dummy_trading_day_5}';
+SET @d0 = DATE '${trading_day_0}';
+SET @d1 = DATE '${trading_day_1}';
+SET @d2 = DATE '${trading_day_2}';
+SET @d3 = DATE '${trading_day_3}';
+SET @d4 = DATE '${trading_day_4}';
+SET @d5 = DATE '${trading_day_5}';
 -- 상장일은 처음 만든 공개 기준일(2026-12-07)에서 옮긴 주 수만큼 옮긴다. 요일과 상장 기간(1년 미만, 시세 이력 기간)이 그대로다
 SET @shift_weeks = DATEDIFF(@d0, DATE '2026-12-07') DIV 7;
 -- 시세 이력 시작일. 공개 기준일 157주 전 그 주의 월요일
