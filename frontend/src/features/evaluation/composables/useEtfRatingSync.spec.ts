@@ -385,6 +385,50 @@ describe('useEtfRatingSync', () => {
     expect(sync.myRating.value).toBe('LIKE')
   })
 
+  it('A 요청이 나가 있는 동안 B로 옮겨 평가한 뒤 A가 시간 초과로 끝나도 B의 선택을 A로 다시 보내지 않는다', async () => {
+    const stale = deferred<EtfRatingResult>()
+    vi.mocked(putEtfRating).mockReturnValueOnce(stale.promise)
+    vi.mocked(putEtfRating).mockResolvedValueOnce(result('DISLIKE'))
+    const { sync, tickerRef } = await setup()
+
+    sync.select('LIKE') // A 요청은 응답이 오지 않은 채 남는다
+    tickerRef.value = '000001'
+    await flushPromises()
+    sync.select('DISLIKE')
+    await flushPromises()
+    stale.reject(new NetworkError('timeout'))
+    await flushPromises()
+
+    expect(vi.mocked(putEtfRating).mock.calls.map(([t, c]) => [t, c])).toEqual([
+      [TICKER, 'LIKE'],
+      ['000001', 'DISLIKE'],
+    ])
+    expect(sync.myRating.value).toBe('DISLIKE')
+  })
+
+  it('요청이 나가 있는 동안 로그인 상태가 바뀐 뒤 그 요청이 시간 초과로 끝나도 새 로그인 상태의 선택을 이전 요청으로 다시 보내지 않는다', async () => {
+    const stale = deferred<EtfRatingResult>()
+    vi.mocked(putEtfRating).mockReturnValueOnce(stale.promise)
+    vi.mocked(putEtfRating).mockResolvedValueOnce(result('DISLIKE'))
+    const { sync, auth } = await setup()
+    const oldGeneration = auth.generation
+
+    sync.select('LIKE')
+    auth.logout()
+    auth.setAccessToken('other-access')
+    await flushPromises()
+    sync.select('DISLIKE')
+    await flushPromises()
+    stale.reject(new NetworkError('timeout'))
+    await flushPromises()
+
+    expect(putArgs()).toEqual(['LIKE', 'DISLIKE'])
+    expect(putEtfRating).not.toHaveBeenCalledWith(TICKER, 'DISLIKE', {
+      memberAuthGeneration: oldGeneration,
+    })
+    expect(sync.myRating.value).toBe('DISLIKE')
+  })
+
   it('실패 뒤 서버 상태를 다시 읽는 동안 누른 평가는 지워지지 않고, 새 서버 상태와 다르면 보낸다', async () => {
     const refetch = deferred<EtfRatingResult>()
     vi.mocked(putEtfRating).mockRejectedValueOnce(new ApiError(500, 'INTERNAL_ERROR', []))
