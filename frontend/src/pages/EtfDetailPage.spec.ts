@@ -59,6 +59,14 @@ const baseEtf: EtfDetail = {
     source: 'ETFRO',
     delayed: false,
   },
+  fees: {
+    totalFee: 0.0045,
+    ter: 0.0052,
+    tradingCost: 0.0011,
+    baseDate: '2026-11-30',
+    source: 'ETFRO',
+    delayed: false,
+  },
   holdings: {
     items: [
       { rank: 1, name: '테스트종목A', weight: 0.2, cashOrDerivative: false },
@@ -85,6 +93,16 @@ const baseEtf: EtfDetail = {
   missingReasons: {},
 }
 
+// 상장폐지는 비용 값과 기준일이 모두 비어 온다
+const delistedFees: EtfDetail['fees'] = {
+  totalFee: null,
+  ter: null,
+  tradingCost: null,
+  baseDate: null,
+  source: 'ETFRO',
+  delayed: false,
+}
+
 const noRisk: EtfDetail['risk'] = {
   riskLevel: null,
   method: null,
@@ -105,7 +123,10 @@ const delistedReturns: EtfDetail['returns'] = {
 }
 
 function mountWith(
-  etf: (Omit<EtfDetail, 'risk'> & Partial<Pick<EtfDetail, 'risk'>>) | Ref<EtfDetail> | null,
+  etf:
+    | (Omit<EtfDetail, 'risk' | 'fees'> & Partial<Pick<EtfDetail, 'risk' | 'fees'>>)
+    | Ref<EtfDetail>
+    | null,
   { error = null as Error | null } = {},
 ) {
   const currentError = ref(error)
@@ -330,6 +351,7 @@ describe('EtfDetailPage', () => {
       delistedOn: '2026-12-01',
       price: { ...baseEtf.price, changeRate: null, netAssets: null, baseDate: '2026-11-27' },
       returns: delistedReturns,
+      fees: delistedFees,
     })
     expect(wrapper.find('[data-testid="delisted"]').text()).toBe('상장폐지(2026.12.01)')
     expect(wrapper.text()).toContain('기본 정보만 보여드려요')
@@ -384,7 +406,12 @@ describe('EtfDetailPage', () => {
   })
 
   it('상장폐지일을 모르면 상장폐지만 보여준다 (MVP-D01)', () => {
-    const wrapper = mountWith({ ...baseEtf, listingStatus: 'DELISTED', returns: delistedReturns })
+    const wrapper = mountWith({
+      ...baseEtf,
+      listingStatus: 'DELISTED',
+      returns: delistedReturns,
+      fees: delistedFees,
+    })
     expect(wrapper.find('[data-testid="delisted"]').text()).toBe('상장폐지')
   })
 
@@ -536,5 +563,97 @@ describe('EtfDetailPage', () => {
 
   it('화면 텍스트 어디에도 전체 종목이라는 말이 없다 (MVP-D03)', () => {
     expect(mountWith(baseEtf).text()).not.toContain('전체 종목')
+  })
+
+  describe('비용 영역 (MVP-D04)', () => {
+    it('이전 API 응답에 비용 객체가 없으면 비용 영역만 숨긴다', () => {
+      const { fees: _fees, ...legacyEtf } = baseEtf
+      const wrapper = mountWith(legacyEtf)
+      expect(wrapper.find('[data-area="fees"]').exists()).toBe(false)
+      expect(wrapper.find('[data-area="returns"]').exists()).toBe(true)
+      expect(wrapper.find('[data-area="info"]').text()).toContain('기본 정보')
+    })
+
+    it('총보수는 처음부터 보이고, 자세히 보기를 누르면 합성총보수·거래비용이 보이고 다시 누르면 접힌다', async () => {
+      const wrapper = mountWith(baseEtf)
+      const fees = () => wrapper.find('[data-area="fees"]')
+      const toggle = fees().find('[data-testid="fees-toggle"]')
+      expect(fees().find('[data-fee="totalFee"]').text()).toContain('0.45%')
+      expect(fees().find('[data-fee="ter"]').exists()).toBe(false)
+      expect(fees().find('[data-fee="tradingCost"]').exists()).toBe(false)
+      expect(toggle.attributes('aria-expanded')).toBe('false')
+
+      await toggle.trigger('click')
+      expect(fees().find('[data-fee="ter"]').text()).toContain('0.52%')
+      expect(fees().find('[data-fee="tradingCost"]').text()).toContain('0.11%')
+      expect(toggle.attributes('aria-expanded')).toBe('true')
+
+      await toggle.trigger('click')
+      expect(fees().find('[data-fee="ter"]').exists()).toBe(false)
+      expect(toggle.attributes('aria-expanded')).toBe('false')
+    })
+
+    it('펼치면 세 항목마다 ⓘ 설명이 있다', async () => {
+      const wrapper = mountWith(baseEtf)
+      await wrapper.find('[data-testid="fees-toggle"]').trigger('click')
+      for (const key of ['totalFee', 'ter', 'tradingCost']) {
+        expect(wrapper.find(`[data-fee="${key}"] button[aria-label$="설명"]`).exists()).toBe(true)
+      }
+    })
+
+    it('펼친 상태에서도 세 비용을 더한 값과 합계 문구가 없다', async () => {
+      const wrapper = mountWith(baseEtf)
+      await wrapper.find('[data-testid="fees-toggle"]').trigger('click')
+      const text = wrapper.find('[data-area="fees"]').text()
+      // 0.45% + 0.52% + 0.11% = 1.08%
+      expect(text).not.toContain('1.08%')
+      expect(text).not.toContain('합계')
+      expect(text).not.toContain('합산')
+    })
+
+    it('값이 없으면 사유가 없을 때 -와 데이터 미확인, 사유가 있으면 그 문구를 보인다', async () => {
+      const wrapper = mountWith({
+        ...baseEtf,
+        fees: { ...baseEtf.fees, totalFee: null, tradingCost: null },
+        missingReasons: { 'fees.tradingCost': 'NOT_APPLICABLE' },
+      })
+      const totalFee = wrapper.find('[data-fee="totalFee"]')
+      expect(totalFee.find('dd').text()).toContain('-')
+      expect(totalFee.text()).toContain('데이터 미확인')
+      await wrapper.find('[data-testid="fees-toggle"]').trigger('click')
+      expect(wrapper.find('[data-fee="tradingCost"] dd').text()).toBe('해당 없음')
+    })
+
+    it('제목 옆에 보수 기준일을 보이고, 지연이면 지연 배지를 붙인다 (MVP-D07)', () => {
+      const onTime = mountWith(baseEtf)
+      expect(onTime.find('[data-area="fees"]').text()).toContain('2026.11.30 기준')
+      expect(onTime.find('[data-testid="fees-delayed"]').exists()).toBe(false)
+
+      const delayed = mountWith({ ...baseEtf, fees: { ...baseEtf.fees, delayed: true } })
+      expect(delayed.find('[data-testid="fees-delayed"]').text()).toBe('지연')
+    })
+
+    it('보수 기준일이 없으면 기준일 문구를 붙이지 않고, 영역 안에 출처를 반복하지 않는다 (MVP-D07)', () => {
+      const wrapper = mountWith({ ...baseEtf, fees: { ...baseEtf.fees, baseDate: null } })
+      const text = wrapper.find('[data-area="fees"]').text()
+      expect(text).not.toContain('기준')
+      expect(text).not.toContain('출처')
+    })
+
+    it('가격 움직임 영역과 기본 정보 영역 사이에 둔다', () => {
+      const html = mountWith(baseEtf).html()
+      expect(html.indexOf('data-area="returns"')).toBeLessThan(html.indexOf('data-area="fees"'))
+      expect(html.indexOf('data-area="fees"')).toBeLessThan(html.indexOf('data-area="info"'))
+    })
+
+    it('상장폐지 ETF에는 비용 영역이 없다 (MVP-D01)', () => {
+      const wrapper = mountWith({
+        ...baseEtf,
+        listingStatus: 'DELISTED',
+        returns: delistedReturns,
+        fees: delistedFees,
+      })
+      expect(wrapper.find('[data-area="fees"]').exists()).toBe(false)
+    })
   })
 })
