@@ -82,14 +82,6 @@ const delistedReturns: EtfDetail['returns'] = {
   delayed: false,
 }
 
-// 상장폐지는 구성종목 목록과 기준일이 비어 온다
-const delistedHoldings: EtfDetail['holdings'] = {
-  items: [],
-  baseDate: null,
-  source: 'ETFRO',
-  delayed: false,
-}
-
 function mountWith(etf: EtfDetail | null, { error = null as Error | null } = {}) {
   const currentError = ref(error)
   vi.mocked(useEtfDetail).mockReturnValue({
@@ -283,13 +275,13 @@ describe('EtfDetailPage', () => {
     expect(holdings.find('[data-testid="holdings-base-date"]').text()).toBe('2026.12.04 기준')
   })
 
-  it('상장폐지 ETF는 구성종목 영역을 보여주지 않는다 (MVP-D01)', () => {
+  it('상장폐지 ETF는 구성종목 값이 와도 구성종목 영역을 보여주지 않는다 (MVP-D01)', () => {
+    // 응답에 구성종목이 남아 있어도 화면이 숨기는지 본다
     const wrapper = mountWith({
       ...baseEtf,
       listingStatus: 'DELISTED',
       delistedOn: '2026-12-01',
       returns: delistedReturns,
-      holdings: delistedHoldings,
     })
     expect(wrapper.find('[data-area="holdings"]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('구성종목')
