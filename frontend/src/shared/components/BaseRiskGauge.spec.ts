@@ -25,11 +25,33 @@ describe('BaseRiskGauge (위험 수준)', () => {
     expect(w.get('[data-label]').text()).toBe(label)
   })
 
-  it('칠한 칸은 단계별 주황 진하기(bg-risk-N), 빈 칸은 회색(bg-risk-empty)이다', () => {
-    const w = mount(BaseRiskGauge, { props: { riskLevel: 2 } })
-    for (const c of w.findAll('[data-cell="on"]')) expect(c.classes()).toContain('bg-risk-2')
-    expect(w.get('[data-cell="off"]').classes()).toContain('bg-risk-empty')
-  })
+  it.each([1, 2, 3, 4, 5, 6])(
+    '%i단계의 칠한 칸은 단계별 주황 진하기(bg-risk-%i), 빈 칸은 회색(bg-risk-empty)이다',
+    (level) => {
+      const w = mount(BaseRiskGauge, { props: { riskLevel: level } })
+      for (const c of w.findAll('[data-cell="on"]'))
+        expect(c.classes()).toContain(`bg-risk-${level}`)
+      for (const c of w.findAll('[data-cell="off"]')) expect(c.classes()).toContain('bg-risk-empty')
+    },
+  )
+
+  it.each([
+    [1, 6, '매우 큼'],
+    [2, 5, '큼'],
+    [3, 4, '다소 큼'],
+    [4, 3, '보통'],
+    [5, 2, '작음'],
+    [6, 1, '매우 작음'],
+  ])(
+    '전체 형도 %i단계는 %i칸을 칠하고 "가격 변동 %s"로 읽으며 단계 숫자는 없다',
+    (level, cells, label) => {
+      const w = mount(BaseRiskGauge, { props: { riskLevel: level, variant: 'full' } })
+      expect(filled(w)).toBe(cells)
+      expect(w.findAll('[data-cell]')).toHaveLength(6)
+      expect(w.text()).toContain(`가격 변동 ${label}`)
+      expect(w.text()).not.toMatch(/\d\s*단계/)
+    },
+  )
 
   // 화면 읽기 프로그램이 읽는 글자: aria-hidden을 뺀 텍스트와 aria-label
   const spoken = (el: Element): string => {
@@ -86,6 +108,19 @@ describe('BaseRiskGauge (위험 수준)', () => {
     expect(w.find('button').exists()).toBe(false)
   })
 
+  it('전체 형에 description을 넘기면 기존 설명 대신 그 문장을 보여준다 (산출 방식별 설명, MVP-D05)', () => {
+    const description = '확보된 기간의 가격 변동을 바탕으로 계산했어요.'
+    const w = mount(BaseRiskGauge, { props: { riskLevel: 4, variant: 'full', description } })
+    expect(w.text()).toContain(description)
+    expect(w.text()).not.toContain(EXPLAIN)
+  })
+
+  it('짧은 형은 description을 넘겨도 ⓘ 툴팁 설명을 바꾸지 않는다', () => {
+    const w = mount(BaseRiskGauge, { props: { riskLevel: 4, description: '다른 문장이에요.' } })
+    expect(w.get('[role="tooltip"]').text()).toBe(EXPLAIN)
+    expect(w.text()).not.toContain('다른 문장이에요.')
+  })
+
   it('전체 형에서 시세 이력이 짧으면 "대체 기준"을 표시한다', () => {
     const w = mount(BaseRiskGauge, { props: { riskLevel: 2, variant: 'full', isFallback: true } })
     expect(w.text()).toContain('대체 기준')
@@ -102,11 +137,26 @@ describe('BaseRiskGauge (위험 수준)', () => {
     expect(w.text()).not.toContain('데이터 미확인')
   })
 
-  it('전체 형에서 확인 중이면 "가격 변동 확인 중"으로 표시한다', () => {
+  it('전체 형에서 확인 중이면 "가격 변동 정보 확인 중"으로 표시하고 설명은 없다 (MVP-D05)', () => {
     const w = mount(BaseRiskGauge, {
-      props: { riskLevel: null, missingReason: 'CHECKING', variant: 'full' },
+      props: {
+        riskLevel: null,
+        missingReason: 'CHECKING',
+        variant: 'full',
+        description: '설명이 있어도 산출하지 못했으면 보이지 않아요.',
+      },
     })
-    expect(w.text()).toContain('가격 변동 확인 중')
+    expect(w.text()).toBe('가격 변동 정보 확인 중')
+    expect(w.find('[data-cell]').exists()).toBe(false)
+  })
+
+  it('전체 형에서 사유가 없으면 -와 "데이터 미확인" 툴팁이고 설명은 없다 (MVP-D05)', () => {
+    const w = mount(BaseRiskGauge, {
+      props: { riskLevel: null, variant: 'full', description: '보이지 않아요.' },
+    })
+    expect(w.get('[tabindex="0"]').text()).toBe('-')
+    expect(w.get('[role="tooltip"]').text()).toBe('데이터 미확인')
+    expect(w.text()).not.toContain('보이지 않아요.')
   })
 
   it('tipAlign을 ⓘ 설명 위치로 넘긴다', () => {

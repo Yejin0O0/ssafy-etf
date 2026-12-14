@@ -17,6 +17,8 @@ const props = withDefaults(
     variant?: 'short' | 'full'
     /** 시세 이력이 156주보다 짧아 대체 기준으로 계산했을 때 (전체 형에서만 표시) */
     isFallback?: boolean
+    /** 전체 형의 설명 한 줄(산출 방식별 문장). 없으면 기본 설명 (짧은 형 ⓘ 툴팁은 바꾸지 않는다) */
+    description?: string
     /** 위험 수준이 없을 때의 결측 사유(응답 missingReasons.riskLevel). 없으면 미확인 */
     missingReason?: MissingReasonCode
     /** 짧은 형 ⓘ 설명 위치. 게이지가 행 오른쪽 끝에 놓이면 end (BaseInfoTip align) */
@@ -43,7 +45,7 @@ const level = computed(() =>
 const missingText = computed(() =>
   props.missingReason
     ? missingReasonText(props.missingReason, {
-        subject: props.variant === 'full' ? '가격 변동' : '변동',
+        subject: props.variant === 'full' ? '가격 변동 정보' : '변동',
       })
     : null,
 )
@@ -88,6 +90,6 @@ const label = computed(() => (level.value ? LABEL[level.value - 1] : ''))
       <span class="text-13 font-medium text-ink-mute">· 서비스 산출 기준</span>
       <BaseBadge v-if="isFallback" tone="neutral">대체 기준</BaseBadge>
     </p>
-    <p class="text-14 text-ink-sub">{{ EXPLAIN }}</p>
+    <p class="text-14 text-ink-sub">{{ description ?? EXPLAIN }}</p>
   </div>
 </template>
