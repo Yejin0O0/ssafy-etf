@@ -42,7 +42,7 @@ public class BatchRunLogService {
 	/** 시도가 시작한 RUNNING 행이 없으면(다른 시도가 다시 시작했거나 이미 끝났으면) 기존 이력을 덮지 않고 예외를 던진다 */
 	void finish(BatchAttempt attempt, BatchResult result) {
 		BatchResult stored = new BatchResult(result.status(), result.totalCount(), result.successCount(),
-			result.failCount(), result.errorType(), truncate(result.errorMessage()));
+			result.failCount(), result.errorType(), truncate(result.errorMessage()), result.unidentifiedCount());
 		if (runLogMapper.finish(attempt, stored, now()) == 0) {
 			throw new IllegalStateException("끝낼 RUNNING 이력이 없다: " + attempt);
 		}

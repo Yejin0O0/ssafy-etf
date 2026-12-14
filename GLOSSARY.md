@@ -371,6 +371,14 @@ _Avoid_: 공휴일(공휴일이 아닌 휴장일도 있다)
 코드: `dummy` (프로필·DB·폴더 이름에만 쓴다. 운영 코드 `src/main/java`에는 쓰지 않는다)
 _Avoid_: 시드 데이터, 샘플 데이터, 테스트 데이터(테스트 코드가 만드는 데이터와 헷갈린다), 목 데이터
 
+**첫 등장일**:
+그 ETF의 KRX 시세 행이 처음 저장된 날. 상장일이 없는 ETF의 신규 상장 판정에만 쓰고 상장일 칸을 채우지 않는다([위험 수준](docs/design/risk-level.md) 1-1).
+_Avoid_: 상장일(ETFro 상장일과 다른 값)
+
+**관측 가능**:
+어느 거래일에 그 종목이 KRX 목록에 없었다고 믿을 수 있는 상태. 그날 `KRX_DAILY` 또는 `KRX_BACKFILL`이 성공했고, 종목코드를 알 수 없어 제외한 행(식별 불가 행)이 0개이고, 그 종목의 ④ 행이 없을 때다. 첫 등장일 앞의 계산 기간 안 거래일이 모두 관측 가능해야 신규 상장으로 본다([위험 수준](docs/design/risk-level.md) 1-1).
+코드: `observableBeforeFirstAppearance`, 이력 칼럼 `unidentified_count`(식별 불가 행 수)
+
 ## 관심 ETF
 
 **관심 ETF**:
