@@ -169,12 +169,32 @@ class ClosingPriceSnapshotServiceTest {
 		assertThat(stagingCount(TICKER)).isEqualTo(1);
 	}
 
-	/** 공개 {@code etf}에도 넣는다. 지금 V5의 {@code etf_price_daily}·{@code etf_current_price}에 FK가 있어서다 */
+	@Test
+	@DisplayName("상장폐지 ETF는 마지막 실제 종가를 두되 종가 미갱신이 아니다(종가 미갱신은 상장 상태인 ETF만)")
+	void doesNotMarkDelistedEtfAsStale() {
+		insertEtf(TICKER, "DELISTED");
+		insertPrice(TICKER, PREVIOUS_DATE, 9_500L, new BigDecimal("5.555556"), 3_000_000L, 750_000_000L);
+
+		service.rebuild(TARGET_DATE);
+
+		Map<String, Object> row = stagingRow(TICKER);
+		assertThat(row.get("price_base_date")).isEqualTo(Date.valueOf(PREVIOUS_DATE));
+		assertThat(row.get("close_price")).isEqualTo(9_500L);
+		assertThat(row.get("is_stale")).isEqualTo(false);
+		assertThat(row.get("change_rate")).isNull();
+		assertThat(row.get("trade_value")).isNull();
+	}
+
 	private void insertEtf(String ticker) {
+		insertEtf(ticker, "LISTED");
+	}
+
+	/** 공개 {@code etf}에도 넣는다. 지금 V5의 {@code etf_price_daily}·{@code etf_current_price}에 FK가 있어서다 */
+	private void insertEtf(String ticker, String listingStatus) {
 		LocalDateTime createdAt = LocalDateTime.of(2026, 1, 1, 0, 0);
 		for (String table : new String[] {"etf", "etf_staging"}) {
 			jdbc.update("INSERT INTO " + table + " (ticker, name, listing_status, created_at, updated_at) "
-				+ "VALUES (?, ?, 'LISTED', ?, ?)", ticker, "가짜 ETF " + ticker, createdAt, createdAt);
+				+ "VALUES (?, ?, ?, ?, ?)", ticker, "가짜 ETF " + ticker, listingStatus, createdAt, createdAt);
 		}
 	}
 
