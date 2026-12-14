@@ -9,13 +9,9 @@ export interface DeleteCommentInput {
   commentId: number
 }
 
-// 회원 페이지의 글 목록(useMemberPage: ['member', 회원 ID, 'posts', 페이지]). 행에 댓글 수가 있다
-const memberPosts: QueryFilters = {
-  predicate: ({ queryKey }) => queryKey[0] === 'member' && queryKey[2] === 'posts',
-}
-
 /**
- * 댓글 삭제 (MVP-C09). 지우면 그 글의 댓글 목록에서 바로 빼서 댓글 수가 줄고, 댓글 수가 담긴 글 목록은 무효로 둔다.
+ * 댓글 삭제 (MVP-C09). 지우면 그 글의 댓글 목록에서 바로 빼서 댓글 수가 줄고, 댓글 수가 담긴 글 목록·상세는 무효로 둔다.
+ * 회원 페이지 글 목록은 들어올 때 다시 읽는다(staleTime 0). 다른 도메인 키는 여기서 만들지 않는다(useUpdatePost와 같다).
  * 없거나 이미 지운 댓글(COMMENT_NOT_FOUND)이면 댓글 목록을 다시 불러오게 하고,
  * 글이 없거나 삭제됐으면(POST_NOT_FOUND, MVP-C05~C09 공통) 그 글이 남은 캐시를 지운다.
  * 요청 중 로그인 세대가 바뀌면 결과를 캐시에 반영하지 않고 다시 조회하게만 한 뒤 취소 오류로 끝낸다
@@ -25,21 +21,22 @@ export function useDeleteComment() {
   const auth = useAuthStore()
   const queries = useQueryClient()
 
-  function invalidatePostLists() {
+  function invalidateCommentCounts(postId: number) {
     void queries.invalidateQueries({ queryKey: communityKeys.lists() })
-    void queries.invalidateQueries(memberPosts)
+    void queries.invalidateQueries({ queryKey: communityKeys.detail(postId), exact: true })
   }
 
-  function removeDeletedComment({ postId, commentId }: DeleteCommentInput) {
+  async function removeDeletedComment({ postId, commentId }: DeleteCommentInput) {
+    // 삭제 전에 시작된 댓글 조회가 늦게 끝나 지운 댓글을 되살리지 않게 먼저 멈춘다
+    await queries.cancelQueries({ queryKey: communityKeys.comments(postId), exact: true })
     queries.setQueryData<CommentListResponse>(communityKeys.comments(postId), (old) =>
       old ? { ...old, items: old.items.filter((comment) => comment.id !== commentId) } : old,
     )
-    invalidatePostLists()
+    invalidateCommentCounts(postId)
   }
 
   function removeDeletedPost(postId: number) {
     queries.removeQueries({ queryKey: communityKeys.lists() })
-    queries.removeQueries(memberPosts)
     queries.removeQueries({ queryKey: communityKeys.detail(postId) })
   }
 
@@ -47,7 +44,6 @@ export function useDeleteComment() {
   async function revalidateAfterSessionChange(postId: number) {
     const affected: QueryFilters[] = [
       { queryKey: communityKeys.lists() },
-      memberPosts,
       { queryKey: communityKeys.detail(postId) },
     ]
     // 데이터가 없는 첫 조회는 무효화만 하면 재사용되므로 먼저 취소한다
@@ -71,7 +67,7 @@ export function useDeleteComment() {
           removeDeletedPost(input.postId)
         } else if (cause instanceof ApiError && cause.code === 'COMMENT_NOT_FOUND') {
           void queries.invalidateQueries({ queryKey: communityKeys.comments(input.postId) })
-          invalidatePostLists()
+          invalidateCommentCounts(input.postId)
         }
         throw cause
       }
@@ -79,7 +75,7 @@ export function useDeleteComment() {
         await revalidateAfterSessionChange(input.postId)
         throw createAuthCanceledError()
       }
-      removeDeletedComment(input)
+      await removeDeletedComment(input)
     },
     retry: false,
   })

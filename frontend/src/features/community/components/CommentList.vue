@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, toRef, watch } from 'vue'
+import { computed, ref, toRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ApiError, getErrorMessage, isRequestCanceled } from '@/shared/api'
 import { useToast } from '@/shared/composables/useToast'
@@ -20,6 +20,10 @@ const { data, isPending, isError, refetch } = useCommentList(toRef(props, 'postI
 
 // 댓글 삭제(MVP-C09). 확인창에서 확인해야 지운다. 지운 댓글은 useDeleteComment가 목록에서 빼 댓글 수도 준다
 const deletion = useDeleteComment()
+// 지금 글의 삭제가 진행 중인지. 다른 글로 바뀐 뒤에는 앞 글의 요청이 남아 있어도 새 확인창을 막지 않는다
+const isDeleting = computed(
+  () => deletion.isPending.value && deletion.variables.value?.postId === props.postId,
+)
 // 확인창을 연 글·댓글. 확인할 때 이 댓글만 지운다
 const deleteTarget = ref<{ postId: number; commentId: number } | null>(null)
 
@@ -37,7 +41,7 @@ function openDeleteDialog(commentId: number) {
 
 // 요청 중에는 창을 닫지 않는다. 닫아도 삭제는 멈추지 않아 취소한 것처럼 보이면 안 된다
 function setDeleteDialogOpen(open: boolean) {
-  if (!open && deletion.isPending.value) return
+  if (!open && isDeleting.value) return
   if (!open) deleteTarget.value = null
 }
 
@@ -131,14 +135,12 @@ function confirmDelete() {
         <BaseButton
           variant="secondary"
           size="sm"
-          :disabled="deletion.isPending.value"
+          :disabled="isDeleting"
           @click="setDeleteDialogOpen(false)"
         >
           취소
         </BaseButton>
-        <BaseButton size="sm" :disabled="deletion.isPending.value" @click="confirmDelete">
-          삭제
-        </BaseButton>
+        <BaseButton size="sm" :disabled="isDeleting" @click="confirmDelete"> 삭제 </BaseButton>
       </template>
     </BaseDialog>
   </section>

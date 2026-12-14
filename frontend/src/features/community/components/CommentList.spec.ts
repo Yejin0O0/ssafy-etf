@@ -18,6 +18,7 @@ const { mockRouter, mockToast } = vi.hoisted(() => ({
 const mockDelete = {
   mutate: vi.fn<(input: DeleteInput, callbacks: DeleteCallbacks) => void>(),
   isPending: ref(false),
+  variables: ref<DeleteInput | undefined>(undefined),
 }
 
 vi.mock('../api/useCommentList', () => ({
@@ -80,6 +81,7 @@ describe('CommentList', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockDelete.isPending.value = false
+    mockDelete.variables.value = undefined
   })
 
   it('글 ID로 댓글 목록을 조회한다', () => {
@@ -256,8 +258,9 @@ describe('CommentList', () => {
     })
 
     it('삭제 요청 중에는 확인·취소 버튼을 비활성화하고 창을 닫지 않는다', async () => {
-      mockDelete.mutate.mockImplementation(() => {
+      mockDelete.mutate.mockImplementation((input) => {
         mockDelete.isPending.value = true
+        mockDelete.variables.value = input
       })
       const { wrapper } = await openDialog()
       await button(wrapper, '삭제').trigger('click')
@@ -305,6 +308,19 @@ describe('CommentList', () => {
       await button(wrapper, '삭제').trigger('click')
       expect(mockToast.show).not.toHaveBeenCalled()
       expect(mockRouter.replace).not.toHaveBeenCalled()
+    })
+
+    it('앞 글의 삭제가 끝나지 않았어도 다른 글에서는 확인창 버튼을 쓸 수 있다', async () => {
+      mockDelete.mutate.mockImplementation((input) => {
+        mockDelete.isPending.value = true
+        mockDelete.variables.value = input
+      })
+      const { wrapper } = await openDialog()
+      await button(wrapper, '삭제').trigger('click')
+      await wrapper.setProps({ postId: 43 })
+      await items(wrapper)[0]!.find('[data-testid="comment-delete-button"]').trigger('click')
+      expect(button(wrapper, '삭제').attributes('disabled')).toBeUndefined()
+      expect(button(wrapper, '취소').attributes('disabled')).toBeUndefined()
     })
 
     it('다른 글로 바뀌면 열려 있던 확인창을 닫는다', async () => {

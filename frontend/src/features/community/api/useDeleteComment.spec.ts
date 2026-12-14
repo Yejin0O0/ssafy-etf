@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { defineComponent } from 'vue'
 import { mount } from '@vue/test-utils'
-import { VueQueryPlugin, QueryClient } from '@tanstack/vue-query'
+import { VueQueryPlugin, QueryClient, QueryObserver } from '@tanstack/vue-query'
 import { createPinia, setActivePinia } from 'pinia'
 import { useAuthStore } from '@/features/auth'
 import { ApiError, isRequestCanceled } from '@/shared/api'
@@ -32,9 +32,8 @@ function setup() {
     }),
     { global: { plugins: [pinia, [VueQueryPlugin, { queryClient }]] } },
   )
-  // 글 목록·회원 글 목록의 댓글 수, 그 글의 상세·댓글, 다른 글의 댓글
+  // 글 목록의 댓글 수, 그 글의 상세·댓글, 다른 글의 댓글
   queryClient.setQueryData(communityKeys.list(0, 10), { items: [] })
-  queryClient.setQueryData(['member', 7, 'posts', 0], { items: [] })
   queryClient.setQueryData(communityKeys.detail(42), { id: 42 })
   queryClient.setQueryData(communityKeys.comments(42), comments(1, 2, 3))
   queryClient.setQueryData(communityKeys.comments(43), comments(9))
@@ -47,7 +46,7 @@ const isInvalidated = (client: QueryClient, key: readonly unknown[]) =>
 describe('useDeleteComment', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it('삭제에 성공하면 댓글 목록에서 그 댓글을 바로 빼고, 댓글 수가 담긴 글 목록·회원 글 목록을 무효로 둔다', async () => {
+  it('삭제에 성공하면 댓글 목록에서 그 댓글을 바로 빼고, 댓글 수가 담긴 글 목록과 그 글의 상세를 무효로 둔다', async () => {
     vi.mocked(deleteComment).mockResolvedValue()
     const { queryClient, mutation } = setup()
 
@@ -56,8 +55,37 @@ describe('useDeleteComment', () => {
     expect(deleteComment).toHaveBeenCalledWith(42, 2)
     expect(queryClient.getQueryData(communityKeys.comments(42))).toEqual(comments(1, 3))
     expect(isInvalidated(queryClient, communityKeys.list(0, 10))).toBe(true)
-    expect(isInvalidated(queryClient, ['member', 7, 'posts', 0])).toBe(true)
+    expect(isInvalidated(queryClient, communityKeys.detail(42))).toBe(true)
     expect(queryClient.getQueryData(communityKeys.comments(43))).toEqual(comments(9))
+  })
+
+  it('삭제 전에 시작된 댓글 조회가 늦게 끝나도 지운 댓글을 되살리지 않는다', async () => {
+    const { queryClient, mutation } = setup()
+    let finishOldRead!: (result: ReturnType<typeof comments>) => void
+    const queryFn = vi
+      .fn<() => Promise<ReturnType<typeof comments>>>(() => Promise.resolve(comments(1, 3)))
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          finishOldRead = resolve
+        }),
+      )
+    const observer = new QueryObserver(queryClient, {
+      queryKey: communityKeys.comments(42),
+      queryFn,
+    })
+    const unsubscribe = observer.subscribe(() => {})
+    try {
+      await vi.waitFor(() => expect(queryFn).toHaveBeenCalledTimes(1))
+      vi.mocked(deleteComment).mockResolvedValue()
+
+      await mutation.mutateAsync({ postId: 42, commentId: 2 })
+      finishOldRead(comments(1, 2, 3))
+      await new Promise((resolve) => setTimeout(resolve))
+
+      expect(queryClient.getQueryData(communityKeys.comments(42))).toEqual(comments(1, 3))
+    } finally {
+      unsubscribe()
+    }
   })
 
   it('삭제에 실패하면 댓글 캐시를 그대로 둔다', async () => {
