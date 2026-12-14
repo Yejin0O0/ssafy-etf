@@ -209,7 +209,8 @@ class CommentDeleteFlowTest {
 	}
 
 	private long insertPost(long memberId) {
-		return insertReturningId("INSERT INTO post(member_id, title, content) VALUES (?, '댓글 삭제 테스트 글', '내용')", memberId);
+		return insertReturningId("INSERT INTO post(member_id, title, content) VALUES (?, '댓글 삭제 테스트 글', '내용')",
+			memberId);
 	}
 
 	/**

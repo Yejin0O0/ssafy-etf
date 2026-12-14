@@ -72,7 +72,8 @@ public class CommentController {
 	@ApiResponse(responseCode = "204", description = "삭제 성공")
 	@ApiResponse(responseCode = "401", description = "UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID")
 	@ApiResponse(responseCode = "403", description = "FORBIDDEN(작성자가 아니거나 작성자가 탈퇴함)")
-	@ApiResponse(responseCode = "404", description = "POST_NOT_FOUND(글이 없거나 삭제됨), COMMENT_NOT_FOUND(그 글에 댓글이 없거나 이미 삭제됨)")
+	@ApiResponse(responseCode = "404",
+		description = "POST_NOT_FOUND(글이 없거나 삭제됨), COMMENT_NOT_FOUND(그 글에 댓글이 없거나 이미 삭제됨)")
 	@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 	@DeleteMapping("/posts/{postId}/comments/{commentId}")
 	public ResponseEntity<Void> deleteComment(
