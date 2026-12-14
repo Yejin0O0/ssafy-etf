@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, toRef, watch } from 'vue'
+import { computed, ref, toRef, watch } from 'vue'
 import BaseErrorState from '@/shared/components/BaseErrorState.vue'
 import BaseSkeleton from '@/shared/components/BaseSkeleton.vue'
 import { formatPostDate, getCharacterImage, getCharacterTypeName } from '@/shared/format'
 import { useCommentList } from '../api/useCommentList'
 import { ApiError } from '@/shared/api'
 import { useConfirmedComments } from '../api/useConfirmedComments'
+import CommentEditForm from './CommentEditForm.vue'
 
 // 댓글 목록(MVP-C06). 오래된 순으로 한 번에 모두 보여주고 대댓글·페이지 번호는 없다.
 const props = defineProps<{ postId: number }>()
@@ -26,6 +27,20 @@ const displayed = computed(() => {
     ...listed,
     ...(confirmed.value ?? []).filter((item) => !listed.some((comment) => comment.id === item.id)),
   ]
+})
+
+// 댓글 수정(MVP-C08). 한 번에 한 댓글만 그 자리에서 고친다
+const editingId = ref<number | null>(null)
+// 다른 글로 바뀌면 앞 글의 입력창을 닫는다
+watch(
+  () => props.postId,
+  () => (editingId.value = null),
+)
+// 다시 읽은 목록에서 고치던 댓글이 사라지거나 내 댓글이 아니게 되면(로그인 변경 등) 닫는다
+watch(displayed, (list) => {
+  if (editingId.value === null) return
+  const editing = list.find((comment) => comment.id === editingId.value)
+  if (!editing?.isOwner || editing.authorNickname == null) editingId.value = null
 })
 </script>
 
@@ -63,12 +78,16 @@ const displayed = computed(() => {
           <time :datetime="comment.createdAt">{{ formatPostDate(comment.createdAt) }}</time>
           <span v-if="comment.updatedAt">(수정됨)</span>
 
-          <!-- MVP-C08·C09 구현 전 자리 표시. 탈퇴한 회원의 댓글은 누구도 고칠 수 없다(MVP-A06) -->
-          <div v-if="comment.isOwner && comment.authorNickname != null" class="ml-auto flex gap-2">
+          <!-- 삭제는 MVP-C09 구현 전 자리 표시. 탈퇴한 회원의 댓글은 누구도 고칠 수 없다(MVP-A06) -->
+          <div
+            v-if="comment.isOwner && comment.authorNickname != null && editingId !== comment.id"
+            class="ml-auto flex gap-2"
+          >
             <button
               type="button"
               data-testid="comment-edit-button"
               class="text-12 text-ink-mute hover:text-ink"
+              @click="editingId = comment.id"
             >
               수정
             </button>
@@ -81,7 +100,15 @@ const displayed = computed(() => {
             </button>
           </div>
         </div>
-        <p class="mt-2 whitespace-pre-line break-words text-14 text-ink">{{ comment.content }}</p>
+        <CommentEditForm
+          v-if="editingId === comment.id"
+          :post-id="postId"
+          :comment="comment"
+          @close="editingId = null"
+        />
+        <p v-else class="mt-2 whitespace-pre-line break-words text-14 text-ink">
+          {{ comment.content }}
+        </p>
       </li>
     </ul>
     <!-- 한 번 읽은 목록은 다시 읽다 실패해도 그대로 둔다 -->
