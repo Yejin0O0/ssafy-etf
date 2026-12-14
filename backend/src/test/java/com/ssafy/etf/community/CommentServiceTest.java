@@ -281,4 +281,76 @@ class CommentServiceTest {
 			.isInstanceOfSatisfying(BusinessException.class,
 				ex -> assertThat(ex.getErrorCode()).isEqualTo(MemberErrorCode.MEMBER_NOT_FOUND));
 	}
+
+	private CommentAuthorRow author(long commentId, Long memberId) {
+		CommentAuthorRow row = new CommentAuthorRow();
+		row.setId(commentId);
+		row.setMemberId(memberId);
+		return row;
+	}
+
+	@Test
+	@DisplayName("작성자가 댓글을 고치면 글 행과 댓글을 잠가 확인하고 정리한 본문과 UTC 수정 시각으로 저장해 돌려준다")
+	void updateCommentSavesAndReturnsEditedComment() {
+		given(postMapper.lockPostForCommentWrite(POST_ID)).willReturn(Optional.of(POST_ID));
+		given(commentMapper.lockCommentForUpdate(POST_ID, 9L)).willReturn(Optional.of(author(9L, 42L)));
+		CommentRow edited = row(9L, 42L, "나");
+		edited.setContent("고친 댓글");
+		edited.setUpdatedAt(LocalDateTime.of(2026, 12, 14, 1, 2, 3, 456_789_000));
+		given(commentMapper.findComment(9L)).willReturn(Optional.of(edited));
+
+		CommentItem item = commentService.updateComment(POST_ID, 9L, 42L, new CommentUpdateRequest("고친 댓글"));
+
+		verify(commentMapper).updateComment(9L, "고친 댓글", LocalDateTime.of(2026, 12, 14, 1, 2, 3, 456_789_000));
+		assertThat(item.content()).isEqualTo("고친 댓글");
+		assertThat(item.updatedAt()).isEqualTo(OffsetDateTime.parse("2026-12-14T10:02:03.456789+09:00"));
+		assertThat(item.isOwner()).isTrue();
+	}
+
+	@Test
+	@DisplayName("다른 회원이 댓글을 고치면 FORBIDDEN으로 거절하고 저장하지 않는다")
+	void updateCommentByOtherMemberIsForbidden() {
+		given(postMapper.lockPostForCommentWrite(POST_ID)).willReturn(Optional.of(POST_ID));
+		given(commentMapper.lockCommentForUpdate(POST_ID, 9L)).willReturn(Optional.of(author(9L, 42L)));
+
+		assertThatThrownBy(() -> commentService.updateComment(POST_ID, 9L, 43L, new CommentUpdateRequest("댓글")))
+			.isInstanceOfSatisfying(BusinessException.class,
+				ex -> assertThat(ex.getErrorCode()).isEqualTo(CommonErrorCode.FORBIDDEN));
+		verify(commentMapper, never()).updateComment(any(Long.class), any(), any());
+	}
+
+	@Test
+	@DisplayName("탈퇴한 회원의 댓글은 누구도 고칠 수 없어 FORBIDDEN이다")
+	void updateWithdrawnAuthorCommentIsForbidden() {
+		given(postMapper.lockPostForCommentWrite(POST_ID)).willReturn(Optional.of(POST_ID));
+		given(commentMapper.lockCommentForUpdate(POST_ID, 9L)).willReturn(Optional.of(author(9L, null)));
+
+		assertThatThrownBy(() -> commentService.updateComment(POST_ID, 9L, 42L, new CommentUpdateRequest("댓글")))
+			.isInstanceOfSatisfying(BusinessException.class,
+				ex -> assertThat(ex.getErrorCode()).isEqualTo(CommonErrorCode.FORBIDDEN));
+		verify(commentMapper, never()).updateComment(any(Long.class), any(), any());
+	}
+
+	@Test
+	@DisplayName("없거나 삭제된 글의 댓글을 고치면 댓글보다 먼저 POST_NOT_FOUND로 거절한다")
+	void updateCommentOnMissingPostIsPostNotFound() {
+		given(postMapper.lockPostForCommentWrite(POST_ID)).willReturn(Optional.empty());
+
+		assertThatThrownBy(() -> commentService.updateComment(POST_ID, 9L, 42L, new CommentUpdateRequest("댓글")))
+			.isInstanceOfSatisfying(BusinessException.class,
+				ex -> assertThat(ex.getErrorCode()).isEqualTo(PostErrorCode.POST_NOT_FOUND));
+		then(commentMapper).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("그 글에 없거나 삭제된 댓글을 고치면 COMMENT_NOT_FOUND다")
+	void updateMissingCommentIsCommentNotFound() {
+		given(postMapper.lockPostForCommentWrite(POST_ID)).willReturn(Optional.of(POST_ID));
+		given(commentMapper.lockCommentForUpdate(POST_ID, 9L)).willReturn(Optional.empty());
+
+		assertThatThrownBy(() -> commentService.updateComment(POST_ID, 9L, 42L, new CommentUpdateRequest("댓글")))
+			.isInstanceOfSatisfying(BusinessException.class,
+				ex -> assertThat(ex.getErrorCode()).isEqualTo(CommentErrorCode.COMMENT_NOT_FOUND));
+		verify(commentMapper, never()).updateComment(any(Long.class), any(), any());
+	}
 }

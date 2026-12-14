@@ -7,6 +7,7 @@ import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -266,5 +267,112 @@ class CommentControllerTest {
 
 	private void loginAs(MemberRole role) {
 		given(loginTokenService.authenticate(ACCESS)).willReturn(new AuthenticatedMember(42L, role, FAMILY_ID));
+	}
+
+	private static final CommentItem EDITED = new CommentItem(9L, "고친 댓글", "나", null, CREATED_AT, CREATED_AT, true);
+
+	private org.springframework.test.web.servlet.ResultActions updateComment(String json) throws Exception {
+		return mockMvc.perform(patch("/api/v1/posts/1/comments/9")
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + ACCESS)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content(json));
+	}
+
+	@Test
+	@DisplayName("토큰 없이 댓글을 고치면 401 UNAUTHORIZED이고 서비스를 부르지 않는다")
+	void updateCommentRequiresLogin() throws Exception {
+		mockMvc.perform(patch("/api/v1/posts/1/comments/9")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"content\":\"댓글\"}"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+		then(commentService).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("작성자가 댓글을 고치면 200과 고친 본문·수정 시각을 돌려준다")
+	void updateCommentReturnsEditedComment() throws Exception {
+		loginAsMember();
+		given(commentService.updateComment(eq(1L), eq(9L), eq(42L), any())).willReturn(EDITED);
+
+		updateComment("{\"content\":\"고친 댓글\"}")
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.content").value("고친 댓글"))
+			.andExpect(jsonPath("$.updatedAt").value("2026-12-08T09:00:00+09:00"))
+			.andExpect(jsonPath("$.isOwner").value(true));
+	}
+
+	@Test
+	@DisplayName("고친 댓글도 작성과 같이 정리해 넘긴다: CRLF·CR은 LF로, 앞뒤 White_Space는 지우고 가운데 줄바꿈은 둔다")
+	void updateCommentPassesNormalizedText() throws Exception {
+		loginAsMember();
+		given(commentService.updateComment(eq(1L), eq(9L), eq(42L), any())).willReturn(EDITED);
+
+		updateComment("{\"content\":\"\\u00a0\\r\\n가\\r\\n\\r나 \\u3000\"}")
+			.andExpect(status().isOk());
+
+		then(commentService).should().updateComment(1L, 9L, 42L, new CommentUpdateRequest("가\n\n나"));
+	}
+
+	@Test
+	@DisplayName("본문이 없거나 null이거나 공백만 있으면 400 INVALID_INPUT, REQUIRED로 거절한다")
+	void updateCommentRejectsBlank() throws Exception {
+		loginAsMember();
+
+		updateComment("{}")
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.errors[?(@.field == 'content')].code").value("REQUIRED"));
+		updateComment("{\"content\":null}")
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.errors[?(@.field == 'content')].code").value("REQUIRED"));
+		updateComment("{\"content\":\" \\r\\n\\u00a0\"}")
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+			.andExpect(jsonPath("$.errors[?(@.field == 'content')].code").value("REQUIRED"));
+		then(commentService).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("고친 댓글도 코드 포인트로 센다: 500자·😀 500개는 통과하고 501자는 TOO_LONG으로 거절한다")
+	void updateCommentCountsCodePoints() throws Exception {
+		loginAsMember();
+		given(commentService.updateComment(eq(1L), eq(9L), eq(42L), any())).willReturn(EDITED);
+		String max = "가".repeat(249) + "\\r\\n" + "나".repeat(250);
+
+		updateComment("{\"content\":\"" + max + "\"}")
+			.andExpect(status().isOk());
+		updateComment("{\"content\":\"" + "\uD83D\uDE00".repeat(500) + "\"}")
+			.andExpect(status().isOk());
+		updateComment("{\"content\":\"" + max + "나\"}")
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.errors[?(@.field == 'content')].code").value("TOO_LONG"));
+	}
+
+	@Test
+	@DisplayName("남의 댓글이나 탈퇴한 회원의 댓글을 고치면 403 FORBIDDEN이다")
+	void updateOthersCommentReturns403() throws Exception {
+		loginAsMember();
+		given(commentService.updateComment(eq(1L), eq(9L), eq(42L), any()))
+			.willThrow(new BusinessException(CommonErrorCode.FORBIDDEN, "작성자 아님"));
+
+		updateComment("{\"content\":\"댓글\"}")
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.code").value("FORBIDDEN"));
+	}
+
+	@Test
+	@DisplayName("삭제된 글의 댓글은 404 POST_NOT_FOUND, 없는 댓글은 404 COMMENT_NOT_FOUND다")
+	void updateCommentNotFound() throws Exception {
+		loginAsMember();
+		given(commentService.updateComment(eq(1L), eq(9L), eq(42L), any()))
+			.willThrow(new PostNotFoundException(1L))
+			.willThrow(new CommentNotFoundException(1L, 9L));
+
+		updateComment("{\"content\":\"댓글\"}")
+			.andExpect(status().isNotFound())
+			.andExpect(jsonPath("$.code").value("POST_NOT_FOUND"));
+		updateComment("{\"content\":\"댓글\"}")
+			.andExpect(status().isNotFound())
+			.andExpect(jsonPath("$.code").value("COMMENT_NOT_FOUND"));
 	}
 }

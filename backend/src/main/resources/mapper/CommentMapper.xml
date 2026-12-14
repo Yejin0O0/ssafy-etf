@@ -40,6 +40,22 @@
                  LEFT JOIN member m ON m.id = c.member_id
         WHERE c.id = #{commentId}
     </select>
+    <!-- MVP-C08: 그 글의 삭제되지 않은 댓글을 잠가 작성자를 확인한다. 같은 댓글을 고치거나 지우는 요청이 겹치면 뒤 요청은 앞 요청의 결과를 본다 -->
+    <select id="lockCommentForUpdate" resultType="com.ssafy.etf.community.CommentAuthorRow">
+        SELECT id, member_id
+        FROM comment
+        WHERE id = #{commentId}
+          AND post_id = #{postId}
+          AND deleted_at IS NULL
+        FOR UPDATE
+    </select>
+
+    <update id="updateComment">
+        UPDATE comment
+        SET content    = #{content},
+            updated_at = #{updatedAt}
+        WHERE id = #{commentId}
+    </update>
 
     <!-- MVP-C09: 그 글의 삭제되지 않은 댓글을 잠가 작성자를 확인한다. 같은 댓글 삭제가 겹치면 뒤 요청은 삭제된 상태를 본다 -->
     <select id="lockCommentForDelete" resultType="com.ssafy.etf.community.CommentAuthorRow">

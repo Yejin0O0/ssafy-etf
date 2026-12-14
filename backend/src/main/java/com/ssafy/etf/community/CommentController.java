@@ -5,6 +5,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -85,5 +86,27 @@ public class CommentController {
 		AuthenticatedMember member) {
 		commentService.deleteComment(postId, commentId, member.memberId());
 		return ResponseEntity.noContent().build();
+	}
+
+	@Operation(summary = "댓글 수정", description = "작성자 본인만 고친다. 탈퇴한 회원의 댓글은 누구도 고칠 수 없다. 본문 규칙은 작성과 같다(MVP-C08)")
+	@ApiResponse(responseCode = "200", description = "수정 성공. 고친 댓글을 돌려준다(updatedAt이 있으면 '(수정됨)')")
+	@ApiResponse(responseCode = "400", description = "INVALID_INPUT (REQUIRED·TOO_LONG)")
+	@ApiResponse(responseCode = "401", description = "UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID")
+	@ApiResponse(responseCode = "403", description = "FORBIDDEN(작성자가 아니거나 작성자가 탈퇴함)")
+	@ApiResponse(responseCode = "404", description = "POST_NOT_FOUND(글이 없거나 삭제됨), COMMENT_NOT_FOUND(그 글에 댓글이 없거나 삭제됨)")
+	@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
+	@PatchMapping("/posts/{postId}/comments/{commentId}")
+	public CommentItem updateComment(
+		@PathVariable
+		long postId,
+		@PathVariable
+		long commentId,
+		@Valid
+		@RequestBody
+		CommentUpdateRequest request,
+		@Parameter(hidden = true)
+		@AuthenticationPrincipal
+		AuthenticatedMember member) {
+		return commentService.updateComment(postId, commentId, member.memberId(), request);
 	}
 }

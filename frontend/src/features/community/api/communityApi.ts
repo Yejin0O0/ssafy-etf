@@ -10,6 +10,7 @@ export type CommentItem = components['schemas']['CommentItem']
 export type PostCreateRequest = components['schemas']['PostCreateRequest']
 export type CommentCreateRequest = components['schemas']['CommentCreateRequest']
 export type PostUpdateRequest = components['schemas']['PostUpdateRequest']
+export type CommentUpdateRequest = components['schemas']['CommentUpdateRequest']
 
 export const POST_LIST_SIZE = 10
 
@@ -51,6 +52,19 @@ export async function createComment(
 
 export async function updatePost(postId: number, body: PostUpdateRequest): Promise<PostDetailItem> {
   const res = await http.patch(apiPath('patch', '/api/v1/posts/{postId}', { postId }), body)
+  return res.data
+}
+
+/** 작성자 본인만 고친다(MVP-C08). 남의 댓글은 FORBIDDEN, 없거나 삭제된 글은 POST_NOT_FOUND, 그 글에 없는 댓글은 COMMENT_NOT_FOUND */
+export async function updateComment(
+  postId: number,
+  commentId: number,
+  body: CommentUpdateRequest,
+): Promise<CommentItem> {
+  const res = await http.patch(
+    apiPath('patch', '/api/v1/posts/{postId}/comments/{commentId}', { postId, commentId }),
+    body,
+  )
   return res.data
 }
 

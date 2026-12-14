@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/vue-query'
+import { notifyManager, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, type MaybeRef, toValue } from 'vue'
 import { communityKeys } from './communityKeys'
 import { fetchComments, type CommentItem } from './communityApi'
@@ -22,9 +22,14 @@ export function useCommentList(postId: MaybeRef<number>) {
       const response = await fetchComments(id)
       // 취소된 조회(댓글 삭제가 멈춘 조회 등)의 늦은 응답은 결과로 쓰이지 않으므로 확인 캐시도 건드리지 않는다
       if (before.size > 0 && !signal.aborted) {
-        queryClient.setQueryData<CommentItem[]>(confirmedKey, (old) =>
-          old?.filter((comment) => !before.has(comment.id)),
-        )
+        // 받은 목록을 먼저 넣고 같은 알림 묶음에서 확인 캐시를 정리한다. 정리가 먼저 화면에 닿으면
+        // 확인된 댓글이 잠깐 사라져 그 댓글을 고치던 입력창이 닫힌다
+        notifyManager.batch(() => {
+          queryClient.setQueryData(communityKeys.comments(id), response)
+          queryClient.setQueryData<CommentItem[]>(confirmedKey, (old) =>
+            old?.filter((comment) => !before.has(comment.id)),
+          )
+        })
       }
       return response
     },
