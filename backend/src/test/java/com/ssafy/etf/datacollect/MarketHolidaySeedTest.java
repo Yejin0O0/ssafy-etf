@@ -42,4 +42,13 @@ class MarketHolidaySeedTest {
 		assertThatThrownBy(() -> MarketHolidaySeed.parse(lines)).isInstanceOf(IllegalArgumentException.class)
 			.hasMessageContaining("1번째 줄");
 	}
+
+	@Test
+	@DisplayName("첫 줄의 머리글만 건너뛴다. 머리글처럼 시작하는 다른 줄은 틀린 줄로 알린다")
+	void skipsOnlyExactHeaderOnFirstLine() {
+		List<String> lines = List.of("holiday_date,name", "holiday_date=2026-12-21,가짜");
+
+		assertThatThrownBy(() -> MarketHolidaySeed.parse(lines)).isInstanceOf(IllegalArgumentException.class)
+			.hasMessageContaining("2번째 줄");
+	}
 }

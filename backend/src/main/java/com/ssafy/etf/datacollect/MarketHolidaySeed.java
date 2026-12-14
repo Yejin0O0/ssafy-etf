@@ -7,11 +7,12 @@ import java.util.List;
 
 /**
  * 휴장일 CSV({@code holiday_date,name}). 담당자가 KRX 휴장일 페이지에서 받은 날짜를 이 형식으로 옮긴다([로컬 DB 구축](docs/conventions/local-db.md)).
- * 날짜는 {@code yyyy-MM-dd}이고 이름은 비워도 된다. 머리글, 빈 줄, {@code #}로 시작하는 줄은 건너뛴다.
+ * 날짜는 {@code yyyy-MM-dd}이고 이름은 비워도 된다. 첫 줄의 머리글, 빈 줄, {@code #}로 시작하는 줄은 건너뛴다.
  */
 final class MarketHolidaySeed {
 
-	private static final String HEADER = "holiday_date";
+	/** 첫 줄에만 둘 수 있는 머리글. 공백은 무시한다 */
+	private static final String HEADER = "holiday_date,name";
 	private static final char BOM = '\uFEFF';
 	/** {@code market_holiday.name} 길이 */
 	private static final int MAX_NAME_LENGTH = 100;
@@ -29,12 +30,16 @@ final class MarketHolidaySeed {
 				line = line.substring(1);
 			}
 			line = line.strip();
-			if (line.isEmpty() || line.startsWith("#") || line.startsWith(HEADER)) {
+			if (line.isEmpty() || line.startsWith("#") || index == 0 && isHeader(line)) {
 				continue;
 			}
 			holidays.add(parseLine(line, index + 1));
 		}
 		return holidays;
+	}
+
+	private static boolean isHeader(String line) {
+		return line.replaceAll("\\s", "").equals(HEADER);
 	}
 
 	private static MarketHoliday parseLine(String line, int lineNumber) {
