@@ -338,3 +338,25 @@ describe('CommentForm 연결·재조회', () => {
     expect(value()).toBe('쓰던 초안')
   })
 })
+
+describe('CommentForm 등록 응답 반영', () => {
+  it('등록한 댓글을 응답으로 바로 목록에 넣어, 다시 읽기가 끝나지 않아도 보이고 개수도 늘어난다', async () => {
+    vi.spyOn(http, 'post').mockResolvedValue({ data: comment(2, '새 댓글') })
+    await render()
+    vi.mocked(http.get).mockReturnValue(new Promise(() => {}) as ReturnType<typeof http.get>)
+    await write('새 댓글')
+    await submit()
+    expect(shown()).toEqual(['먼저 쓴 댓글', '새 댓글'])
+    expect(wrapper.get('[data-testid="comment-count"]').text()).toBe('2')
+  })
+
+  it('등록 뒤 댓글 다시 읽기가 실패해도 오류 화면 대신 목록(새 댓글 포함)을 그대로 둔다', async () => {
+    vi.spyOn(http, 'post').mockResolvedValue({ data: comment(2, '새 댓글') })
+    await render()
+    vi.mocked(http.get).mockRejectedValue(new NetworkError('timeout'))
+    await write('새 댓글')
+    await submit()
+    await flushPromises()
+    expect(shown()).toEqual(['먼저 쓴 댓글', '새 댓글'])
+  })
+})

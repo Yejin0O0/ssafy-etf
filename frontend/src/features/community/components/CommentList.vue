@@ -22,8 +22,6 @@ const { data, isPending, isError, refetch } = useCommentList(toRef(props, 'postI
       <BaseSkeleton shape="text" :lines="2" />
     </div>
 
-    <BaseErrorState v-else-if="isError" class="mt-4" @retry="refetch()" />
-
     <ul v-else-if="data" class="mt-2 divide-y divide-line-soft">
       <li v-for="comment in data.items" :key="comment.id" data-testid="comment" class="py-4">
         <div class="flex items-center gap-2 text-12 text-ink-mute">
@@ -68,5 +66,7 @@ const { data, isPending, isError, refetch } = useCommentList(toRef(props, 'postI
         <p class="mt-2 whitespace-pre-line break-words text-14 text-ink">{{ comment.content }}</p>
       </li>
     </ul>
+    <!-- 한 번 읽은 목록은 다시 읽다 실패해도 그대로 둔다 -->
+    <BaseErrorState v-else-if="isError" class="mt-4" @retry="refetch()" />
   </section>
 </template>

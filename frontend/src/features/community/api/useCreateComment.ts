@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/vue-query'
 import { ApiError } from '@/shared/api'
-import { createComment, type CommentCreateRequest } from './communityApi'
+import { createComment, type CommentCreateRequest, type CommentListResponse } from './communityApi'
 import { communityKeys } from './communityKeys'
 
 /**
@@ -17,10 +17,16 @@ export function useCreateComment() {
     // 기본값(online)은 오프라인이면 요청을 보내지 않고 기다려 실패 안내도 버튼 해제도 없다. 바로 보내 네트워크 오류로 처리한다
     networkMode: 'always',
     // 다시 읽기는 뒤에서 한다. 등록 완료(입력 비우기·잠금 풀기)는 다시 읽기를 기다리지 않는다
-    onSuccess: (_, { postId }) => {
+    onSuccess: (created, { postId }) => {
       const comments = { queryKey: communityKeys.comments(postId), exact: true }
-      // 캐시 없는 최초 조회도 취소해야 저장 이전의 요청을 재사용하지 않는다
-      void queryClient.cancelQueries(comments).then(() => queryClient.invalidateQueries(comments))
+      // 캐시 없는 최초 조회도 취소해야 저장 이전의 요청을 재사용하지 않는다.
+      // 멈춘 뒤 응답으로 받은 댓글을 목록 끝(오래된 순)에 바로 넣어, 다시 읽기가 늦거나 실패해도 새 댓글과 개수가 보인다
+      void queryClient.cancelQueries(comments).then(() => {
+        queryClient.setQueryData<CommentListResponse>(comments.queryKey, (old) =>
+          old ? { ...old, items: [...old.items.filter((c) => c.id !== created.id), created] } : old,
+        )
+        return queryClient.invalidateQueries(comments)
+      })
       void queryClient.invalidateQueries({ queryKey: communityKeys.detail(postId), exact: true })
       void queryClient.invalidateQueries({ queryKey: communityKeys.lists() })
     },
