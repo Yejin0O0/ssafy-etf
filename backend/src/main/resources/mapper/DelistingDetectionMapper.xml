@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.etf.datacollect.DelistingDetectionMapper">
+
+	<resultMap id="listingState" type="com.ssafy.etf.datacollect.EtfListingState">
+		<constructor>
+			<arg column="ticker" javaType="java.lang.String"/>
+			<arg column="listing_status" javaType="com.ssafy.etf.datacollect.ListingStatus"/>
+			<arg column="missing_since" javaType="java.time.LocalDate"/>
+		</constructor>
+	</resultMap>
+
+	<!-- 상장폐지 감지 대상은 준비 테이블 전체다(ADR 0030). 공개 테이블은 공개(etf-data/08)가 옮긴다 -->
+	<select id="findStagingListingStates" resultMap="listingState">
+		SELECT ticker, listing_status, missing_since FROM etf_staging
+	</select>
+
+	<!-- 상태를 보지 않는다. 가장 늦은 날의 재실행이 실패해 SUCCESS가 빠져도 그날 커밋한 감지 결과는 남아 있다(PR #227 리뷰) -->
+	<select id="findLatestDailyBaseDate" resultType="java.time.LocalDate">
+		SELECT MAX(base_date) FROM batch_run_log WHERE job_name = 'KRX_DAILY'
+	</select>
+
+	<update id="startGrace">
+		UPDATE etf_staging
+		SET missing_since = #{baseDate}, updated_at = #{now}
+		WHERE ticker IN <foreach collection="tickers" item="ticker" open="(" separator="," close=")">#{ticker}</foreach>
+	</update>
+
+	<update id="clearGrace">
+		UPDATE etf_staging
+		SET missing_since = NULL, updated_at = #{now}
+		WHERE ticker IN <foreach collection="tickers" item="ticker" open="(" separator="," close=")">#{ticker}</foreach>
+	</update>
+
+	<!-- 감지일은 처음 빠진 거래일이다. 유예가 끝났으므로 missing_since는 지운다 -->
+	<update id="markDelisted">
+		UPDATE etf_staging
+		SET listing_status = 'DELISTED', delisted_detected_on = missing_since, missing_since = NULL, updated_at = #{now}
+		WHERE ticker IN <foreach collection="tickers" item="ticker" open="(" separator="," close=")">#{ticker}</foreach>
+	</update>
+
+	<update id="relist">
+		UPDATE etf_staging
+		SET listing_status = 'LISTED', delisted_detected_on = NULL, delisted_on = NULL, missing_since = NULL,
+			updated_at = #{now}
+		WHERE ticker IN <foreach collection="tickers" item="ticker" open="(" separator="," close=")">#{ticker}</foreach>
+	</update>
+</mapper>
