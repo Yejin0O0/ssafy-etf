@@ -167,3 +167,23 @@ it('저장 중 인증 세대가 바뀌면 진행 중인 낡은 목록 조회를 
   )
   wrapper.unmount()
 })
+
+it('없는 댓글(COMMENT_NOT_FOUND)이면 지우기 전 목록을 읽던 첫 조회를 재사용하지 않고 다시 읽는다', async () => {
+  let resolveStale!: (value: { items: CommentItem[] }) => void
+  vi.mocked(fetchComments)
+    .mockReturnValueOnce(new Promise((done) => (resolveStale = done)))
+    .mockResolvedValue({ items: [] })
+  vi.mocked(updateComment).mockRejectedValueOnce(new ApiError(404, 'COMMENT_NOT_FOUND', []))
+  const wrapper = mountWith(true)
+  await vi.waitFor(() => expect(fetchComments).toHaveBeenCalledTimes(1))
+
+  await expect(wrapper.vm.submit()).rejects.toBeInstanceOf(ApiError)
+  resolveStale({ items: [original] })
+  await flushPromises()
+
+  await vi.waitFor(() => expect(fetchComments).toHaveBeenCalledTimes(2))
+  await vi.waitFor(() =>
+    expect(queryClient.getQueryData(communityKeys.comments(42))).toEqual({ items: [] }),
+  )
+  wrapper.unmount()
+})

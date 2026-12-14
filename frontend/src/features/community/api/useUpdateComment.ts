@@ -71,8 +71,11 @@ export function useUpdateComment() {
             old?.filter((item) => item.id !== commentId),
           )
         }
-        // 지워졌거나 내 댓글이 아니게 된 댓글을 지금 상태로 다시 읽는다
-        void queryClient.invalidateQueries(comments(postId))
+        // 지워졌거나 내 댓글이 아니게 된 댓글을 지금 상태로 다시 읽는다.
+        // 무효화만 하면 진행 중인 첫 조회(지우기 전 목록)를 재사용할 수 있어 먼저 멈춘다
+        void queryClient
+          .cancelQueries(comments(postId))
+          .then(() => queryClient.invalidateQueries(comments(postId)))
       }
     },
   })
