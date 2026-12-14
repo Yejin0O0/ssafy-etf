@@ -45,8 +45,6 @@ watch(
       <BaseSkeleton shape="text" :lines="3" />
     </div>
 
-    <BaseErrorState v-else-if="isError && !isPostNotFound" @retry="refetch()" />
-
     <article v-else-if="post">
       <header class="border-b border-line-soft pb-4">
         <h1 class="text-20 font-black tracking-tighter text-ink desktop:text-24">
@@ -111,5 +109,8 @@ watch(
       <CommentList :post-id="post.id" class="mt-8" />
       <CommentForm :key="post.id" :post-id="post.id" />
     </article>
+
+    <!-- 글을 한 번 읽은 뒤에는 다시 읽다 실패해도 글과 쓰던 댓글을 그대로 둔다 -->
+    <BaseErrorState v-else-if="isError && !isPostNotFound" @retry="refetch()" />
   </AppLayout>
 </template>

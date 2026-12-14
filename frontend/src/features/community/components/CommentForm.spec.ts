@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
+import { onlineManager, QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 import { useAuthStore } from '@/features/auth'
 import PostDetailPage from '@/pages/PostDetailPage.vue'
@@ -284,5 +284,57 @@ describe('CommentForm 등록', () => {
     await submit()
     expect(mockToast.show).toHaveBeenCalledWith('찾을 수 없는 글이에요')
     expect(router.currentRoute.value.path).toBe('/community')
+  })
+})
+
+describe('CommentForm 연결·재조회', () => {
+  afterEach(() => onlineManager.setOnline(true))
+
+  it('오프라인에서 등록해도 기다리지 않고 실패 문구를 보여주며, 입력을 두고 다시 누를 수 있다', async () => {
+    const post = vi.spyOn(http, 'post').mockRejectedValue(new NetworkError('offline'))
+    await render()
+    onlineManager.setOnline(false)
+    await write('오프라인 댓글')
+    await submit()
+    expect(post).toHaveBeenCalledTimes(1)
+    expect(wrapper.text()).toContain(FAILED)
+    expect(value()).toBe('오프라인 댓글')
+    expect(textarea().attributes('readonly')).toBeUndefined()
+    expect(submitButton().attributes('disabled')).toBeUndefined()
+  })
+
+  it('등록이 성공하면 댓글 목록 재조회가 끝나기 전에도 입력을 비우고 다시 쓸 수 있다', async () => {
+    vi.spyOn(http, 'post').mockResolvedValue({ data: comment(2, '새 댓글') })
+    await render()
+    vi.mocked(http.get).mockReturnValue(new Promise(() => {}) as ReturnType<typeof http.get>)
+    await write('새 댓글')
+    await submit()
+    expect(value()).toBe('')
+    expect(textarea().attributes('readonly')).toBeUndefined()
+  })
+
+  it('상세에서 쓰던 댓글은 글 다시 읽기가 실패해도 지우지 않는다', async () => {
+    queries.setQueryData<PostDetailItem>(communityKeys.detail(7), {
+      id: 7,
+      title: '테스트 글 7',
+      content: '테스트 본문',
+      authorNickname: '테스트회원',
+      characterType: null,
+      createdAt: '2026-12-14T09:00:00+09:00',
+      updatedAt: null,
+      isOwner: false,
+      commentCount: 1,
+      etfTicker: null,
+      etfIsDelisted: null,
+    })
+    await render({ useDetailPage: true })
+    await write('쓰던 초안')
+    vi.mocked(http.get).mockImplementation(async (url: string) => {
+      if (url === '/api/v1/posts/7') throw new NetworkError('timeout')
+      return { data: { items: [...comments] } }
+    })
+    await queries.refetchQueries({ queryKey: communityKeys.detail(7), exact: true })
+    await flushPromises()
+    expect(value()).toBe('쓰던 초안')
   })
 })

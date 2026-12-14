@@ -14,17 +14,19 @@ export function useCreateComment() {
     mutationFn: ({ postId, body }: { postId: number; body: CommentCreateRequest }) =>
       createComment(postId, body),
     retry: false,
-    onSuccess: (_, { postId }) =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: communityKeys.comments(postId) }),
-        queryClient.invalidateQueries({ queryKey: communityKeys.detail(postId), exact: true }),
-        queryClient.invalidateQueries({ queryKey: communityKeys.lists() }),
-      ]),
+    // 기본값(online)은 오프라인이면 요청을 보내지 않고 기다려 실패 안내도 버튼 해제도 없다. 바로 보내 네트워크 오류로 처리한다
+    networkMode: 'always',
+    // 다시 읽기는 뒤에서 한다. 등록 완료(입력 비우기·잠금 풀기)는 다시 읽기를 기다리지 않는다
+    onSuccess: (_, { postId }) => {
+      void queryClient.invalidateQueries({ queryKey: communityKeys.comments(postId) })
+      void queryClient.invalidateQueries({ queryKey: communityKeys.detail(postId), exact: true })
+      void queryClient.invalidateQueries({ queryKey: communityKeys.lists() })
+    },
     // 그사이 삭제된 글이면 뒤로 가기로 남은 캐시가 보이지 않게 지운다
     onError: (error, { postId }) => {
       if (error instanceof ApiError && error.code === 'POST_NOT_FOUND') {
         queryClient.removeQueries({ queryKey: communityKeys.detail(postId) })
-        return queryClient.invalidateQueries({ queryKey: communityKeys.lists() })
+        void queryClient.invalidateQueries({ queryKey: communityKeys.lists() })
       }
     },
   })
