@@ -16,8 +16,11 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -33,6 +36,7 @@ import com.ssafy.etf.support.MutableClock;
  * 쓴다. 종목코드(991xxx)·이름·수치·기준일(2099년)은 가짜 값이다.
  */
 @DbTest
+@ExtendWith(OutputCaptureExtension.class)
 @Import({KrxDailyPriceService.class, KrxDailyPriceWriter.class, EtfBaseAttributeService.class,
 	TradingCalendarService.class, BatchRunLogService.class, KrxDailyPriceServiceTest.Config.class})
 class KrxDailyPriceServiceTest {
@@ -92,7 +96,7 @@ class KrxDailyPriceServiceTest {
 	}
 
 	@Test
-	@DisplayName("다시 실행하면 지난 시도의 실패 종목은 지워지고 이번에 제외한 종목만 남는다")
+	@DisplayName("다시 실행하면 그 기준일의 시세 행과 실패 종목이 이번 검증 결과로 바뀌고, 이번에 제외한 종목의 지난 시세 행은 남지 않는다")
 	void rerunReplacesFailedItems() {
 		List<Map<String, String>> first = rows(BASE_DATE, 200);
 		first.get(0).put("TDD_CLSPRC", "0");
@@ -106,6 +110,9 @@ class KrxDailyPriceServiceTest {
 
 		assertThat(failedItems(BatchJob.KRX_DAILY, BASE_DATE)).containsExactly("991001:VALIDATION");
 		assertThat(priceCount(BASE_DATE, "991000")).isOne();
+		assertThat(priceCount(BASE_DATE, "991001")).isZero();
+		assertThat(priceCount(BASE_DATE)).isEqualTo(199);
+		assertThat(history(BatchJob.KRX_DAILY, BASE_DATE)).containsEntry("success_count", 199);
 	}
 
 	@Test
@@ -219,12 +226,25 @@ class KrxDailyPriceServiceTest {
 	}
 
 	@Test
+	@DisplayName("다시 실행해도 다른 기준일의 시세 행은 그대로다")
+	void rerunKeepsOtherBaseDates() {
+		given(PREVIOUS, rows(PREVIOUS, 3));
+		collect(PREVIOUS, BatchJob.KRX_BACKFILL);
+		given(BASE_DATE, rows(BASE_DATE, 3));
+		collect(BASE_DATE, BatchJob.KRX_DAILY);
+
+		collect(BASE_DATE, BatchJob.KRX_DAILY);
+
+		assertThat(priceCount(PREVIOUS)).isEqualTo(3);
+	}
+
+	@Test
 	@Transactional(propagation = Propagation.NOT_SUPPORTED)
 	@DisplayName("저장 중 오류가 나면 그 기준일의 시세 행과 준비 테이블 변경이 하나도 남지 않고 이력은 FAILED다")
-	void rollsBackWholeBaseDateWhenSaveFails() {
+	void rollsBackWholeBaseDateWhenSaveFails(CapturedOutput output) {
 		try {
 			insertStaging("991000", "옛 이름", "가짜 지수");
-			doThrow(new IllegalStateException("가짜 재분류 실패")).when(baseAttributeService).reclassify("991000");
+			doThrow(new IllegalStateException("가짜 원본 값 991000")).when(baseAttributeService).reclassify("991000");
 			List<Map<String, String>> rows = rows(BASE_DATE, 200);
 			rows.get(5).put("TDD_CLSPRC", "0");
 			given(BASE_DATE, rows);
@@ -237,6 +257,8 @@ class KrxDailyPriceServiceTest {
 				Integer.class)).isOne();
 			assertThat(history(BatchJob.KRX_DAILY, BASE_DATE)).containsEntry("status", "FAILED");
 			assertThat(failedItems(BatchJob.KRX_DAILY, BASE_DATE)).isEmpty();
+			// 저장 예외의 메시지(DB가 넣은 원본 값일 수 있다)는 로그에 남지 않는다
+			assertThat(output).contains("cause=IllegalStateException").doesNotContain("가짜 원본 값");
 		} finally {
 			jdbc.update("DELETE FROM etf_price_daily WHERE base_date = ?", BASE_DATE);
 			jdbc.update("DELETE FROM etf_staging WHERE ticker BETWEEN '991000' AND '991199'");

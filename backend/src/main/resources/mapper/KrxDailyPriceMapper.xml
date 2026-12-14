@@ -2,6 +2,10 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.ssafy.etf.datacollect.KrxDailyPriceMapper">
 
+	<delete id="deletePrices">
+		DELETE FROM etf_price_daily WHERE base_date = #{baseDate}
+	</delete>
+
 	<!--
 		기준일별로 쌓는다(ADR 0030). 결측은 NULL 그대로 쓴다(field-mapping.md 공통 결측 규칙). 등락률은 원본 퍼센트 값이다.
 		재실행하면 같은 (ticker, base_date) 행을 새 값으로 덮어쓴다.

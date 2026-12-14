@@ -97,12 +97,13 @@ public class KrxDailyPriceClient {
 			throw new KrxCallException(BatchErrorType.TRANSIENT_CALL,
 				"KRX 호출 실패 cause=" + rootCauseName(e), e);
 		}
+		Response response;
 		try {
-			Response response = body == null ? null : JSON.readValue(body, Response.class);
-			return toRows(response);
+			response = body == null ? null : JSON.readValue(body, Response.class);
 		} catch (JacksonException e) {
 			throw new KrxCallException(BatchErrorType.TRANSIENT_CALL, "KRX 응답을 읽을 수 없다", e);
 		}
+		return toRows(response);
 	}
 
 	private static List<Map<String, String>> toRows(Response response) {
@@ -111,6 +112,10 @@ public class KrxDailyPriceClient {
 			return rows;
 		}
 		for (Map<String, Object> raw : response.rows()) {
+			if (raw == null) {
+				// 행을 빼고 저장하면 건수·제외 비율 검증이 틀어진다. 읽을 수 없는 응답으로 보고 ①로 다시 받는다
+				throw new KrxCallException(BatchErrorType.TRANSIENT_CALL, "KRX 응답에 빈 행이 있다", null);
+			}
 			Map<String, String> row = new HashMap<>();
 			raw.forEach((key, value) -> row.put(key, value == null ? null : value.toString()));
 			rows.add(row);

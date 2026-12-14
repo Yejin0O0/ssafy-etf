@@ -93,6 +93,17 @@ class KrxDailyPriceClientTest {
 		server.verify();
 	}
 
+	@Test
+	@DisplayName("OutBlock_1에 null 행이 있으면 읽을 수 없는 응답으로 보고 ①로 3회 재시도한다")
+	void retriesWhenRowIsNull() {
+		server.expect(times(4), requestTo(URL)).andRespond(
+			withSuccess("{\"OutBlock_1\": [{\"ISU_CD\": \"900001\"}, null]}", MediaType.APPLICATION_JSON));
+
+		assertThatThrownBy(() -> client.fetch(BASE_DATE)).isInstanceOfSatisfying(KrxCallException.class,
+			e -> assertThat(e.errorType()).isEqualTo(BatchErrorType.TRANSIENT_CALL));
+		server.verify();
+	}
+
 	@ParameterizedTest
 	@ValueSource(ints = {401, 403, 400})
 	@DisplayName("401·403·400은 ③ 인증·요청 오류로 재시도하지 않는다")

@@ -83,7 +83,9 @@ public class KrxDailyPriceService {
 		try {
 			saved = writer.save(job, baseDate, accepted.rows(), accepted.excludedTickers());
 		} catch (RuntimeException e) {
-			log.error("KRX 시세 저장 실패, 기준일 변경을 모두 취소했다: job={}, baseDate={}", job, baseDate, e);
+			// 예외 메시지·스택에는 DB가 넣은 원본 값(종목코드·종목명·수치)이 있을 수 있어 예외 종류만 남긴다
+			log.error("KRX 시세 저장 실패, 기준일 변경을 모두 취소했다: job={}, baseDate={}, cause={}", job, baseDate,
+				e.getClass().getSimpleName());
 			return new BatchResult(BatchStatus.FAILED, accepted.totalCount(), 0, accepted.excludedRowCount(), null,
 				"저장 실패: " + e.getClass().getSimpleName());
 		}

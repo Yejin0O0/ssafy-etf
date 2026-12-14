@@ -13,6 +13,11 @@ import org.apache.ibatis.annotations.Param;
 @Mapper
 public interface KrxDailyPriceMapper {
 
+	/** 그 기준일의 시세 행을 모두 지운다. 같은 트랜잭션에서 이번 검증을 통과한 행으로 다시 쓴다 */
+	void deletePrices(
+		@Param("baseDate")
+		LocalDate baseDate);
+
 	/** (종목코드, 기준일)로 upsert한다. 같은 기준일을 다시 받아도 행이 늘지 않는다 */
 	void upsertPrices(
 		@Param("baseDate")
