@@ -14,7 +14,8 @@ import org.springframework.stereotype.Service;
  * <ul>
  *   <li>①·③ 호출 실패, ② 데이터 미반영, ④ 기준일 전체 검증 실패는 저장하지 않고 {@code FAILED}로 남긴다.</li>
  *   <li>검증에서 제외한 종목은 저장하지 않고 {@code batch_failed_item}에 ④로 남긴다. 종목코드를 알 수 없는 행은 개수만 로그에 남긴다.</li>
- *   <li>저장 중 오류가 나면 그 기준일의 변경(시세 행·준비 테이블·실패 종목)은 모두 취소되고 이력은 {@code FAILED}다.</li>
+ *   <li>{@code KRX_DAILY}는 저장과 같은 트랜잭션에서 상장폐지를 감지하고 {@code SUCCESS} 이력을 남긴다(Issue #224).</li>
+ *   <li>저장·감지·커밋 중 오류가 나면 그 기준일의 변경(시세 행·준비 테이블·실패 종목·감지 결과)은 모두 취소되고 이력은 {@code FAILED}다.</li>
  * </ul>
  * 로그에는 종목코드·종목명·수치를 남기지 않는다(CONTRIBUTING '스크린샷과 데이터').
  */
@@ -47,47 +48,68 @@ public class KrxDailyPriceService {
 			throw new IllegalArgumentException("KRX 시세 작업이 아니다: " + job);
 		}
 		BatchAttempt attempt = context.start(job, baseDate);
-		BatchResult result = run(baseDate, job);
-		context.finish(attempt, result);
-		return result.status();
+		Outcome outcome = run(context, attempt, baseDate, job);
+		if (!outcome.recorded()) {
+			context.finish(attempt, outcome.result());
+		}
+		return outcome.result().status();
 	}
 
-	private BatchResult run(LocalDate baseDate, BatchJob job) {
+	/** @param recorded 이력을 저장 트랜잭션 안에서 이미 끝냈다({@code KRX_DAILY} 성공) */
+	private record Outcome(BatchResult result, boolean recorded) {
+
+		static Outcome pending(BatchResult result) {
+			return new Outcome(result, false);
+		}
+	}
+
+	private Outcome run(BatchRunContext context, BatchAttempt attempt, LocalDate baseDate, BatchJob job) {
 		List<Map<String, String>> rows;
 		try {
 			rows = client.fetch(baseDate);
 		} catch (KrxCallException e) {
 			log.warn("KRX 시세 호출 실패: job={}, baseDate={}, errorType={}, reason={}", job, baseDate, e.errorType(),
 				e.getMessage());
-			return BatchResult.failed(e.errorType(), e.getMessage());
+			return Outcome.pending(BatchResult.failed(e.errorType(), e.getMessage()));
 		}
 		LocalDate previous = calendarService.calendar().previousTradingDay(baseDate);
 		KrxDayValidation validation = KrxDayValidator.validate(baseDate, rows, mapper.findSuccessTotalCount(previous));
 		return switch (validation) {
 			case KrxDayValidation.NotReflected notReflected -> {
 				log.warn("KRX 시세 미반영: job={}, baseDate={}, reason={}", job, baseDate, notReflected.reason());
-				yield BatchResult.failed(BatchErrorType.NOT_REFLECTED, notReflected.reason());
+				yield Outcome.pending(BatchResult.failed(BatchErrorType.NOT_REFLECTED, notReflected.reason()));
 			}
 			case KrxDayValidation.Rejected rejected -> {
 				log.warn("KRX 시세 검증 실패로 기준일 전체를 저장하지 않는다: job={}, baseDate={}, reason={}", job, baseDate,
 					rejected.reason());
-				yield new BatchResult(BatchStatus.FAILED, rejected.totalCount(), 0, rejected.excludedRowCount(),
-					BatchErrorType.VALIDATION, rejected.reason());
+				yield Outcome.pending(new BatchResult(BatchStatus.FAILED, rejected.totalCount(), 0,
+					rejected.excludedRowCount(), BatchErrorType.VALIDATION, rejected.reason()));
 			}
-			case KrxDayValidation.Accepted accepted -> save(baseDate, job, accepted);
+			case KrxDayValidation.Accepted accepted -> save(context, attempt, baseDate, job, accepted);
 		};
 	}
 
-	private BatchResult save(LocalDate baseDate, BatchJob job, KrxDayValidation.Accepted accepted) {
+	private Outcome save(BatchRunContext context, BatchAttempt attempt, LocalDate baseDate, BatchJob job,
+		KrxDayValidation.Accepted accepted) {
+		BatchResult success = new BatchResult(BatchStatus.SUCCESS, accepted.totalCount(), accepted.rows().size(),
+			accepted.excludedRowCount(), null, accepted.countCheckSkipped() ? COUNT_CHECK_SKIPPED : null);
 		KrxDailyPriceWriter.Saved saved;
+		DelistingDetector.Detected detected = null;
 		try {
-			saved = writer.save(job, baseDate, accepted.rows(), accepted.excludedTickers());
+			if (job == BatchJob.KRX_DAILY) {
+				KrxDailyPriceWriter.Daily daily = writer.saveDaily(context, attempt, baseDate, accepted.rows(),
+					accepted.excludedTickers(), success);
+				saved = daily.saved();
+				detected = daily.detected();
+			} else {
+				saved = writer.save(job, baseDate, accepted.rows(), accepted.excludedTickers());
+			}
 		} catch (RuntimeException e) {
 			// 예외 메시지·스택에는 DB가 넣은 원본 값(종목코드·종목명·수치)이 있을 수 있어 예외 종류만 남긴다
 			log.error("KRX 시세 저장 실패, 기준일 변경을 모두 취소했다: job={}, baseDate={}, cause={}", job, baseDate,
 				e.getClass().getSimpleName());
-			return new BatchResult(BatchStatus.FAILED, accepted.totalCount(), 0, accepted.excludedRowCount(), null,
-				"저장 실패: " + e.getClass().getSimpleName());
+			return Outcome.pending(new BatchResult(BatchStatus.FAILED, accepted.totalCount(), 0,
+				accepted.excludedRowCount(), null, "저장 실패: " + e.getClass().getSimpleName()));
 		}
 		if (accepted.unidentifiedRowCount() > 0) {
 			log.warn("종목코드가 없거나 형식이 맞지 않아 제외한 행: job={}, baseDate={}, count={}", job, baseDate,
@@ -102,7 +124,12 @@ public class KrxDailyPriceService {
 		}
 		log.info("KRX 시세 저장: job={}, baseDate={}, saved={}, excludedRows={}, added={}, renamed={}", job, baseDate,
 			accepted.rows().size(), accepted.excludedRowCount(), saved.addedCount(), saved.renamedCount());
-		return new BatchResult(BatchStatus.SUCCESS, accepted.totalCount(), accepted.rows().size(),
-			accepted.excludedRowCount(), null, accepted.countCheckSkipped() ? COUNT_CHECK_SKIPPED : null);
+		if (detected == null) {
+			return Outcome.pending(success);
+		}
+		log.info("상장폐지 감지: baseDate={}, graceStarted={}, graceCleared={}, delisted={}, relisted={}", baseDate,
+			detected.graceStartedCount(), detected.graceClearedCount(), detected.delistedCount(),
+			detected.relistedCount());
+		return new Outcome(success, true);
 	}
 }

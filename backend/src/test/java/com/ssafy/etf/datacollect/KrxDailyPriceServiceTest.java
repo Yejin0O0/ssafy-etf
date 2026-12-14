@@ -37,7 +37,7 @@ import com.ssafy.etf.support.MutableClock;
  */
 @DbTest
 @ExtendWith(OutputCaptureExtension.class)
-@Import({KrxDailyPriceService.class, KrxDailyPriceWriter.class, EtfBaseAttributeService.class,
+@Import({KrxDailyPriceService.class, KrxDailyPriceWriter.class, DelistingDetector.class, EtfBaseAttributeService.class,
 	TradingCalendarService.class, BatchRunLogService.class, KrxDailyPriceServiceTest.Config.class})
 class KrxDailyPriceServiceTest {
 

@@ -1,0 +1,76 @@
+package com.ssafy.etf.datacollect;
+
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+
+import org.springframework.stereotype.Service;
+
+/**
+ * 상장폐지 감지 (Issue #224, data-pipeline.md 신규 상장·상장폐지). {@code KRX_DAILY}가 성공한 거래일의 목록과 준비 테이블을 비교한다.
+ * 출처가 상장 상태를 직접 주지 않아서 이렇게 판정한다.
+ * <ul>
+ *   <li>처음 빠진 상장 종목은 {@code missing_since}에 그 거래일을 남긴다(유예). 상장 상태 그대로다.</li>
+ *   <li>유예 중인 종목이 다음 성공일에도 빠지면 {@code DELISTED}로 바꾸고 처음 빠진 거래일을 감지일로 남긴다.</li>
+ *   <li>목록에 다시 나타나면 유예를 지우고, 상장폐지였으면 상장으로 되돌리고 감지일·폐지일을 지운다.</li>
+ * </ul>
+ * {@code KRX_DAILY} 기준일 트랜잭션 안에서만 부른다({@link KrxDailyPriceWriter#saveDaily}). 결과는 준비 테이블에만 쓰고 공개는
+ * etf-data/08이 한다(ADR 0030). 기본 데이터는 지우지 않는다.
+ */
+@Service
+public class DelistingDetector {
+
+	private final DelistingDetectionMapper mapper;
+	private final Clock clock;
+
+	public DelistingDetector(DelistingDetectionMapper mapper, Clock clock) {
+		this.mapper = mapper;
+		this.clock = clock;
+	}
+
+	/**
+	 * @param presentTickers 그날 목록에 있는 종목코드. 검증에서 제외했지만 종목코드를 아는 종목(④)을 포함한다
+	 */
+	public Detected detect(LocalDate baseDate, Set<String> presentTickers) {
+		List<String> graceStarted = new ArrayList<>();
+		List<String> graceCleared = new ArrayList<>();
+		List<String> delisted = new ArrayList<>();
+		List<String> relisted = new ArrayList<>();
+		for (EtfListingState state : mapper.findStagingListingStates()) {
+			boolean present = presentTickers.contains(state.ticker());
+			boolean listed = state.listingStatus() == ListingStatus.LISTED;
+			if (present && !listed) {
+				relisted.add(state.ticker());
+			} else if (present && state.missingSince() != null) {
+				graceCleared.add(state.ticker());
+			} else if (!present && listed && state.missingSince() == null) {
+				graceStarted.add(state.ticker());
+			} else if (!present && listed && state.missingSince().isBefore(baseDate)) {
+				delisted.add(state.ticker());
+			}
+		}
+		LocalDateTime now = LocalDateTime.ofInstant(clock.instant().truncatedTo(ChronoUnit.MICROS), ZoneOffset.UTC);
+		if (!graceStarted.isEmpty()) {
+			mapper.startGrace(graceStarted, baseDate, now);
+		}
+		if (!graceCleared.isEmpty()) {
+			mapper.clearGrace(graceCleared, now);
+		}
+		if (!delisted.isEmpty()) {
+			mapper.markDelisted(delisted, now);
+		}
+		if (!relisted.isEmpty()) {
+			mapper.relist(relisted, now);
+		}
+		return new Detected(graceStarted.size(), graceCleared.size(), delisted.size(), relisted.size());
+	}
+
+	/** 바꾼 종목 수. 로그에는 종목코드 없이 이 수만 남긴다 */
+	public record Detected(int graceStartedCount, int graceClearedCount, int delistedCount, int relistedCount) {
+	}
+}
