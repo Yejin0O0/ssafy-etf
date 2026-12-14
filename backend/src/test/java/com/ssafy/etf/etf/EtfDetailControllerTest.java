@@ -39,7 +39,7 @@ class EtfDetailControllerTest {
 			"테스트지수", "STOCK", "DOMESTIC", List.of(), null, LocalDate.parse("2020-01-02"), "LISTED", null,
 			new EtfDetailPrice(10000L, new BigDecimal("0.0123"), 500L, false, BASE_DATE, EtfDataSource.KRX, false),
 			new EtfDetailReturns(null, null, new BigDecimal("0.12"), null, BASE_DATE, EtfDataSource.ETFRO, true),
-			Map.of()));
+			new EtfDetailHoldings(List.of(), null, EtfDataSource.ETFRO, false), Map.of()));
 
 		mockMvc.perform(get(PATH, "000000"))
 			.andExpect(status().isOk())

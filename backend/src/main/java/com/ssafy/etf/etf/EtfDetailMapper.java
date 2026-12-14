@@ -1,6 +1,7 @@
 package com.ssafy.etf.etf;
 
 import java.time.LocalDate;
+import java.util.List;
 
 import org.apache.ibatis.annotations.Mapper;
 
@@ -12,4 +13,7 @@ interface EtfDetailMapper {
 	EtfDetailRow findByTicker(String ticker);
 
 	LocalDate findPublishedBaseDate();
+
+	/** ETF의 구성종목 전체를 순위순으로. 행이 없으면 빈 목록 */
+	List<EtfDetailHoldingRow> findHoldings(String ticker);
 }

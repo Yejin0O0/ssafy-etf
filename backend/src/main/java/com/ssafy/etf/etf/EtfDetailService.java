@@ -55,7 +55,7 @@ public class EtfDetailService {
 		return new EtfDetailResponse(row.ticker(), row.name(), row.issuer(), indexName(row), row.assetClass(),
 			row.region(), themes(row.ticker(), row.themes()), row.currencyHedged(), row.listedDate(),
 			row.listingStatus(), row.delistedOn(), price(row, delay, mapper.findPublishedBaseDate()),
-			returns(row, delay), missingReasons(row));
+			returns(row, delay), holdings(row, delay), missingReasons(row));
 	}
 
 	private static String indexName(EtfDetailRow row) {
@@ -83,6 +83,23 @@ public class EtfDetailService {
 		return new EtfDetailReturns(EtfRowValues.ratio(row.return1m()), EtfRowValues.ratio(row.return3m()),
 			EtfRowValues.ratio(row.return1y()), EtfRowValues.ratio(row.return2y()), row.etfroAsOf(),
 			EtfDataSource.ETFRO, delay.isLate(row.etfroLastSuccessDate()));
+	}
+
+	/** 상장폐지는 지난 구성종목을 현재 값처럼 보이지 않게 목록을 비운다 (MVP-D01) */
+	private EtfDetailHoldings holdings(EtfDetailRow row, Delay delay) {
+		if (row.delisted()) {
+			return new EtfDetailHoldings(List.of(), null, EtfDataSource.ETFRO, false);
+		}
+		List<EtfDetailHolding> items = mapper.findHoldings(row.ticker())
+			.stream()
+			.map(holding -> new EtfDetailHolding(holding.holdingRank(), holdingName(holding),
+				EtfRowValues.ratio(holding.weight()), holding.cashOrDerivative()))
+			.toList();
+		return new EtfDetailHoldings(items, null, EtfDataSource.ETFRO, false);
+	}
+
+	private static String holdingName(EtfDetailHoldingRow holding) {
+		return holding.nameKo() != null ? holding.nameKo() : holding.name();
 	}
 
 	/**

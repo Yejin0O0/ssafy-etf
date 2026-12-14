@@ -21,4 +21,13 @@
 		SELECT published_base_date FROM publish_state WHERE id = 1
 	</select>
 
+	<!-- 공개 테이블 etf_holding. 상위 10개로 자르지 않고 전체를 순위순으로 읽는다(MVP-D03).
+	     칼럼 순서는 EtfDetailHoldingRow 생성자 순서와 같다 -->
+	<select id="findHoldings" resultType="com.ssafy.etf.etf.EtfDetailHoldingRow">
+		SELECT holding_rank, name_ko, name, weight, is_cash_or_derivative
+		FROM etf_holding
+		WHERE ticker = #{ticker}
+		ORDER BY holding_rank
+	</select>
+
 </mapper>
