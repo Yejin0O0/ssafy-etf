@@ -143,7 +143,8 @@ class EtfBaseAttributeServiceTest {
 		insertStaging("900002", "가짜 국내채권", null);
 
 		service.apply(TICKER, json("""
-			{"holdings": {"count": 2.5, "disclosure": {"policy": ""}}, "distributions": {"ttm_distribute_rt_pct": "N/A"}}
+			{"holdings": {"count": 2.5, "disclosure": {"policy": ""}},
+				"distributions": {"ttm_distribute_rt_pct": "N/A"}}
 			"""), TARGET_DATE);
 		service.apply("900002", json("""
 			{"holdings": {"count": 0}, "distributions": {"ttm_distribute_rt_pct": 0}}

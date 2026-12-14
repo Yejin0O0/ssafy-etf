@@ -147,11 +147,12 @@ class EtfroProductParserTest {
 			{"holdings": {}, "distributions": {}}""", """
 			{"holdings": {"count": null, "disclosure": {"policy": null}},
 				"distributions": {"ttm_distribute_rt_pct": null}}""", """
-			{"holdings": {"count": "", "disclosure": {"policy": " "}}, "distributions": {"ttm_distribute_rt_pct": ""}}""",
-			"""
-				{"holdings": {"count": 2.5, "disclosure": {"policy": 1}},
-					"distributions": {"ttm_distribute_rt_pct": "N/A"}}""", """
-				{"holdings": {"count": "30개", "disclosure": "all"}, "distributions": {"ttm_distribute_rt_pct": true}}""");
+			{"holdings": {"count": "", "disclosure": {"policy": " "}},
+				"distributions": {"ttm_distribute_rt_pct": ""}}""", """
+			{"holdings": {"count": 2.5, "disclosure": {"policy": 1}},
+				"distributions": {"ttm_distribute_rt_pct": "N/A"}}""", """
+			{"holdings": {"count": "30개", "disclosure": "all"},
+				"distributions": {"ttm_distribute_rt_pct": true}}""");
 	}
 
 	@Test
