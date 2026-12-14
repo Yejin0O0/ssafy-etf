@@ -5,8 +5,14 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useAuthStore } from '@/features/auth'
-import { ApiError } from '@/shared/api'
+import { ApiError, http } from '@/shared/api'
 import { fetchEtfRating, putEtfRating } from '../api/evaluationApi'
+import {
+  peekPendingRatingTicker,
+  savePendingRating,
+  takePendingRating,
+} from '../pendingRatingStorage'
+import { guardPendingRating } from '../pendingRatingGuard'
 import type { EtfRatingResult } from '../types'
 import EtfRatingSection from './EtfRatingSection.vue'
 
@@ -28,6 +34,7 @@ const result = (overrides: Partial<EtfRatingResult> = {}): EtfRatingResult => ({
 
 let wrapper: VueWrapper | undefined
 afterEach(() => {
+  sessionStorage.clear()
   wrapper?.unmount()
   wrapper = undefined
   document.body.innerHTML = ''
@@ -59,6 +66,8 @@ async function setup({ loggedIn = true, isDelisted = false } = {}) {
 
 const button = (w: VueWrapper, rating: 'LIKE' | 'DISLIKE') =>
   w.get<HTMLButtonElement>(`[data-rating="${rating}"]`)
+const dialogButton = (label: string) =>
+  [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === label)!
 const checkbox = (w: VueWrapper) => w.get<HTMLInputElement>('input[type="checkbox"]')
 
 describe('EtfRatingSection', () => {
@@ -125,7 +134,7 @@ describe('EtfRatingSection', () => {
     expect(button(w, 'DISLIKE').attributes('aria-pressed')).toBe('true')
   })
 
-  it('비회원이 누르면 보내지 않고 로그인 안내가 뜨며, 로그인하면 현재 경로를 돌아올 곳으로 로그인 화면에 간다', async () => {
+  it('비회원이 누르면 보내지 않고 로그인 안내가 뜨며, [로그인]을 누르면 선택을 탭에 두고 현재 경로를 돌아올 곳으로 로그인 화면에 간다', async () => {
     const { wrapper: w, push } = await setup({ loggedIn: false })
     await checkbox(w).setValue(true)
 
@@ -134,12 +143,161 @@ describe('EtfRatingSection', () => {
 
     expect(putEtfRating).not.toHaveBeenCalled()
     expect(document.body.textContent).toContain('로그인이 필요해요')
-    const login = [...document.querySelectorAll('button')].find(
-      (b) => b.textContent?.trim() === '로그인',
-    )!
-    login.click()
+    expect(peekPendingRatingTicker()).toBeNull()
+    dialogButton('로그인').click()
     await flushPromises()
     expect(push).toHaveBeenCalledWith('/login?returnTo=%2Fetf%2F000000')
+    expect(takePendingRating('000000')).toBe('LIKE')
+  })
+
+  it('비회원이 별로예요를 누르고 [로그인]을 누르면 DISLIKE를 두고, 마지막에 누른 버튼을 둔다', async () => {
+    const { wrapper: w } = await setup({ loggedIn: false })
+    await checkbox(w).setValue(true)
+
+    await button(w, 'LIKE').trigger('click')
+    await flushPromises()
+    dialogButton('취소').click()
+    await flushPromises()
+    await button(w, 'DISLIKE').trigger('click')
+    await flushPromises()
+    dialogButton('로그인').click()
+    await flushPromises()
+
+    expect(takePendingRating('000000')).toBe('DISLIKE')
+  })
+
+  it('비회원이 로그인 안내에서 [취소]를 누르면 선택을 저장하지 않고 이동하지 않는다', async () => {
+    const { wrapper: w, push } = await setup({ loggedIn: false })
+    await checkbox(w).setValue(true)
+
+    await button(w, 'LIKE').trigger('click')
+    await flushPromises()
+    dialogButton('취소').click()
+    await flushPromises()
+
+    expect(peekPendingRatingTicker()).toBeNull()
+    expect(push).not.toHaveBeenCalled()
+    expect(putEtfRating).not.toHaveBeenCalled()
+  })
+
+  describe('로그인 뒤 평가 이어서 반영 (#239)', () => {
+    const httpCalls = () =>
+      (['get', 'post', 'put', 'patch', 'delete'] as const).flatMap((method) =>
+        vi.mocked(http[method]).mock.calls.map(([url]) => `${method} ${url}`),
+      )
+
+    afterEach(() => vi.restoreAllMocks())
+
+    beforeEach(() => {
+      for (const method of ['get', 'post', 'put', 'patch', 'delete'] as const)
+        vi.spyOn(http, method).mockRejectedValue(new Error('평가 외 요청은 보내지 않는다'))
+    })
+
+    it('로그인 상태로 그 ETF의 상세에 돌아오면 저장한 선택을 PUT LIKE로 한 번 반영하고 저장소를 비우며 화면은 좋아요다', async () => {
+      savePendingRating({ ticker: '000000', choice: 'LIKE' })
+      vi.mocked(putEtfRating).mockResolvedValue(
+        result({ totalCount: 7, likeCount: 5, myRating: 'LIKE' }),
+      )
+
+      const { wrapper: w } = await setup()
+
+      expect(putEtfRating).toHaveBeenCalledTimes(1)
+      expect(putEtfRating).toHaveBeenCalledWith('000000', 'LIKE', expect.anything())
+      expect(peekPendingRatingTicker()).toBeNull()
+      expect(button(w, 'LIKE').attributes('aria-pressed')).toBe('true')
+      expect(checkbox(w).element.checked).toBe(true)
+      expect(w.get('[data-testid="rating-summary"]').text()).toBe(
+        '보유해 본 7명 중 71%가 좋게 평가했어요 (본인 응답 기준)',
+      )
+      expect(httpCalls()).toEqual([])
+    })
+
+    it('DISLIKE를 두었으면 DISLIKE로 반영한다', async () => {
+      savePendingRating({ ticker: '000000', choice: 'DISLIKE' })
+      vi.mocked(putEtfRating).mockResolvedValue(result({ myRating: 'DISLIKE' }))
+
+      const { wrapper: w } = await setup()
+
+      expect(putEtfRating).toHaveBeenCalledWith('000000', 'DISLIKE', expect.anything())
+      expect(button(w, 'DISLIKE').attributes('aria-pressed')).toBe('true')
+    })
+
+    it('다시 마운트해도 PUT을 또 보내지 않는다', async () => {
+      savePendingRating({ ticker: '000000', choice: 'LIKE' })
+      vi.mocked(putEtfRating).mockResolvedValue(result({ myRating: 'LIKE' }))
+      const { wrapper: first } = await setup()
+      first.unmount()
+      vi.mocked(fetchEtfRating).mockResolvedValue(result({ myRating: 'LIKE' }))
+
+      await setup()
+
+      expect(putEtfRating).toHaveBeenCalledTimes(1)
+    })
+
+    it('상장폐지 ETF로 돌아오면 PUT 없이 선택만 지운다', async () => {
+      savePendingRating({ ticker: '000000', choice: 'LIKE' })
+
+      await setup({ isDelisted: true })
+
+      expect(putEtfRating).not.toHaveBeenCalled()
+      expect(fetchEtfRating).not.toHaveBeenCalled()
+      expect(peekPendingRatingTicker()).toBeNull()
+    })
+
+    it('다른 ETF의 선택이면 반영하지 않고 지운다', async () => {
+      savePendingRating({ ticker: '111111', choice: 'LIKE' })
+
+      await setup()
+
+      expect(putEtfRating).not.toHaveBeenCalled()
+      expect(peekPendingRatingTicker()).toBeNull()
+    })
+
+    it('비회원으로 마운트하면 보내지 않는다(지우는 것은 라우터 훅이 판단한다)', async () => {
+      savePendingRating({ ticker: '000000', choice: 'LIKE' })
+
+      await setup({ loggedIn: false })
+
+      expect(putEtfRating).not.toHaveBeenCalled()
+    })
+
+    it('로그인을 취소하면(로그인 화면에서 다른 화면으로 이동) 선택이 지워지고, 이후 로그인해 같은 ETF에 와도 보내지 않는다', async () => {
+      const pinia = createPinia()
+      setActivePinia(pinia)
+      const router = createRouter({
+        history: createMemoryHistory(),
+        routes: ['/', '/login', '/etf/:ticker'].map((path) => ({
+          path,
+          name: path === '/etf/:ticker' ? 'etf-detail' : undefined,
+          component: { template: '<div />' },
+        })),
+      })
+      guardPendingRating(router)
+      await router.push('/etf/000000')
+      savePendingRating({ ticker: '000000', choice: 'LIKE' })
+      await router.push('/login?returnTo=%2Fetf%2F000000')
+      await flushPromises()
+      expect(peekPendingRatingTicker()).toBe('000000')
+
+      await router.push('/')
+      await flushPromises()
+      expect(peekPendingRatingTicker()).toBeNull()
+
+      await setup()
+      expect(putEtfRating).not.toHaveBeenCalled()
+      expect(fetchEtfRating).toHaveBeenCalled()
+    })
+
+    it('PUT이 실패하면 선택은 이미 지워졌으므로 다시 보내지 않는다', async () => {
+      savePendingRating({ ticker: '000000', choice: 'LIKE' })
+      vi.mocked(putEtfRating).mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR', []))
+
+      await setup()
+      await flushPromises()
+
+      expect(putEtfRating).toHaveBeenCalledTimes(1)
+      expect(peekPendingRatingTicker()).toBeNull()
+    })
   })
 
   it('상장폐지 ETF는 버튼도 결과도 없고 평가를 조회하지 않는다', async () => {
