@@ -100,14 +100,12 @@ public class BatchRunner {
 	}
 
 	/**
-	 * 이 실행이 끝내지 못한 RUNNING 이력을 FAILED로 남긴다. 기록하지 못한 시도는 오류 로그에 시도(작업·기준일·시작 시각)와
-	 * 원래 사유를 남기고, 잠금은 풀어야 하므로 예외를 삼킨다. 그 행은 다음 서버 시작 복구나 같은 키의 재실행 때 정리된다.
+	 * 이 실행이 끝내지 못한 RUNNING 이력을 FAILED로 남긴다. 사유에는 예외 종류만 남긴다. 예외 메시지에는 DB가 넣은 원본 값(종목코드·종목명·수치)이
+	 * 있을 수 있고, 이력의 사유는 ADMIN 상태 조회로 나가기 때문이다(Issue #240). 메시지는 위의 오류 로그에 있다. 기록하지 못한 시도는 오류 로그에
+	 * 시도(작업·기준일·시작 시각)와 원래 사유를 남기고, 잠금은 풀어야 하므로 예외를 삼킨다. 그 행은 다음 서버 시작 복구나 같은 키의 재실행 때 정리된다.
 	 */
 	private void recordInterrupted(BatchRunContext context, Throwable cause) {
 		String reason = "작업 예외로 중단: " + cause.getClass().getSimpleName();
-		if (cause.getMessage() != null) {
-			reason += ": " + cause.getMessage();
-		}
 		try {
 			context.failOpenAttempts(reason);
 		} catch (RuntimeException e) {

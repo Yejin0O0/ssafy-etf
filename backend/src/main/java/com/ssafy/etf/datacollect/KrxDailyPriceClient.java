@@ -37,6 +37,10 @@ public class KrxDailyPriceClient {
 	private static final Logger log = LoggerFactory.getLogger(KrxDailyPriceClient.class);
 
 	static final int MAX_RETRIES = 3;
+	static final String AUTH_KEY_MISSING = "KRX_AUTH_KEY 미설정";
+	static final String UNREADABLE_RESPONSE = "KRX 응답을 읽을 수 없다";
+	static final String NULL_RESPONSE_ROW = "KRX 응답에 빈 행이 있다";
+	static final String RETRY_INTERRUPTED = "KRX 재시도 대기 중 중단";
 	private static final String PATH = "/svc/apis/etp/etf_bydd_trd";
 	private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
 	private static final Duration READ_TIMEOUT = Duration.ofSeconds(30);
@@ -62,7 +66,7 @@ public class KrxDailyPriceClient {
 	 */
 	public List<Map<String, String>> fetch(LocalDate baseDate) {
 		if (properties.authKey() == null || properties.authKey().isBlank()) {
-			throw new KrxCallException(BatchErrorType.AUTH_REQUEST, "KRX_AUTH_KEY 미설정", null);
+			throw new KrxCallException(BatchErrorType.AUTH_REQUEST, AUTH_KEY_MISSING, null);
 		}
 		String basDd = baseDate.format(DateTimeFormatter.BASIC_ISO_DATE);
 		Duration backoff = properties.retryBackoff();
@@ -101,7 +105,7 @@ public class KrxDailyPriceClient {
 		try {
 			response = body == null ? null : JSON.readValue(body, Response.class);
 		} catch (JacksonException e) {
-			throw new KrxCallException(BatchErrorType.TRANSIENT_CALL, "KRX 응답을 읽을 수 없다", e);
+			throw new KrxCallException(BatchErrorType.TRANSIENT_CALL, UNREADABLE_RESPONSE, e);
 		}
 		return toRows(response);
 	}
@@ -114,7 +118,7 @@ public class KrxDailyPriceClient {
 		for (Map<String, Object> raw : response.rows()) {
 			if (raw == null) {
 				// 행을 빼고 저장하면 건수·제외 비율 검증이 틀어진다. 읽을 수 없는 응답으로 보고 ①로 다시 받는다
-				throw new KrxCallException(BatchErrorType.TRANSIENT_CALL, "KRX 응답에 빈 행이 있다", null);
+				throw new KrxCallException(BatchErrorType.TRANSIENT_CALL, NULL_RESPONSE_ROW, null);
 			}
 			Map<String, String> row = new HashMap<>();
 			raw.forEach((key, value) -> row.put(key, value == null ? null : value.toString()));
@@ -139,7 +143,7 @@ public class KrxDailyPriceClient {
 			Thread.sleep(duration);
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
-			throw new KrxCallException(BatchErrorType.TRANSIENT_CALL, "KRX 재시도 대기 중 중단", e);
+			throw new KrxCallException(BatchErrorType.TRANSIENT_CALL, RETRY_INTERRUPTED, e);
 		}
 	}
 

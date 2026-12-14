@@ -274,6 +274,49 @@ class EtfDetailServiceTest {
 	}
 
 	@Test
+	@DisplayName("분배금 영역은 ETFro 기준일과 ETFRO, 지급 주기 코드와 DB의 지급 내역을 그대로 담는다 (MVP-D06·D07)")
+	void distributionsCarryEtfroBaseDateAndSource() {
+		List<EtfDistributionPayment> payments = List.of(new EtfDistributionPayment(LocalDate.parse("2026-11-28"),
+			LocalDate.parse("2026-11-30"), new BigDecimal("12.5")));
+		given(mapper.findByTicker(TICKER)).willReturn(row().distributionFrequency("MONTHLY").build());
+		given(mapper.findDistributions(TICKER, 12)).willReturn(payments);
+
+		EtfDetailDistributions distributions = service.get(TICKER).distributions();
+
+		assertThat(distributions.baseDate()).isEqualTo(LocalDate.parse("2026-12-09"));
+		assertThat(distributions.source()).isEqualTo(EtfDataSource.ETFRO);
+		assertThat(distributions.frequency()).isEqualTo("MONTHLY");
+		assertThat(distributions.payments()).isEqualTo(payments);
+	}
+
+	@Test
+	@DisplayName("ETFro 마지막 성공 수집일이 기대 기준일보다 1거래일 이상 늦으면 분배금 영역이 지연이고, 같거나 없으면 지연이 아니다 (MVP-D07)")
+	void distributionsDelayedByEtfroLastSuccessDate() {
+		given(mapper.findByTicker("000001"))
+			.willReturn(row().ticker("000001").etfroLastSuccessDate(LocalDate.parse("2026-12-09")).build());
+		given(mapper.findByTicker("000002")).willReturn(row().ticker("000002").etfroLastSuccessDate(EXPECTED).build());
+		given(mapper.findByTicker("000003")).willReturn(row().ticker("000003").etfroLastSuccessDate(null).build());
+
+		assertThat(service.get("000001").distributions().delayed()).isTrue();
+		assertThat(service.get("000002").distributions().delayed()).isFalse();
+		assertThat(service.get("000003").distributions().delayed()).isFalse();
+	}
+
+	@Test
+	@DisplayName("상장폐지 ETF의 분배금 영역은 지급 주기·내역·기준일을 비우고 DB 지급 내역을 읽지 않는다 (MVP-D01)")
+	void delistedEtfHasEmptyDistributions() {
+		given(mapper.findByTicker(TICKER)).willReturn(row().listingStatus("DELISTED").build());
+
+		EtfDetailDistributions distributions = service.get(TICKER).distributions();
+
+		assertThat(distributions.frequency()).isNull();
+		assertThat(distributions.payments()).isEmpty();
+		assertThat(distributions.baseDate()).isNull();
+		assertThat(distributions.delayed()).isFalse();
+		verify(mapper, never()).findDistributions(anyString(), anyInt());
+	}
+
+	@Test
 	@DisplayName("ETF의 종가가 없으면 공개가 늦어도 가격 영역을 지연으로 보지 않는다")
 	void missingClosingPriceIsNotDelayed() {
 		given(mapper.findPublishedBaseDate()).willReturn(LocalDate.parse("2026-12-08"));
@@ -437,6 +480,7 @@ class EtfDetailServiceTest {
 			return this;
 		}
 
+		private String distributionFrequency = "QUARTERLY";
 		private Integer riskLevel;
 		private String riskMethod;
 		private Integer riskWeeksUsed;
@@ -471,6 +515,11 @@ class EtfDetailServiceTest {
 
 		RowBuilder etfroAsOf(LocalDate value) {
 			etfroAsOf = value;
+			return this;
+		}
+
+		RowBuilder distributionFrequency(String value) {
+			distributionFrequency = value;
 			return this;
 		}
 
@@ -529,8 +578,8 @@ class EtfDetailServiceTest {
 			return new EtfDetailRow(ticker, "테스트ETF", "테스트운용", indexNameKrx, indexNameEtfro, "STOCK", region,
 				themes, currencyHedged, listedDate, listingStatus, delistedOn, priceBaseDate == null ? null : 10000L,
 				new BigDecimal("1.23"), 500_000_000L, priceBaseDate, stale, return1m, new BigDecimal("3"), return1y,
-				null, etfroAsOf, etfroLastSuccessDate, riskLevel, riskMethod, riskWeeksUsed, riskCalcBaseDate,
-				riskMissingReason, yieldMultiple, totalFee, ter, tradingCost, feeAsOf);
+				null, etfroAsOf, etfroLastSuccessDate, distributionFrequency, riskLevel, riskMethod, riskWeeksUsed,
+				riskCalcBaseDate, riskMissingReason, yieldMultiple, totalFee, ter, tradingCost, feeAsOf);
 		}
 	}
 }

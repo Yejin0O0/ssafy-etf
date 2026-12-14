@@ -111,8 +111,10 @@ JWT_SECRET=32자 이상 무작위 값
 
 거래일 계산(목표 거래일, 기대 기준일, 카드 만료 판단)은 `market_holiday`의 휴장일을 쓴다([데이터 수집 배치](../design/data-pipeline.md#휴장일)). 초기 적재 전에 넣는다.
 
-1. KRX [휴장일 페이지](https://open.krx.co.kr/contents/MKD/01/0110/01100305/MKD01100305.jsp)에서 초기 적재 시작일(T₀ − 1,106일)부터 시연 기간까지의 휴장일을 받는다. 토·일요일은 넣지 않아도 된다.
-2. `backend/market-holiday.csv`를 UTF-8로 만들고 한 줄에 하나씩 `날짜,이름`으로 적는다. 날짜는 `yyyy-MM-dd`이고 이름은 비워도 된다. 첫 줄 머리글 `holiday_date,name`, 빈 줄, `#`로 시작하는 줄은 건너뛴다.
+1. KRX [휴장일 페이지](https://open.krx.co.kr/contents/MKD/01/0110/01100305/MKD01100305.jsp)에서 초기 적재 시작일(T₀ − 1,106일)부터 시연 기간까지의 휴장일을 받는다. '한국거래소'를 고르고 연도마다 조회한다. 표는 `일자`(`yyyy-MM-dd`)·`요일`·`비고`(휴일명) 세 칸이고 평일 휴장일만 나온다. 연말 휴장과 임시 휴장도 들어 있다. 토·일요일은 넣지 않아도 된다.
+    - 연도 목록은 2016년부터 올해까지다. 시연이 다음 해로 넘어가는데 다음 해가 목록에 없으면 KRX 공지를 보고 더한다.
+    - 2026-12-14 실측: 초기 적재 범위의 평일 휴장일이 모두 이 표에 있었고, 그날들은 KRX 일별 시세에서 종가가 모두 빈 날과 같았다(미결 C13).
+2. `backend/market-holiday.csv`를 UTF-8로 만들고 한 줄에 하나씩 `날짜,이름`으로 적는다. 표의 `일자`를 날짜에, `비고`를 이름에 그대로 옮긴다. 날짜는 `yyyy-MM-dd`이고 이름은 비워도 된다. 첫 줄 머리글 `holiday_date,name`, 빈 줄, `#`로 시작하는 줄은 건너뛴다.
 
     ```text
     holiday_date,name
@@ -210,7 +212,9 @@ $env:SPRING_PROFILES_ACTIVE="dummy"; .\mvnw.cmd spring-boot:run
 
 - `backend/dummy-data/`의 `R__*.sql`만 고친다. 파일이 바뀌면 다음 실행 때 Flyway가 다시 적용한다.
 - 다시 적용돼도 겹치지 않게 `INSERT ... ON DUPLICATE KEY UPDATE`로 쓴다. 다른 테이블이 가리키지 않는 행은 더미 행만 지우고 다시 넣어도 된다(예: `R__etf.sql`의 시세·구성종목). 실제 KRX·ETFro 값과 실제 종목명·종목코드는 쓰지 않는다.
-- 더미 ETF(`R__etf.sql`)는 종목코드를 `D`와 숫자 5자리로 쓴다(실제 종목코드는 숫자로 시작한다). 공개 기준일은 2026-12-07이고, 화면 경우별 종목은 파일 첫머리 주석에 있다. `DummyEtfDataTest`가 분류 규칙과 필요한 경우를 확인한다.
+- 더미 ETF(`R__etf.sql`)는 종목코드를 `D`와 숫자 5자리로 쓴다(실제 종목코드는 숫자로 시작한다). 화면 경우별 종목은 파일 첫머리 주석에 있다. `DummyEtfDataTest`가 분류 규칙과 필요한 경우를 확인한다.
+- 더미 ETF의 날짜는 고정하지 않는다. dummy 프로필은 BE를 켤 때의 기대 기준일을 공개 기준일로 두고, 직전 거래일과 함께 Flyway placeholder(`${trading_day_0}`~`${trading_day_5}`, `etf.flyway.trading-day-placeholders`)로 넘긴다. 그래서 날이 지나도 AI 추천 카드가 5거래일 만료([ADR 0028](../adr/0028-ai-card-stale-check-uses-price-and-etfro-date.md))로 사라지지 않는다. `R__etf.sql`에 날짜를 새로 쓸 때도 날짜를 직접 적지 않고 이 값에서 계산한다.
+- 서버를 켤 때 DB에 저장된 휴장일과 설정된 휴장일 CSV를 함께 반영한다. 처음 켤 때도 CSV가 있으면 그 휴장일을 반영한다. 거래일 placeholder가 바뀌면 `R__etf.sql`을 다시 적용한다. 같은 날짜로 다시 시작해도 휴장일을 새로 추가하면 거래일이 달라질 수 있다. BE를 며칠 켜 둔 채로 쓰면 날짜가 다시 오래되므로, 시연·스크린샷 전에 BE를 다시 켠다.
 - 더미 ETF 구성종목은 테마별(반도체, 2차전지, 배당 등)로 다르다. 더미 임베딩(`R__etf_embedding.sql`)은 손으로 고치지 않고, 테스트 폴더의 `DummyEmbeddingSqlGenerator`가 GMS로 만든다. D00029·D00030은 관심 ETF 반영 대기·후보 제외를 확인하려고 임베딩을 비워 둔다.
 - 더미 구성종목이나 기초지수명을 바꾸면 `DummyEmbeddingDataTest`가 실패한다. 그때 `backend/.env`에 `GMS_BASE_URL`과 `GMS_API_KEY`를 둔 사람이 `backend/`에서 다시 만든다. 둘 중 하나라도 비어 있으면 파일을 바꾸지 않고 실패한다.
 
