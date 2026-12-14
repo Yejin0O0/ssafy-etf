@@ -76,6 +76,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/etfs/{ticker}/rating": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * ETF 평가 결과 조회
+         * @description 인증 선택이다(MVP-D09). 평가 수와 좋아요 수는 실제 평가에 시연용 예시 평가를 더한 값이고, 내 평가(myRating)는 로그인했을 때만 채운다. 공개 상세 응답과 나눈 것은 회원별 값이 섞이면 공개 응답을 캐시할 수 없어서다
+         */
+        get: operations["getEtfRating"];
+        /**
+         * ETF 평가 남기기
+         * @description 회원 전용이다(MVP-D08). 원하는 최종 상태(LIKE·DISLIKE·NONE)를 보내는 멱등 요청이라 같은 요청을 다시 보내도 결과가 같다. NONE은 평가를 지운다. LIKE·DISLIKE는 보유 확인(holdingConfirmed=true)이 필요하다. 상장폐지 ETF는 어떤 요청이든 거절하고 기존 평가는 그대로 둔다. 응답은 조회와 같다
+         */
+        put: operations["putEtfRating"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/risk-profiles/results": {
         parameters: {
             query?: never;
@@ -844,6 +868,34 @@ export interface components {
             ticker: string;
             /** Format: date-time */
             addedAt: string;
+        };
+        EtfRatingRequest: {
+            /**
+             * @description 원하는 최종 상태
+             * @enum {string}
+             */
+            rating: "LIKE" | "DISLIKE" | "NONE";
+            /** @description 보유 확인. LIKE·DISLIKE는 true여야 한다 */
+            holdingConfirmed?: boolean;
+        };
+        EtfRatingResponse: {
+            /**
+             * Format: int32
+             * @description 평가 수. 시연용 예시 평가 포함
+             */
+            totalCount: number;
+            /**
+             * Format: int32
+             * @description 좋아요 수. 시연용 예시 평가 포함
+             */
+            likeCount: number;
+            /** @description 시연용 예시 평가가 들어 있는지 */
+            demoIncluded: boolean;
+            /**
+             * @description 내 평가. 평가가 없거나 비회원이면 null
+             * @enum {string|null}
+             */
+            myRating: "LIKE" | "DISLIKE" | null;
         };
         RiskProfileAnswer: {
             /** @example q01 */
@@ -1807,6 +1859,116 @@ export interface operations {
             };
             /** @description ETF_NOT_FOUND, MEMBER_NOT_FOUND */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    getEtfRating: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 종목코드 6자리
+                 * @example 005930
+                 */
+                ticker: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 조회 성공 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EtfRatingResponse"];
+                };
+            };
+            /** @description AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID(토큰을 보냈을 때만) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description ETF_NOT_FOUND(없는 종목코드) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    putEtfRating: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 종목코드 6자리
+                 * @example 005930
+                 */
+                ticker: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EtfRatingRequest"];
+            };
+        };
+        responses: {
+            /** @description 반영 성공(같은 요청의 재전송도 성공) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EtfRatingResponse"];
+                };
+            };
+            /** @description INVALID_INPUT(rating 누락, LIKE·DISLIKE에 holdingConfirmed 없음), MALFORMED_REQUEST(정해지지 않은 rating 값) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description ETF_NOT_FOUND, MEMBER_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description ETF_DELISTED(상장폐지 ETF) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
