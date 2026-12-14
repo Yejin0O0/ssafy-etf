@@ -94,7 +94,16 @@ JWT_SECRET=32자 이상 무작위 값
 화면에 ETF가 나오려면 KRX 시세 3년치를 먼저 적재해야 한다([데이터 수집 배치](../design/data-pipeline.md) 초기 적재). 수집 기능이 들어온 뒤에 한다.
 
 - KRX 인증키는 각자 발급해 `backend/.env`의 `KRX_AUTH_KEY`에만 둔다(`.env.example` 참고). 키를 채팅·커밋·로그에 붙이지 않는다.
-- 서버 시작 옵션(`--batch.initial-load=true`)이나 ADMIN 수동 API(7절)로 실행한다. KRX를 약 760번 호출한다.
+- 휴장일 CSV를 먼저 넣는다(아래 '휴장일 넣기'). 적재 범위에 휴장일이 하나도 없으면 적재를 시작하지 않는다.
+- `backend/`에서 적재 명령으로 실행한다. 웹 서버 없이 적재만 하고 끝난다. KRX를 약 760번 호출한다.
+
+    ```bash
+    ./mvnw spring-boot:run -Dspring-boot.run.arguments=--batch.initial-load=true
+    ```
+
+    Windows PowerShell은 `.\mvnw.cmd spring-boot:run "-Dspring-boot.run.arguments=--batch.initial-load=true"`이다.
+- 로그 마지막의 `초기 적재 결과: status=SUCCESS`를 확인한다. `FAILED`면 `SELECT base_date, status, error_type, error_message FROM batch_run_log WHERE job_name = 'KRX_BACKFILL' AND status = 'FAILED' ORDER BY base_date;`로 실패한 날을 보고, 원인(키, 휴장일 누락 등)을 고친 뒤 같은 명령을 다시 돌린다. 성공한 날은 건너뛴다.
+- 운영 중에는 ADMIN 수동 API(7절)로도 같은 적재를 돌릴 수 있다.
 - 적재한 데이터는 Git에 올리지 않는다. DB 덤프를 주고받지 않고 각자 적재한다([ADR 0029](../adr/0029-no-db-dump-restore.md)).
 
 ### 휴장일 넣기
