@@ -23,8 +23,9 @@ class MarketHolidaySeedLoaderTest {
 
 	@Test
 	@DisplayName("휴장일 CSV가 있으면 읽은 휴장일을 넣는다")
-	void savesHolidaysFromSeedFile(@TempDir
-	Path dir) throws IOException {
+	void savesHolidaysFromSeedFile(
+		@TempDir
+		Path dir) throws IOException {
 		Path file = dir.resolve("market-holiday.csv");
 		Files.writeString(file, "holiday_date,name\n2026-12-21,가짜 휴장일\n", StandardCharsets.UTF_8);
 
@@ -35,8 +36,9 @@ class MarketHolidaySeedLoaderTest {
 
 	@Test
 	@DisplayName("휴장일 CSV가 없으면 아무것도 넣지 않고 서버는 뜬다")
-	void skipsWhenSeedFileMissing(@TempDir
-	Path dir) {
+	void skipsWhenSeedFileMissing(
+		@TempDir
+		Path dir) {
 		new MarketHolidaySeedLoader(service, dir.resolve("none.csv").toString()).run(null);
 
 		verify(service, never()).saveHolidays(anyList());

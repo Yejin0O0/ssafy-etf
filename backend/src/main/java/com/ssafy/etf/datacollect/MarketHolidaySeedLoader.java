@@ -29,7 +29,7 @@ class MarketHolidaySeedLoader implements ApplicationRunner {
 	private final Path seedFile;
 
 	MarketHolidaySeedLoader(TradingCalendarService service,
-		@Value("${etf.market-holiday.seed-file:market-holiday.csv}")
+		@Value("${etf.market-holiday.seed-file}")
 		String seedFile) {
 		this.service = service;
 		this.seedFile = Path.of(seedFile);

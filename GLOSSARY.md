@@ -52,8 +52,8 @@ AI 추천 카드에서 ETF마다 쓰는 기준일. 가격 기준일(종가 스�
 코드: `cardDataBaseDate` (카드 응답에서는 `dataBaseDate`)
 
 **기대 기준일**:
-지금 공개돼 있어야 할 종가의 기준일. 한국 시각으로 가장 최근에 13:00이 지난 거래일의 직전 거래일이고, 거래일 13:00에만 바뀐다([data-pipeline.md](docs/design/data-pipeline.md) '데이터 유효기간'). 상세 화면의 지연 표시와 카드 안전 필터의 데이터 만료 판단에 쓴다. 휴장일 달력이 생기기 전까지 코드는 월~금을 거래일로 본다.
-코드: `ExpectedBaseDate`
+지금 공개돼 있어야 할 종가의 기준일. 한국 시각으로 가장 최근에 13:00이 지난 거래일의 직전 거래일이고, 거래일 13:00에만 바뀐다([data-pipeline.md](docs/design/data-pipeline.md) '데이터 유효기간'). 상세 화면의 지연 표시와 카드 안전 필터의 데이터 만료 판단에 쓴다. 거래일은 수집 배치와 같은 거래일 달력으로 센다.
+코드: `TradingCalendar.expectedBaseDate`
 _Avoid_: 공개 기준일(실제로 공개된 기준일이다)
 
 ## ETF 목록
@@ -343,6 +343,20 @@ _Avoid_: 배치 락(한글 문서에서), 로그인 잠금(다른 기능)
 배치 작업(`BatchJob`)과 기준일마다 한 행으로 남기는 실행 결과. 상태(`RUNNING`·`SUCCESS`·`PARTIAL`·`FAILED`), 건수, 실패 유형·사유, heartbeat를 담고 재실행하면 같은 행을 갱신한다. 종목별 실패는 실패 종목으로 따로 남긴다([배치 설계](docs/design/data-pipeline.md#수집-이력)).
 코드: `batch_run_log` (실패 종목은 `batch_failed_item`), 작업은 `BatchRunContext`로 남긴다
 _Avoid_: 배치 로그(애플리케이션 로그와 헷갈린다)
+
+**거래일**:
+토·일요일과 휴장일을 뺀 날. 거래일 판정, 목표 거래일, 기대 기준일, N거래일 차이를 모두 거래일 달력 하나로 계산하고, 시각은 서버 시간대와 관계없이 한국 시각으로 본다([배치 설계](docs/design/data-pipeline.md#휴장일)).
+코드: `TradingCalendar` (달력은 `TradingCalendarService.calendar()`로 얻는다)
+_Avoid_: 영업일, 평일(휴장일이 빠지지 않는다)
+
+**목표 거래일**:
+배치가 이번 실행에서 받는 거래일 T. 요청 시점(한국 날짜)의 직전 거래일이다. 수동·자동 실행이 같은 규칙을 쓴다. 지연 판단에 쓰는 기대 기준일과 다른 값이다([배치 설계](docs/design/data-pipeline.md#실행-방식과-일상-수집)).
+코드: `TradingCalendar.targetTradingDay`
+
+**휴장일**:
+토·일요일이 아닌데 국내 거래소가 쉬는 날. KRX 휴장일 페이지에서 담당자가 받아 `market_holiday`에 넣는다. 레포가 공개 저장소라 받은 자료는 Git에 올리지 않고, 노트북마다 gitignore된 `backend/market-holiday.csv`에 두면 서버 시작 때 넣는다([로컬 DB 구축](docs/conventions/local-db.md)).
+코드: `MarketHoliday` (테이블 `market_holiday`)
+_Avoid_: 공휴일(공휴일이 아닌 휴장일도 있다)
 
 **더미 데이터**:
 배치 없이 화면을 개발하려고 손으로 지어 쓴 가짜 데이터. 더미 ETF 임베딩만은 지어낸 기초지수명·구성종목명으로 GMS에서 만들어 SQL로 남긴다. 실제 KRX·ETFro 값과 실제 종목명·종목코드를 쓰지 않는다. 실제 데이터를 넣으면 제3자 제공 금지를 어기므로, Issue·PR·문서 스크린샷은 더미 데이터 화면에서만 찍는다. 운영 DB(`etf`)와 떨어진 더미 DB(`etf_dummy`)에만 넣는다. 더미 DB와 `dummy` 프로필은 한 묶음이라 따로 쓰지 않는다. `dummy` 프로필로 켤 때 `backend/dummy-data/`의 repeatable 마이그레이션(`R__*.sql`)으로 들어간다. DB 덤프가 아니다([ADR 0031](docs/adr/0031-separate-dummy-db.md)).
