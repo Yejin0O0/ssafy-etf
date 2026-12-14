@@ -168,6 +168,20 @@ class DelistingDetectionTest {
 	}
 
 	@Test
+	@DisplayName("종목코드가 빈 행은 판정에 쓰지 않아 그 행의 종목은 빠진 것으로 보지만 유예로 보호된다")
+	void unidentifiedRowIsProtectedByGrace() {
+		daily(DAY1, all());
+		List<Map<String, String>> day2 = all();
+		day2.getFirst().put("ISU_CD", "");
+		daily(DAY2, day2);
+
+		assertThat(state(TARGET)).containsEntry("listing_status", "LISTED")
+			.containsEntry("missing_since", date(DAY2));
+		daily(DAY3, all());
+		assertThat(state(TARGET)).containsEntry("listing_status", "LISTED").containsEntry("missing_since", null);
+	}
+
+	@Test
 	@DisplayName("상장폐지로 바꾼 종목이 다시 나타나면 상장 상태로 돌아가고 감지일·폐지일이 지워진다")
 	void reappearingDelistedReturnsToListedAndClearsDates() {
 		daily(DAY1, all());

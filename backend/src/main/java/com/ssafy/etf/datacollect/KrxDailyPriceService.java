@@ -106,10 +106,12 @@ public class KrxDailyPriceService {
 			}
 		} catch (RuntimeException e) {
 			// 예외 메시지·스택에는 DB가 넣은 원본 값(종목코드·종목명·수치)이 있을 수 있어 예외 종류만 남긴다
-			log.error("KRX 시세 저장 실패, 기준일 변경을 모두 취소했다: job={}, baseDate={}, cause={}", job, baseDate,
+			// KRX_DAILY는 저장·상장폐지 감지·SUCCESS 기록을 한 트랜잭션에서 커밋하므로 어느 단계인지 가리지 않는다
+			String step = job == BatchJob.KRX_DAILY ? "저장·감지" : "저장";
+			log.error("KRX 시세 {} 실패, 기준일 변경을 모두 취소했다: job={}, baseDate={}, cause={}", step, job, baseDate,
 				e.getClass().getSimpleName());
 			return Outcome.pending(new BatchResult(BatchStatus.FAILED, accepted.totalCount(), 0,
-				accepted.excludedRowCount(), null, "저장 실패: " + e.getClass().getSimpleName()));
+				accepted.excludedRowCount(), null, step + " 실패: " + e.getClass().getSimpleName()));
 		}
 		if (accepted.unidentifiedRowCount() > 0) {
 			log.warn("종목코드가 없거나 형식이 맞지 않아 제외한 행: job={}, baseDate={}, count={}", job, baseDate,
