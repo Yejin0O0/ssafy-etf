@@ -13,3 +13,8 @@ auth:
   jwt:
     # 테스트 전용 값. 실제 서명 키는 환경변수 JWT_SECRET으로만 넣는다
     secret: test-only-jwt-secret-0123456789abcdef
+
+etf:
+  market-holiday:
+    # 노트북에 실제 휴장일 CSV가 있어도 테스트 DB에 넣지 않는다. 없는 경로라 경고만 남긴다
+    seed-file: target/no-market-holiday-in-test.csv

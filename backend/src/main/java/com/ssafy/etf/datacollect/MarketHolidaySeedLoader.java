@@ -12,6 +12,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 /**
@@ -20,6 +22,8 @@ import org.springframework.stereotype.Component;
  * KRX 휴장일 페이지에서 받은 자료라 Git에 올리지 않는다(레포가 공개 저장소다). 파일은 노트북마다 각자 두고(ADR 0029), 기본 위치는 작업 폴더({@code backend/})의
  * {@code market-holiday.csv}다. 파일이 없으면 경고만 남기고 넘어간다.
  */
+// 초기 적재처럼 서버 시작 때 거래일을 계산하는 다른 러너보다 먼저 휴장일을 넣는다
+@Order(Ordered.HIGHEST_PRECEDENCE)
 @Component
 class MarketHolidaySeedLoader implements ApplicationRunner {
 
