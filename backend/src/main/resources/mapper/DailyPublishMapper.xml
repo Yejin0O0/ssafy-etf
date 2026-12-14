@@ -154,9 +154,11 @@
 
 	<insert id="upsertRiskLevel">
 		INSERT INTO etf_risk_level
-			(ticker, risk_level, volatility, calc_base_date, method, weeks_used, missing_reason)
+			(ticker, risk_level, volatility, calc_base_date, method, weeks_used, calc_period_start, calc_period_end,
+			missing_reason)
 		SELECT * FROM (
-			SELECT r.ticker, r.risk_level, r.volatility, r.calc_base_date, r.method, r.weeks_used, r.missing_reason
+			SELECT r.ticker, r.risk_level, r.volatility, r.calc_base_date, r.method, r.weeks_used, r.calc_period_start,
+				r.calc_period_end, r.missing_reason
 			FROM etf_risk_level_staging r
 			JOIN etf_staging e ON e.ticker = r.ticker
 		) AS s
@@ -166,6 +168,8 @@
 			calc_base_date = s.calc_base_date,
 			method = s.method,
 			weeks_used = s.weeks_used,
+			calc_period_start = s.calc_period_start,
+			calc_period_end = s.calc_period_end,
 			missing_reason = s.missing_reason
 	</insert>
 

@@ -158,6 +158,25 @@ class DailyPublishServiceTest {
 	}
 
 	@Test
+	@DisplayName("위험 수준의 계산 기간(가장 오래된·가장 최근 주간 종가 날짜)도 공개 테이블로 옮겨진다(risk-level.md 1-4)")
+	void publishesRiskCalcPeriod() {
+		publishedKeptEtf(PREVIOUS);
+		stagedKeptEtf("새 이름");
+		price(KEPT, TARGET, 12_000L);
+		stagedRiskLevel(KEPT, 2);
+		jdbc.update("UPDATE etf_risk_level_staging SET calc_period_start = ?, calc_period_end = ? WHERE ticker = ?",
+			TARGET.minusDays(7L * 99), TARGET, KEPT);
+		allSucceeded(TARGET);
+
+		assertThat(publish()).isEqualTo(DailyPublishService.Outcome.PUBLISHED);
+
+		assertThat(jdbc.queryForMap("SELECT calc_period_start, calc_period_end FROM etf_risk_level WHERE ticker = ?",
+			KEPT))
+			.containsEntry("calc_period_start", Date.valueOf(TARGET.minusDays(7L * 99)))
+			.containsEntry("calc_period_end", Date.valueOf(TARGET));
+	}
+
+	@Test
 	@DisplayName("구성종목은 종목마다 준비 테이블 행으로 통째로 바뀌고 줄어든 순위는 지워진다")
 	void replacesHoldingsPerTicker() {
 		publishedKeptEtf(PREVIOUS);
