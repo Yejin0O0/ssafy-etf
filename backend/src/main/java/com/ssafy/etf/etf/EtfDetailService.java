@@ -22,7 +22,7 @@ import com.ssafy.etf.global.exception.BusinessException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * ETF 상세 조회 (MVP-D01·D02·D07). 지연은 영역마다 서버가 판단한다: 가격은 공개 기준일, 수익률은 그 종목의 ETFro 마지막 성공 수집일을
+ * ETF 상세 조회 (MVP-D01·D02·D05·D07). 지연은 영역마다 서버가 판단한다: 가격은 공개 기준일, 수익률은 그 종목의 ETFro 마지막 성공 수집일을
  * 기대 기준일과 비교한다.
  */
 @Service
@@ -55,7 +55,7 @@ public class EtfDetailService {
 		return new EtfDetailResponse(row.ticker(), row.name(), row.issuer(), indexName(row), row.assetClass(),
 			row.region(), themes(row.ticker(), row.themes()), row.currencyHedged(), row.listedDate(),
 			row.listingStatus(), row.delistedOn(), price(row, delay, mapper.findPublishedBaseDate()),
-			returns(row, delay), missingReasons(row));
+			returns(row, delay), risk(row), missingReasons(row));
 	}
 
 	private static String indexName(EtfDetailRow row) {
@@ -85,8 +85,18 @@ public class EtfDetailService {
 			EtfDataSource.ETFRO, delay.isLate(row.etfroLastSuccessDate()));
 	}
 
+	/** 상장폐지는 지난 위험 수준을 현재 값처럼 보이지 않게 값을 모두 비운다 (MVP-D01) */
+	private static EtfDetailRisk risk(EtfDetailRow row) {
+		if (row.delisted()) {
+			return EtfDetailRisk.empty();
+		}
+		return new EtfDetailRisk(row.riskLevel(), row.riskMethod(), row.riskWeeksUsed(), row.riskCalcBaseDate(),
+			row.yieldMultiple());
+	}
+
 	/**
 	 * 사유를 아는 결측 (ADR 0027). 국내 ETF의 환헤지 여부와, 상장일부터 ETFro 기준일까지가 그 기간보다 짧아 값이 없는 기간 수익률은 해당 없음이다.
+	 * 위험 수준은 확인 중(CHECKING)일 때만 담는다(목록과 같은 {@link EtfRowValues#missingReasons}). 상장폐지는 위험 영역을 비우므로 담지 않는다.
 	 * 그 밖의 결측(상장일·기준일 없음 포함)은 미확인이라 담지 않는다 (MVP-D02).
 	 */
 	private static Map<String, MissingReason> missingReasons(EtfDetailRow row) {
@@ -97,6 +107,7 @@ public class EtfDetailService {
 		if (row.delisted()) {
 			return Map.copyOf(reasons);
 		}
+		reasons.putAll(EtfRowValues.missingReasons(row.riskLevel(), row.riskMissingReason()));
 		putIfShorterThanListing(reasons, row, row.return1m(), 1, EtfMissingKeys.RETURNS_ONE_MONTH);
 		putIfShorterThanListing(reasons, row, row.return3m(), 3, EtfMissingKeys.RETURNS_THREE_MONTH);
 		putIfShorterThanListing(reasons, row, row.return1y(), 12, EtfMissingKeys.RETURNS_ONE_YEAR);

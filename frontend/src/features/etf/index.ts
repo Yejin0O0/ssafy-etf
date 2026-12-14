@@ -19,9 +19,12 @@ export { useEtfDetail } from './api/useEtfDetail'
 export { etfDetailTags, type EtfDetailTag } from './etfDetailTags'
 export { returnPeriods } from './returnPeriods'
 export { priceLabel } from './priceLabel'
+export { riskExplanation } from './riskExplanation'
+export { leverageGuide } from './leverageGuide'
 export { useHomeEtfIndex } from './api/useHomeEtfIndex'
 export type {
   EtfDetail,
+  EtfDetailRisk,
   EtfListItem,
   EtfListResponse,
   EtfListSort,
