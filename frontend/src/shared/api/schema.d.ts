@@ -1462,6 +1462,8 @@ export interface components {
             returns: components["schemas"]["EtfDetailReturns"];
             /** @description 분배금 */
             distributions: components["schemas"]["EtfDetailDistributions"];
+            /** @description 위험 수준 */
+            risk: components["schemas"]["EtfDetailRisk"];
             missingReasons: {
                 [key: string]: "UNDISCLOSED" | "NOT_APPLICABLE" | "CHECKING";
             };
@@ -1493,6 +1495,30 @@ export interface components {
              */
             payDate: string | null;
             amountPerShare: number | null;
+        };
+        EtfDetailRisk: {
+            /**
+             * Format: int32
+             * @description 위험 수준, 1이 가장 위험
+             */
+            riskLevel: number | null;
+            /**
+             * @description 산출 방식. 주간 수익률 156개 STANDARD, 52~155개 SHORT_HISTORY, 52개 미만 ASSET_CLASS
+             * @enum {string|null}
+             */
+            method: "STANDARD" | "SHORT_HISTORY" | "ASSET_CLASS" | null;
+            /**
+             * Format: int32
+             * @description 계산에 쓴 주간 수익률 개수
+             */
+            weeksUsed: number | null;
+            /**
+             * Format: date
+             * @description 계산 기준일
+             */
+            calcBaseDate: string | null;
+            /** @description 추종 배수. 예: 1, 2, -1 */
+            yieldMultiple: number | null;
         };
         AiRecommendationCardItem: {
             ticker: string;

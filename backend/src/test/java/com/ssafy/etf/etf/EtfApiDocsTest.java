@@ -87,6 +87,15 @@ class EtfApiDocsTest {
 			.containsExactly("MONTHLY", "QUARTERLY", "SEMI_ANNUAL", "ANNUAL", "NONE", "UNDETERMINED");
 	}
 
+	@Test
+	@DisplayName("상세 위험 영역의 산출 방식은 세 코드 값만 받는다 (MVP-D05)")
+	void detailRiskMethodCodes() throws Exception {
+		String body = mvc.perform(get("/v3/api-docs")).andReturn().getResponse().getContentAsString();
+		JsonNode schemas = JsonMapper.builder().build().readTree(body).at("/components/schemas");
+		assertThat(values(schemas.at("/EtfDetailRisk/properties/method/enum")))
+			.containsExactly("STANDARD", "SHORT_HISTORY", "ASSET_CLASS");
+	}
+
 	private static List<String> values(JsonNode array) {
 		List<String> result = new ArrayList<>();
 		array.forEach(node -> {

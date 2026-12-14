@@ -41,7 +41,7 @@ class EtfDetailControllerTest {
 			new EtfDetailReturns(null, null, new BigDecimal("0.12"), null, BASE_DATE, EtfDataSource.ETFRO, true),
 			new EtfDetailDistributions("MONTHLY", List.of(new EtfDistributionPayment(LocalDate.parse("2026-11-28"),
 				null, new BigDecimal("12.5"))), BASE_DATE, EtfDataSource.ETFRO, false),
-			Map.of()));
+			new EtfDetailRisk(4, "STANDARD", 156, BASE_DATE, new BigDecimal("2")), Map.of()));
 
 		mockMvc.perform(get(PATH, "000000"))
 			.andExpect(status().isOk())
@@ -63,6 +63,11 @@ class EtfDetailControllerTest {
 			.andExpect(jsonPath("$.distributions.baseDate").value("2026-12-10"))
 			.andExpect(jsonPath("$.distributions.source").value("ETFRO"))
 			.andExpect(jsonPath("$.distributions.delayed").value(false))
+			.andExpect(jsonPath("$.risk.riskLevel").value(4))
+			.andExpect(jsonPath("$.risk.method").value("STANDARD"))
+			.andExpect(jsonPath("$.risk.weeksUsed").value(156))
+			.andExpect(jsonPath("$.risk.calcBaseDate").value("2026-12-10"))
+			.andExpect(jsonPath("$.risk.yieldMultiple").value(2))
 			.andExpect(jsonPath("$.missingReasons").isMap());
 	}
 
