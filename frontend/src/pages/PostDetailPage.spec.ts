@@ -1,18 +1,28 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
-import { ApiError } from '@/shared/api'
+import { ApiError, createAuthCanceledError } from '@/shared/api'
 import PostDetailPage from './PostDetailPage.vue'
 import type { PostDetailItem } from '@/features/community'
 
-const { mockRouter, mockRoute, mockToast } = vi.hoisted(() => ({
+type DeleteCallbacks = { onSuccess?: () => void; onError?: (error: unknown) => void }
+
+const { mockRouter, mockToast } = vi.hoisted(() => ({
   mockRouter: { push: vi.fn<() => void>(), replace: vi.fn<() => void>() },
-  mockRoute: { params: { postId: '42' } },
   mockToast: { show: vi.fn<(msg: string) => number>() },
 }))
 
+// 아래 둘은 useRoute·useDeletePost를 부를 때 읽으므로 hoisted 밖에 둔다.
+// 경로는 반응형이라 같은 상세 화면에서 다른 글로 바뀌는 경우(뒤로 가기 등)를 재현한다
+const mockRoute = reactive({ params: { postId: '42' } })
+const mockDelete = {
+  mutate: vi.fn<(postId: number, callbacks: DeleteCallbacks) => void>(),
+  isPending: ref(false),
+}
+
 vi.mock('@/features/community', () => ({
   usePostDetail: vi.fn<typeof import('@/features/community').usePostDetail>(),
+  useDeletePost: () => mockDelete,
   CommentList: { name: 'CommentList', props: ['postId'], template: '<section>댓글 목록</section>' },
   CommentForm: { name: 'CommentForm', props: ['postId'], template: '<form>댓글 쓰기</form>' },
 }))
@@ -46,13 +56,17 @@ const basePost: PostDetailItem = {
   etfIsDelisted: null,
 }
 
+// 마운트마다 새로 만든다. 앞 테스트의 화면이 같은 값을 지켜보지 않게 한다
+let detailError = ref<Error | null>(null)
+
 function mountWith(overrides: Partial<PostDetailItem> = {}, { error = null as Error | null } = {}) {
-  const isError = error !== null
+  detailError = ref(error)
+  const currentError = detailError
   vi.mocked(usePostDetail).mockReturnValue({
-    data: ref(isError ? undefined : { ...basePost, ...overrides }),
+    data: ref(error !== null ? undefined : { ...basePost, ...overrides }),
     isPending: ref(false),
-    isError: ref(isError),
-    error: ref(error),
+    isError: computed(() => currentError.value !== null),
+    error: currentError,
     refetch: vi.fn<() => void>(),
   } as unknown as ReturnType<typeof usePostDetail>)
   return mount(PostDetailPage, {
@@ -62,6 +76,7 @@ function mountWith(overrides: Partial<PostDetailItem> = {}, { error = null as Er
         AppLayout: { template: '<slot />' },
         BaseErrorState: { template: '<div>오류</div>', emits: ['retry'] },
         BaseSkeleton: { template: '<div />' },
+        teleport: true,
       },
     },
   })
@@ -70,6 +85,7 @@ function mountWith(overrides: Partial<PostDetailItem> = {}, { error = null as Er
 describe('PostDetailPage', () => {
   beforeEach(() => {
     mockRoute.params.postId = '42'
+    mockDelete.isPending.value = false
     vi.clearAllMocks()
   })
 
@@ -141,5 +157,141 @@ describe('PostDetailPage', () => {
     const w = mountWith()
     expect(w.findComponent({ name: 'CommentForm' }).props('postId')).toBe(42)
     expect(w.html().indexOf('댓글 목록')).toBeLessThan(w.html().indexOf('댓글 쓰기'))
+  })
+
+  describe('글 삭제', () => {
+    const dialog = (w: ReturnType<typeof mountWith>) => w.find('[role="dialog"]')
+    const button = (w: ReturnType<typeof mountWith>, label: string) =>
+      dialog(w)
+        .findAll('button')
+        .find((b) => b.text() === label)!
+
+    async function openDialog() {
+      const w = mountWith({ isOwner: true })
+      await w.find('button[data-testid="delete-button"]').trigger('click')
+      return w
+    }
+
+    it('삭제 버튼을 누르면 되돌릴 수 없다는 확인창을 띄운다', async () => {
+      const w = await openDialog()
+      expect(dialog(w).text()).toContain('삭제하면 되돌릴 수 없어요')
+      expect(mockDelete.mutate).not.toHaveBeenCalled()
+    })
+
+    it('확인창에서 취소하면 삭제 요청을 보내지 않고 글을 그대로 둔다', async () => {
+      const w = await openDialog()
+      await button(w, '취소').trigger('click')
+      expect(mockDelete.mutate).not.toHaveBeenCalled()
+      expect(dialog(w).exists()).toBe(false)
+      expect(w.text()).toContain('테스트 제목')
+    })
+
+    it('확인해서 삭제에 성공하면 커뮤니티 목록으로 이동한다', async () => {
+      mockDelete.mutate.mockImplementation((_, { onSuccess }) => onSuccess?.())
+      const w = await openDialog()
+      await button(w, '삭제').trigger('click')
+      expect(mockDelete.mutate).toHaveBeenCalledWith(42, expect.anything())
+      expect(mockRouter.replace).toHaveBeenCalledWith('/community')
+    })
+
+    it('삭제 요청 중에는 확인 버튼을 비활성화한다', async () => {
+      mockDelete.mutate.mockImplementation(() => {
+        mockDelete.isPending.value = true
+      })
+      const w = await openDialog()
+      await button(w, '삭제').trigger('click')
+      expect(button(w, '삭제').attributes('disabled')).toBeDefined()
+    })
+
+    it('삭제에 성공한 뒤 상세를 다시 불러 POST_NOT_FOUND가 와도 찾을 수 없다는 안내를 띄우지 않는다', async () => {
+      mockDelete.mutate.mockImplementation((_, { onSuccess }) => onSuccess?.())
+      const w = await openDialog()
+      await button(w, '삭제').trigger('click')
+      detailError.value = new ApiError(404, 'POST_NOT_FOUND', [])
+      await flushPromises()
+      expect(mockToast.show).not.toHaveBeenCalled()
+    })
+
+    it('이미 삭제된 글이면 찾을 수 없다는 안내를 띄우고 목록으로 이동한다', async () => {
+      mockDelete.mutate.mockImplementation((_, { onError }) =>
+        onError?.(new ApiError(404, 'POST_NOT_FOUND', [])),
+      )
+      const w = await openDialog()
+      await button(w, '삭제').trigger('click')
+      expect(mockToast.show).toHaveBeenCalledWith('찾을 수 없는 글이에요')
+      expect(mockRouter.replace).toHaveBeenCalledWith('/community')
+    })
+
+    it('그 밖의 이유로 실패하면 오류 안내를 띄우고 글에 남는다', async () => {
+      mockDelete.mutate.mockImplementation((_, { onError }) =>
+        onError?.(new ApiError(500, 'INTERNAL_ERROR', [])),
+      )
+      const w = await openDialog()
+      await button(w, '삭제').trigger('click')
+      expect(mockToast.show).toHaveBeenCalledTimes(1)
+      expect(mockRouter.replace).not.toHaveBeenCalled()
+      expect(w.text()).toContain('테스트 제목')
+    })
+
+    it('삭제 요청 중에는 취소 버튼을 비활성화하고 창을 닫지 않는다', async () => {
+      mockDelete.mutate.mockImplementation(() => {
+        mockDelete.isPending.value = true
+      })
+      const w = await openDialog()
+      await button(w, '삭제').trigger('click')
+      expect(button(w, '취소').attributes('disabled')).toBeDefined()
+      await w.find('[data-scrim]').trigger('click')
+      expect(dialog(w).exists()).toBe(true)
+    })
+
+    it('삭제 중 로그인이 바뀌어 취소되면 안내나 이동 없이 창만 닫는다', async () => {
+      mockDelete.mutate.mockImplementation((_, { onError }) => onError?.(createAuthCanceledError()))
+      const w = await openDialog()
+      await button(w, '삭제').trigger('click')
+      expect(mockToast.show).not.toHaveBeenCalled()
+      expect(mockRouter.replace).not.toHaveBeenCalled()
+      expect(dialog(w).exists()).toBe(false)
+    })
+
+    it('A 글에서 연 확인창은 같은 화면이 B 글로 바뀌면 닫혀 B 삭제 요청이 나가지 않고, B에서 다시 열어야 B를 지운다', async () => {
+      const w = await openDialog()
+      mockRoute.params.postId = '43'
+      await flushPromises()
+      expect(dialog(w).exists()).toBe(false)
+      expect(mockDelete.mutate).not.toHaveBeenCalled()
+
+      await w.find('button[data-testid="delete-button"]').trigger('click')
+      await button(w, '삭제').trigger('click')
+      expect(mockDelete.mutate).toHaveBeenCalledTimes(1)
+      expect(mockDelete.mutate).toHaveBeenCalledWith(43, expect.anything())
+      expect(mockDelete.mutate).not.toHaveBeenCalledWith(42, expect.anything())
+    })
+
+    it('A 글 삭제 중 화면이 B 글로 바뀌면 A가 성공해도 B 화면에서 이동하지 않는다', async () => {
+      let callbacks: DeleteCallbacks = {}
+      mockDelete.mutate.mockImplementation((_, c) => {
+        callbacks = c
+      })
+      const w = await openDialog()
+      await button(w, '삭제').trigger('click')
+      mockRoute.params.postId = '43'
+      await flushPromises()
+
+      callbacks.onSuccess?.()
+      callbacks.onError?.(new ApiError(404, 'POST_NOT_FOUND', []))
+      expect(mockRouter.replace).not.toHaveBeenCalled()
+      expect(mockToast.show).not.toHaveBeenCalled()
+    })
+
+    it('A 글을 지운 뒤 B 글로 바뀌어 B가 POST_NOT_FOUND면 찾을 수 없다는 안내를 띄운다', async () => {
+      mockDelete.mutate.mockImplementation((_, { onSuccess }) => onSuccess?.())
+      const w = await openDialog()
+      await button(w, '삭제').trigger('click')
+      mockRoute.params.postId = '43'
+      await flushPromises()
+      detailError.value = new ApiError(404, 'POST_NOT_FOUND', [])
+      await flushPromises()
+      expect(mockToast.show).toHaveBeenCalledWith('찾을 수 없는 글이에요')
+    })
   })
 })
