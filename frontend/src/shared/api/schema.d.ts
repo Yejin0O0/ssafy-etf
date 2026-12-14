@@ -3302,7 +3302,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemResponse"];
                 };
             };
-            /** @description POST_NOT_FOUND(글이 없거나 삭제됨), COMMENT_NOT_FOUND(그 글에 댓글이 없거나 이미 삭제됨) */
+            /** @description POST_NOT_FOUND(글 없음·삭제됨), COMMENT_NOT_FOUND(댓글 없음·이미 삭제됨) */
             404: {
                 headers: {
                     [name: string]: unknown;
