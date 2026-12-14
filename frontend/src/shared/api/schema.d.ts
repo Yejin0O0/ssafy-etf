@@ -420,7 +420,11 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * 댓글 삭제
+         * @description 작성자 본인만 소프트 삭제한다. 역할과 관계없고, 작성자가 탈퇴한 댓글은 누구도 지울 수 없다(MVP-C09)
+         */
+        delete: operations["deleteComment"];
         options?: never;
         head?: never;
         /**
@@ -2613,6 +2617,54 @@ export interface operations {
                 };
             };
             /** @description POST_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    deleteComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                postId: number;
+                commentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 삭제 성공 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description FORBIDDEN(작성자가 아니거나 작성자가 탈퇴함) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description POST_NOT_FOUND(글 없음·삭제됨), COMMENT_NOT_FOUND(댓글 없음·이미 삭제됨) */
             404: {
                 headers: {
                     [name: string]: unknown;

@@ -63,6 +63,25 @@ public class CommentService {
 	}
 
 	/**
+	 * 작성자 본인의 댓글을 소프트 삭제한다 (MVP-C09). 역할과 관계없이 본인인지만 본다.
+	 *
+	 * @throws PostNotFoundException 글이 없거나 삭제됨 (MVP-C05~C09 공통)
+	 * @throws CommentNotFoundException 그 글에 삭제되지 않은 해당 댓글이 없음
+	 * @throws BusinessException 작성자가 아니거나 작성자가 탈퇴한 댓글이면 {@code FORBIDDEN}
+	 */
+	@Transactional
+	public void deleteComment(long postId, long commentId, long memberId) {
+		postMapper.lockPostForCommentWrite(postId).orElseThrow(() -> new PostNotFoundException(postId));
+		CommentAuthorRow comment = commentMapper.lockCommentForDelete(postId, commentId)
+			.orElseThrow(() -> new CommentNotFoundException(postId, commentId));
+		if (comment.getMemberId() == null || comment.getMemberId() != memberId) {
+			throw new BusinessException(CommonErrorCode.FORBIDDEN,
+				"작성자만 댓글을 삭제할 수 있습니다. commentId=" + commentId);
+		}
+		commentMapper.softDeleteComment(commentId);
+	}
+
+	/**
 	 * 작성자 본인의 댓글 본문을 고치고 고친 댓글을 돌려준다 (MVP-C08). 본문은 요청에서 이미 정리·검증했다.
 	 * 역할과 관계없이 본인인지만 보고, 작성자가 탈퇴한 댓글은 누구도 고칠 수 없다.
 	 * 글 행을 FOR SHARE로 읽은 같은 트랜잭션에서 고쳐, 글 삭제 뒤의 수정은 항상 거절된다 (ERD 6절).

@@ -33,7 +33,7 @@ import com.ssafy.etf.global.exception.CommonErrorCode;
 import com.ssafy.etf.support.DbTest;
 
 /**
- * 댓글 수정을 실제 테이블로 확인한다: 본인 확인, 탈퇴 회원 댓글, 삭제된 글·댓글, 글 삭제와 겹칠 때 (MVP-C08, C05~C09 공통, Issue #219).
+ * 댓글 수정을 실제 테이블로 확인한다: 본인 확인, 탈퇴 회원 댓글, 삭제된 글·댓글, 글 삭제와 겹칠 때 (MVP-C08·C09, C05~C09 공통, Issue #219).
  */
 @DbTest
 @Import({CommentService.class, CommentUpdateFlowTest.Config.class})
@@ -162,6 +162,63 @@ class CommentUpdateFlowTest {
 
 			assertThat(update.get(10, TimeUnit.SECONDS)).isInstanceOf(PostNotFoundException.class);
 			assertThat(contentOf(jdbc, commentId)).isEqualTo("원래 댓글");
+		} finally {
+			executor.shutdownNow();
+			jdbc.update("DELETE FROM comment WHERE post_id = ?", postId);
+			jdbc.update("DELETE FROM post WHERE id = ?", postId);
+			jdbc.update("DELETE FROM member WHERE id = ?", memberId);
+		}
+	}
+
+	@Test
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	@DisplayName("같은 댓글의 삭제가 댓글 행을 잠근 동안 수정은 기다렸다가, 삭제가 커밋되면 고치지 않고 COMMENT_NOT_FOUND다")
+	void waitsForCommentDeletionAndRejects() throws Exception {
+		JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+		long memberId = insertMember(jdbc, "수정삭제동시");
+		long postId = insertPost(jdbc, memberId);
+		long commentId = insertComment(jdbc, postId, memberId);
+		ExecutorService executor = Executors.newSingleThreadExecutor();
+		try (Connection deleting = dataSource.getConnection()) {
+			deleting.setAutoCommit(false);
+			// 댓글 삭제와 같은 순서: 글 행을 FOR SHARE로 읽고 댓글 행을 FOR UPDATE로 잠가 소프트 삭제한다
+			try (PreparedStatement post = deleting.prepareStatement(
+				"SELECT id FROM post WHERE id = ? AND deleted_at IS NULL FOR SHARE")) {
+				post.setLong(1, postId);
+				try (ResultSet ignored = post.executeQuery()) {
+					// 잠금만 잡는다
+				}
+			}
+			try (PreparedStatement lock = deleting.prepareStatement(
+				"SELECT id FROM comment WHERE id = ? AND post_id = ? AND deleted_at IS NULL FOR UPDATE")) {
+				lock.setLong(1, commentId);
+				lock.setLong(2, postId);
+				try (ResultSet ignored = lock.executeQuery()) {
+					// 잠금만 잡는다
+				}
+			}
+			try (PreparedStatement delete = deleting.prepareStatement(
+				"UPDATE comment SET deleted_at = UTC_TIMESTAMP(6) WHERE id = ?")) {
+				delete.setLong(1, commentId);
+				delete.executeUpdate();
+			}
+
+			Future<Object> update = executor.submit(() -> {
+				try {
+					return commentService.updateComment(postId, commentId, memberId,
+						new CommentUpdateRequest("늦은 수정"));
+				} catch (CommentNotFoundException ex) {
+					return ex;
+				}
+			});
+			Thread.sleep(500);
+			assertThat(update).isNotDone();
+			deleting.commit();
+
+			assertThat(update.get(10, TimeUnit.SECONDS)).isInstanceOf(CommentNotFoundException.class);
+			assertThat(contentOf(jdbc, commentId)).isEqualTo("원래 댓글");
+			assertThat(jdbc.queryForObject("SELECT updated_at FROM comment WHERE id = ?", Timestamp.class, commentId))
+				.isNull();
 		} finally {
 			executor.shutdownNow();
 			jdbc.update("DELETE FROM comment WHERE post_id = ?", postId);
