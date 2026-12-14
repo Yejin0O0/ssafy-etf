@@ -1,12 +1,16 @@
 package com.ssafy.etf.datacollect;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.ExitCodeGenerator;
@@ -34,16 +38,25 @@ public class InitialLoadCommand implements ApplicationRunner, ExitCodeGenerator 
 	private final InitialLoadService loadService;
 	private final TradingCalendarService calendarService;
 	private final Clock clock;
+	/** 적재 결과를 기다리다 실행이 끝났는지 확인하는 간격 */
+	private final Duration pollInterval;
 
 	private volatile int exitCode = FAILURE;
 
+	@Autowired
 	public InitialLoadCommand(BatchRunner runner, InitialLoadService loadService,
 		TradingCalendarService calendarService,
 		Clock clock) {
+		this(runner, loadService, calendarService, clock, Duration.ofSeconds(10));
+	}
+
+	InitialLoadCommand(BatchRunner runner, InitialLoadService loadService, TradingCalendarService calendarService,
+		Clock clock, Duration pollInterval) {
 		this.runner = runner;
 		this.loadService = loadService;
 		this.calendarService = calendarService;
 		this.clock = clock;
+		this.pollInterval = pollInterval;
 	}
 
 	/** 명령 인자에 {@code --batch.initial-load=true}가 있는지. 있으면 웹 서버 없이 켜고 적재가 끝나면 종료한다 */
@@ -78,14 +91,40 @@ public class InitialLoadCommand implements ApplicationRunner, ExitCodeGenerator 
 			return;
 		}
 		log.info("초기 적재 시작: start={}, t0={}", start, t0);
+		BatchRun run = ((BatchStartResult.Started)result).run();
 		try {
-			BatchStatus status = done.join();
+			BatchStatus status = await(done, run);
 			exitCode = status == BatchStatus.SUCCESS ? SUCCESS : FAILURE;
 			log.info("초기 적재 결과: status={}. 기준일별 결과는 batch_run_log의 KRX_BACKFILL에 있다", status);
-		} catch (CompletionException e) {
+		} catch (ExecutionException e) {
 			// 원인과 FAILED 기록은 BatchRunner가 남긴다
 			exitCode = FAILURE;
 			log.error("초기 적재가 예외로 끝났다: cause={}", e.getCause().getClass().getSimpleName());
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			exitCode = FAILURE;
+			log.error("초기 적재 결과를 기다리다 중단됐다");
+		}
+	}
+
+	/**
+	 * 적재 결과를 기다린다. 작업이 불리기 전에 실행이 끝나면(heartbeat 등록 실패 등) 결과가 영영 오지 않으므로, 잠금이 이 실행에서 풀렸는데 결과가 없으면 실패로 본다.
+	 * 작업은 결과를 남긴 뒤에 잠금을 풀므로, 잠금이 풀린 뒤 결과를 한 번 더 확인한다.
+	 */
+	private BatchStatus await(CompletableFuture<BatchStatus> done, BatchRun run)
+		throws ExecutionException, InterruptedException {
+		while (true) {
+			try {
+				return done.get(pollInterval.toMillis(), TimeUnit.MILLISECONDS);
+			} catch (TimeoutException e) {
+				if (runner.running().filter(run::equals).isEmpty()) {
+					if (done.isDone()) {
+						return done.get();
+					}
+					log.error("초기 적재 작업이 시작되지 못하고 실행이 끝났다: 서버 로그의 배치 작업 예외를 본다");
+					return BatchStatus.FAILED;
+				}
+			}
 		}
 	}
 

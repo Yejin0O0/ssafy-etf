@@ -281,4 +281,17 @@ class BatchRunnerTest {
 			Thread.currentThread().interrupt();
 		}
 	}
+
+	@Test
+	@DisplayName("실행 중에는 잠금을 가진 실행을, 끝나면 빈 값을 돌려준다")
+	void runningReportsLockHolder() throws Exception {
+		CountDownLatch release = new CountDownLatch(1);
+		Started started = (Started)runner.start(BatchJob.RISK_CALC, BASE_DATE, context -> await(release));
+
+		assertThat(runner.running()).contains(started.run());
+		release.countDown();
+		executor.shutdown();
+		assertThat(executor.awaitTermination(5, TimeUnit.SECONDS)).isTrue();
+		assertThat(runner.running()).isEmpty();
+	}
 }

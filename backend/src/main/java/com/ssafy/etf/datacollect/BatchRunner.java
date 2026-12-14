@@ -3,6 +3,7 @@ package com.ssafy.etf.datacollect;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.util.Optional;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.atomic.AtomicReference;
@@ -70,6 +71,11 @@ public class BatchRunner {
 			throw e;
 		}
 		return new BatchStartResult.Started(run);
+	}
+
+	/** 지금 잠금을 가진 실행. 없으면 비어 있다 */
+	public Optional<BatchRun> running() {
+		return Optional.ofNullable(current.get());
 	}
 
 	private void runHoldingLock(BatchRun run, BatchWork work) {

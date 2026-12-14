@@ -139,4 +139,20 @@ class InitialLoadCommandTest {
 
 		assertThat(command.getExitCode()).isNotZero();
 	}
+
+	@Test
+	@DisplayName("잠금은 얻었지만 적재 작업이 불리기 전에 실행이 끝나도(예: heartbeat 등록 실패) 기다림이 풀리고 종료 코드가 0이 아니다")
+	void exitsNonZeroWhenWorkNeverStarts() {
+		BatchRunner released = mock(BatchRunner.class);
+		BatchRun run = new BatchRun(BatchJob.INITIAL_LOAD, InitialLoadService.startDate(T0), NOW);
+		when(released.start(any(), any(), any())).thenReturn(new BatchStartResult.Started(run));
+		when(released.running()).thenReturn(java.util.Optional.empty());
+		InitialLoadCommand stuck = new InitialLoadCommand(released, loadService, calendarService, clock,
+			java.time.Duration.ofMillis(10));
+
+		assertTimeoutPreemptively(java.time.Duration.ofSeconds(10), () -> stuck.run(ARGS));
+
+		verifyNoInteractions(loadService);
+		assertThat(stuck.getExitCode()).isNotZero();
+	}
 }
