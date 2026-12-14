@@ -122,7 +122,8 @@ class AdminBatchControllerTest {
 			BatchErrorType.AUTH_REQUEST, "ETFro 응답 상태 401", null, null, null, 0, STARTED, STARTED.plusMinutes(2));
 		BatchJobStatusResponse risk = waiting(BatchJob.RISK_CALC, TARGET);
 		given(statusService.status()).willReturn(new BatchStatusResponse(TARGET, TARGET, TARGET.minusDays(3), true,
-			null, List.of(krx, etfro, risk), waiting(BatchJob.DAILY_PUBLISH, TARGET), waiting(BatchJob.EMBEDDING, TARGET),
+			null, List.of(krx, etfro, risk), waiting(BatchJob.DAILY_PUBLISH, TARGET),
+			waiting(BatchJob.EMBEDDING, TARGET),
 			waiting(BatchJob.INITIAL_LOAD, InitialLoadService.startDate(TARGET))));
 
 		mvc.perform(get(STATUS).header(HttpHeaders.AUTHORIZATION, "Bearer admin"))

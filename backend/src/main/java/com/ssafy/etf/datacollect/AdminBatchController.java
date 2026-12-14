@@ -37,8 +37,8 @@ public class AdminBatchController {
 		this.statusService = statusService;
 	}
 
-	@Operation(operationId = "requestDailyCollection", summary = "일상 수집 수동 실행 요청",
-		description = "누락분 채우기 → KRX → ETFro → 위험 수준 계산 → 공개를 뒤에서 실행한다. 이미 성공한 작업은 건너뛴다." + RUN_NOTE)
+	@Operation(operationId = "requestDailyCollection", summary = "일상 수집 수동 실행 요청", description = "누락분 채우기 → KRX → ETFro → 위험 수준 계산 → 공개를 뒤에서 실행한다. 이미 성공한 작업은 건너뛴다."
+		+ RUN_NOTE)
 	@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 	// @formatter:off (오류 응답 명세가 한 줄 120자를 넘는다)
 	@ApiResponse(responseCode = "202", description = "접수. 실행은 뒤에서 진행된다")
@@ -53,9 +53,8 @@ public class AdminBatchController {
 		return toResponse(requestService.requestDailyCollection());
 	}
 
-	@Operation(operationId = "requestInitialLoad", summary = "초기 적재 수동 실행 요청",
-		description = "운영 중 20거래일보다 오래된 빈 날을 채우려고 시세 이력 초기 적재를 뒤에서 실행한다. 성공한 날은 건너뛰지만 도는 동안 일상 수집이 "
-			+ "밀린다. 진행은 INITIAL_LOAD, 기준일별 결과는 KRX_BACKFILL 이력에 남는다." + RUN_NOTE)
+	@Operation(operationId = "requestInitialLoad", summary = "초기 적재 수동 실행 요청", description = "운영 중 20거래일보다 오래된 빈 날을 채우려고 시세 이력 초기 적재를 뒤에서 실행한다. 성공한 날은 건너뛰지만 도는 동안 일상 수집이 "
+		+ "밀린다. 진행은 INITIAL_LOAD, 기준일별 결과는 KRX_BACKFILL 이력에 남는다." + RUN_NOTE)
 	@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 	// @formatter:off (오류 응답 명세가 한 줄 120자를 넘는다)
 	@ApiResponse(responseCode = "202", description = "접수. 적재는 뒤에서 진행된다")
@@ -70,9 +69,8 @@ public class AdminBatchController {
 		return toResponse(requestService.requestInitialLoad());
 	}
 
-	@Operation(operationId = "getBatchStatus", summary = "배치 상태 조회",
-		description = "목표 거래일의 작업별 상태·실패 사유, 공개·임베딩 상태, 데이터 지연 여부, 지금 도는 실행을 준다. 개별 작업이 성공해도 publish가 "
-			+ "SUCCESS가 아니면 전체 성공이 아니다. 공개 기록이 없으면 WAITING이다. ADMIN만 부른다")
+	@Operation(operationId = "getBatchStatus", summary = "배치 상태 조회", description = "목표 거래일의 작업별 상태·실패 사유, 공개·임베딩 상태, 데이터 지연 여부, 지금 도는 실행을 준다. 개별 작업이 성공해도 publish가 "
+		+ "SUCCESS가 아니면 전체 성공이 아니다. 공개 기록이 없으면 WAITING이다. ADMIN만 부른다")
 	@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 	// @formatter:off (오류 응답 명세가 한 줄 120자를 넘는다)
 	@ApiResponse(responseCode = "200", description = "조회 성공")
