@@ -54,6 +54,12 @@ class EtfBaseAttributeServiceTest {
 			"distributions": {"ttm_pay_count": 4}}
 		""";
 
+	/** 구성 공개 범위와 분배율이 있는 가짜 응답 (Issue #250) */
+	private static final String DISCLOSURE_RESPONSE = """
+		{"holdings": {"count": 30, "disclosure": {"policy": "all"}},
+			"distributions": {"ttm_pay_count": 4, "ttm_distribute_rt_pct": 1.2345678}}
+		""";
+
 	@Autowired
 	private EtfBaseAttributeService service;
 	@Autowired
@@ -116,6 +122,55 @@ class EtfBaseAttributeServiceTest {
 			assertThat(row.get(column)).as(column).isNull();
 		}
 		assertThat((BigDecimal)row.get("return_1m")).isEqualByComparingTo("0");
+	}
+
+	@Test
+	@DisplayName("ETFro 응답을 반영하면 구성 공개 범위(전체 구성종목 수·공개 범위)와 분배율이 준비 테이블에 저장된다 (Issue #250)")
+	void storesDisclosureAndDistributionRate() {
+		insertStaging(TICKER, "가짜 국내주식", null);
+
+		service.apply(TICKER, json(DISCLOSURE_RESPONSE), TARGET_DATE);
+
+		Map<String, Object> row = stagingRow(TICKER);
+		assertThat(row).containsEntry("holdings_count", 30).containsEntry("holdings_disclosure_policy", "all");
+		assertThat((BigDecimal)row.get("distribution_rate")).isEqualByComparingTo("1.234568");
+	}
+
+	@Test
+	@DisplayName("구성 공개 범위와 분배율의 결측·형식 오류는 null로, 숫자 0은 0으로 저장된다 (Issue #250)")
+	void missingDisclosureAndDistributionRateAreStoredAsNull() {
+		insertStaging(TICKER, "가짜 국내주식", null);
+		insertStaging("900002", "가짜 국내채권", null);
+
+		service.apply(TICKER, json("""
+			{"holdings": {"count": 2.5, "disclosure": {"policy": ""}},
+				"distributions": {"ttm_distribute_rt_pct": "N/A"}}
+			"""), TARGET_DATE);
+		service.apply("900002", json("""
+			{"holdings": {"count": 0}, "distributions": {"ttm_distribute_rt_pct": 0}}
+			"""), TARGET_DATE);
+
+		Map<String, Object> invalid = stagingRow(TICKER);
+		for (String column : List.of("holdings_count", "holdings_disclosure_policy", "distribution_rate")) {
+			assertThat(invalid.get(column)).as(column).isNull();
+		}
+		Map<String, Object> zero = stagingRow("900002");
+		assertThat(zero).containsEntry("holdings_count", 0).containsEntry("holdings_disclosure_policy", null);
+		assertThat((BigDecimal)zero.get("distribution_rate")).isEqualByComparingTo("0");
+	}
+
+	@Test
+	@DisplayName("다음 응답에 구성 공개 범위와 분배율이 없으면 이전 값을 남기지 않고 null로 바뀐다 (Issue #250)")
+	void disclosureAndDistributionRateBecomeNullWhenMissingNextTime() {
+		insertStaging(TICKER, "가짜 국내주식", null);
+		service.apply(TICKER, json(DISCLOSURE_RESPONSE), TARGET_DATE);
+
+		service.apply(TICKER, json("{}"), TARGET_DATE.plusDays(3));
+
+		Map<String, Object> row = stagingRow(TICKER);
+		for (String column : List.of("holdings_count", "holdings_disclosure_policy", "distribution_rate")) {
+			assertThat(row.get(column)).as(column).isNull();
+		}
 	}
 
 	@Test

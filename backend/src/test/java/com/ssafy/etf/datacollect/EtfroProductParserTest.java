@@ -4,11 +4,13 @@ import static org.assertj.core.api.Assertions.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -46,7 +48,7 @@ class EtfroProductParserTest {
 			LocalDate.of(2026, 12, 11), "주식 > 시장대표 > 시장대표", "국내", "0101999", new BigDecimal("1.0"),
 			new BigDecimal("1.500000"), new BigDecimal("-2.250000"), new BigDecimal("10.123456"),
 			new BigDecimal("20.000000"),
-			4));
+			4, null, null, null));
 	}
 
 	@Test
@@ -60,14 +62,16 @@ class EtfroProductParserTest {
 			""");
 
 		assertThat(product).isEqualTo(
-			new EtfroProduct(null, null, null, null, null, null, null, null, null, null, null, null, null, null));
+			new EtfroProduct(null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+				null, null));
 	}
 
 	@Test
 	@DisplayName("상위 객체(classification·returns_pct·distributions)가 없어도 null로 읽는다")
 	void missingParentObjectsAreNull() {
 		assertThat(parse("{}")).isEqualTo(
-			new EtfroProduct(null, null, null, null, null, null, null, null, null, null, null, null, null, null));
+			new EtfroProduct(null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+				null, null));
 	}
 
 	@Test
@@ -112,6 +116,73 @@ class EtfroProductParserTest {
 		assertThat(product.yieldMultiple()).isEqualByComparingTo("-2");
 		assertThat(product.return1m()).isEqualByComparingTo("1.25");
 		assertThat(product.ttmPayCount()).isEqualTo(12);
+	}
+
+	@Test
+	@DisplayName("구성 공개 범위(전체 구성종목 수·공개 범위)와 최근 12개월 분배율을 읽는다 (Issue #250)")
+	void readsDisclosureAndDistributionRate() {
+		EtfroProduct product = parse("""
+			{"holdings": {"count": 30, "disclosure": {"policy": " all "}},
+				"distributions": {"ttm_distribute_rt_pct": 1.2345678}}
+			""");
+
+		assertThat(product.holdingsCount()).isEqualTo(30);
+		assertThat(product.holdingsDisclosurePolicy()).isEqualTo("all");
+		assertThat(product.distributionRate()).isEqualTo(new BigDecimal("1.234568"));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("missingOrInvalidDisclosureAndDistributionRate")
+	@DisplayName("구성 공개 범위와 분배율의 키 없음·null·빈 문자열·형식 오류는 null로 읽는다 (Issue #250)")
+	void missingOrInvalidDisclosureAndDistributionRateAreNull(String json) {
+		EtfroProduct product = parse(json);
+
+		assertThat(product.holdingsCount()).isNull();
+		assertThat(product.holdingsDisclosurePolicy()).isNull();
+		assertThat(product.distributionRate()).isNull();
+	}
+
+	static Stream<String> missingOrInvalidDisclosureAndDistributionRate() {
+		return Stream.of("{}", """
+			{"holdings": {}, "distributions": {}}""", """
+			{"holdings": {"count": null, "disclosure": {"policy": null}},
+				"distributions": {"ttm_distribute_rt_pct": null}}""", """
+			{"holdings": {"count": "", "disclosure": {"policy": " "}},
+				"distributions": {"ttm_distribute_rt_pct": ""}}""", """
+			{"holdings": {"count": 2.5, "disclosure": {"policy": 1}},
+				"distributions": {"ttm_distribute_rt_pct": "N/A"}}""", """
+			{"holdings": {"count": "30개", "disclosure": "all"},
+				"distributions": {"ttm_distribute_rt_pct": true}}""");
+	}
+
+	@Test
+	@DisplayName("50자를 넘는 공개 범위는 경고 로그와 함께, 칼럼 범위를 넘는 분배율은 null로 읽는다 (Issue #250)")
+	void outOfColumnRangeDisclosureAndDistributionRateAreNull(CapturedOutput output) {
+		EtfroProduct product = parse("{\"holdings\": {\"disclosure\": {\"policy\": \"" + "a".repeat(51)
+			+ "\"}}, \"distributions\": {\"ttm_distribute_rt_pct\": 10000}}");
+
+		assertThat(product.holdingsDisclosurePolicy()).isNull();
+		assertThat(product.distributionRate()).isNull();
+		assertThat(output).contains("구성 공개 범위가 50자를 넘어 미확인으로 둔다").doesNotContain("a".repeat(51));
+		assertThat(parse("{\"holdings\": {\"disclosure\": {\"policy\": \"" + "a".repeat(50) + "\"}}}")
+			.holdingsDisclosurePolicy()).hasSize(50);
+	}
+
+	@Test
+	@DisplayName("음수 구성종목 수는 종목 수가 될 수 없어 null로 읽는다 (Issue #250)")
+	void negativeHoldingsCountIsNull() {
+		assertThat(parse("{\"holdings\": {\"count\": -1}}").holdingsCount()).isNull();
+	}
+
+	@Test
+	@DisplayName("구성종목 수와 분배율의 숫자 0은 null이 아니라 0으로 읽는다 (Issue #250)")
+	void zeroDisclosureCountAndDistributionRateAreZero() {
+		EtfroProduct product = parse("""
+			{"holdings": {"count": 0}, "distributions": {"ttm_distribute_rt_pct": 0.0}}
+			""");
+
+		assertThat(product.holdingsCount()).isZero();
+		assertThat(product.distributionRate()).isEqualByComparingTo(BigDecimal.ZERO);
 	}
 
 	@ParameterizedTest(name = "{0}")

@@ -22,8 +22,8 @@ import com.ssafy.etf.global.exception.BusinessException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * ETF 상세 조회 (MVP-D01·D02·D05·D06·D07). 지연은 영역마다 서버가 판단한다: 가격은 공개 기준일, 수익률은 그 종목의 ETFro 마지막 성공 수집일을
- * 기대 기준일과 비교한다.
+ * ETF 상세 조회 (MVP-D01·D02·D03·D05·D06·D07). 지연은 영역마다 서버가 판단한다: 가격은 공개 기준일, 수익률·구성종목·분배금은 그 종목의 ETFro
+ * 마지막 성공 수집일을 기대 기준일과 비교한다(운용사 공시가 늦어 구성 기준일이 오래된 것은 지연이 아니다).
  */
 @Service
 public class EtfDetailService {
@@ -58,7 +58,7 @@ public class EtfDetailService {
 		return new EtfDetailResponse(row.ticker(), row.name(), row.issuer(), indexName(row), row.assetClass(),
 			row.region(), themes(row.ticker(), row.themes()), row.currencyHedged(), row.listedDate(),
 			row.listingStatus(), row.delistedOn(), price(row, delay, mapper.findPublishedBaseDate()),
-			returns(row, delay), distributions(row, delay), risk(row), missingReasons(row));
+			returns(row, delay), holdings(row, delay), distributions(row, delay), risk(row), missingReasons(row));
 	}
 
 	private static String indexName(EtfDetailRow row) {
@@ -86,6 +86,24 @@ public class EtfDetailService {
 		return new EtfDetailReturns(EtfRowValues.ratio(row.return1m()), EtfRowValues.ratio(row.return3m()),
 			EtfRowValues.ratio(row.return1y()), EtfRowValues.ratio(row.return2y()), row.etfroAsOf(),
 			EtfDataSource.ETFRO, delay.isLate(row.etfroLastSuccessDate()));
+	}
+
+	/** 상장폐지는 지난 구성종목을 현재 값처럼 보이지 않게 목록을 비운다 (MVP-D01) */
+	private EtfDetailHoldings holdings(EtfDetailRow row, Delay delay) {
+		if (row.delisted()) {
+			return new EtfDetailHoldings(List.of(), null, EtfDataSource.ETFRO, false);
+		}
+		List<EtfDetailHolding> items = mapper.findHoldings(row.ticker())
+			.stream()
+			.map(holding -> new EtfDetailHolding(holding.holdingRank(), holdingName(holding),
+				EtfRowValues.ratio(holding.weight()), holding.cashOrDerivative()))
+			.toList();
+		return new EtfDetailHoldings(items, row.holdingsAsOf(), EtfDataSource.ETFRO,
+			delay.isLate(row.etfroLastSuccessDate()));
+	}
+
+	private static String holdingName(EtfDetailHoldingRow holding) {
+		return holding.nameKo() != null ? holding.nameKo() : holding.name();
 	}
 
 	/** 상장폐지는 지난 위험 수준을 현재 값처럼 보이지 않게 값을 모두 비운다 (MVP-D01) */

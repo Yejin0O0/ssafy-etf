@@ -15,6 +15,9 @@ interface EtfDetailMapper {
 
 	LocalDate findPublishedBaseDate();
 
+	/** ETF의 구성종목 전체를 순위순으로. 행이 없으면 빈 목록 */
+	List<EtfDetailHoldingRow> findHoldings(String ticker);
+
 	/** 지급기준일 최신순으로 최대 {@code limit}건. 지급 내역이 없으면 빈 목록 */
 	List<EtfDistributionPayment> findDistributions(
 		@Param("ticker")

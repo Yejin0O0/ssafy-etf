@@ -2,6 +2,7 @@ package com.ssafy.etf.etf;
 
 import static org.assertj.core.api.Assertions.*;
 
+import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
@@ -148,6 +149,81 @@ class EtfDetailFlowTest {
 		assertThat(service.get("D3100A").ticker()).isEqualTo("D3100A");
 		assertThatThrownBy(() -> service.get("D3100a")).isInstanceOfSatisfying(BusinessException.class,
 			e -> assertThat(e.getErrorCode()).isEqualTo(EtfErrorCode.ETF_NOT_FOUND));
+	}
+
+	@Test
+	@DisplayName("etf_holding 12행이면 순위순으로 12행 모두 주고, 각 행에 순위·이름·비중(소수)·현금·파생 여부를 담는다")
+	void holdingsAreAllTwelveRowsInRankOrder() {
+		etf("D31003");
+		jdbc.update("UPDATE etf SET holdings_as_of = '2026-12-04' WHERE ticker = 'D31003'");
+		// 순위 역순으로 넣어도 순위순으로 읽는다. 3위는 현금 행이다
+		for (int rank = 12; rank >= 1; rank--) {
+			holding("D31003", rank, "한글" + rank, "Name" + rank, new BigDecimal(rank == 1 ? "12.5" : "1"), rank == 3);
+		}
+
+		EtfDetailHoldings holdings = service.get("D31003").holdings();
+
+		assertThat(holdings.baseDate()).isEqualTo(LocalDate.parse("2026-12-04"));
+		assertThat(holdings.items()).hasSize(12);
+		assertThat(holdings.items()).extracting(EtfDetailHolding::rank)
+			.containsExactly(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
+		assertThat(holdings.items().get(0).name()).isEqualTo("한글1");
+		assertThat(holdings.items().get(0).weight()).isEqualByComparingTo("0.125");
+		assertThat(holdings.items().get(0).cashOrDerivative()).isFalse();
+		assertThat(holdings.items().get(2).cashOrDerivative()).isTrue();
+		assertThat(holdings.items().get(11).weight()).isEqualByComparingTo("0.01");
+	}
+
+	@Test
+	@DisplayName("구성종목 이름은 name_ko를 먼저 쓰고, 없으면 name, 둘 다 없으면 null이다")
+	void holdingNamePrefersKoreanName() {
+		etf("D31004");
+		holding("D31004", 1, "한글이름", "EnglishName", new BigDecimal("1"), false);
+		holding("D31004", 2, null, "EnglishName", new BigDecimal("1"), false);
+		holding("D31004", 3, null, null, new BigDecimal("1"), false);
+
+		List<EtfDetailHolding> items = service.get("D31004").holdings().items();
+
+		assertThat(items).extracting(EtfDetailHolding::name).containsExactly("한글이름", "EnglishName", null);
+	}
+
+	@Test
+	@DisplayName("구성종목의 비중이 없으면 null이고, 0은 0으로 구분한다")
+	void holdingWeightIsNullWhenMissing() {
+		etf("D31005");
+		holding("D31005", 1, "한글1", null, null, true);
+		holding("D31005", 2, "한글2", null, BigDecimal.ZERO, false);
+
+		List<EtfDetailHolding> items = service.get("D31005").holdings().items();
+
+		assertThat(items.get(0).weight()).isNull();
+		assertThat(items.get(1).weight()).isEqualByComparingTo("0");
+	}
+
+	@Test
+	@DisplayName("다른 ETF의 구성종목은 섞이지 않고, 구성종목 행이 없으면 빈 목록이다")
+	void holdingsBelongToTheEtfOnly() {
+		etf("D31006");
+		etf("D31007");
+		holding("D31007", 1, "한글1", null, new BigDecimal("1"), false);
+
+		assertThat(service.get("D31006").holdings().items()).isEmpty();
+		assertThat(service.get("D31007").holdings().items()).hasSize(1);
+	}
+
+	@Test
+	@DisplayName("상장폐지 ETF는 구성종목 행이 있어도 빈 목록이다")
+	void delistedEtfHasNoHoldings() {
+		etf("D31008");
+		jdbc.update("UPDATE etf SET listing_status = 'DELISTED' WHERE ticker = 'D31008'");
+		holding("D31008", 1, "한글1", null, new BigDecimal("1"), false);
+
+		assertThat(service.get("D31008").holdings().items()).isEmpty();
+	}
+
+	private void holding(String ticker, int rank, String nameKo, String name, BigDecimal weight, boolean cash) {
+		jdbc.update("INSERT INTO etf_holding (ticker, holding_rank, name, name_ko, weight, is_cash_or_derivative) "
+			+ "VALUES (?, ?, ?, ?, ?, ?)", ticker, rank, name, nameKo, weight, cash);
 	}
 
 	@Test
