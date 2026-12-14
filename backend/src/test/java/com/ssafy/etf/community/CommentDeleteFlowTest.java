@@ -153,20 +153,23 @@ class CommentDeleteFlowTest {
 		ExecutorService executor = Executors.newFixedThreadPool(2);
 		try {
 			CountDownLatch deleted = new CountDownLatch(1);
-			CountDownLatch commentDeleteStarted = new CountDownLatch(1);
+			CountDownLatch commentDeleteWaiting = new CountDownLatch(1);
 			Future<?> postDelete = executor.submit(() -> tx.executeWithoutResult(status -> {
 				postService.deletePost(postId, author);
 				deleted.countDown();
-				await(commentDeleteStarted);
-				// 댓글 삭제가 글 행 잠금에 걸릴 시간을 준 뒤 커밋한다
-				sleep(300);
+				// 댓글 삭제가 글 행 잠금에서 실제로 기다리는 것을 본 뒤에 커밋한다
+				await(commentDeleteWaiting);
 			}));
 			assertThat(deleted.await(5, TimeUnit.SECONDS)).isTrue();
 
-			Future<BusinessException> commentDelete = executor.submit(() -> {
-				commentDeleteStarted.countDown();
-				return fails(() -> commentService.deleteComment(postId, commentId, author));
-			});
+			Future<BusinessException> commentDelete = executor.submit(
+				() -> fails(() -> commentService.deleteComment(postId, commentId, author)));
+			try {
+				// 잠금 없이 순서대로 실행되면 여기서 기다림이 보이지 않아 실패한다
+				assertThat(waitsForPostRowLock(committed)).isTrue();
+			} finally {
+				commentDeleteWaiting.countDown();
+			}
 
 			postDelete.get(10, TimeUnit.SECONDS);
 			assertThat(commentDelete.get(10, TimeUnit.SECONDS).getErrorCode()).isEqualTo(PostErrorCode.POST_NOT_FOUND);
@@ -188,6 +191,30 @@ class CommentDeleteFlowTest {
 			Thread.currentThread().interrupt();
 			throw new IllegalStateException(e);
 		}
+	}
+
+	/**
+	 * 댓글 삭제의 글 행 {@code FOR SHARE} 읽기가 끝나지 않고 머물러 있으면(글 삭제의 잠금을 기다리면) true.
+	 * 잠금 대기 표(performance_schema)는 테스트 계정이 읽을 수 없어, 같은 계정이 볼 수 있는 PROCESSLIST에서
+	 * 그 쿼리가 100ms 간격으로 두 번 연달아 보이는지로 판단한다. 잠금이 없으면 바로 끝나 보이지 않는다
+	 */
+	private static boolean waitsForPostRowLock(JdbcTemplate committed) {
+		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+		int seen = 0;
+		while (System.nanoTime() < deadline) {
+			Integer running = committed.queryForObject("""
+				SELECT COUNT(*)
+				FROM information_schema.PROCESSLIST
+				WHERE INFO LIKE '%FROM post%FOR SHARE%'
+				  AND INFO NOT LIKE '%PROCESSLIST%'
+				""", Integer.class);
+			seen = running != null && running > 0 ? seen + 1 : 0;
+			if (seen == 2) {
+				return true;
+			}
+			sleep(100);
+		}
+		return false;
 	}
 
 	private static void sleep(long millis) {
