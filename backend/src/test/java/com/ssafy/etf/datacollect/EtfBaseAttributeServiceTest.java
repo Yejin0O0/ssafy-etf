@@ -239,6 +239,46 @@ class EtfBaseAttributeServiceTest {
 			.isZero();
 	}
 
+	@Test
+	@DisplayName("KRX 이름이 바뀐 뒤 다시 분류하면 저장된 ETFro 분류 원본과 새 이름으로 분류가 바뀌고 기본 속성은 그대로다")
+	void reclassifiesWithStoredSourceAfterKrxNameChange() {
+		insertStaging(TICKER, "가짜 미국대표", null);
+		service.apply(TICKER, json(FULL_RESPONSE), TARGET_DATE);
+		Map<String, Object> before = stagingRow(TICKER);
+		jdbc.update("UPDATE etf_staging SET name = ?, index_name_krx = ? WHERE ticker = ?", "가짜 미국반도체(H)", "가짜 배터리 지수",
+			TICKER);
+
+		service.reclassify(TICKER);
+
+		Map<String, Object> row = stagingRow(TICKER);
+		assertThat(themes(TICKER)).containsExactly("반도체", "2차전지");
+		assertThat(row).containsEntry("currency_hedged", true)
+			.containsEntry("asset_class", "STOCK")
+			.containsEntry("region", "US");
+		for (String column : List.of("isin", "issuer", "listed_date", "index_name_etfro", "etfro_as_of", "asset_path",
+			"market_path", "theme_code", "yield_multiple", "return_1m", "distribution_frequency")) {
+			assertThat(row.get(column)).as(column).isEqualTo(before.get(column));
+		}
+	}
+
+	@Test
+	@DisplayName("ETFro를 한 번도 반영하지 않은 종목을 다시 분류하면 분류 원본이 없어 미확인이고 테마는 KRX 상품명으로 판정한다")
+	void reclassifiesWithoutEtfroSource() {
+		insertStaging(TICKER, "가짜 2차전지", null);
+
+		service.reclassify(TICKER);
+
+		assertThat(stagingRow(TICKER).get("asset_class")).isNull();
+		assertThat(stagingRow(TICKER).get("currency_hedged")).isNull();
+		assertThat(themes(TICKER)).containsExactly("2차전지");
+	}
+
+	@Test
+	@DisplayName("준비 테이블에 없는 종목은 다시 분류하지 않고 예외를 던진다")
+	void reclassifyFailsWhenStagingRowMissing() {
+		assertThatExceptionOfType(StagingRowMissingException.class).isThrownBy(() -> service.reclassify(TICKER));
+	}
+
 	private void insertStaging(String ticker, String name, String indexNameKrx) {
 		LocalDateTime createdAt = LocalDateTime.of(2026, 1, 1, 0, 0);
 		jdbc.update("INSERT INTO etf_staging (ticker, name, index_name_krx, listing_status, created_at, updated_at) "
@@ -255,6 +295,6 @@ class EtfBaseAttributeServiceTest {
 	}
 
 	private static JsonNode json(String value) {
-		return JSON.readTree(value);
+		return EtfroProductParser.readTree(value);
 	}
 }

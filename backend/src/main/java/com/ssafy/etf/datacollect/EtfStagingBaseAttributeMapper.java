@@ -30,4 +30,20 @@ public interface EtfStagingBaseAttributeMapper {
 		DistributionFrequency distributionFrequency,
 		@Param("now")
 		LocalDateTime now);
+
+	/** 저장된 분류 원본과 KRX 이름. 준비 테이블에 종목이 없으면 {@code null} */
+	EtfClassificationSource findClassificationSource(
+		@Param("ticker")
+		String ticker);
+
+	/** 분류 값만 덮어쓴다. 바뀐 행 수를 돌려준다 */
+	int updateClassification(
+		@Param("ticker")
+		String ticker,
+		@Param("classification")
+		EtfClassification classification,
+		@Param("themesJson")
+		String themesJson,
+		@Param("now")
+		LocalDateTime now);
 }

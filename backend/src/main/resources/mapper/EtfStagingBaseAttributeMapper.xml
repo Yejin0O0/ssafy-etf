@@ -39,4 +39,33 @@
 			updated_at = #{now}
 		WHERE ticker = #{ticker}
 	</update>
+
+	<resultMap id="classificationSource" type="com.ssafy.etf.datacollect.EtfClassificationSource">
+		<constructor>
+			<arg column="name" javaType="java.lang.String"/>
+			<arg column="index_name_krx" javaType="java.lang.String"/>
+			<arg column="asset_path" javaType="java.lang.String"/>
+			<arg column="market_path" javaType="java.lang.String"/>
+			<arg column="theme_code" javaType="java.lang.String"/>
+			<arg column="yield_multiple" javaType="java.math.BigDecimal"/>
+		</constructor>
+	</resultMap>
+
+	<select id="findClassificationSource" resultMap="classificationSource">
+		SELECT name, index_name_krx, asset_path, market_path, theme_code, yield_multiple
+		FROM etf_staging
+		WHERE ticker = #{ticker}
+	</select>
+
+	<update id="updateClassification">
+		UPDATE etf_staging
+		SET asset_class = #{classification.assetClass},
+			region = #{classification.region},
+			themes = CAST(#{themesJson} AS JSON),
+			is_market_representative = #{classification.isMarketRepresentative},
+			is_short_term_cash = #{classification.isShortTermCash},
+			currency_hedged = #{classification.currencyHedged},
+			updated_at = #{now}
+		WHERE ticker = #{ticker}
+	</update>
 </mapper>

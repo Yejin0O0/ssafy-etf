@@ -65,4 +65,26 @@ public class EtfBaseAttributeService {
 			throw new StagingRowMissingException(ticker);
 		}
 	}
+
+	/**
+	 * 준비 테이블에 저장된 ETFro 분류 원본과 현재 KRX 상품명·기초지수명으로 분류 값만 다시 계산한다. KRX 수집이 기존 종목의 이름을 바꾼 뒤 그 종목의 ETFro
+	 * 수집이 실패해도, 공개되는 분류가 바뀐 이름을 따르게 하기 위해서다(classification.md '규칙이 바뀌면 원본으로 다시 계산한다'). 기본 속성·분배 주기는
+	 * 이름과 관계없어 그대로 둔다.
+	 *
+	 * @param ticker 종목코드
+	 * @throws StagingRowMissingException 준비 테이블에 종목이 없을 때
+	 */
+	@Transactional
+	public void reclassify(String ticker) {
+		EtfClassificationSource source = mapper.findClassificationSource(ticker);
+		if (source == null) {
+			throw new StagingRowMissingException(ticker);
+		}
+		EtfClassification classification = EtfClassifier.classify(source);
+		int updated = mapper.updateClassification(ticker, classification,
+			JSON.writeValueAsString(classification.themes()), LocalDateTime.now(clock));
+		if (updated == 0) {
+			throw new StagingRowMissingException(ticker);
+		}
+	}
 }
