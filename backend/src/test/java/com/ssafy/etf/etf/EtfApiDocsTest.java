@@ -74,6 +74,7 @@ class EtfApiDocsTest {
 		assertThat(values(schemas.at("/EtfDetailPrice/properties/source/enum"))).containsExactly("KRX", "ETFRO");
 		assertThat(values(schemas.at("/EtfDetailReturns/properties/source/enum"))).containsExactly("KRX", "ETFRO");
 		assertThat(values(schemas.at("/EtfDetailHoldings/properties/source/enum"))).containsExactly("KRX", "ETFRO");
+		assertThat(values(schemas.at("/EtfDetailFees/properties/source/enum"))).containsExactly("KRX", "ETFRO");
 		assertThat(values(schemas.at("/EtfDetailDistributions/properties/source/enum")))
 			.containsExactly("KRX", "ETFRO");
 	}

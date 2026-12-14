@@ -1,4 +1,5 @@
 export { formatBaseDate } from './formatBaseDate'
+export { formatFeeRate } from './formatFeeRate'
 export { formatPostDate } from './formatDateTime'
 export { type FormatPercentOptions, formatPercent } from './formatPercent'
 export { formatSignedPercent } from './formatSignedPercent'

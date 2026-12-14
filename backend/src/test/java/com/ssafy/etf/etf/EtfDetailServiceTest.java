@@ -154,6 +154,82 @@ class EtfDetailServiceTest {
 	}
 
 	@Test
+	@DisplayName("비용 영역은 총보수·합성총보수·거래비용을 퍼센트에서 비율로 바꿔 담고, 보수 기준일과 ETFRO를 담는다")
+	void feesCarryRatiosWithFeeBaseDate() {
+		given(mapper.findByTicker(TICKER)).willReturn(row().build());
+
+		EtfDetailFees fees = service.get(TICKER).fees();
+
+		assertThat(fees.totalFee()).isEqualByComparingTo("0.0045");
+		assertThat(fees.ter()).isEqualByComparingTo("0.0052");
+		assertThat(fees.tradingCost()).isEqualByComparingTo("0.0011");
+		assertThat(fees.baseDate()).isEqualTo(LocalDate.parse("2026-11-30"));
+		assertThat(fees.source()).isEqualTo(EtfDataSource.ETFRO);
+		assertThat(fees.delayed()).isFalse();
+	}
+
+	@Test
+	@DisplayName("보수 행이 없으면 비용 값과 보수 기준일이 null이고, 결측 사유를 담지 않으며(미확인) 지연도 아니다")
+	void missingFeeRowIsUnknown() {
+		given(mapper.findByTicker(TICKER))
+			.willReturn(row().noFees().etfroLastSuccessDate(LocalDate.parse("2026-12-08")).build());
+
+		EtfDetailResponse detail = service.get(TICKER);
+
+		assertThat(detail.fees().totalFee()).isNull();
+		assertThat(detail.fees().ter()).isNull();
+		assertThat(detail.fees().tradingCost()).isNull();
+		assertThat(detail.fees().baseDate()).isNull();
+		assertThat(detail.fees().delayed()).isFalse();
+		assertThat(detail.missingReasons()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("ETFro 마지막 성공 수집일이 기대 기준일보다 1거래일 이상 늦으면 비용 영역이 지연이다")
+	void feesDelayedByEtfroLastSuccessDate() {
+		given(mapper.findByTicker(TICKER))
+			.willReturn(row().etfroLastSuccessDate(LocalDate.parse("2026-12-09")).build());
+
+		assertThat(service.get(TICKER).fees().delayed()).isTrue();
+	}
+
+	@Test
+	@DisplayName("보수 값은 있는데 보수 기준일만 없어도 ETFro 수집이 늦으면 비용 영역이 지연이다")
+	void feesWithoutBaseDateAreDelayed() {
+		given(mapper.findByTicker(TICKER)).willReturn(
+			row().feeAsOf(null).etfroLastSuccessDate(LocalDate.parse("2026-12-09")).build());
+
+		EtfDetailFees fees = service.get(TICKER).fees();
+
+		assertThat(fees.baseDate()).isNull();
+		assertThat(fees.delayed()).isTrue();
+	}
+
+	@Test
+	@DisplayName("보수 기준일이 오래돼도 ETFro 수집이 제때면 비용 영역은 지연이 아니다")
+	void oldFeeBaseDateIsNotDelayed() {
+		given(mapper.findByTicker(TICKER)).willReturn(row().feeAsOf(LocalDate.parse("2026-06-30")).build());
+
+		assertThat(service.get(TICKER).fees().delayed()).isFalse();
+	}
+
+	@Test
+	@DisplayName("상장폐지 ETF의 비용 영역은 값과 보수 기준일이 모두 null이고 지연이 아니다")
+	void delistedEtfHasEmptyFees() {
+		given(mapper.findByTicker(TICKER)).willReturn(row().listingStatus("DELISTED")
+			.etfroLastSuccessDate(LocalDate.parse("2026-11-27")).build());
+
+		EtfDetailFees fees = service.get(TICKER).fees();
+
+		assertThat(fees.totalFee()).isNull();
+		assertThat(fees.ter()).isNull();
+		assertThat(fees.tradingCost()).isNull();
+		assertThat(fees.baseDate()).isNull();
+		assertThat(fees.source()).isEqualTo(EtfDataSource.ETFRO);
+		assertThat(fees.delayed()).isFalse();
+	}
+
+	@Test
 	@DisplayName("공개 기준일이 기대 기준일보다 1거래일 이상 늦으면 가격 영역이 지연이다")
 	void priceIsDelayedWhenPublishedBaseDateIsLate() {
 		given(mapper.findPublishedBaseDate()).willReturn(LocalDate.parse("2026-12-08"));
@@ -426,6 +502,25 @@ class EtfDetailServiceTest {
 		private LocalDate holdingsAsOf = LocalDate.parse("2026-12-09");
 		private BigDecimal return1m = new BigDecimal("1");
 		private BigDecimal return1y = new BigDecimal("12");
+		private BigDecimal totalFee = new BigDecimal("0.45");
+		private BigDecimal ter = new BigDecimal("0.52");
+		private BigDecimal tradingCost = new BigDecimal("0.11");
+		private LocalDate feeAsOf = LocalDate.parse("2026-11-30");
+
+		/** 보수 행이 없어 LEFT JOIN 칼럼이 모두 비었다 */
+		RowBuilder noFees() {
+			totalFee = null;
+			ter = null;
+			tradingCost = null;
+			feeAsOf = null;
+			return this;
+		}
+
+		RowBuilder feeAsOf(LocalDate value) {
+			feeAsOf = value;
+			return this;
+		}
+
 		private String distributionFrequency = "QUARTERLY";
 		private Integer riskLevel;
 		private String riskMethod;
@@ -530,8 +625,7 @@ class EtfDetailServiceTest {
 				themes, currencyHedged, listedDate, listingStatus, delistedOn, priceBaseDate == null ? null : 10000L,
 				new BigDecimal("1.23"), 500_000_000L, priceBaseDate, stale, return1m, new BigDecimal("3"), return1y,
 				null, etfroAsOf, etfroLastSuccessDate, holdingsAsOf, distributionFrequency, riskLevel, riskMethod,
-				riskWeeksUsed,
-				riskCalcBaseDate, riskMissingReason, yieldMultiple);
+				riskWeeksUsed, riskCalcBaseDate, riskMissingReason, yieldMultiple, totalFee, ter, tradingCost, feeAsOf);
 		}
 	}
 }

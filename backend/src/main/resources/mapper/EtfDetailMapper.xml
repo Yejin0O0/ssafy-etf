@@ -13,10 +13,12 @@
 		       e.return_1m, e.return_3m, e.return_1y, e.return_2y, e.etfro_as_of, e.etfro_last_success_date,
 		       e.holdings_as_of,
 		       e.distribution_frequency,
-		       r.risk_level, r.method, r.weeks_used, r.calc_base_date, r.missing_reason, e.yield_multiple
+		       r.risk_level, r.method, r.weeks_used, r.calc_base_date, r.missing_reason, e.yield_multiple,
+		       f.total_fee, f.ter, f.trading_cost, f.as_of
 		FROM etf e
 		LEFT JOIN etf_current_price p ON p.ticker = e.ticker
 		LEFT JOIN etf_risk_level r ON r.ticker = e.ticker
+		LEFT JOIN etf_fee f ON f.ticker = e.ticker
 		WHERE e.ticker = #{ticker}
 		  AND CAST(e.ticker AS BINARY) = CAST(#{ticker} AS BINARY)
 	</select>
