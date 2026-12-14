@@ -33,8 +33,9 @@ class InitialLoadServiceTest {
 	private final TradingCalendarService calendarService = mock(TradingCalendarService.class);
 	private final BatchRunLogService logService = mock(BatchRunLogService.class);
 	private final BatchRunContext context = new BatchRunContext(logService);
+	private final BatchRunLogMapper runLogMapper = mock(BatchRunLogMapper.class);
 	private final InitialLoadService service = new InitialLoadService(
-		new KrxBackfillService(priceService, mapper, calendarService), mapper, calendarService);
+		new KrxBackfillService(priceService, mapper, calendarService), mapper, runLogMapper, calendarService);
 
 	private final BatchAttempt parent = new BatchAttempt(BatchJob.INITIAL_LOAD, START,
 		LocalDateTime.of(2099, 3, 12, 9, 0));
@@ -193,5 +194,20 @@ class InitialLoadServiceTest {
 		BatchResult result = loggedResult();
 		assertThat(result.status()).isEqualTo(BatchStatus.FAILED);
 		assertThat(result.errorMessage()).contains("휴장일");
+	}
+
+	@Test
+	@DisplayName("같은 적재 시작일의 INITIAL_LOAD가 이미 SUCCESS면 그 행을 다시 열지 않고 KRX도 부르지 않는다")
+	void keepsSucceededInitialLoadRow() {
+		calendarWith(Set.of(HOLIDAY));
+		when(runLogMapper.find(BatchJob.INITIAL_LOAD, START)).thenReturn(new BatchRunLog(BatchJob.INITIAL_LOAD, START,
+			BatchStatus.SUCCESS, 790, 790, 0, null, null, 0, LocalDateTime.of(2099, 3, 12, 9, 0),
+			LocalDateTime.of(2099, 3, 12, 9, 30), LocalDateTime.of(2099, 3, 12, 9, 30)));
+
+		BatchStatus status = service.load(context, T0);
+
+		assertThat(status).isEqualTo(BatchStatus.SUCCESS);
+		verify(logService, never()).start(any(), any());
+		verifyNoInteractions(priceService);
 	}
 }

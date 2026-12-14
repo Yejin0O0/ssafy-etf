@@ -6,8 +6,10 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
@@ -45,7 +47,7 @@ class InitialLoadCommandTest {
 		executor = Executors.newSingleThreadExecutor();
 		runner = new BatchRunner(executor, mock(TaskScheduler.class), logService, clock);
 		when(calendarService.calendar()).thenReturn(new TradingCalendar(Set.of()));
-		command = new InitialLoadCommand(runner, loadService, calendarService, clock);
+		command = new InitialLoadCommand(runner, loadService, calendarService, clock, Duration.ofMillis(10));
 	}
 
 	@AfterEach
@@ -81,6 +83,31 @@ class InitialLoadCommandTest {
 
 		command.run(ARGS);
 
+		assertThat(command.getExitCode()).isNotZero();
+	}
+
+	@Test
+	@DisplayName("적재가 예외로 끝나면 열린 이력을 FAILED로 남긴 뒤에 명령이 끝난다")
+	void recordsFailureBeforeExiting() {
+		BatchAttempt attempt = new BatchAttempt(BatchJob.INITIAL_LOAD, InitialLoadService.startDate(T0),
+			LocalDateTime.of(2099, 3, 12, 10, 0));
+		when(logService.start(BatchJob.INITIAL_LOAD, attempt.baseDate())).thenReturn(attempt);
+		when(loadService.load(any(), eq(T0))).thenAnswer(invocation -> {
+			BatchRunContext context = invocation.getArgument(0);
+			context.start(BatchJob.INITIAL_LOAD, attempt.baseDate());
+			throw new IllegalStateException("가짜 DB 오류");
+		});
+		// 실패 기록이 늦게 끝나도 명령은 그 기록을 기다린다
+		java.util.concurrent.atomic.AtomicBoolean recorded = new java.util.concurrent.atomic.AtomicBoolean();
+		doAnswer(invocation -> {
+			Thread.sleep(200);
+			recorded.set(true);
+			return null;
+		}).when(logService).fail(eq(attempt), anyString());
+
+		command.run(ARGS);
+
+		assertThat(recorded).isTrue();
 		assertThat(command.getExitCode()).isNotZero();
 	}
 
@@ -148,7 +175,7 @@ class InitialLoadCommandTest {
 		when(released.start(any(), any(), any())).thenReturn(new BatchStartResult.Started(run));
 		when(released.running()).thenReturn(java.util.Optional.empty());
 		InitialLoadCommand stuck = new InitialLoadCommand(released, loadService, calendarService, clock,
-			java.time.Duration.ofMillis(10));
+			Duration.ofMillis(10));
 
 		assertTimeoutPreemptively(java.time.Duration.ofSeconds(10), () -> stuck.run(ARGS));
 
