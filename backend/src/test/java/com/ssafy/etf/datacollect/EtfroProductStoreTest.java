@@ -172,7 +172,8 @@ class EtfroProductStoreTest {
 		save(TICKER,
 			"""
 				{"code": "900001", "as_of": 20261211, "holdings": {
-					"items": [{"rank": null, "name": "가짜 파생", "code": "900300"}, {"rank": 1, "name": "가짜전자", "code": "900100"}],
+					"items": [{"rank": null, "name": "가짜 파생", "code": "900300"},
+						{"rank": 1, "name": "가짜전자", "code": "900100"}],
 					"top": [{"rank": null, "name": "가짜 파생"}, {"rank": 1, "name": "가짜전자"}]}}
 				""");
 
