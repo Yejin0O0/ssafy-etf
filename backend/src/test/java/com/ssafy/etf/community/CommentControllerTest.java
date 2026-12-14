@@ -1,10 +1,13 @@
 package com.ssafy.etf.community;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -16,6 +19,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -101,6 +105,109 @@ class CommentControllerTest {
 			.andExpect(status().isUnauthorized())
 			.andExpect(jsonPath("$.code").value("AUTH_TOKEN_INVALID"));
 		then(commentService).shouldHaveNoInteractions();
+	}
+
+	private void loginAsMember() {
+		given(loginTokenService.authenticate(ACCESS))
+			.willReturn(new AuthenticatedMember(42L, MemberRole.USER, FAMILY_ID));
+	}
+
+	private org.springframework.test.web.servlet.ResultActions createComment(String json) throws Exception {
+		return mockMvc.perform(post("/api/v1/posts/1/comments")
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + ACCESS)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content(json));
+	}
+
+	private static final CommentItem CREATED = new CommentItem(9L, "댓글", "나", null, CREATED_AT, null, true);
+
+	@Test
+	@DisplayName("토큰 없이 댓글을 쓰면 401 UNAUTHORIZED이고 서비스를 부르지 않는다")
+	void createCommentRequiresLogin() throws Exception {
+		mockMvc.perform(post("/api/v1/posts/1/comments")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"content\":\"댓글\"}"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+		then(commentService).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("회원이 댓글을 쓰면 201과 만든 댓글을 돌려준다")
+	void createCommentReturnsCreatedComment() throws Exception {
+		loginAsMember();
+		given(commentService.createComment(eq(1L), eq(42L), any())).willReturn(CREATED);
+
+		createComment("{\"content\":\"댓글\"}")
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.id").value(9))
+			.andExpect(jsonPath("$.isOwner").value(true));
+	}
+
+	@Test
+	@DisplayName("정리한 댓글을 넘긴다: CRLF·CR은 LF로, 앞뒤 White_Space는 지우고 가운데 줄바꿈은 둔다")
+	void createCommentPassesNormalizedText() throws Exception {
+		loginAsMember();
+		given(commentService.createComment(eq(1L), eq(42L), any())).willReturn(CREATED);
+
+		createComment("{\"content\":\"\\u00a0\\r\\n가\\r\\n\\r나 \\u3000\"}")
+			.andExpect(status().isCreated());
+
+		then(commentService).should().createComment(1L, 42L, new CommentCreateRequest("가\n\n나"));
+	}
+
+	@Test
+	@DisplayName("빈 댓글과 공백만 있는 댓글은 400 INVALID_INPUT, REQUIRED로 거절한다")
+	void createCommentRejectsBlank() throws Exception {
+		loginAsMember();
+
+		createComment("{}")
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.errors[?(@.field == 'content')].code").value("REQUIRED"));
+		createComment("{\"content\":\" \\r\\n\\u00a0\"}")
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+			.andExpect(jsonPath("$.errors[?(@.field == 'content')].code").value("REQUIRED"));
+		then(commentService).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("가249+줄바꿈+나250(500자)은 통과하고, 나를 하나 더한 501자는 TOO_LONG으로 거절한다")
+	void createCommentCountsCodePoints() throws Exception {
+		loginAsMember();
+		given(commentService.createComment(eq(1L), eq(42L), any())).willReturn(CREATED);
+		String max = "가".repeat(249) + "\\r\\n" + "나".repeat(250);
+
+		createComment("{\"content\":\"" + max + "\"}")
+			.andExpect(status().isCreated());
+		createComment("{\"content\":\"" + max + "나\"}")
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.errors[?(@.field == 'content')].code").value("TOO_LONG"));
+	}
+
+	@Test
+	@DisplayName("이모지는 코드 포인트로 센다: 😀 500개는 통과하고 👨‍👩‍👧‍👦(7자) 72개(504자)는 거절한다")
+	void createCommentCountsEmojiCodePoints() throws Exception {
+		loginAsMember();
+		given(commentService.createComment(eq(1L), eq(42L), any())).willReturn(CREATED);
+		String family = "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67\u200D\uD83D\uDC66";
+
+		createComment("{\"content\":\"" + "\uD83D\uDE00".repeat(500) + "\"}")
+			.andExpect(status().isCreated());
+		createComment("{\"content\":\"" + family.repeat(72) + "\"}")
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.errors[?(@.field == 'content')].code").value("TOO_LONG"));
+	}
+
+	@Test
+	@DisplayName("삭제된 글에 댓글을 쓰면 404 POST_NOT_FOUND를 준다")
+	void createCommentOnDeletedPostReturns404() throws Exception {
+		loginAsMember();
+		given(commentService.createComment(eq(1L), eq(42L), any())).willThrow(new PostNotFoundException(1L));
+
+		createComment("{\"content\":\"댓글\"}")
+			.andExpect(status().isNotFound())
+			.andExpect(jsonPath("$.code").value("POST_NOT_FOUND"));
 	}
 
 	@Test

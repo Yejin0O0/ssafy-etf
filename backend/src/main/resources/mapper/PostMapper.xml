@@ -99,6 +99,15 @@
                  p.created_at, p.updated_at, p.etf_ticker, e.listing_status
     </select>
 
+    <!-- 댓글 쓰기는 글 행을 FOR SHARE로 읽어 deleted_at을 확인한다. 글 삭제(FOR UPDATE)가 먼저면 커밋 뒤의 삭제 상태를 본다 (ERD 6절) -->
+    <select id="lockPostForCommentWrite" resultType="long">
+        SELECT id
+        FROM post
+        WHERE id = #{postId}
+          AND deleted_at IS NULL
+        FOR SHARE
+    </select>
+
     <insert id="insertPost" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
         INSERT INTO post (member_id, title, content, etf_ticker, created_at)
         VALUES (#{memberId}, #{title}, #{content}, #{etfTicker}, #{createdAt})
@@ -134,14 +143,5 @@
     <update id="softDeletePost">
         UPDATE post SET deleted_at = UTC_TIMESTAMP(6) WHERE id = #{postId}
     </update>
-
-    <!-- 댓글 작성·수정·삭제는 글 행을 FOR SHARE로 읽는다. 글 삭제(FOR UPDATE)가 먼저 잡았으면 끝나길 기다려 삭제된 상태를 본다 (ERD 6절) -->
-    <select id="lockPostForCommentWrite" resultType="long">
-        SELECT id
-        FROM post
-        WHERE id = #{postId}
-          AND deleted_at IS NULL
-        FOR SHARE
-    </select>
 
 </mapper>

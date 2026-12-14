@@ -21,7 +21,8 @@ import com.ssafy.etf.global.exception.ErrorCode;
  * 세션 없는 JWT 인증 (인증 설계 02·06, API 규약 9절).
  * <ul>
  *   <li>인증 필수: {@code /api/v1/members/me}와 그 하위 전체</li>
- *   <li>인증 필수: 게시글 작성 {@code POST /api/v1/posts}, 게시글 수정 {@code PATCH /api/v1/posts/{postId}}</li>
+ *   <li>인증 필수: 게시글 작성 {@code POST /api/v1/posts}, 게시글 수정 {@code PATCH /api/v1/posts/{postId}},
+ *       댓글 작성 {@code POST /api/v1/posts/{postId}/comments}</li>
  *   <li>인증 필수: 게시글 삭제 {@code DELETE /api/v1/posts/{postId}}</li>
  *   <li>인증 필수: 댓글 삭제 {@code DELETE /api/v1/posts/{postId}/comments/{commentId}}</li>
  *   <li>인증 필수: 팔로우·언팔로우 {@code PUT·DELETE /api/v1/members/{memberId}/follow}</li>
@@ -70,6 +71,9 @@ public class SecurityConfig {
 				.requestMatchers("/api/v1/posts/following").authenticated()
 				// 게시글 작성은 회원 전용(MVP-C03)
 				.requestMatchers(HttpMethod.POST, POSTS_PATH).authenticated()
+				// 댓글 작성은 회원 전용(MVP-C07)
+				.requestMatchers(HttpMethod.POST, COMMENT_LIST_PATH).authenticated()
+
 				// 게시글 수정은 회원(작성자 본인) 전용(MVP-C04). 본인 확인은 서비스가 한다
 				.requestMatchers(HttpMethod.PATCH, POST_DETAIL_PATH).authenticated()
 

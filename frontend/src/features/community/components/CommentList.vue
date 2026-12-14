@@ -1,7 +1,5 @@
 <script setup lang="ts">
 import { computed, ref, toRef, watch } from 'vue'
-import { useRouter } from 'vue-router'
-import { ApiError, getErrorMessage, isRequestCanceled } from '@/shared/api'
 import { useToast } from '@/shared/composables/useToast'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import BaseDialog from '@/shared/components/BaseDialog.vue'
@@ -9,16 +7,33 @@ import BaseErrorState from '@/shared/components/BaseErrorState.vue'
 import BaseSkeleton from '@/shared/components/BaseSkeleton.vue'
 import { formatPostDate, getCharacterImage, getCharacterTypeName } from '@/shared/format'
 import { useCommentList } from '../api/useCommentList'
+import { ApiError, getErrorMessage, isRequestCanceled } from '@/shared/api'
+import { useConfirmedComments } from '../api/useConfirmedComments'
 import { useDeleteComment } from '../api/useDeleteComment'
 
 // 댓글 목록(MVP-C06). 오래된 순으로 한 번에 모두 보여주고 대댓글·페이지 번호는 없다.
 const props = defineProps<{ postId: number }>()
+const emit = defineEmits<{ postNotFound: [] }>()
 
-const router = useRouter()
-const toast = useToast()
-const { data, isPending, isError, refetch } = useCommentList(toRef(props, 'postId'))
+const { data, isPending, isError, error, refetch } = useCommentList(toRef(props, 'postId'))
+watch(
+  [isError, error],
+  ([failed, cause]) => {
+    if (failed && cause instanceof ApiError && cause.code === 'POST_NOT_FOUND') emit('postNotFound')
+  },
+  { immediate: true },
+)
+const { data: confirmed } = useConfirmedComments(toRef(props, 'postId'))
+const displayed = computed(() => {
+  const listed = data.value?.items ?? []
+  return [
+    ...listed,
+    ...(confirmed.value ?? []).filter((item) => !listed.some((comment) => comment.id === item.id)),
+  ]
+})
 
 // 댓글 삭제(MVP-C09). 확인창에서 확인해야 지운다. 지운 댓글은 useDeleteComment가 목록에서 빼 댓글 수도 준다
+const toast = useToast()
 const deletion = useDeleteComment()
 // 지금 글의 삭제가 진행 중인지. 다른 글로 바뀐 뒤에는 앞 글의 요청이 남아 있어도 새 확인창을 막지 않는다
 const isDeleting = computed(
@@ -58,9 +73,13 @@ function confirmDelete() {
       if (isRequestCanceled(e)) return
       // 다른 글로 바뀐 화면에는 앞 글의 결과를 안내하지 않는다
       if (target.postId !== props.postId) return
+      // 글이 없거나 삭제됐다(MVP-C05~C09 공통). 안내와 목록 이동은 상세 화면이 한다
+      if (e instanceof ApiError && e.code === 'POST_NOT_FOUND') {
+        emit('postNotFound')
+        return
+      }
+      // 댓글이 없으면(COMMENT_NOT_FOUND) useDeleteComment가 목록을 다시 불러오고 글에 남는다
       toast.show(getErrorMessage(e))
-      // 글이 없거나 삭제됐다(MVP-C05~C09 공통). 댓글이 없으면(COMMENT_NOT_FOUND) 목록만 다시 불러 글에 남는다
-      if (e instanceof ApiError && e.code === 'POST_NOT_FOUND') router.replace('/community')
     },
   })
 }
@@ -70,17 +89,15 @@ function confirmDelete() {
   <section aria-labelledby="comment-heading" class="border-t border-line-soft pt-6">
     <h2 id="comment-heading" class="flex gap-1 text-16 font-extrabold tracking-tight text-ink">
       <span>댓글</span>
-      <span v-if="data" data-testid="comment-count">{{ data.items.length }}</span>
+      <span v-if="data" data-testid="comment-count">{{ displayed.length }}</span>
     </h2>
 
-    <div v-if="isPending" class="grid gap-3 py-4">
+    <div v-if="isPending && displayed.length === 0" class="grid gap-3 py-4">
       <BaseSkeleton shape="text" :lines="2" />
     </div>
 
-    <BaseErrorState v-else-if="isError" class="mt-4" @retry="refetch()" />
-
-    <ul v-else-if="data" class="mt-2 divide-y divide-line-soft">
-      <li v-for="comment in data.items" :key="comment.id" data-testid="comment" class="py-4">
+    <ul v-else-if="data || displayed.length" class="mt-2 divide-y divide-line-soft">
+      <li v-for="comment in displayed" :key="comment.id" data-testid="comment" class="py-4">
         <div class="flex items-center gap-2 text-12 text-ink-mute">
           <!-- 탈퇴한 회원: 빈 회색 원. 그 외: 유형 캐릭터(결과 없음이면 peek) -->
           <div
@@ -124,6 +141,8 @@ function confirmDelete() {
         <p class="mt-2 whitespace-pre-line break-words text-14 text-ink">{{ comment.content }}</p>
       </li>
     </ul>
+    <!-- 한 번 읽은 목록은 다시 읽다 실패해도 그대로 둔다 -->
+    <BaseErrorState v-if="!data && isError" class="mt-4" @retry="refetch()" />
 
     <BaseDialog
       :is-open="deleteTarget !== null"
@@ -140,7 +159,7 @@ function confirmDelete() {
         >
           취소
         </BaseButton>
-        <BaseButton size="sm" :disabled="isDeleting" @click="confirmDelete"> 삭제 </BaseButton>
+        <BaseButton size="sm" :disabled="isDeleting" @click="confirmDelete">삭제</BaseButton>
       </template>
     </BaseDialog>
   </section>

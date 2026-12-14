@@ -47,6 +47,15 @@ public interface PostMapper {
 		@Param("postId")
 		long postId);
 
+	/**
+	 * 댓글 쓰기 전에 삭제되지 않은 글 행을 FOR SHARE로 읽는다. 글 삭제의 FOR UPDATE와 겹치면 그 커밋을 기다린다 (ERD 6절)
+	 *
+	 * @return 글이 있으면 글 id
+	 */
+	Optional<Long> lockPostForCommentWrite(
+		@Param("postId")
+		long postId);
+
 	/** 글을 넣고 만들어진 id를 {@code row}에 채운다 */
 	void insertPost(NewPostRow row);
 
@@ -83,16 +92,6 @@ public interface PostMapper {
 
 	/** {@code deleted_at}을 기록한다. 댓글 행은 지우지 않고 글의 삭제 상태로 가린다 */
 	void softDeletePost(
-		@Param("postId")
-		long postId);
-
-	/**
-	 * 댓글 작성·수정·삭제 전에 글 행을 FOR SHARE로 읽는다. 글 삭제의 FOR UPDATE가 끝나길 기다렸다가 삭제된 상태를 본다 (ERD 6절,
-	 * MVP-C05~C09 공통). 트랜잭션 안에서 불러야 잠금이 유지된다
-	 *
-	 * @return 삭제되지 않은 글이면 글 ID
-	 */
-	Optional<Long> lockPostForCommentWrite(
 		@Param("postId")
 		long postId);
 }

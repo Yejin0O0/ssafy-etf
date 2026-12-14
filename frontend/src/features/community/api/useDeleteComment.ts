@@ -2,7 +2,7 @@ import { useMutation, useQueryClient, type QueryFilters } from '@tanstack/vue-qu
 import { useAuthStore } from '@/features/auth'
 import { ApiError, createAuthCanceledError } from '@/shared/api'
 import { communityKeys } from './communityKeys'
-import { deleteComment, type CommentListResponse } from './communityApi'
+import { deleteComment, type CommentItem, type CommentListResponse } from './communityApi'
 
 export interface DeleteCommentInput {
   postId: number
@@ -31,6 +31,10 @@ export function useDeleteComment() {
     await queries.cancelQueries({ queryKey: communityKeys.comments(postId), exact: true })
     queries.setQueryData<CommentListResponse>(communityKeys.comments(postId), (old) =>
       old ? { ...old, items: old.items.filter((comment) => comment.id !== commentId) } : old,
+    )
+    // 작성 뒤 확인된 댓글(useCreateComment)에 남아 있으면 목록에 다시 합쳐지므로 함께 뺀다
+    queries.setQueryData<CommentItem[]>(communityKeys.confirmedComments(postId), (old) =>
+      old?.filter((comment) => comment.id !== commentId),
     )
     invalidateCommentCounts(postId)
   }

@@ -10,5 +10,6 @@ export type { PostCreateRequest, PostDetailItem, PostUpdateRequest } from './api
 export { default as PostForm } from './components/PostForm.vue'
 export type { PostEtfTag } from './components/PostEtfTagPicker.vue'
 export { useCreatePost } from './api/useCreatePost'
+export { default as CommentForm } from './components/CommentForm.vue'
 export { useUpdatePost } from './api/useUpdatePost'
 export { default as PostEditEditor } from './components/PostEditEditor.vue'

@@ -1,16 +1,17 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { ref, toValue } from 'vue'
 import { mount } from '@vue/test-utils'
-import { ApiError, createAuthCanceledError } from '@/shared/api'
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import CommentList from './CommentList.vue'
 import type { CommentItem } from '../api/communityApi'
+import { communityKeys } from '../api/communityKeys'
 import peekLine from '@/assets/characters/peek-line.webp'
+import { ApiError, createAuthCanceledError } from '@/shared/api'
 
 type DeleteInput = { postId: number; commentId: number }
 type DeleteCallbacks = { onSuccess?: () => void; onError?: (error: unknown) => void }
 
-const { mockRouter, mockToast } = vi.hoisted(() => ({
-  mockRouter: { replace: vi.fn<(to: string) => void>() },
+const { mockToast } = vi.hoisted(() => ({
   mockToast: { show: vi.fn<(msg: string) => number>() },
 }))
 
@@ -25,7 +26,6 @@ vi.mock('../api/useCommentList', () => ({
   useCommentList: vi.fn<typeof import('../api/useCommentList').useCommentList>(),
 }))
 vi.mock('../api/useDeleteComment', () => ({ useDeleteComment: () => mockDelete }))
-vi.mock('vue-router', () => ({ useRouter: () => mockRouter }))
 vi.mock('@/shared/composables/useToast', () => ({ useToast: () => mockToast }))
 
 import { useCommentList } from '../api/useCommentList'
@@ -47,8 +47,10 @@ const comment = (overrides: Partial<CommentItem> = {}): CommentItem => ({
 
 function mountWith(
   comments: CommentItem[] | undefined,
-  { isPending = false, error = null as Error | null } = {},
+  { isPending = false, error = null as Error | null, confirmed = [] as CommentItem[] } = {},
 ) {
+  const queryClient = new QueryClient()
+  queryClient.setQueryData(communityKeys.confirmedComments(42), confirmed)
   const refetch = vi.fn<() => void>()
   const data = ref(comments === undefined ? undefined : { items: comments })
   vi.mocked(useCommentList).mockReturnValue({
@@ -61,6 +63,7 @@ function mountWith(
   const wrapper = mount(CommentList, {
     props: { postId: 42 },
     global: {
+      plugins: [[VueQueryPlugin, { queryClient }]],
       stubs: {
         BaseErrorState: {
           name: 'BaseErrorState',
@@ -202,6 +205,36 @@ describe('CommentList', () => {
     expect(refetch).toHaveBeenCalled()
   })
 
+  it('첫 조회가 대기 중이면 확인된 댓글만 표시하고 전체 개수는 숨긴다', () => {
+    const { wrapper } = mountWith(undefined, {
+      isPending: true,
+      confirmed: [comment({ content: '저장된 댓글' })],
+    })
+    expect(items(wrapper)).toHaveLength(1)
+    expect(wrapper.text()).toContain('저장된 댓글')
+    expect(wrapper.find('[data-testid="comment-count"]').exists()).toBe(false)
+  })
+
+  it('첫 조회에 실패하면 확인된 댓글과 다시 시도 안내를 함께 표시한다', async () => {
+    const { wrapper, refetch } = mountWith(undefined, {
+      error: new Error('network'),
+      confirmed: [comment({ content: '저장된 댓글' })],
+    })
+    expect(items(wrapper)).toHaveLength(1)
+    expect(wrapper.text()).toContain('저장된 댓글')
+    expect(wrapper.text()).toContain('불러오지 못했어요')
+    expect(wrapper.find('[data-testid="comment-count"]').exists()).toBe(false)
+    wrapper.findComponent({ name: 'BaseErrorState' }).vm.$emit('retry')
+    expect(refetch).toHaveBeenCalledOnce()
+  })
+
+  it('댓글 재조회가 삭제된 글을 확인하면 기존 댓글이 있어도 화면 이동을 알린다', () => {
+    const { wrapper } = mountWith([comment()], {
+      error: new ApiError(404, 'POST_NOT_FOUND', []),
+    })
+    expect(wrapper.emitted('postNotFound')).toHaveLength(1)
+  })
+
   describe('댓글 삭제', () => {
     type Wrapper = ReturnType<typeof mountWith>['wrapper']
     const dialog = (w: Wrapper) => w.find('[role="dialog"]')
@@ -277,19 +310,19 @@ describe('CommentList', () => {
       const { wrapper } = await openDialog()
       await button(wrapper, '삭제').trigger('click')
       expect(mockToast.show).toHaveBeenCalledTimes(1)
-      expect(mockRouter.replace).not.toHaveBeenCalled()
+      expect(wrapper.emitted('postNotFound')).toBeUndefined()
       expect(dialog(wrapper).exists()).toBe(false)
       expect(wrapper.text()).toContain('내 댓글')
     })
 
-    it('글이 없거나 삭제됐으면 찾을 수 없는 글이라고 안내하고 커뮤니티 목록으로 이동한다', async () => {
+    it('글이 없거나 삭제됐으면 안내·이동을 상세 화면에 맡기려 화면 이동을 알린다', async () => {
       mockDelete.mutate.mockImplementation((_, { onError }) =>
         onError?.(new ApiError(404, 'POST_NOT_FOUND', [])),
       )
       const { wrapper } = await openDialog()
       await button(wrapper, '삭제').trigger('click')
-      expect(mockToast.show).toHaveBeenCalledWith('찾을 수 없는 글이에요')
-      expect(mockRouter.replace).toHaveBeenCalledWith('/community')
+      expect(wrapper.emitted('postNotFound')).toHaveLength(1)
+      expect(mockToast.show).not.toHaveBeenCalled()
     })
 
     it('댓글이 없거나 이미 삭제됐으면 찾을 수 없는 댓글이라고 안내하고 글에 남는다', async () => {
@@ -299,7 +332,7 @@ describe('CommentList', () => {
       const { wrapper } = await openDialog()
       await button(wrapper, '삭제').trigger('click')
       expect(mockToast.show).toHaveBeenCalledWith('찾을 수 없는 댓글이에요')
-      expect(mockRouter.replace).not.toHaveBeenCalled()
+      expect(wrapper.emitted('postNotFound')).toBeUndefined()
     })
 
     it('요청 중 로그인이 바뀌어 취소되면 앞 계정의 결과를 안내하지 않는다', async () => {
@@ -307,7 +340,7 @@ describe('CommentList', () => {
       const { wrapper } = await openDialog()
       await button(wrapper, '삭제').trigger('click')
       expect(mockToast.show).not.toHaveBeenCalled()
-      expect(mockRouter.replace).not.toHaveBeenCalled()
+      expect(wrapper.emitted('postNotFound')).toBeUndefined()
     })
 
     it('앞 글의 삭제가 끝나지 않았어도 다른 글에서는 확인창 버튼을 쓸 수 있다', async () => {

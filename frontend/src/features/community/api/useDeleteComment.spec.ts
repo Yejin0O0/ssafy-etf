@@ -59,6 +59,16 @@ describe('useDeleteComment', () => {
     expect(queryClient.getQueryData(communityKeys.comments(43))).toEqual(comments(9))
   })
 
+  it('작성 뒤 확인된 댓글로 남아 있던 댓글도 지워 다시 보이지 않는다', async () => {
+    vi.mocked(deleteComment).mockResolvedValue()
+    const { queryClient, mutation } = setup()
+    queryClient.setQueryData(communityKeys.confirmedComments(42), [{ id: 2 }, { id: 4 }])
+
+    await mutation.mutateAsync({ postId: 42, commentId: 2 })
+
+    expect(queryClient.getQueryData(communityKeys.confirmedComments(42))).toEqual([{ id: 4 }])
+  })
+
   it('삭제 전에 시작된 댓글 조회가 늦게 끝나도 지운 댓글을 되살리지 않는다', async () => {
     const { queryClient, mutation } = setup()
     let finishOldRead!: (result: ReturnType<typeof comments>) => void

@@ -1,14 +1,18 @@
 package com.ssafy.etf.community;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.etf.global.exception.BusinessException;
 import com.ssafy.etf.global.exception.CommonErrorCode;
+import com.ssafy.etf.member.MemberErrorCode;
 
 @Service
 public class CommentService {
@@ -17,10 +21,12 @@ public class CommentService {
 
 	private final CommentMapper commentMapper;
 	private final PostMapper postMapper;
+	private final Clock clock;
 
-	public CommentService(CommentMapper commentMapper, PostMapper postMapper) {
+	public CommentService(CommentMapper commentMapper, PostMapper postMapper, Clock clock) {
 		this.commentMapper = commentMapper;
 		this.postMapper = postMapper;
+		this.clock = clock;
 	}
 
 	/** 없거나 삭제된 글이면 POST_NOT_FOUND (MVP-C05~C09 공통). memberId는 비회원이면 null */
@@ -31,6 +37,31 @@ public class CommentService {
 		return new CommentListResponse(commentMapper.findComments(postId).stream()
 			.map(row -> toItem(row, memberId))
 			.toList());
+	}
+
+	/**
+	 * 회원의 댓글을 저장하고 만든 댓글을 돌려준다 (MVP-C07). 본문은 요청에서 이미 정리·검증했다.
+	 * 글 행을 FOR SHARE로 읽은 같은 트랜잭션에서 저장해, 글 삭제 뒤의 댓글은 항상 거절된다 (ERD 6절).
+	 * 작성 빈도 제한과 중복 방지는 두지 않는다.
+	 *
+	 * @throws PostNotFoundException 없거나 삭제된 글
+	 * @throws BusinessException 작성자가 그사이 탈퇴했으면 {@code MEMBER_NOT_FOUND}
+	 */
+	@Transactional
+	public CommentItem createComment(long postId, long memberId, CommentCreateRequest request) {
+		postMapper.lockPostForCommentWrite(postId).orElseThrow(() -> new PostNotFoundException(postId));
+		LocalDateTime createdAt = LocalDateTime.ofInstant(clock.instant().truncatedTo(ChronoUnit.MICROS),
+			ZoneOffset.UTC);
+		NewCommentRow row = new NewCommentRow(postId, memberId, request.content(), createdAt);
+		try {
+			commentMapper.insertComment(row);
+		} catch (DataIntegrityViolationException ex) {
+			// 토큰은 아직 유효한데 작성자가 그사이 탈퇴했다(fk_comment_member)
+			throw new BusinessException(MemberErrorCode.MEMBER_NOT_FOUND, "작성자 회원이 없습니다.", ex);
+		}
+		CommentRow saved = commentMapper.findComment(row.getId())
+			.orElseThrow(() -> new IllegalStateException("방금 저장한 댓글이 없습니다. commentId=" + row.getId()));
+		return toItem(saved, memberId);
 	}
 
 	/**
