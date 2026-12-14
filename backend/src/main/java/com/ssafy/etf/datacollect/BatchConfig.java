@@ -23,4 +23,10 @@ public class BatchConfig {
 		executor.setThreadNamePrefix("batch-");
 		return executor;
 	}
+
+	/** 호출 간격·재시도 간격만큼 실제로 기다린다 */
+	@Bean
+	Sleeper sleeper() {
+		return Sleeper.thread();
+	}
 }
