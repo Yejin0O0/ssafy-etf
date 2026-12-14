@@ -107,7 +107,7 @@ const delistedReturns: EtfDetail['returns'] = {
 }
 
 function mountWith(
-  etf: (Omit<EtfDetail, 'risk'> & Partial<Pick<EtfDetail, 'risk'>>) | null,
+  etf: (Omit<EtfDetail, 'risk' | 'fees'> & Partial<Pick<EtfDetail, 'risk' | 'fees'>>) | null,
   { error = null as Error | null } = {},
 ) {
   const currentError = ref(error)
@@ -385,6 +385,14 @@ describe('EtfDetailPage', () => {
     )
   })
   describe('비용 영역 (MVP-D04)', () => {
+    it('이전 API 응답에 비용 객체가 없으면 비용 영역만 숨긴다', () => {
+      const { fees: _fees, ...legacyEtf } = baseEtf
+      const wrapper = mountWith(legacyEtf)
+      expect(wrapper.find('[data-area="fees"]').exists()).toBe(false)
+      expect(wrapper.find('[data-area="returns"]').exists()).toBe(true)
+      expect(wrapper.find('[data-area="info"]').text()).toContain('기본 정보')
+    })
+
     it('총보수는 처음부터 보이고, 자세히 보기를 누르면 합성총보수·거래비용이 보이고 다시 누르면 접힌다', async () => {
       const wrapper = mountWith(baseEtf)
       const fees = () => wrapper.find('[data-area="fees"]')

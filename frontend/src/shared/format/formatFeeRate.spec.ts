@@ -15,6 +15,13 @@ describe('formatFeeRate', () => {
 
   it('넷째 자리 아래는 반올림한다', () => {
     expect(formatFeeRate(0.00123456)).toBe('0.1235%')
+    expect(formatFeeRate(0.00123449)).toBe('0.1234%')
+    expect(formatFeeRate(0.0012345)).toBe('0.1235%')
+  })
+
+  it('표시 자릿수에서 0으로 반올림되는 양수는 0%와 구분한다', () => {
+    expect(formatFeeRate(0.00000001)).toBe('0.0001% 미만')
+    expect(formatFeeRate(0.0000005)).toBe('0.0001%')
   })
 
   it('0은 -가 아니라 0%로 표시한다', () => {

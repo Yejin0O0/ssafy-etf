@@ -78,12 +78,15 @@ const feesExpanded = ref(false)
 watch(ticker, () => {
   feesExpanded.value = false
 })
+// 이전 API 응답에 비용 객체가 없으면 비용 영역을 표시하지 않는다
+const feeDetails = computed(() => etf.value?.fees ?? null)
 const fees = computed(() => {
-  if (!etf.value) return []
-  const items = feeItems(etf.value.fees, etf.value.missingReasons)
+  const detail = etf.value
+  if (!detail?.fees) return []
+  const items = feeItems(detail.fees, detail.missingReasons)
   return feesExpanded.value ? items : items.filter((item) => item.primary)
 })
-const feesBaseDate = computed(() => formatBaseDate(etf.value?.fees.baseDate ?? null))
+const feesBaseDate = computed(() => formatBaseDate(feeDetails.value?.baseDate ?? null))
 
 /** 값이 없으면 결측 사유 문구, 사유가 없으면 미확인(`-`)과 '데이터 미확인' 툴팁 (ADR 0027) */
 function cell(value: string | number | null, text: string, key: string) {
@@ -264,13 +267,18 @@ const closePrice = computed(() =>
       </section>
 
       <!-- 비용 (MVP-D04·D07). 기준일은 보수 기준일, 지연은 ETFro 수집으로 서버가 판단한다. 상장폐지는 숨긴다 -->
-      <section v-if="!isDelisted" data-area="fees" aria-labelledby="ds-fees" class="grid gap-3">
+      <section
+        v-if="!isDelisted && feeDetails"
+        data-area="fees"
+        aria-labelledby="ds-fees"
+        class="grid gap-3"
+      >
         <div class="flex flex-wrap items-center gap-1.5">
           <h2 id="ds-fees" class="text-18 font-extrabold text-ink">보유 비용은 얼마일까요?</h2>
-          <span v-if="etf.fees.baseDate" class="text-12 text-ink-mute"
+          <span v-if="feeDetails.baseDate" class="text-12 text-ink-mute"
             >{{ feesBaseDate }} 기준</span
           >
-          <BaseBadge v-if="etf.fees.delayed" data-testid="fees-delayed">지연</BaseBadge>
+          <BaseBadge v-if="feeDetails.delayed" data-testid="fees-delayed">지연</BaseBadge>
         </div>
         <div class="grid gap-3 rounded-xl bg-surface px-5 py-4">
           <dl id="ds-fees-items" class="grid grid-cols-1 gap-3 desktop:grid-cols-3">
