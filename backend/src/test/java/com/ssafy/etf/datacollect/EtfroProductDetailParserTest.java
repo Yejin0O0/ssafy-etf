@@ -115,6 +115,18 @@ class EtfroProductDetailParserTest {
 	}
 
 	@Test
+	@DisplayName("ETFro 순위가 겹쳐도 순위 없는 행은 순위 있는 행 뒤에 붙는다")
+	void appendsUnrankedHoldingsAfterRankedOnesWhenRanksRepeat() {
+		EtfroProductDetail detail = parse("""
+			{"holdings": {"items": [{"name": "가짜U"}, {"rank": 1, "name": "가짜A", "code": "900101"},
+				{"rank": 1, "name": "가짜B", "code": "900102"}]}}
+			""");
+
+		assertThat(detail.holdings()).extracting(Holding::name, Holding::rank, Holding::cashOrDerivative)
+			.containsExactly(tuple("가짜A", 1, false), tuple("가짜B", 2, false), tuple("가짜U", 3, true));
+	}
+
+	@Test
 	@DisplayName("상위 10종목은 순위가 있는 행만 순위 순으로 최대 10개다")
 	void readsTopHoldingsWithRankOnly() {
 		StringBuilder rows = new StringBuilder("{\"rank\": null, \"name\": \"순위 없음\"}");

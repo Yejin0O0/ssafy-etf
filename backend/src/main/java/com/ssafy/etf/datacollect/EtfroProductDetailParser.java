@@ -84,7 +84,7 @@ public final class EtfroProductDetailParser {
 
 	/**
 	 * 순위가 있는 행은 ETFro 순위를 쓰고, 순위가 없는 행은 그 뒤에 원래 순서대로 붙인다. 순위가 없는 행은 {@code holdings.count} 밖의 비중 없는 행이라 현금·파생
-	 * 행으로 본다(2026-12-14 실측). ETFro 순위가 겹치면 키를 지킬 수 없어 모든 행을 원래 순서로 매긴다.
+	 * 행으로 본다(2026-12-14 실측). ETFro 순위가 겹치면 키를 지킬 수 없어 순위가 있는 행을 원래 순서로 다시 매기고, 순위 없는 행은 그 뒤에 붙인다.
 	 */
 	private static List<Holding> holdings(JsonNode items) {
 		if (!items.isArray()) {
@@ -104,18 +104,18 @@ public final class EtfroProductDetailParser {
 			}
 		}
 		List<Holding> result = new ArrayList<>();
-		if (repeated) {
-			int order = 0;
-			for (JsonNode row : items) {
-				result.add(holding(row, ++order, rank(row) == null));
-			}
-			return result;
-		}
-		ranked.sort(Comparator.comparing(EtfroProductDetailParser::rank));
 		int last = 0;
-		for (JsonNode row : ranked) {
-			last = rank(row);
-			result.add(holding(row, last, false));
+		if (repeated) {
+			// 순위가 있는 행은 원래 순서대로 1부터 다시 매긴다. 순위 없는 행은 그래도 그 뒤에 붙인다
+			for (JsonNode row : ranked) {
+				result.add(holding(row, ++last, false));
+			}
+		} else {
+			ranked.sort(Comparator.comparing(EtfroProductDetailParser::rank));
+			for (JsonNode row : ranked) {
+				last = rank(row);
+				result.add(holding(row, last, false));
+			}
 		}
 		for (JsonNode row : unranked) {
 			result.add(holding(row, ++last, true));
