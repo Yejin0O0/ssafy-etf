@@ -156,15 +156,22 @@ class EtfroProductParserTest {
 	}
 
 	@Test
-	@DisplayName("50자를 넘는 공개 범위와 칼럼 범위를 넘는 분배율은 null로 읽는다 (Issue #250)")
-	void outOfColumnRangeDisclosureAndDistributionRateAreNull() {
+	@DisplayName("50자를 넘는 공개 범위는 경고 로그와 함께, 칼럼 범위를 넘는 분배율은 null로 읽는다 (Issue #250)")
+	void outOfColumnRangeDisclosureAndDistributionRateAreNull(CapturedOutput output) {
 		EtfroProduct product = parse("{\"holdings\": {\"disclosure\": {\"policy\": \"" + "a".repeat(51)
 			+ "\"}}, \"distributions\": {\"ttm_distribute_rt_pct\": 10000}}");
 
 		assertThat(product.holdingsDisclosurePolicy()).isNull();
 		assertThat(product.distributionRate()).isNull();
+		assertThat(output).contains("구성 공개 범위가 50자를 넘어 미확인으로 둔다").doesNotContain("a".repeat(51));
 		assertThat(parse("{\"holdings\": {\"disclosure\": {\"policy\": \"" + "a".repeat(50) + "\"}}}")
 			.holdingsDisclosurePolicy()).hasSize(50);
+	}
+
+	@Test
+	@DisplayName("음수 구성종목 수는 종목 수가 될 수 없어 null로 읽는다 (Issue #250)")
+	void negativeHoldingsCountIsNull() {
+		assertThat(parse("{\"holdings\": {\"count\": -1}}").holdingsCount()).isNull();
 	}
 
 	@Test

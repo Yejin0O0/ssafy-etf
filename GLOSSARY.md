@@ -313,7 +313,7 @@ _Avoid_: 배당 주기
 
 **분배율**:
 ETF의 최근 12개월 분배율. ETFro `distributions.ttm_distribute_rt_pct` 값을 그대로 쓰고 서비스가 분배금 이력으로 계산하지 않는다. 값이 없으면 미확인이고 실제 0%와 구분한다. 상세 분배금 영역에 보인다(MVP-D06).
-코드: `distributionRate` (소수 비율)
+코드: `distributionRate` (API는 소수 비율. DB `etf.distribution_rate`와 배치의 `EtfroProduct`는 원본 퍼센트다)
 _Avoid_: 배당률, 배당수익률
 
 **구성 공개 범위**:
