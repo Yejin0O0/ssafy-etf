@@ -64,7 +64,10 @@
 			updated_at = s.updated_at
 	</insert>
 
-	<!-- 값은 etf_fee 칼럼을 담은 JSON(퍼센트, V5 주석). <=>로 NULL끼리도 같다고 본다 -->
+	<!--
+		값은 etf_fee 칼럼을 담은 JSON(퍼센트, V5 주석). <=>로 NULL끼리도 같다고 본다.
+		첫 공개에서는 모든 준비 종목이 before_value = NULL로 한 건씩 남는다. 실제로 바뀐 보수만 읽으려면 before_value IS NOT NULL로 거른다.
+	-->
 	<insert id="insertFeeChanges">
 		INSERT INTO etf_fee_change (ticker, base_date, before_value, after_value, created_at)
 		SELECT s.ticker,
