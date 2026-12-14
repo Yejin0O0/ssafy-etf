@@ -14,7 +14,7 @@ import org.mockito.InOrder;
 
 /**
  * 일상 수집 한 번 (Issue #240, data-pipeline.md 실행 방식과 일상 수집). 누락분 채우기 → KRX → ETFro → 위험 수준 계산 → 공개 순서로 부르고, 이미
- * 성공한 작업은 건너뛴다. 기준일(2097년)은 가짜 값이다.
+ * 성공한 수집은 건너뛴다. 기준일(2097년)은 가짜 값이다.
  */
 class DailyCollectionServiceTest {
 
@@ -67,13 +67,14 @@ class DailyCollectionServiceTest {
 	}
 
 	@Test
-	@DisplayName("목표 거래일 RISK_CALC가 이미 SUCCESS면 다시 계산하지 않고 공개로 넘어간다")
-	void skipsSucceededRiskCalc() {
+	@DisplayName("공개 전이면 RISK_CALC가 이미 SUCCESS여도 다시 계산한다(누락분 채우기가 지난 시세를 새로 채웠을 수 있다)")
+	void recalculatesRiskBeforePublish() {
+		succeeded(BatchJob.KRX_DAILY);
 		succeeded(BatchJob.RISK_CALC);
 
 		service.run(context, TARGET);
 
-		verify(riskCalcService, never()).calculate(any(), any());
+		verify(riskCalcService).calculate(context, TARGET);
 		verify(publishService).publish(context, TARGET);
 	}
 

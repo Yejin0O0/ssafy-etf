@@ -19,5 +19,6 @@ public record BatchStatusResponse(
 	@Schema(description = "목표 거래일의 KRX_DAILY, ETFRO_DAILY, RISK_CALC 상태(이 순서)") List<BatchJobStatusResponse> jobs,
 	@Schema(description = "목표 거래일의 DAILY_PUBLISH 상태. 전체 성공은 이 값이 SUCCESS일 때만이다") BatchJobStatusResponse publish,
 	@Schema(description = "목표 거래일의 EMBEDDING 상태. 공개 성공과 따로 본다") BatchJobStatusResponse embedding,
-	@Schema(description = "지금 초기 적재를 요청하면 쓸 적재 시작일의 INITIAL_LOAD 상태") BatchJobStatusResponse initialLoad) {
+	@Schema(description = "지금 초기 적재를 요청하면 쓸 적재 시작일의 INITIAL_LOAD 상태. 적재 시작일은 목표 거래일마다 바뀌어, 다른 날 돌린 적재는 WAITING으로 보인다. "
+		+ "기준일별 결과는 KRX_BACKFILL 이력에 있다") BatchJobStatusResponse initialLoad) {
 }
