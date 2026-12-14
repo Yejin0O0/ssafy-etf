@@ -116,3 +116,54 @@ it('없는 댓글(COMMENT_NOT_FOUND)이면 목록 전에 확인된 댓글에서�
   expect(queryClient.getQueryData(communityKeys.confirmedComments(42))).toEqual([other])
   wrapper.unmount()
 })
+
+it('저장 뒤 목록 조회를 멈추길 기다리는 사이 인증 세대가 바뀌면 이전 계정의 응답을 캐시에 쓰지 않는다', async () => {
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  const auth = useAuthStore()
+  auth.setAccessToken('first-token')
+  vi.mocked(updateComment).mockResolvedValueOnce(saved)
+  const wrapper = mountWith(false, pinia)
+  queryClient.setQueryData(communityKeys.comments(42), { items: [original] })
+  queryClient.setQueryData(communityKeys.confirmedComments(42), [original])
+  const cancel = queryClient.cancelQueries.bind(queryClient)
+  vi.spyOn(queryClient, 'cancelQueries').mockImplementationOnce(async (...args) => {
+    auth.setAccessToken('second-token')
+    return cancel(...args)
+  })
+
+  await expect(wrapper.vm.submit()).rejects.toBeDefined()
+
+  expect(queryClient.getQueryData(communityKeys.comments(42))).toEqual({ items: [original] })
+  expect(queryClient.getQueryData(communityKeys.confirmedComments(42))).toEqual([original])
+  expect(queryClient.getQueryState(communityKeys.comments(42))?.isInvalidated).toBe(true)
+  wrapper.unmount()
+})
+
+it('저장 중 인증 세대가 바뀌면 진행 중인 낡은 목록 조회를 멈추고 지금 계정으로 다시 읽는다', async () => {
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  const auth = useAuthStore()
+  auth.setAccessToken('first-token')
+  let resolveSave!: (comment: CommentItem) => void
+  vi.mocked(updateComment).mockReturnValueOnce(new Promise((done) => (resolveSave = done)))
+  let resolveStale!: (value: { items: CommentItem[] }) => void
+  vi.mocked(fetchComments)
+    .mockReturnValueOnce(new Promise((done) => (resolveStale = done)))
+    .mockResolvedValue({ items: [saved] })
+  const wrapper = mountWith(true, pinia)
+
+  const submit = wrapper.vm.submit()
+  await vi.waitFor(() => expect(fetchComments).toHaveBeenCalledTimes(1))
+  auth.setAccessToken('second-token')
+  resolveSave(saved)
+  await expect(submit).rejects.toBeDefined()
+  resolveStale({ items: [original] })
+  await flushPromises()
+
+  await vi.waitFor(() => expect(fetchComments).toHaveBeenCalledTimes(2))
+  await vi.waitFor(() =>
+    expect(queryClient.getQueryData(communityKeys.comments(42))).toEqual({ items: [saved] }),
+  )
+  wrapper.unmount()
+})

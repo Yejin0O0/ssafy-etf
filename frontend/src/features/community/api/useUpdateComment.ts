@@ -21,6 +21,13 @@ export function useUpdateComment() {
 
   const comments = (postId: number) => ({ queryKey: communityKeys.comments(postId), exact: true })
 
+  /** 요청 중 로그인이 바뀌었다. 앞 계정의 결과(isOwner)를 넣지 않고, 진행 중인 낡은 조회를 멈춘 뒤 지금 계정으로 다시 읽는다 */
+  async function revalidateAfterSessionChange(postId: number): Promise<never> {
+    await queryClient.cancelQueries(comments(postId))
+    void queryClient.invalidateQueries(comments(postId))
+    throw createAuthCanceledError()
+  }
+
   return useMutation({
     mutationFn: async ({ postId, commentId, body }: Variables) => {
       const generation = auth.generation
@@ -29,23 +36,14 @@ export function useUpdateComment() {
         saved = await updateComment(postId, commentId, body)
       } catch (error) {
         if (generation === auth.generation) throw error
-        void queryClient.invalidateQueries(comments(postId))
-        throw createAuthCanceledError()
+        return revalidateAfterSessionChange(postId)
       }
-      // 요청 중 로그인이 바뀌었다. 앞 계정의 결과(isOwner)를 새 로그인 화면에 넣지 않고 지금 계정으로 다시 읽는다
-      if (generation !== auth.generation) {
-        void queryClient.invalidateQueries(comments(postId))
-        throw createAuthCanceledError()
-      }
-      return saved
-    },
-    retry: false,
-    // 등록과 같이 오프라인 저장을 보류하지 않고 네트워크 오류로 처리한다
-    networkMode: 'always',
-    onSuccess: async (saved, { postId }) => {
-      const replace = (item: CommentItem) => (item.id === saved.id ? saved : item)
+      if (generation !== auth.generation) return revalidateAfterSessionChange(postId)
       // 저장 전에 시작된 목록 조회가 늦게 끝나 고친 댓글을 이전 본문으로 덮지 않게 먼저 멈춘다
       await queryClient.cancelQueries(comments(postId))
+      // 멈추기를 기다리는 사이에도 로그인이 바뀔 수 있어 캐시에 쓰기 직전에 다시 본다
+      if (generation !== auth.generation) return revalidateAfterSessionChange(postId)
+      const replace = (item: CommentItem) => (item.id === saved.id ? saved : item)
       queryClient.setQueryData<CommentListResponse>(communityKeys.comments(postId), (old) =>
         old ? { ...old, items: old.items.map(replace) } : old,
       )
@@ -55,7 +53,11 @@ export function useUpdateComment() {
       )
       // 다시 읽기는 뒤에서 한다. 저장 완료(입력창 닫기)는 다시 읽기를 기다리지 않는다
       void queryClient.invalidateQueries(comments(postId))
+      return saved
     },
+    retry: false,
+    // 등록과 같이 오프라인 저장을 보류하지 않고 네트워크 오류로 처리한다
+    networkMode: 'always',
     onError: (error, { postId, commentId }) => {
       if (!(error instanceof ApiError)) return
       if (error.code === 'POST_NOT_FOUND') {
