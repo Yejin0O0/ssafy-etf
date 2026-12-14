@@ -62,7 +62,9 @@ public class EtfRatingController {
 			+ "상장폐지 ETF는 어떤 요청이든 거절하고 기존 평가는 그대로 둔다. 응답은 조회와 같다")
 	@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 	@ApiResponse(responseCode = "200", description = "반영 성공(같은 요청의 재전송도 성공)")
-	@ApiResponse(responseCode = "400", description = "INVALID_INPUT(rating 누락, LIKE·DISLIKE에 holdingConfirmed 없음), MALFORMED_REQUEST(정해지지 않은 rating 값)",
+	@ApiResponse(responseCode = "400",
+		description = "INVALID_INPUT(rating 누락, LIKE·DISLIKE에 holdingConfirmed 없음),"
+			+ " MALFORMED_REQUEST(정해지지 않은 rating 값)",
 		content = @Content(mediaType = MEDIA_TYPE, schema = @Schema(implementation = ProblemResponse.class)))
 	@ApiResponse(responseCode = "401", description = "UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID",
 		content = @Content(mediaType = MEDIA_TYPE, schema = @Schema(implementation = ProblemResponse.class)))

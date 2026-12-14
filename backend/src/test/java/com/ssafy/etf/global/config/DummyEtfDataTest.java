@@ -313,7 +313,8 @@ class DummyEtfDataTest {
 	@Test
 	@DisplayName("시연용 예시 평가가 5명 이상인 ETF와 5명 미만인 ETF, 상장폐지 ETF 것이 들어 있고 다시 적용해도 겹치지 않는다")
 	void includesDemoRatings() {
-		String listed = "etf_ticker LIKE 'D%' AND etf_ticker IN (SELECT ticker FROM etf WHERE listing_status = 'LISTED')";
+		String listed = "etf_ticker LIKE 'D%'"
+			+ " AND etf_ticker IN (SELECT ticker FROM etf WHERE listing_status = 'LISTED')";
 
 		assertThat(count("etf_rating_demo", listed + " AND like_count + dislike_count >= 5")).isPositive();
 		assertThat(count("etf_rating_demo", listed + " AND like_count + dislike_count < 5")).isPositive();

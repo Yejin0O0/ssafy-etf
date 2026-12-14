@@ -8,6 +8,7 @@ import com.ssafy.etf.global.exception.CommonErrorCode;
 import com.ssafy.etf.global.exception.FieldErrorResponse;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import jakarta.validation.constraints.NotNull;
 
 /**
@@ -18,8 +19,8 @@ import jakarta.validation.constraints.NotNull;
  *        하고 {@code NONE}은 보내지 않아도 된다
  */
 public record EtfRatingRequest(
-	@Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "원하는 최종 상태") @NotNull EtfRatingChoice rating,
-	@Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED, description = "보유 확인. LIKE·DISLIKE는 true여야 한다") Boolean holdingConfirmed) {
+	@Schema(requiredMode = RequiredMode.REQUIRED, description = "원하는 최종 상태") @NotNull EtfRatingChoice rating,
+	@Schema(requiredMode = RequiredMode.NOT_REQUIRED, description = "보유 확인. 좋아요·별로예요는 true") Boolean holdingConfirmed) {
 
 	private static final String FIELD = "holdingConfirmed";
 
