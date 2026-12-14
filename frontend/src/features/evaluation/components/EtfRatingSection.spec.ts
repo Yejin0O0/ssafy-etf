@@ -227,7 +227,8 @@ describe('EtfRatingSection', () => {
       vi.mocked(putEtfRating).mockResolvedValue(result({ myRating: 'LIKE' }))
       const { wrapper: first } = await setup()
       first.unmount()
-      vi.mocked(fetchEtfRating).mockResolvedValue(result({ myRating: 'LIKE' }))
+      // 저장소가 남아 있다면 평가 없음에서 다시 PUT이 나가므로, 지워졌는지를 이 테스트가 가른다
+      vi.mocked(fetchEtfRating).mockResolvedValue(result({ myRating: null }))
 
       await setup()
 

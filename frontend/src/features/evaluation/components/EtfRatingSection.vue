@@ -54,6 +54,7 @@ const isLoginOpen = ref(false)
 const guestChoice = ref<EtfRatingValue | null>(null)
 watch(rating.needsLogin, (needed) => {
   if (!needed) return
+  // 회원이 보내다 로그인이 끊긴 경우는 어떤 상태를 원했는지 확정할 수 없어 이어서 반영하지 않는다(#239 범위는 비회원)
   guestChoice.value = null
   isLoginOpen.value = true
   rating.clearNeedsLogin()

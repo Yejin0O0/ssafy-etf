@@ -133,6 +133,22 @@ describe('로그인 뒤 이어서 반영할 평가 선택의 보관 (#239)', () 
     expect(peekPendingRatingTicker()).toBeNull()
   })
 
+  it('복원 대기 중 로그인 화면으로 옮겨 새로 저장한 선택은 복원이 끝나 비회원이어도 지우지 않는다', async () => {
+    await go('/auth/callback')
+    savePendingRating({ ticker: '000000', choice: 'LIKE' })
+    const auth = useAuthStore()
+    let finish!: () => void
+    vi.spyOn(auth, 'whenRestored').mockReturnValue(new Promise<void>((r) => (finish = r)))
+
+    await go('/etf/000000')
+    await go('/login')
+    savePendingRating({ ticker: '000000', choice: 'DISLIKE' })
+
+    finish()
+    await flushPromises()
+    expect(peekPendingRatingTicker()).toBe('000000')
+  })
+
   it('보관한 선택이 없으면 아무 일도 없다', async () => {
     await go('/login')
     await go('/etfs')
