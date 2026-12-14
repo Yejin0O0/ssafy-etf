@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -18,9 +19,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import com.ssafy.etf.datacollect.BatchErrorType;
+
 /** ETF 임베딩 생성 배치 (MVP-L09, ADR 0024). 임베딩 API와 Mapper는 대역으로 바꾼다. */
 class EtfEmbeddingServiceTest {
 	private static final String MODEL = "text-embedding-3-small";
+	private static final LocalDate BASE_DATE = LocalDate.of(2026, 12, 8);
+	private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 8, 13, 0);
 	private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-08T04:00:00Z"), ZoneId.of("Asia/Seoul"));
 
 	private EtfEmbeddingMapper mapper;
@@ -41,7 +46,7 @@ class EtfEmbeddingServiceTest {
 	void createsEmbeddingForEtfWithoutOne() {
 		givenSources(source("D00001", "더미 반도체 지수", null, "더미전자"), source("D00001", "더미 반도체 지수", null, "더미화학"));
 
-		EtfEmbeddingBatchResult result = service.generateAll();
+		EtfEmbeddingBatchResult result = service.generateAll(BASE_DATE);
 
 		EtfEmbeddingRow saved = savedRows().getFirst();
 		assertThat(saved.ticker()).isEqualTo("D00001");
@@ -58,7 +63,7 @@ class EtfEmbeddingServiceTest {
 	void reloadsIndexAfterGeneration() {
 		givenSources(source("D00001", "더미 반도체 지수", null, "더미전자"));
 
-		service.generateAll();
+		service.generateAll(BASE_DATE);
 
 		var order = inOrder(mapper, index);
 		order.verify(mapper).upsert(any());
@@ -70,7 +75,7 @@ class EtfEmbeddingServiceTest {
 	void fallsBackToEtfroIndexNameThenHoldingsOnly() {
 		givenSources(source("D00001", null, "더미 ETFro 지수", "더미전자"), source("D00002", null, null, "더미화학"));
 
-		service.generateAll();
+		service.generateAll(BASE_DATE);
 
 		assertThat(savedRows()).extracting(EtfEmbeddingRow::inputText)
 			.containsExactly("더미 ETFro 지수\n더미전자", "더미화학");
@@ -81,7 +86,7 @@ class EtfEmbeddingServiceTest {
 	void reportsEtfWithoutTextAsMissingInput() {
 		givenSources(source("D00001", "더미 지수", null, null), source("D00002", "더미 지수2", null, "더미전자"));
 
-		EtfEmbeddingBatchResult result = service.generateAll();
+		EtfEmbeddingBatchResult result = service.generateAll(BASE_DATE);
 
 		assertThat(result.missingInput()).containsExactly("D00001");
 		assertThat(client.texts).containsExactly("더미 지수2\n더미전자");
@@ -94,7 +99,7 @@ class EtfEmbeddingServiceTest {
 		givenSources(source("D00001", "더미 지수", null, "더미전자"));
 		givenStates(new EtfEmbeddingState("D00001", EtfEmbeddingText.hash("더미 지수\n옛종목"), MODEL));
 
-		EtfEmbeddingBatchResult result = service.generateAll();
+		EtfEmbeddingBatchResult result = service.generateAll(BASE_DATE);
 
 		assertThat(savedRows()).extracting(EtfEmbeddingRow::inputText).containsExactly("더미 지수\n더미전자");
 		assertThat(result.updated()).isEqualTo(1);
@@ -106,7 +111,7 @@ class EtfEmbeddingServiceTest {
 		givenSources(source("D00001", "더미 지수", null, "더미전자"));
 		givenStates(new EtfEmbeddingState("D00001", EtfEmbeddingText.hash("더미 지수\n더미전자"), MODEL));
 
-		EtfEmbeddingBatchResult result = service.generateAll();
+		EtfEmbeddingBatchResult result = service.generateAll(BASE_DATE);
 
 		assertThat(client.texts).isEmpty();
 		verify(mapper, never()).upsert(any());
@@ -119,7 +124,7 @@ class EtfEmbeddingServiceTest {
 		givenSources(source("D00001", "더미 지수", null, "더미전자"));
 		givenStates(new EtfEmbeddingState("D00001", EtfEmbeddingText.hash("더미 지수\n더미전자"), "old-model"));
 
-		EtfEmbeddingBatchResult result = service.generateAll();
+		EtfEmbeddingBatchResult result = service.generateAll(BASE_DATE);
 
 		assertThat(savedRows()).extracting(EtfEmbeddingRow::model).containsExactly(MODEL);
 		assertThat(result.updated()).isEqualTo(1);
@@ -132,7 +137,7 @@ class EtfEmbeddingServiceTest {
 			source("D00003", "더미 지수3", null, "더미바이오"));
 		client.failOn.add("더미 지수2\n더미화학");
 
-		EtfEmbeddingBatchResult result = service.generateAll();
+		EtfEmbeddingBatchResult result = service.generateAll(BASE_DATE);
 
 		assertThat(result.failed()).containsExactly("D00002");
 		assertThat(savedRows()).extracting(EtfEmbeddingRow::ticker).containsExactly("D00001", "D00003");
@@ -146,17 +151,122 @@ class EtfEmbeddingServiceTest {
 		givenStates(new EtfEmbeddingState("D00001", EtfEmbeddingText.hash("더미 지수\n옛종목"), MODEL));
 		client.failOn.add("더미 지수\n더미전자");
 
-		EtfEmbeddingBatchResult first = service.generateAll();
+		EtfEmbeddingBatchResult first = service.generateAll(BASE_DATE);
 
 		assertThat(first.failed()).containsExactly("D00001");
 		verify(mapper, never()).upsert(any());
 
 		client.failOn.clear();
-		EtfEmbeddingBatchResult next = service.generateAll();
+		EtfEmbeddingBatchResult next = service.generateAll(BASE_DATE);
 
 		assertThat(next.failed()).isEmpty();
 		assertThat(next.updated()).isEqualTo(1);
 		assertThat(client.texts).containsExactly("더미 지수\n더미전자", "더미 지수\n더미전자");
+	}
+
+	@Test
+	@DisplayName("시작할 때 이전 임베딩이 있는 상장폐지 ETF의 재시도 가능한 실패 행을 지운다")
+	void clearsRetryableRowsOfDelistedEtfWithEmbeddingFirst() {
+		givenSources();
+
+		service.generateAll(BASE_DATE);
+
+		verify(mapper).deleteRetryableFailedItemsOfDelistedWithEmbedding();
+	}
+
+	@Test
+	@DisplayName("상장 ETF가 입력 누락이면 API를 부르지 않고 입력 누락(NOT_REFLECTED)을 기록하며 이전 임베딩은 그대로 둔다")
+	void listedMissingInputRecordsNotReflected() {
+		givenSources(source("T00001", "테스트 지수", null, null));
+		givenStates(new EtfEmbeddingState("T00001", EtfEmbeddingText.hash("테스트 지수\n테스트 종목 A"), MODEL));
+
+		EtfEmbeddingBatchResult result = service.generateAll(BASE_DATE);
+
+		assertThat(client.texts).isEmpty();
+		verify(mapper, never()).upsert(any());
+		verify(mapper).replaceRetryableFailedItem(eq(BASE_DATE), eq("T00001"), eq(BatchErrorType.NOT_REFLECTED),
+			contains("입력 누락"), eq(NOW));
+		assertThat(result.missingInput()).containsExactly("T00001");
+	}
+
+	@Test
+	@DisplayName("임베딩을 만들면 그 종목의 EMBEDDING 실패 행을 모두 지운다")
+	void createdClearsAllEmbeddingFailedItems() {
+		givenSources(source("T00001", "테스트 지수", null, "테스트 종목 A"));
+
+		service.generateAll(BASE_DATE);
+
+		var order = inOrder(mapper);
+		order.verify(mapper).upsert(any());
+		order.verify(mapper).deleteFailedItems("T00001");
+	}
+
+	@Test
+	@DisplayName("기존 임베딩을 재사용하면 그 종목의 재시도 가능한 실패 행만 지운다")
+	void reusedClearsRetryableFailedItems() {
+		givenSources(source("T00001", "테스트 지수", null, "테스트 종목 A"));
+		givenStates(new EtfEmbeddingState("T00001", EtfEmbeddingText.hash("테스트 지수\n테스트 종목 A"), MODEL));
+
+		service.generateAll(BASE_DATE);
+
+		verify(mapper).deleteRetryableFailedItems("T00001");
+		verify(mapper, never()).deleteFailedItems(any());
+	}
+
+	@Test
+	@DisplayName("임베딩이 없는 상장폐지 ETF는 마지막 스냅샷의 이름과 기초지수명으로 임베딩을 만든다")
+	void createsEmbeddingForDelistedEtfFromSnapshot() {
+		givenSources(delistedSource("T00001", "테스트 지수", "테스트 ETFro 지수", "테스트 종목 A"),
+			delistedSource("T00001", "테스트 지수", "테스트 ETFro 지수", "테스트 종목 B"));
+
+		EtfEmbeddingBatchResult result = service.generateAll(BASE_DATE);
+
+		assertThat(savedRows()).extracting(EtfEmbeddingRow::inputText).containsExactly("테스트 지수\n테스트 종목 A\n테스트 종목 B");
+		verify(mapper).deleteFailedItems("T00001");
+		assertThat(result.created()).isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("상장폐지 ETF도 KRX 기초지수명이 비어 있으면 ETFro 기초지수명을 쓴다")
+	void delistedUsesEtfroIndexNameWhenKrxBlank() {
+		givenSources(delistedSource("T00001", " ", "테스트 ETFro 지수", "테스트 종목 A"));
+
+		service.generateAll(BASE_DATE);
+
+		assertThat(savedRows()).extracting(EtfEmbeddingRow::inputText).containsExactly("테스트 ETFro 지수\n테스트 종목 A");
+	}
+
+	@Test
+	@DisplayName("임베딩이 없는 상장폐지 ETF가 스냅샷에 쓸 이름이 없으면 API를 부르지 않고 생성 불가(VALIDATION)로 기록하며, 결과에 실패와 따로 나온다")
+	void delistedWithoutNamesRecordsGenerationImpossible() {
+		givenSources(delistedSource("T00001", "테스트 지수", null, null), source("T00002", "테스트 지수2", null, null));
+
+		EtfEmbeddingBatchResult result = service.generateAll(BASE_DATE);
+
+		assertThat(client.texts).isEmpty();
+		verify(mapper).recordGenerationImpossible(eq(BASE_DATE), eq("T00001"), contains("생성 불가"), eq(NOW));
+		verify(mapper, never()).replaceRetryableFailedItem(any(), eq("T00001"), any(), any(), any());
+		assertThat(result.generationImpossible()).containsExactly("T00001");
+		assertThat(result.missingInput()).containsExactly("T00002");
+		assertThat(result.failed()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("임베딩 API 호출이 실패하면 상장·상장폐지 모두 일시적 호출 실패(TRANSIENT_CALL)를 기록하고 실패 행을 지우지 않는다")
+	void apiFailureRecordsTransientCallForListedAndDelisted() {
+		givenSources(source("T00001", "테스트 지수1", null, "테스트 종목 A"),
+			delistedSource("T00002", "테스트 지수2", null, "테스트 종목 B"));
+		client.failOn.add("테스트 지수1\n테스트 종목 A");
+		client.failOn.add("테스트 지수2\n테스트 종목 B");
+
+		EtfEmbeddingBatchResult result = service.generateAll(BASE_DATE);
+
+		for (String ticker : List.of("T00001", "T00002")) {
+			verify(mapper).replaceRetryableFailedItem(eq(BASE_DATE), eq(ticker), eq(BatchErrorType.TRANSIENT_CALL),
+				contains("status=500"), eq(NOW));
+		}
+		verify(mapper, never()).deleteFailedItems(any());
+		assertThat(result.failed()).containsExactly("T00001", "T00002");
 	}
 
 	private void givenSources(EtfEmbeddingSource... sources) {
@@ -170,6 +280,11 @@ class EtfEmbeddingServiceTest {
 	private static EtfEmbeddingSource source(String ticker, String indexNameKrx, String indexNameEtfro,
 		String holdingName) {
 		return new EtfEmbeddingSource(ticker, indexNameKrx, indexNameEtfro, holdingName, false);
+	}
+
+	private static EtfEmbeddingSource delistedSource(String ticker, String indexNameKrx, String indexNameEtfro,
+		String holdingName) {
+		return new EtfEmbeddingSource(ticker, indexNameKrx, indexNameEtfro, holdingName, true);
 	}
 
 	private List<EtfEmbeddingRow> savedRows() {

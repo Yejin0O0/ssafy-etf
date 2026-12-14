@@ -226,7 +226,8 @@ class EtfEmbeddingMapperTest {
 	private void etf(String ticker, String status, String indexNameKrx, String indexNameEtfro,
 		LocalDate etfroLastSuccessDate, LocalDate delistedDetectedOn) {
 		jdbc.update("INSERT INTO etf (ticker, name, index_name_krx, index_name_etfro, etfro_last_success_date, "
-			+ "listing_status, delisted_detected_on, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", ticker,
+			+ "listing_status, delisted_detected_on, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+			ticker,
 			"테스트 " + ticker, indexNameKrx, indexNameEtfro, etfroLastSuccessDate, status, delistedDetectedOn, NOW, NOW);
 	}
 

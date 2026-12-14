@@ -34,10 +34,14 @@ public interface EtfEmbeddingMapper {
 	void deleteRetryableFailedItemsOfDelistedWithEmbedding();
 
 	/** 종목의 {@code EMBEDDING} 실패 행을 기준일과 관계없이 모두 지운다. 임베딩을 만들었을 때 쓴다 */
-	void deleteFailedItems(@Param("ticker") String ticker);
+	void deleteFailedItems(
+		@Param("ticker")
+		String ticker);
 
 	/** 종목의 재시도 가능한 {@code EMBEDDING} 실패 행(①·②)을 기준일과 관계없이 지운다 */
-	void deleteRetryableFailedItems(@Param("ticker") String ticker);
+	void deleteRetryableFailedItems(
+		@Param("ticker")
+		String ticker);
 
 	/** {@code EMBEDDING} 실패 행을 남긴다. 같은 기준일에 이미 있으면 유형·사유만 바꾼다 */
 	void upsertFailedItem(
