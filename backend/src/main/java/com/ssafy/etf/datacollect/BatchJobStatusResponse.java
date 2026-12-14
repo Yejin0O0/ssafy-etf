@@ -39,9 +39,10 @@ public record BatchJobStatusResponse(
 	// 이전 버전은 예외 원문도 같은 열에 저장했다. 고정 사유와 형식이 제한된 값만 응답한다.
 	private static final Set<String> PUBLIC_REASONS = Set.of(
 		BatchRunLogService.SERVER_SHUTDOWN_REASON, InitialLoadService.NO_HOLIDAY,
-		KrxDailyPriceService.DETECTION_SKIPPED_UNCHECKED, "KRX_AUTH_KEY 미설정", "KRX 응답을 읽을 수 없다",
-		"KRX 응답에 빈 행이 있다", "KRX 재시도 대기 중 중단", "거래일인데 0건", "응답 기준일(BAS_DD) 없음",
-		"응답 기준일이 요청 날짜와 다름", "수집 건수가 직전 거래일의 90% 미만", "검증에서 제외한 행이 1% 초과");
+		KrxDailyPriceService.DETECTION_SKIPPED_UNCHECKED, KrxDailyPriceClient.AUTH_KEY_MISSING,
+		KrxDailyPriceClient.UNREADABLE_RESPONSE, KrxDailyPriceClient.NULL_RESPONSE_ROW,
+		KrxDailyPriceClient.RETRY_INTERRUPTED, KrxDayValidator.NO_ROWS, KrxDayValidator.BASE_DATE_MISSING,
+		KrxDayValidator.BASE_DATE_MISMATCH, KrxDayValidator.ROW_COUNT_TOO_LOW, KrxDayValidator.TOO_MANY_EXCLUDED_ROWS);
 	private static final Pattern KRX_HTTP_REASON = Pattern.compile("KRX 오류 응답 status=[45][0-9]{2}");
 	private static final Pattern ETFRO_HTTP_REASON = Pattern.compile("ETFro 응답 상태 [45][0-9]{2}");
 

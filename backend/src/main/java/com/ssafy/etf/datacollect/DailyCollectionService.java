@@ -10,8 +10,8 @@ import org.springframework.stereotype.Service;
  * 일상 수집 한 번 (data-pipeline.md 실행 방식과 일상 수집, Issue #240). 목표 거래일 T를 누락분 채우기 → KRX → ETFro → 위험 수준 계산 → 공개
  * 순서로 처리한다. 수동 갱신(ADMIN 배치 API)과 자동 실행이 같은 진입점을 부르고, 공통 실행 잠금 안에서 부른다.
  * <ul>
- *   <li>더 늦은 KRX 일상 수집 이력이나 공개 기준일이 있으면 쓰기 전에 종료한다.</li>
- *   <li>누락분 채우기는 T의 공개 여부와 따로 늘 확인한다.</li>
+ *   <li>누락분 채우기는 T의 공개 여부와 따로 늘 확인한다. 과거 시세만 채우고 준비 테이블은 바꾸지 않는다.</li>
+ *   <li>더 늦은 KRX 일상 수집 이력이나 공개 기준일이 있으면 누락분 채우기 후 종료한다.</li>
  *   <li>T가 이미 공개됐으면 끝낸다. 이미 {@code SUCCESS}인 수집은 다시 부르지 않는다. 특히 {@code KRX_DAILY}는 상장폐지 감지가 기준일이 늘어나기만
  *       한다는 전제를 쓰므로 성공한 기준일을 다시 받지 않는다(PR #227 리뷰).</li>
  *   <li>위험 수준은 공개 전이면 이미 성공했어도 다시 계산한다. 앞선 계산 뒤에 누락분 채우기가 지난 시세를 채웠을 수 있고, 준비 테이블에만 쓰므로 다시
@@ -51,6 +51,7 @@ public class DailyCollectionService {
 	 * @param target 목표 거래일 T
 	 */
 	public void run(BatchRunContext context, LocalDate target) {
+		backfillService.fillMissing(context, target);
 		LocalDate latestKrx = detectionMapper.findLatestDailyBaseDate();
 		LocalDate published = publishMapper.findPublishedBaseDate();
 		if ((latestKrx != null && target.isBefore(latestKrx)) || (published != null && target.isBefore(published))) {
@@ -58,7 +59,6 @@ public class DailyCollectionService {
 				target, latestKrx, published);
 			return;
 		}
-		backfillService.fillMissing(context, target);
 		if (succeeded(BatchJob.DAILY_PUBLISH, target)) {
 			log.info("목표 거래일이 이미 공개돼 일상 수집을 끝낸다: target={}", target);
 			return;

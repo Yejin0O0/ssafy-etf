@@ -57,7 +57,7 @@ class DailyCollectionServiceTest {
 	}
 
 	@Test
-	@DisplayName("더 늦은 목표일이 KRX까지 성공한 뒤 도착한 이전 실행은 어떤 단계도 시작하지 않는다")
+	@DisplayName("더 늦은 목표일이 KRX까지 성공한 뒤 도착한 이전 실행은 누락 시세만 확인한다")
 	void stopsOlderRunAfterNewerKrxSuccess() {
 		LocalDate older = TARGET.minusDays(1);
 		given(krxService.collect(context, TARGET, BatchJob.KRX_DAILY)).willAnswer(invocation -> {
@@ -72,7 +72,8 @@ class DailyCollectionServiceTest {
 
 		service.run(context, older);
 
-		verifyNoInteractions(backfillService, krxService, etfroService, riskCalcService, publishService);
+		verify(backfillService).fillMissing(context, older);
+		verifyNoInteractions(krxService, etfroService, riskCalcService, publishService);
 
 		service.run(context, TARGET);
 
@@ -81,13 +82,14 @@ class DailyCollectionServiceTest {
 	}
 
 	@Test
-	@DisplayName("공개 기준일보다 이전이면 KRX 이력과 관계없이 어떤 단계도 시작하지 않는다")
+	@DisplayName("공개 기준일보다 이전이면 KRX 이력과 관계없이 누락 시세만 확인한다")
 	void stopsOlderRunAfterNewerPublish() {
 		given(publishMapper.findPublishedBaseDate()).willReturn(TARGET.plusDays(1));
 
 		service.run(context, TARGET);
 
-		verifyNoInteractions(backfillService, krxService, etfroService, riskCalcService, publishService);
+		verify(backfillService).fillMissing(context, TARGET);
+		verifyNoInteractions(krxService, etfroService, riskCalcService, publishService);
 	}
 
 	@Test
