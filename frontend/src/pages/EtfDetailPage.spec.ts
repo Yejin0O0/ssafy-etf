@@ -59,6 +59,15 @@ const baseEtf: EtfDetail = {
     source: 'ETFRO',
     delayed: false,
   },
+  holdings: {
+    items: [
+      { rank: 1, name: '테스트종목A', weight: 0.2, cashOrDerivative: false },
+      { rank: 2, name: '테스트현금', weight: null, cashOrDerivative: true },
+    ],
+    baseDate: '2026-12-04',
+    source: 'ETFRO',
+    delayed: false,
+  },
   missingReasons: {},
 }
 
@@ -68,6 +77,14 @@ const delistedReturns: EtfDetail['returns'] = {
   threeMonth: null,
   oneYear: null,
   twoYear: null,
+  baseDate: null,
+  source: 'ETFRO',
+  delayed: false,
+}
+
+// 상장폐지는 구성종목 목록과 기준일이 비어 온다
+const delistedHoldings: EtfDetail['holdings'] = {
+  items: [],
   baseDate: null,
   source: 'ETFRO',
   delayed: false,
@@ -256,5 +273,65 @@ describe('EtfDetailPage', () => {
     expect(text.lastIndexOf('최종 판단은 직접 해주세요')).toBeGreaterThan(
       text.indexOf('기간 수익률'),
     )
+  })
+
+  it('구성종목 영역을 종목 행과 구성 기준일과 함께 보여준다 (MVP-D03)', () => {
+    const holdings = mountWith(baseEtf).find('[data-area="holdings"]')
+    expect(holdings.exists()).toBe(true)
+    expect(holdings.text()).toContain('테스트종목A')
+    expect(holdings.text()).toContain('공개된 구성종목 2개')
+    expect(holdings.find('[data-testid="holdings-base-date"]').text()).toBe('2026.12.04 기준')
+  })
+
+  it('상장폐지 ETF는 구성종목 영역을 보여주지 않는다 (MVP-D01)', () => {
+    const wrapper = mountWith({
+      ...baseEtf,
+      listingStatus: 'DELISTED',
+      delistedOn: '2026-12-01',
+      returns: delistedReturns,
+      holdings: delistedHoldings,
+    })
+    expect(wrapper.find('[data-area="holdings"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('구성종목')
+  })
+
+  it('다른 영역 값이 비어 있어도 구성종목 영역은 그대로 보인다 (MVP-D01)', () => {
+    const wrapper = mountWith({
+      ...baseEtf,
+      issuer: null,
+      indexName: null,
+      price: {
+        ...baseEtf.price,
+        closePrice: null,
+        changeRate: null,
+        netAssets: null,
+        baseDate: null,
+      },
+      returns: {
+        ...baseEtf.returns,
+        oneMonth: null,
+        threeMonth: null,
+        oneYear: null,
+        twoYear: null,
+        baseDate: null,
+      },
+    })
+    const holdings = wrapper.find('[data-area="holdings"]')
+    expect(holdings.text()).toContain('테스트종목A')
+    expect(holdings.text()).toContain('2026.12.04 기준')
+  })
+
+  it('구성종목이 하나도 없으면 그 영역만 미확인이고 다른 영역은 그대로다 (MVP-D03)', () => {
+    const wrapper = mountWith({
+      ...baseEtf,
+      holdings: { ...baseEtf.holdings, items: [], baseDate: null },
+    })
+    expect(wrapper.find('[data-area="holdings"]').text()).toContain('데이터 미확인')
+    expect(wrapper.find('[data-area="holdings"] table').exists()).toBe(false)
+    expect(wrapper.find('[data-area="returns"]').exists()).toBe(true)
+  })
+
+  it('화면 텍스트 어디에도 전체 종목이라는 말이 없다 (MVP-D03)', () => {
+    expect(mountWith(baseEtf).text()).not.toContain('전체 종목')
   })
 })
