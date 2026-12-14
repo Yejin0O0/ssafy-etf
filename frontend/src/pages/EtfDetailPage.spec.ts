@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { computed, ref } from 'vue'
+import { computed, ref, type Ref } from 'vue'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 
 import { ApiError } from '@/shared/api'
@@ -67,6 +67,15 @@ const baseEtf: EtfDetail = {
     source: 'ETFRO',
     delayed: false,
   },
+  holdings: {
+    items: [
+      { rank: 1, name: '테스트종목A', weight: 0.2, cashOrDerivative: false },
+      { rank: 2, name: '테스트현금', weight: null, cashOrDerivative: true },
+    ],
+    baseDate: '2026-12-04',
+    source: 'ETFRO',
+    delayed: false,
+  },
   distributions: {
     frequency: 'MONTHLY',
     payments: [{ recordDate: '2026-11-27', payDate: '2026-12-01', amountPerShare: 1200 }],
@@ -114,7 +123,10 @@ const delistedReturns: EtfDetail['returns'] = {
 }
 
 function mountWith(
-  etf: (Omit<EtfDetail, 'risk' | 'fees'> & Partial<Pick<EtfDetail, 'risk' | 'fees'>>) | null,
+  etf:
+    | (Omit<EtfDetail, 'risk' | 'fees'> & Partial<Pick<EtfDetail, 'risk' | 'fees'>>)
+    | Ref<EtfDetail>
+    | null,
   { error = null as Error | null } = {},
 ) {
   const currentError = ref(error)
@@ -433,6 +445,101 @@ describe('EtfDetailPage', () => {
       text.indexOf('기간 수익률'),
     )
   })
+
+  it('구성종목 영역을 종목 행과 구성 기준일과 함께 보여준다 (MVP-D03)', () => {
+    const holdings = mountWith(baseEtf).find('[data-area="holdings"]')
+    expect(holdings.exists()).toBe(true)
+    expect(holdings.text()).toContain('테스트종목A')
+    expect(holdings.text()).toContain('공개된 구성종목 2개')
+    expect(holdings.find('[data-testid="holdings-base-date"]').text()).toBe('2026.12.04 기준')
+  })
+
+  it('구버전 상세 응답에 구성종목이 없으면 기존 상세 정보는 계속 보여준다', () => {
+    const legacyEtf: Partial<EtfDetail> = { ...baseEtf }
+    delete legacyEtf.holdings
+
+    const wrapper = mountWith(legacyEtf as EtfDetail)
+
+    expect(wrapper.find('[data-area="holdings"]').exists()).toBe(false)
+    expect(wrapper.find('[data-area="info"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="error-state"]').exists()).toBe(false)
+  })
+
+  it('캐시된 다른 ETF로 바로 전환하면 구성종목을 다시 10행만 보여준다', async () => {
+    const holdings = {
+      ...baseEtf.holdings,
+      items: Array.from({ length: 12 }, (_, index) => ({
+        rank: index + 1,
+        name: `구성종목 ${index + 1}`,
+        weight: 0.05,
+        cashOrDerivative: false,
+      })),
+    }
+    const etf = ref({ ...baseEtf, holdings })
+    const wrapper = mountWith(etf)
+
+    await wrapper.get('[data-area="holdings"] button').trigger('click')
+    expect(wrapper.findAll('[data-holding]')).toHaveLength(12)
+
+    etf.value = { ...baseEtf, ticker: '000001', holdings }
+    await flushPromises()
+
+    expect(wrapper.findAll('[data-holding]')).toHaveLength(10)
+    expect(wrapper.get('[data-area="holdings"] button').text()).toBe('전체 보기')
+  })
+
+  it('상장폐지 ETF는 구성종목 값이 와도 구성종목 영역을 보여주지 않는다 (MVP-D01)', () => {
+    // 응답에 구성종목이 남아 있어도 화면이 숨기는지 본다
+    const wrapper = mountWith({
+      ...baseEtf,
+      listingStatus: 'DELISTED',
+      delistedOn: '2026-12-01',
+      returns: delistedReturns,
+    })
+    expect(wrapper.find('[data-area="holdings"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('구성종목')
+  })
+
+  it('다른 영역 값이 비어 있어도 구성종목 영역은 그대로 보인다 (MVP-D01)', () => {
+    const wrapper = mountWith({
+      ...baseEtf,
+      issuer: null,
+      indexName: null,
+      price: {
+        ...baseEtf.price,
+        closePrice: null,
+        changeRate: null,
+        netAssets: null,
+        baseDate: null,
+      },
+      returns: {
+        ...baseEtf.returns,
+        oneMonth: null,
+        threeMonth: null,
+        oneYear: null,
+        twoYear: null,
+        baseDate: null,
+      },
+    })
+    const holdings = wrapper.find('[data-area="holdings"]')
+    expect(holdings.text()).toContain('테스트종목A')
+    expect(holdings.text()).toContain('2026.12.04 기준')
+  })
+
+  it('구성종목이 하나도 없으면 그 영역만 미확인이고 다른 영역은 그대로다 (MVP-D03)', () => {
+    const wrapper = mountWith({
+      ...baseEtf,
+      holdings: { ...baseEtf.holdings, items: [], baseDate: null },
+    })
+    expect(wrapper.find('[data-area="holdings"]').text()).toContain('데이터 미확인')
+    expect(wrapper.find('[data-area="holdings"] table').exists()).toBe(false)
+    expect(wrapper.find('[data-area="returns"]').exists()).toBe(true)
+  })
+
+  it('화면 텍스트 어디에도 전체 종목이라는 말이 없다 (MVP-D03)', () => {
+    expect(mountWith(baseEtf).text()).not.toContain('전체 종목')
+  })
+
   describe('비용 영역 (MVP-D04)', () => {
     it('이전 API 응답에 비용 객체가 없으면 비용 영역만 숨긴다', () => {
       const { fees: _fees, ...legacyEtf } = baseEtf

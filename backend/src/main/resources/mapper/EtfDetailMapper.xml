@@ -11,6 +11,7 @@
 		       e.listing_status, e.delisted_on,
 		       p.close_price, p.change_rate, p.net_assets, p.price_base_date, p.is_stale,
 		       e.return_1m, e.return_3m, e.return_1y, e.return_2y, e.etfro_as_of, e.etfro_last_success_date,
+		       e.holdings_as_of,
 		       e.distribution_frequency,
 		       r.risk_level, r.method, r.weeks_used, r.calc_base_date, r.missing_reason, e.yield_multiple,
 		       f.total_fee, f.ter, f.trading_cost, f.as_of
@@ -24,6 +25,15 @@
 
 	<select id="findPublishedBaseDate" resultType="java.time.LocalDate">
 		SELECT published_base_date FROM publish_state WHERE id = 1
+	</select>
+
+	<!-- 공개 테이블 etf_holding. 상위 10개로 자르지 않고 전체를 순위순으로 읽는다(MVP-D03).
+	     칼럼 순서는 EtfDetailHoldingRow 생성자 순서와 같다 -->
+	<select id="findHoldings" resultType="com.ssafy.etf.etf.EtfDetailHoldingRow">
+		SELECT holding_rank, name_ko, name, weight, is_cash_or_derivative
+		FROM etf_holding
+		WHERE ticker = #{ticker}
+		ORDER BY holding_rank
 	</select>
 
 	<!-- 분배금 누적 지급 내역. ETFro 최근 목록에서 빠진 과거 건도 남아 있으므로 DB 행 기준 최신 N건이다(MVP-D06).
