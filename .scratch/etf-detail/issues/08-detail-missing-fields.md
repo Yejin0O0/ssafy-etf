@@ -8,7 +8,7 @@
 제한사항: "구성 공개 범위와 분배율 칼럼은 #250이 더한다(etf·etf_staging의 holdings_count, holdings_disclosure_policy, distribution_rate). 위험 수준 계산 기간은 V15 calc_period_start·calc_period_end다."
 접근권한: "전체 사용자"
 기획범위: "MVP"
-_status: needs-info
+_status: ready-for-agent
 _blocked_by: [03, 04, 05, "#216", "#230", "#250"]
 ---
 
@@ -32,3 +32,6 @@ _blocked_by: [03, 04, 05, "#216", "#230", "#250"]
 - 2026-12-14 (#230): 위험 수준 계산 기간은 `etf_risk_level`·`_staging`의 `calc_period_start`·`calc_period_end`(V15)로 정했다. σ로 계산한 경우(156개 포함)에 채우고, 자산 분류 대체 기준과 미확인은 비어 있다. 이 초안은 응답과 화면만 붙인다.
 - 2026-12-14 grill: 칼럼 이름과 위치는 명남이 정한다. 칼럼이 확정되면 `_status`를 `ready-for-agent`로 바꾼다.
 - 2026-12-14 (#250): 구성 공개 범위는 `etf.holdings_count`(ETFro `holdings.count`, 정수)와 `etf.holdings_disclosure_policy`(`holdings.disclosure.policy` 원본 문자열), 최근 12개월 분배율은 `etf.distribution_rate`(`distributions.ttm_distribute_rt_pct`, 퍼센트 저장이라 API에서 ÷100)다. 세 칼럼 모두 NULL은 미확인이고 숫자 0은 0이다. 더미 데이터는 NULL이라 이 초안에서 보여 줄 경우를 채운다.
+- 2026-12-14 (#250 PR 리뷰): 일부 공개 판정 규칙 두 가지.
+  - `holdings_disclosure_policy`는 원본 대소문자 그대로 저장한다. 'all'과는 대소문자를 무시하고 비교한다(`ALL`·`All`도 전체 공개로 본다).
+  - '받은 종목 수'는 `etf_holding`에서 `is_cash_or_derivative = false`인 행 수로 센다. ETFro `rank`가 없던 행은 `holdings.count` 밖의 행인데 저장할 때 순위를 새로 매겨 따로 가릴 수 없고, 현금·파생 행으로 저장된다(field-mapping 전체 구성종목 행, #216). 전체 행 수로 세면 이 행만큼 받은 수가 커져 일부 공개를 놓친다. 순위가 있는데 이름에 '선물' 등이 들어간 행도 빠져 일부 공개로 잘못 볼 수 있으니, 시연 ETF로 확인한다.
