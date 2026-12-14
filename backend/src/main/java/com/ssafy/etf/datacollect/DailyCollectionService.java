@@ -89,6 +89,10 @@ public class DailyCollectionService {
 		try {
 			delistedDateService.collect(target);
 		} catch (RuntimeException e) {
+			if (Thread.currentThread().isInterrupted()) {
+				// 서버 종료 등으로 대기가 인터럽트되면 다음 단계로 넘어가지 않고 실행을 멈춘다
+				throw e;
+			}
 			log.warn("상장폐지일 조회가 실패했다. 다음 실행에서 다시 찾는다: target={}, cause={}", target,
 				e.getClass().getSimpleName());
 		}

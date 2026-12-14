@@ -2,7 +2,8 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.ssafy.etf.datacollect.DelistedDateMapper">
 
-	<!-- 감지일이 재시도 기한 밖인 종목은 JSON이 이미 404라 부르지 않는다(data-pipeline.md 신규 상장·상장폐지) -->
+	<!-- 감지일이 재시도 기한 밖인 종목은 JSON이 이미 404라 부르지 않는다(data-pipeline.md 신규 상장·상장폐지).
+		상장폐지는 감지(markDelisted)로만 생기고 감지일을 늘 채우므로, 감지일이 빈 상장폐지 행은 기한을 셀 수 없어 고르지 않는다 -->
 	<select id="findTickersToLookUp" resultType="string">
 		SELECT ticker
 		FROM etf_staging
