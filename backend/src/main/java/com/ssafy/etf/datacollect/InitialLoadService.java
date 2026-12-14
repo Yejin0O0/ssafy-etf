@@ -17,7 +17,8 @@ import org.springframework.stereotype.Service;
  *   <li>이미 성공한 기준일과 ④ 검증 실패로 끝난 {@code KRX_BACKFILL} 기준일은 부르지 않는다. 그래서 멈춘 뒤 다시 돌리면 남은 날만 받는다.</li>
  *   <li>④가 아닌 실패 기준일이 남으면 {@code FAILED}다. ④ 기준일만 남으면 다시 받아도 결과가 같으므로 {@code SUCCESS}로 두고 일수를 메시지에
  *       남긴다.</li>
- *   <li>같은 적재 시작일의 {@code INITIAL_LOAD}가 이미 {@code SUCCESS}면 그 행을 다시 열지 않는다. 성공한 범위는 다시 받을 날이 없다.</li>
+ *   <li>같은 적재 시작일의 {@code INITIAL_LOAD}가 이미 {@code SUCCESS}이고 지금 범위로 다시 세어도 그대로면 그 행을 다시 열지 않는다. 휴장일을
+ *       고쳐 범위가 바뀌었으면 다시 실행한다.</li>
  *   <li>적재 범위에 휴장일이 하나도 없으면 휴장일 CSV를 넣지 않은 것으로 보고 KRX를 부르지 않는다. 휴장일마다 0건 호출이 생기기 때문이다.</li>
  * </ul>
  * 공통 실행 잠금 안에서 부른다.
@@ -56,26 +57,41 @@ public class InitialLoadService {
 	 */
 	public BatchStatus load(BatchRunContext context, LocalDate t0) {
 		LocalDate start = startDate(t0);
-		BatchRunLog previous = runLogMapper.find(BatchJob.INITIAL_LOAD, start);
-		if (previous != null && previous.status() == BatchStatus.SUCCESS) {
-			// 이미 성공한 범위다. 다시 열면 성공 기록이 RUNNING으로 덮여, 그 사이 중단되면 적재 시작일 표식(risk-level.md 1-1)을 잃는다
-			log.info("같은 적재 시작일의 초기 적재가 이미 성공했다: start={}, t0={}", start, t0);
+		TradingCalendar calendar = calendarService.calendar();
+		boolean hasHoliday = calendar.hasHolidayBetween(start, t0);
+		List<LocalDate> days = tradingDays(calendar, t0);
+		if (hasHoliday && alreadyLoaded(start, days)) {
+			// 성공 행을 다시 열면 RUNNING으로 덮여, 그 사이 중단되면 적재 시작일 표식(risk-level.md 1-1)을 잃는다. 할 일이 없으면 열지 않는다
+			log.info("같은 적재 시작일의 초기 적재가 이미 성공했고 범위가 그대로다: start={}, t0={}", start, t0);
 			return BatchStatus.SUCCESS;
 		}
 		BatchAttempt attempt = context.start(BatchJob.INITIAL_LOAD, start);
-		TradingCalendar calendar = calendarService.calendar();
-		if (!calendar.hasHolidayBetween(start, t0)) {
+		if (!hasHoliday) {
 			log.warn("초기 적재를 시작하지 않는다: start={}, t0={}, reason={}", start, t0, NO_HOLIDAY);
 			context.finish(attempt, BatchResult.failed(null, NO_HOLIDAY));
 			return BatchStatus.FAILED;
 		}
-		List<LocalDate> days = tradingDays(calendar, t0);
 		List<LocalDate> attempted = backfillService.fill(context, days);
 		BatchResult result = summarize(days);
 		log.info("초기 적재 끝: start={}, t0={}, tradingDays={}, attempted={}, success={}, fail={}, status={}", start, t0,
 			days.size(), attempted.size(), result.successCount(), result.failCount(), result.status());
 		context.finish(attempt, result);
 		return result.status();
+	}
+
+	/**
+	 * 같은 적재 시작일의 {@code INITIAL_LOAD}가 이미 {@code SUCCESS}이고, 지금 범위로 다시 세어도 받을 날이 없고 거래일 수·성공·실패 일수가 그대로인지.
+	 * 휴장일을 고쳐 범위가 바뀌었으면 다시 실행해 새 거래일을 받고 건수를 고친다.
+	 */
+	private boolean alreadyLoaded(LocalDate start, List<LocalDate> days) {
+		BatchRunLog previous = runLogMapper.find(BatchJob.INITIAL_LOAD, start);
+		if (previous == null || previous.status() != BatchStatus.SUCCESS) {
+			return false;
+		}
+		BatchResult current = summarize(days);
+		return current.status() == BatchStatus.SUCCESS && current.totalCount().equals(previous.totalCount())
+			&& current.successCount().equals(previous.successCount())
+			&& current.failCount().equals(previous.failCount());
 	}
 
 	/** 적재 시작일부터 T₀까지의 거래일(오래된 순서) */

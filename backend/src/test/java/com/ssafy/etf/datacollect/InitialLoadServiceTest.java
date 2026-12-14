@@ -196,18 +196,61 @@ class InitialLoadServiceTest {
 		assertThat(result.errorMessage()).contains("휴장일");
 	}
 
+	private void previousSuccess(int total, int success, int fail) {
+		when(runLogMapper.find(BatchJob.INITIAL_LOAD, START)).thenReturn(new BatchRunLog(BatchJob.INITIAL_LOAD, START,
+			BatchStatus.SUCCESS, total, success, fail, null, null, 0, LocalDateTime.of(2099, 3, 12, 9, 0),
+			LocalDateTime.of(2099, 3, 12, 9, 30), LocalDateTime.of(2099, 3, 12, 9, 30)));
+	}
+
 	@Test
-	@DisplayName("같은 적재 시작일의 INITIAL_LOAD가 이미 SUCCESS면 그 행을 다시 열지 않고 KRX도 부르지 않는다")
+	@DisplayName("같은 적재 시작일의 INITIAL_LOAD가 이미 SUCCESS이고 범위가 그대로면 그 행을 다시 열지 않고 KRX도 부르지 않는다")
 	void keepsSucceededInitialLoadRow() {
 		calendarWith(Set.of(HOLIDAY));
-		when(runLogMapper.find(BatchJob.INITIAL_LOAD, START)).thenReturn(new BatchRunLog(BatchJob.INITIAL_LOAD, START,
-			BatchStatus.SUCCESS, 790, 790, 0, null, null, 0, LocalDateTime.of(2099, 3, 12, 9, 0),
-			LocalDateTime.of(2099, 3, 12, 9, 30), LocalDateTime.of(2099, 3, 12, 9, 30)));
+		List<LocalDate> days = service.tradingDays(T0);
+		history(days, days, List.of());
+		previousSuccess(days.size(), days.size(), 0);
 
 		BatchStatus status = service.load(context, T0);
 
 		assertThat(status).isEqualTo(BatchStatus.SUCCESS);
 		verify(logService, never()).start(any(), any());
 		verifyNoInteractions(priceService);
+	}
+
+	@Test
+	@DisplayName("SUCCESS 뒤에 휴장일을 고쳐 범위에 새 거래일이 생기면 그날을 받는다")
+	void loadsNewTradingDayAfterSuccess() {
+		calendarWith(Set.of(HOLIDAY));
+		List<LocalDate> days = service.tradingDays(T0);
+		LocalDate reopened = days.get(10);
+		List<LocalDate> before = days.stream().filter(date -> !date.equals(reopened)).toList();
+		when(mapper.findSuccessDates(any(), any())).thenReturn(before, before, days);
+		when(mapper.findValidationFailedBackfillDates(any(), any())).thenReturn(List.of());
+		previousSuccess(days.size() - 1, days.size() - 1, 0);
+
+		BatchStatus status = service.load(context, T0);
+
+		assertThat(status).isEqualTo(BatchStatus.SUCCESS);
+		verify(priceService).collect(context, reopened, BatchJob.KRX_BACKFILL);
+		verifyNoMoreInteractions(priceService);
+		assertThat(loggedResult().totalCount()).isEqualTo(days.size());
+	}
+
+	@Test
+	@DisplayName("SUCCESS 뒤에 빠진 휴장일을 CSV에 더하면 다시 실행할 때 거래일 수와 ④ 일수를 새 범위로 고친다")
+	void refreshesCountsWhenHolidayAdded() {
+		calendarWith(Set.of(HOLIDAY));
+		List<LocalDate> days = service.tradingDays(T0);
+		history(days, days, List.of());
+		// 휴장일을 더하기 전: 그날이 ④로 끝나 거래일 수와 실패 일수가 하나씩 많았다
+		previousSuccess(days.size() + 1, days.size(), 1);
+
+		BatchStatus status = service.load(context, T0);
+
+		assertThat(status).isEqualTo(BatchStatus.SUCCESS);
+		verifyNoInteractions(priceService);
+		BatchResult result = loggedResult();
+		assertThat(result.totalCount()).isEqualTo(days.size());
+		assertThat(result.failCount()).isZero();
 	}
 }
