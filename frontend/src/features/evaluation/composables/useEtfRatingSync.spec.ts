@@ -429,6 +429,19 @@ describe('useEtfRatingSync', () => {
     expect(sync.myRating.value).toBe('DISLIKE')
   })
 
+  it('요청이 나가 있는 동안 평가 영역이 사라진 뒤 그 요청이 시간 초과로 끝나도 다시 보내지 않는다', async () => {
+    const stale = deferred<EtfRatingResult>()
+    vi.mocked(putEtfRating).mockReturnValueOnce(stale.promise)
+    const { sync, wrapper } = await setup()
+
+    sync.select('LIKE')
+    wrapper.unmount() // 다른 화면으로 떠나 평가 영역이 없어진다
+    stale.reject(new NetworkError('timeout'))
+    await flushPromises()
+
+    expect(putArgs()).toEqual(['LIKE'])
+  })
+
   it('실패 뒤 서버 상태를 다시 읽는 동안 누른 평가는 지워지지 않고, 새 서버 상태와 다르면 보낸다', async () => {
     const refetch = deferred<EtfRatingResult>()
     vi.mocked(putEtfRating).mockRejectedValueOnce(new ApiError(500, 'INTERNAL_ERROR', []))
