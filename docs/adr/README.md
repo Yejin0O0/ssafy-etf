@@ -47,3 +47,4 @@
 | [0032](0032-home-is-landing.md) | `/`를 ETF 목록이 아닌 랜딩으로 둔다 | Accepted | 제품 | 2026-12-08 |
 | [0033](0033-index-category-separate-from-themes.md) | 홈 INDEX는 `themes` 사전과 분리한다 | Accepted | 데이터 | 2026-12-08 |
 | [0034](0034-home-etf-index-api.md) | 홈 캐러셀은 전용 BE API `GET /api/v1/home/etf-index`로 제공한다 | Accepted | Architecture | 2026-12-08 |
+| [0035](0035-overseas-listed-etf-out-of-scope.md) | 해외 상장 ETF는 서비스 범위에 넣지 않는다 | Accepted | 제품 | 2026-12-14 |
