@@ -122,7 +122,7 @@ class BatchRunnerTest {
 	}
 
 	@Test
-	@DisplayName("작업이 예외로 끝나도 잠금이 풀려 다음 실행이 시작되고, 이 실행이 끝내지 못한 이력은 FAILED와 사유로 남는다")
+	@DisplayName("작업이 예외로 끝나도 잠금이 풀리고, 끝내지 못한 이력은 FAILED와 예외 종류만 담은 사유로 남는다(메시지의 원본 값 제외)")
 	void releasesLockAfterException() throws InterruptedException {
 		runner.start(BatchJob.RISK_CALC, BASE_DATE, context -> {
 			context.start(BatchJob.RISK_CALC, BASE_DATE);
@@ -131,11 +131,11 @@ class BatchRunnerTest {
 		awaitIdle();
 
 		assertThat(runner.start(BatchJob.RISK_CALC, BASE_DATE, NO_WORK)).isInstanceOf(Started.class);
-		verify(logService).fail(ATTEMPT, "작업 예외로 중단: IllegalStateException: 계산 오류");
+		verify(logService).fail(ATTEMPT, "작업 예외로 중단: IllegalStateException");
 	}
 
 	@Test
-	@DisplayName("메시지 없는 예외는 사유에 예외 이름만 남긴다")
+	@DisplayName("메시지 없는 예외도 사유에 예외 이름만 남긴다")
 	void reasonWithoutMessage() throws InterruptedException {
 		runner.start(BatchJob.RISK_CALC, BASE_DATE, context -> {
 			context.start(BatchJob.RISK_CALC, BASE_DATE);
@@ -225,7 +225,7 @@ class BatchRunnerTest {
 		});
 		awaitIdle();
 
-		String reason = "작업 예외로 중단: IllegalStateException: 적재 오류";
+		String reason = "작업 예외로 중단: IllegalStateException";
 		verify(logService).fail(parent, reason);
 		verify(logService).fail(child, reason);
 		verify(logService).fail(third, reason);
