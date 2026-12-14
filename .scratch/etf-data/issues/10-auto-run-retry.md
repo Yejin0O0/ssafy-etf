@@ -9,7 +9,7 @@
 접근권한: "시스템(내부 데이터)"
 기획범위: "MVP"
 _status: ready-for-human
-_blocked_by: [09, "etf-recommendation/17"]
+_blocked_by: [09, "#262"]
 ---
 
 # 배치 자동 실행과 재시도
@@ -30,7 +30,7 @@ _blocked_by: [09, "etf-recommendation/17"]
 - [ ] ② 미반영으로 끝나면 다음 정시(12:30까지)에 다시 시도하고, 공개가 성공하면 더 시도하지 않는다.
 - [ ] 이전 실행이 진행 중이면 자동 실행을 건너뛴다.
 - [ ] 공개 성공 뒤 임베딩이 일부 실패하면 `DAILY_PUBLISH`는 `SUCCESS`, `EMBEDDING`은 `PARTIAL`이다.
-- [ ] 공개가 성공하면 KRX·ETFro 자동 재시도는 멈추지만, 실패한 임베딩은 다음 `EMBEDDING` 작업에서 재시도 가능한 종목만 다시 처리한다. '생성 불가' 종목은 다시 처리하지 않는다. 단, 지금 폐지 기간(`base_date` ≥ `delisted_detected_on`)의 '생성 불가' 행만 본다(`etf-recommendation/17`).
+- [ ] 공개가 성공하면 KRX·ETFro 자동 재시도는 멈추지만, 실패한 임베딩은 다음 `EMBEDDING` 작업에서 재시도 가능한 종목만 다시 처리한다. '생성 불가' 종목은 다시 처리하지 않는다. 단, 지금 폐지 기간(`base_date` ≥ `delisted_detected_on`)의 '생성 불가' 행만 본다(#262).
 - [ ] 서버를 켜기만 하면 수집이 시작되지 않는다.
 
 ## Comments
