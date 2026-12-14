@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.etf.evaluation.EtfRatingMapper">
+
+	<!-- 칼럼 비교는 대소문자를 구분하지 않으므로 BINARY로 한 번 더 맞춘다(EtfDetailMapper.findByTicker와 같다) -->
+	<select id="findListingStatus" resultType="string">
+		SELECT listing_status FROM etf
+		WHERE ticker = #{ticker}
+		  AND CAST(ticker AS BINARY) = CAST(#{ticker} AS BINARY)
+	</select>
+
+	<!-- 같은 회원의 평가 요청을 한 번에 하나씩 처리한다(BE 컨벤션 동시성) -->
+	<select id="lockMember" resultType="boolean">
+		SELECT EXISTS (SELECT 1 FROM member WHERE id = #{memberId} FOR UPDATE)
+	</select>
+
+	<!-- 칼럼 순서는 EtfRatingCountRow 생성자 순서와 같다 -->
+	<select id="countRatings" resultType="com.ssafy.etf.evaluation.EtfRatingCountRow">
+		SELECT COALESCE(SUM(rating = 'LIKE'), 0) AS like_count,
+		       COALESCE(SUM(rating = 'DISLIKE'), 0) AS dislike_count
+		FROM etf_rating
+		WHERE etf_ticker = #{ticker}
+	</select>
+
+	<select id="findDemoCounts" resultType="com.ssafy.etf.evaluation.EtfRatingCountRow">
+		SELECT like_count, dislike_count FROM etf_rating_demo WHERE etf_ticker = #{ticker}
+	</select>
+
+	<select id="findRating" resultType="com.ssafy.etf.evaluation.EtfRating">
+		SELECT rating FROM etf_rating WHERE member_id = #{memberId} AND etf_ticker = #{ticker}
+	</select>
+
+	<!-- ON DUPLICATE KEY UPDATE는 왼쪽 대입부터 적용하므로, 값이 같은지 보는 updated_at을 rating보다 먼저 쓴다 -->
+	<insert id="upsert">
+		INSERT INTO etf_rating (member_id, etf_ticker, rating, created_at, updated_at)
+		VALUES (#{memberId}, #{ticker}, #{rating}, #{now}, #{now})
+		ON DUPLICATE KEY UPDATE
+			updated_at = IF(rating = VALUES(rating), updated_at, VALUES(updated_at)),
+			rating = VALUES(rating)
+	</insert>
+
+	<delete id="delete">
+		DELETE FROM etf_rating WHERE member_id = #{memberId} AND etf_ticker = #{ticker}
+	</delete>
+</mapper>
