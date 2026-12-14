@@ -15,8 +15,13 @@ export {
 export { etfClassTag, etfLeverageBadge } from './etfRowLabels'
 export { useEtfSearchSuggestions } from './api/useEtfSearchSuggestions'
 export { useEtfList } from './api/useEtfList'
+export { useEtfDetail } from './api/useEtfDetail'
+export { etfDetailTags, type EtfDetailTag } from './etfDetailTags'
+export { returnPeriods } from './returnPeriods'
+export { priceLabel } from './priceLabel'
 export { useHomeEtfIndex } from './api/useHomeEtfIndex'
 export type {
+  EtfDetail,
   EtfListItem,
   EtfListResponse,
   EtfListSort,

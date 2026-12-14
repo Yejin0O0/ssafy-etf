@@ -29,3 +29,6 @@ export type EtfRowValues = Pick<
   | 'stale'
   | 'missingReasons'
 >
+export type EtfDetail = components['schemas']['EtfDetailResponse']
+export type EtfDetailPrice = components['schemas']['EtfDetailPrice']
+export type EtfDetailReturns = components['schemas']['EtfDetailReturns']

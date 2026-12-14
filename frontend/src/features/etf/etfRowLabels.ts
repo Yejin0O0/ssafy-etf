@@ -6,7 +6,7 @@ type AssetClass = NonNullable<EtfListItem['assetClass']>
 type Region = NonNullable<EtfListItem['region']>
 
 // API 코드 값 → 화면 문구 (ERD 분류 코드, 분류 규칙). Record라서 명세에 값이 늘면 type-check가 빠진 문구를 잡는다
-const ASSET_CLASS_LABEL: Record<AssetClass, string> = {
+export const ASSET_CLASS_LABEL: Record<AssetClass, string> = {
   STOCK: '주식',
   BOND: '채권',
   COMMODITY: '원자재',
@@ -15,7 +15,7 @@ const ASSET_CLASS_LABEL: Record<AssetClass, string> = {
   MIXED: '혼합',
   OTHER: '기타',
 }
-const REGION_LABEL: Record<Region, string> = {
+export const REGION_LABEL: Record<Region, string> = {
   DOMESTIC: '국내',
   US: '미국',
   OTHER_OVERSEAS: '기타 해외',

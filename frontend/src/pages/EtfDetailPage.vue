@@ -1,0 +1,249 @@
+<script setup lang="ts">
+import { computed, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+
+import { ApiError, getErrorMessage } from '@/shared/api'
+import { useToast } from '@/shared/composables/useToast'
+import AppLayout from '@/shared/components/AppLayout.vue'
+import BaseBadge from '@/shared/components/BaseBadge.vue'
+import BaseChangeRate from '@/shared/components/BaseChangeRate.vue'
+import BaseErrorState from '@/shared/components/BaseErrorState.vue'
+import BaseInfoTip from '@/shared/components/BaseInfoTip.vue'
+import BaseSkeleton from '@/shared/components/BaseSkeleton.vue'
+import BaseTooltip from '@/shared/components/BaseTooltip.vue'
+import {
+  MISSING_HINT,
+  formatBaseDate,
+  formatLargeWon,
+  formatWon,
+  missingReasonText,
+} from '@/shared/format'
+import { etfDetailTags, priceLabel, returnPeriods, useEtfDetail } from '@/features/etf'
+
+/**
+ * ETF 상세 (MVP-D01·D02·D07). 공개 데이터 한 번 조회로 그린다. 비용·구성종목·분배금·위험 수준·평가는 아래 영역 자리에 붙인다.
+ * 화면 전체 조회 실패(오류 화면)와 일부 값 누락(그 자리만 결측 사유)을 나눈다.
+ */
+const route = useRoute()
+const router = useRouter()
+const toast = useToast()
+
+const NAV = [{ to: '/etfs', label: 'ETF 둘러보기' }]
+const SOURCE_TEXT = '출처: 한국거래소 통계정보, 제로인(ETFro)'
+
+const ticker = computed(() => String(route.params.ticker ?? ''))
+const { data: etf, isPending, isError, error, refetch } = useEtfDetail(ticker)
+
+const isNotFound = computed(
+  () => isError.value && error.value instanceof ApiError && error.value.code === 'ETF_NOT_FOUND',
+)
+// 없는 코드는 안내 후 목록으로 보낸다 (MVP-D01)
+watch(
+  isNotFound,
+  (notFound) => {
+    if (!notFound) return
+    toast.show(getErrorMessage(new ApiError(404, 'ETF_NOT_FOUND', [])))
+    router.replace('/etfs')
+  },
+  { immediate: true },
+)
+
+const isDelisted = computed(() => etf.value?.listingStatus === 'DELISTED')
+const delistedText = computed(() => {
+  const on = etf.value?.delistedOn ?? null
+  return on === null ? '상장폐지' : `상장폐지(${formatBaseDate(on)})`
+})
+const tags = computed(() => (etf.value ? etfDetailTags(etf.value) : []))
+const price = computed(() => (etf.value ? priceLabel(etf.value.price) : null))
+const periods = computed(() =>
+  etf.value ? returnPeriods(etf.value.returns, etf.value.listedDate, etf.value.missingReasons) : [],
+)
+const returnsBaseDate = computed(() => formatBaseDate(etf.value?.returns.baseDate ?? null))
+
+/** 값이 없으면 결측 사유 문구, 사유가 없으면 미확인(`-`)과 '데이터 미확인' 툴팁 (ADR 0027) */
+function cell(value: string | number | null, text: string, key: string) {
+  if (value !== null) return { text, hint: null }
+  const reason = etf.value?.missingReasons[key]
+  return { text: missingReasonText(reason), hint: reason === undefined ? MISSING_HINT : null }
+}
+
+const info = computed(() => {
+  const detail = etf.value
+  if (!detail) return []
+  return [
+    {
+      key: 'issuer',
+      label: '운용사',
+      tip: null,
+      ...cell(detail.issuer, detail.issuer ?? '', 'issuer'),
+    },
+    {
+      key: 'indexName',
+      label: '기초지수',
+      tip: 'ETF가 따라가는 지수예요. 이 지수의 움직임을 따라 ETF 가격이 오르내려요.',
+      ...cell(detail.indexName, detail.indexName ?? '', 'indexName'),
+    },
+    ...(isDelisted.value
+      ? []
+      : [
+          {
+            key: 'netAssets',
+            label: '순자산',
+            tip: 'ETF가 가진 자산의 총액이에요. 한국거래소 공시값이에요.',
+            ...cell(
+              detail.price.netAssets,
+              formatLargeWon(detail.price.netAssets),
+              'price.netAssets',
+            ),
+          },
+        ]),
+    {
+      key: 'listedDate',
+      label: '상장일',
+      tip: null,
+      ...cell(detail.listedDate, formatBaseDate(detail.listedDate), 'listedDate'),
+    },
+  ]
+})
+const closePrice = computed(() =>
+  etf.value
+    ? cell(etf.value.price.closePrice, formatWon(etf.value.price.closePrice), 'price.closePrice')
+    : null,
+)
+</script>
+
+<template>
+  <AppLayout :nav="NAV" tone="page">
+    <div v-if="isPending" class="grid gap-3 py-4">
+      <BaseSkeleton shape="text" :lines="4" />
+    </div>
+
+    <!-- 남은 데이터가 있어도 다시 조회가 실패하면 오류를 먼저 보여준다 -->
+    <BaseErrorState v-else-if="isError && !isNotFound" @retry="refetch()" />
+
+    <article v-else-if="etf" class="grid gap-6 py-4">
+      <p data-testid="source" class="text-12 text-ink-mute">{{ SOURCE_TEXT }}</p>
+
+      <!-- 상단: 이름·종목코드, 이름표 붙은 분류 태그, 가격 한 줄 (목업 상세) -->
+      <header class="grid gap-3">
+        <div data-testid="title" class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+          <h1 class="text-20 font-black tracking-tighter text-ink desktop:text-24">
+            {{ etf.name }}
+          </h1>
+          <span class="text-13 text-ink-mute tabular-nums">{{ etf.ticker }}</span>
+        </div>
+        <ul class="flex flex-wrap items-center gap-1.5" aria-label="분류">
+          <li v-for="tag in tags" :key="`${tag.kind}-${tag.text}`" :data-tag="tag.kind">
+            <span
+              :class="[
+                'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-12',
+                tag.kind === 'theme' ? 'bg-brand-soft text-brand' : 'bg-surface text-ink',
+              ]"
+            >
+              <em class="not-italic text-ink-mute">{{ tag.label }}</em>
+              <BaseTooltip v-if="tag.missing" :text="MISSING_HINT">{{ tag.text }}</BaseTooltip>
+              <span v-else class="font-semibold">{{ tag.text }}</span>
+              <small v-if="tag.kind === 'theme'" class="text-12 text-ink-mute">서비스 분류</small>
+            </span>
+          </li>
+          <li v-if="tags.some((t) => t.kind === 'theme')" class="flex items-center">
+            <BaseInfoTip
+              label="서비스 분류"
+              text="상품명과 기초지수에 들어간 단어로 서비스가 붙인 테마예요. 검수하지 않은 값이에요."
+            />
+          </li>
+        </ul>
+
+        <p v-if="isDelisted" class="flex flex-wrap items-center gap-1.5 text-13 text-ink-mute">
+          <BaseBadge data-testid="delisted" tone="neutral">{{ delistedText }}</BaseBadge>
+          <span>기본 정보만 보여드려요</span>
+        </p>
+
+        <!-- 가격 (MVP-D02·D07). 상장폐지는 마지막 종가와 날짜만 -->
+        <div data-area="price" class="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <strong class="text-24 font-black text-ink tabular-nums">
+            <BaseTooltip v-if="closePrice?.hint" :text="closePrice.hint">{{
+              closePrice.text
+            }}</BaseTooltip>
+            <template v-else>{{ closePrice?.text }}</template>
+          </strong>
+          <BaseChangeRate v-if="!isDelisted" :rate="price?.changeRate ?? null" />
+          <span class="h-3 w-px bg-line" aria-hidden="true" />
+          <span data-testid="price-date" class="text-12 text-ink-mute">{{ price?.dateText }}</span>
+          <BaseBadge v-if="!isDelisted && price?.stale" tone="neutral">종가 미갱신</BaseBadge>
+          <BaseBadge v-if="price?.delayed" data-testid="price-delayed">지연</BaseBadge>
+        </div>
+      </header>
+
+      <!-- 가격 움직임: 기간 수익률 (MVP-D02). 위험 수준 게이지(05)도 여기에 붙는다. 상장폐지는 숨긴다 -->
+      <section
+        v-if="!isDelisted"
+        data-area="returns"
+        aria-labelledby="ds-returns"
+        class="grid gap-3"
+      >
+        <h2 id="ds-returns" class="text-18 font-extrabold text-ink">가격은 얼마나 움직였을까요?</h2>
+        <div class="grid gap-3 rounded-xl bg-surface px-5 py-4">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <h3 class="text-14 font-bold text-ink">기간 수익률</h3>
+            <BaseInfoTip
+              label="기간 수익률"
+              text="그 기간 동안 받은 분배금을 다시 투자했다고 보고 계산한 수익률이에요."
+            />
+            <span class="text-12 text-ink-mute">분배금 재투자 기준</span>
+            <span v-if="etf.returns.baseDate" class="text-12 text-ink-mute"
+              >· {{ returnsBaseDate }} 기준</span
+            >
+            <BaseBadge v-if="etf.returns.delayed" data-testid="returns-delayed">지연</BaseBadge>
+          </div>
+          <dl class="grid grid-cols-2 gap-3 desktop:grid-cols-4">
+            <div
+              v-for="period in periods"
+              :key="period.key"
+              :data-period="period.key"
+              :class="period.emphasized ? 'rounded-lg bg-brand-soft px-3 py-2' : 'px-3 py-2'"
+            >
+              <dt class="text-12 text-ink-mute">{{ period.label }}</dt>
+              <dd
+                :class="[
+                  'tabular-nums text-ink',
+                  period.emphasized ? 'text-18 font-black' : 'text-14 font-semibold',
+                ]"
+              >
+                <BaseTooltip v-if="period.missing" :text="MISSING_HINT">{{
+                  period.text
+                }}</BaseTooltip>
+                <template v-else>{{ period.text }}</template>
+                <span v-if="period.listedNote" class="ml-1 text-12 font-normal text-ink-mute">{{
+                  period.listedNote
+                }}</span>
+              </dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+
+      <!-- 구성종목·비용·분배금·평가 영역 자리 (etf-detail 02~06) -->
+
+      <section data-area="info" aria-labelledby="ds-info" class="grid gap-3">
+        <h2 id="ds-info" class="text-18 font-extrabold text-ink">기본 정보</h2>
+        <dl class="grid grid-cols-1 gap-3 rounded-xl bg-surface px-5 py-4 desktop:grid-cols-4">
+          <div v-for="item in info" :key="item.key" :data-cell="item.key">
+            <dt class="flex items-center gap-1 text-12 text-ink-mute">
+              {{ item.label }}
+              <BaseInfoTip v-if="item.tip" :label="item.label" :text="item.tip" />
+            </dt>
+            <dd class="text-14 font-semibold text-ink">
+              <BaseTooltip v-if="item.hint" :text="item.hint">{{ item.text }}</BaseTooltip>
+              <template v-else>{{ item.text }}</template>
+            </dd>
+          </div>
+        </dl>
+      </section>
+
+      <footer data-testid="disclaimer" class="rounded-xl bg-page px-4 py-3 text-13 text-ink-mute">
+        최종 판단은 직접 해주세요.
+      </footer>
+    </article>
+  </AppLayout>
+</template>

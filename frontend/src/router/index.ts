@@ -17,6 +17,12 @@ const router = createRouter({
       component: () => import('@/pages/EtfListPage.vue'),
     },
     {
+      // ETF 상세. 링크로 바로 들어올 수 있고 비회원도 본다 (MVP-D01)
+      path: '/etf/:ticker',
+      name: 'etf-detail',
+      component: () => import('@/pages/EtfDetailPage.vue'),
+    },
+    {
       // 홈 랜딩. 로그인·비회원이 같은 화면을 본다 (MVP-H01, ADR 0032)
       path: '/',
       name: 'home',

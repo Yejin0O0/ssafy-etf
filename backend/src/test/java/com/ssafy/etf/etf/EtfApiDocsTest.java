@@ -35,8 +35,8 @@ class EtfApiDocsTest {
 	private MockMvc mvc;
 
 	@ParameterizedTest
-	@ValueSource(strings = {"EtfListItem", "InterestEtfListItem"})
-	@DisplayName("목록 행의 자산 유형·투자 지역은 ERD 코드 값만 받는다")
+	@ValueSource(strings = {"EtfListItem", "InterestEtfListItem", "EtfDetailResponse"})
+	@DisplayName("목록 행과 상세의 자산 유형·투자 지역은 ERD 코드 값만 받는다")
 	void classificationCodes(String schemaName) throws Exception {
 		String body = mvc.perform(get("/v3/api-docs")).andReturn().getResponse().getContentAsString();
 		JsonNode properties = JsonMapper.builder().build().readTree(body)
@@ -62,6 +62,17 @@ class EtfApiDocsTest {
 		assertThat(values(sort.path("schema").path("enum")))
 			.containsExactly("netAssets,desc", "totalFee,asc", "changeRate,desc", "tradeValue,desc", "relevance");
 		assertThat(sort.path("schema").path("default").asText()).isEqualTo("netAssets,desc");
+	}
+
+	@Test
+	@DisplayName("상세의 상장 상태와 영역 출처는 코드 값만 받는다 (MVP-D01·D07)")
+	void detailStatusAndSourceCodes() throws Exception {
+		String body = mvc.perform(get("/v3/api-docs")).andReturn().getResponse().getContentAsString();
+		JsonNode schemas = JsonMapper.builder().build().readTree(body).at("/components/schemas");
+		assertThat(values(schemas.at("/EtfDetailResponse/properties/listingStatus/enum")))
+			.containsExactly("LISTED", "DELISTED");
+		assertThat(values(schemas.at("/EtfDetailPrice/properties/source/enum"))).containsExactly("KRX", "ETFRO");
+		assertThat(values(schemas.at("/EtfDetailReturns/properties/source/enum"))).containsExactly("KRX", "ETFRO");
 	}
 
 	private static List<String> values(JsonNode array) {

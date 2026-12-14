@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.etf.etf.EtfDetailMapper">
+
+	<!-- 공개 테이블만 읽는다(ADR 0030). 상장폐지 ETF도 읽는다(MVP-D01).
+	     칼럼 비교는 대소문자를 구분하지 않으므로 BINARY로 한 번 더 맞춘다(EtfListMapper.lockListed와 같다).
+	     칼럼 순서는 EtfDetailRow 생성자 순서와 같다 -->
+	<select id="findByTicker" resultType="com.ssafy.etf.etf.EtfDetailRow">
+		SELECT e.ticker, e.name, e.issuer, e.index_name_krx, e.index_name_etfro,
+		       e.asset_class, e.region, e.themes, e.currency_hedged, e.listed_date,
+		       e.listing_status, e.delisted_on,
+		       p.close_price, p.change_rate, p.net_assets, p.price_base_date, p.is_stale,
+		       e.return_1m, e.return_3m, e.return_1y, e.return_2y, e.etfro_as_of, e.etfro_last_success_date
+		FROM etf e
+		LEFT JOIN etf_current_price p ON p.ticker = e.ticker
+		WHERE e.ticker = #{ticker}
+		  AND CAST(e.ticker AS BINARY) = CAST(#{ticker} AS BINARY)
+	</select>
+
+	<select id="findPublishedBaseDate" resultType="java.time.LocalDate">
+		SELECT published_base_date FROM publish_state WHERE id = 1
+	</select>
+
+</mapper>
