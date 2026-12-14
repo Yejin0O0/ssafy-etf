@@ -651,6 +651,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/etfs/{ticker}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * ETF 상세 조회
+         * @description 공개 데이터만 준다(MVP-D01·D02·D07). 상장폐지 ETF는 기본 정보와 마지막 종가만 준다
+         */
+        get: operations["getEtfDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/etf-recommendations": {
         parameters: {
             query?: never;
@@ -1354,6 +1374,86 @@ export interface components {
              */
             baseDate: string | null;
             page: components["schemas"]["PageInfo"];
+        };
+        EtfDetailPrice: {
+            /**
+             * Format: int64
+             * @description 종가, 원
+             */
+            closePrice: number | null;
+            /** @description 등락률. 종가 미갱신이면 null */
+            changeRate: number | null;
+            /**
+             * Format: int64
+             * @description 순자산총액(KRX 공시값), 원
+             */
+            netAssets: number | null;
+            /** @description 종가 미갱신 */
+            stale: boolean;
+            /**
+             * Format: date
+             * @description 그 ETF의 가격 기준일
+             */
+            baseDate: string | null;
+            /** @enum {string} */
+            source: "KRX" | "ETFRO";
+            /** @description 지연. 공개 기준일이 기대 기준일보다 1거래일 이상 늦음 */
+            delayed: boolean;
+        };
+        EtfDetailResponse: {
+            ticker: string;
+            name: string;
+            /** @description 운용사 */
+            issuer: string | null;
+            /** @description 기초지수. KRX 지수명, 없으면 ETFro */
+            indexName: string | null;
+            /**
+             * @description 자산 유형 코드
+             * @enum {string|null}
+             */
+            assetClass: "STOCK" | "BOND" | "COMMODITY" | "REAL_ESTATE" | "CURRENCY" | "MIXED" | "OTHER" | null;
+            /**
+             * @description 투자 지역 코드
+             * @enum {string|null}
+             */
+            region: "DOMESTIC" | "US" | "OTHER_OVERSEAS" | null;
+            /** @description 서비스 분류 테마. 없으면 [], 미확인은 null */
+            themes: string[] | null;
+            /** @description 환헤지 여부. 국내는 null */
+            currencyHedged: boolean | null;
+            /**
+             * Format: date
+             * @description 상장일
+             */
+            listedDate: string | null;
+            /** @enum {string} */
+            listingStatus: "LISTED" | "DELISTED";
+            /**
+             * Format: date
+             * @description 상장폐지일. 모르면 null
+             */
+            delistedOn: string | null;
+            price: components["schemas"]["EtfDetailPrice"];
+            /** @description 기간 수익률. 상장폐지면 null */
+            returns: components["schemas"]["EtfDetailReturns"];
+            missingReasons: {
+                [key: string]: "UNDISCLOSED" | "NOT_APPLICABLE" | "CHECKING";
+            };
+        };
+        EtfDetailReturns: {
+            oneMonth: number | null;
+            threeMonth: number | null;
+            oneYear: number | null;
+            twoYear: number | null;
+            /**
+             * Format: date
+             * @description ETFro 기준일
+             */
+            baseDate: string | null;
+            /** @enum {string} */
+            source: "KRX" | "ETFRO";
+            /** @description 지연. ETFro 마지막 성공 수집일이 기대 기준일보다 1거래일 이상 늦음 */
+            delayed: boolean;
         };
         AiRecommendationCardItem: {
             ticker: string;
@@ -3084,6 +3184,37 @@ export interface operations {
             };
             /** @description ETF_LIST_BASE_DATE_CHANGED(baseDate가 서버 기준일과 다름) */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    getEtfDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticker: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 조회 성공 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EtfDetailResponse"];
+                };
+            };
+            /** @description ETF_NOT_FOUND(없는 종목코드) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
