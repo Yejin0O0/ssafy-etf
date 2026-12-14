@@ -1381,23 +1381,23 @@ export interface components {
              * @description 종가, 원
              */
             closePrice: number | null;
-            /** @description 등락률. 종가 미갱신이면 null */
+            /** @description 등락률 */
             changeRate: number | null;
             /**
              * Format: int64
-             * @description 순자산총액(KRX 공시값), 원
+             * @description 순자산총액, 원
              */
             netAssets: number | null;
             /** @description 종가 미갱신 */
             stale: boolean;
             /**
              * Format: date
-             * @description 그 ETF의 가격 기준일
+             * @description 가격 기준일
              */
             baseDate: string | null;
             /** @enum {string} */
             source: "KRX" | "ETFRO";
-            /** @description 지연. 공개 기준일이 기대 기준일보다 1거래일 이상 늦음 */
+            /** @description 가격 지연 */
             delayed: boolean;
         };
         EtfDetailResponse: {
@@ -1405,7 +1405,7 @@ export interface components {
             name: string;
             /** @description 운용사 */
             issuer: string | null;
-            /** @description 기초지수. KRX 지수명, 없으면 ETFro */
+            /** @description 기초지수 */
             indexName: string | null;
             /**
              * @description 자산 유형 코드
@@ -1417,9 +1417,9 @@ export interface components {
              * @enum {string|null}
              */
             region: "DOMESTIC" | "US" | "OTHER_OVERSEAS" | null;
-            /** @description 서비스 분류 테마. 없으면 [], 미확인은 null */
+            /** @description 테마 */
             themes: string[] | null;
-            /** @description 환헤지 여부. 국내는 null */
+            /** @description 환헤지 */
             currencyHedged: boolean | null;
             /**
              * Format: date
@@ -1430,11 +1430,11 @@ export interface components {
             listingStatus: "LISTED" | "DELISTED";
             /**
              * Format: date
-             * @description 상장폐지일. 모르면 null
+             * @description 상장폐지일
              */
             delistedOn: string | null;
             price: components["schemas"]["EtfDetailPrice"];
-            /** @description 기간 수익률. 상장폐지면 값과 기준일이 모두 null */
+            /** @description 기간 수익률 */
             returns: components["schemas"]["EtfDetailReturns"];
             missingReasons: {
                 [key: string]: "UNDISCLOSED" | "NOT_APPLICABLE" | "CHECKING";
@@ -1452,7 +1452,7 @@ export interface components {
             baseDate: string | null;
             /** @enum {string} */
             source: "KRX" | "ETFRO";
-            /** @description 지연. ETFro 마지막 성공 수집일이 기대 기준일보다 1거래일 이상 늦음 */
+            /** @description ETFro 수집 지연 */
             delayed: boolean;
         };
         AiRecommendationCardItem: {

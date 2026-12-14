@@ -32,7 +32,9 @@ public class EtfDetailController {
 		content = @Content(mediaType = MEDIA_TYPE, schema = @Schema(implementation = ProblemResponse.class)))
 	// @formatter:on
 	@GetMapping("/api/v1/etfs/{ticker}")
-	public EtfDetailResponse get(@PathVariable String ticker) {
+	public EtfDetailResponse get(
+		@PathVariable
+		String ticker) {
 		return etfDetailService.get(ticker);
 	}
 }
