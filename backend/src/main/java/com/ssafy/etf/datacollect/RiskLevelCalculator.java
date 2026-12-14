@@ -174,7 +174,8 @@ public class RiskLevelCalculator {
 
 	/** 자산 분류 표(risk-level.md 1-4). 위에서부터 처음 맞는 줄이고, 판정할 수 없으면 {@code null} */
 	private static Integer assetClassLevel(RiskClassification classification) {
-		if (classification.yieldMultiple() == null) {
+		// KRX로만 추가되고 ETFro 분류를 아직 받지 못한 종목은 분류 칼럼이 모두 비어 분류 자체가 없다(PR #234 리뷰)
+		if (classification == null || classification.yieldMultiple() == null) {
 			return null;
 		}
 		if (classification.yieldMultiple().compareTo(BigDecimal.ONE) != 0) {

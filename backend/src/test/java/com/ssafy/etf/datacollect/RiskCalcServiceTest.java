@@ -47,6 +47,8 @@ class RiskCalcServiceTest {
 	private BatchRunLogService logService;
 	@MockitoSpyBean
 	private RiskLevelCalculator calculator;
+	@MockitoSpyBean
+	private RiskLevelWriter writer;
 	@Autowired
 	private DataSource dataSource;
 
@@ -134,6 +136,40 @@ class RiskCalcServiceTest {
 		assertThat(staging(NORMAL)).containsEntry("risk_level", 3);
 		assertThat(staging(GAP)).containsEntry("risk_level", null).containsEntry("calc_base_date",
 			java.sql.Date.valueOf(T));
+	}
+
+	@Test
+	@DisplayName("KRX로만 추가돼 분류 칼럼이 모두 빈 종목이 있어도 전체 계산이 실패하지 않고 그 종목만 비운다")
+	void krxOnlyStagingRowDoesNotFailRun() {
+		insertStaging(NORMAL, null);
+		insertPrices(NORMAL, RiskLevelCalculatorTest.alternating(156, 0.03, -0.02, T));
+		jdbc.update("""
+			INSERT INTO etf_staging (ticker, name, listing_status, created_at, updated_at)
+			VALUES (?, ?, 'LISTED', '2097-06-01 00:00:00', '2097-06-01 00:00:00')
+			""", NEW_LISTING, "가짜ETF " + NEW_LISTING);
+		jdbc.update("UPDATE etf_staging SET listed_date = ? WHERE ticker = ?", T.minusDays(70), NEW_LISTING);
+		insertPrices(NEW_LISTING, RiskLevelCalculatorTest.alternating(10, 0.03, -0.02, T));
+
+		assertThat(calculate()).isEqualTo(BatchStatus.SUCCESS);
+
+		assertThat(staging(NORMAL)).containsEntry("risk_level", 2);
+		assertThat(staging(NEW_LISTING)).containsEntry("risk_level", null).containsEntry("weeks_used", 10);
+	}
+
+	@Test
+	@DisplayName("계산 실패 뒤 빈 주간 구간 종목을 비우지 못하면 그 사실이 RISK_CALC 이력 사유에 남는다")
+	void failedClearIsRecordedInHistory() {
+		insertStaging(NORMAL, null);
+		insertPrices(NORMAL, RiskLevelCalculatorTest.alternating(156, 0.03, -0.02, T));
+		doThrow(new IllegalStateException("가짜 계산 오류")).when(calculator)
+			.calculate(eq(T), argThat(target -> target.ticker().equals(NORMAL)), any(), anyBoolean());
+		doThrow(new IllegalStateException("가짜 저장 오류")).when(writer).saveUnavailable(eq(T), any());
+
+		assertThat(calculate()).isEqualTo(BatchStatus.FAILED);
+
+		assertThat(jdbc.queryForObject(
+			"SELECT error_message FROM batch_run_log WHERE job_name = 'RISK_CALC' AND base_date = ?", String.class, T))
+			.contains(RiskCalcService.CLEAR_FAILED);
 	}
 
 	@Test

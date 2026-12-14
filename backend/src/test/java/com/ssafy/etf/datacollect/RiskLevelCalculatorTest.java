@@ -121,6 +121,16 @@ class RiskLevelCalculatorTest {
 	}
 
 	@Test
+	@DisplayName("ETFro 분류를 아직 받지 못해 분류가 없으면 자산 분류 대체 기준을 판정할 수 없어 비운다")
+	void missingClassificationIsUnknown() {
+		RiskLevelResult result = calculator.calculate(T, new RiskTarget("993001", weekDate(10), null),
+			history(alternating(10, 0.03, -0.02)), false);
+
+		assertThat(result.riskLevel()).isNull();
+		assertThat(result.method()).isNull();
+	}
+
+	@Test
 	@DisplayName("휴장일이나 그 ETF만 빠진 날이 끼어도 같은 주간 구간의 이전 실제 종가를 쓰고 그 날짜가 계산 기간에 남는다(4-5)")
 	void previousCloseInSameWeekIsUsed() {
 		NavigableMap<LocalDate, Long> closes = alternating(156, 0.03, -0.02);

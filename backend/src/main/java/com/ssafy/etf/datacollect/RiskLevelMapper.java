@@ -5,6 +5,7 @@ import java.util.List;
 
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.session.ResultHandler;
 
 /**
  * 위험 수준 계산이 읽고 쓰는 테이블 (risk-level.md 1-1, Issue #230). SQL은 {@code mapper/RiskLevelMapper.xml}에 있다. 결과는 준비 테이블
@@ -16,12 +17,15 @@ public interface RiskLevelMapper {
 	/** 준비 테이블의 상장 종목과 자산 분류 대체 기준에 쓰는 분류 값 */
 	List<RiskTarget> findTargets();
 
-	/** 기간 안의 KRX 실제 종가({@code etf_price_daily}). 종가 미갱신으로 유지한 값은 이 테이블에 없다 */
-	List<DailyClose> findCloses(
+	/**
+	 * 기간 안의 KRX 실제 종가({@code etf_price_daily})를 한 행씩 {@code handler}에 넘긴다. 전 종목 3년치라 목록으로 돌려주지 않는다. 종가
+	 * 미갱신으로 유지한 값은 이 테이블에 없다
+	 */
+	void findCloses(
 		@Param("from")
 		LocalDate from,
 		@Param("to")
-		LocalDate to);
+		LocalDate to, ResultHandler<DailyClose> handler);
 
 	/** 종목별 첫 등장일(KRX 시세 행이 처음 저장된 날). {@code to} 이후 행은 보지 않는다 */
 	List<DailyClose> findFirstAppearances(

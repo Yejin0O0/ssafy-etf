@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.NavigableMap;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
@@ -36,6 +37,12 @@ import org.springframework.stereotype.Service;
 public class RiskCalcService {
 
 	private static final Logger log = LoggerFactory.getLogger(RiskCalcService.class);
+
+	/**
+	 * 계산 실패 뒤 빈 주간 구간 종목을 비우지 못했을 때 이력에 덧붙이는 사유. 이 경우 준비 테이블에 이전 값이 남았을 수 있다. 공개는
+	 * {@code RISK_CALC} 성공이 있어야 하고 다음 성공한 계산이 모든 종목을 다시 쓰므로 남은 값이 공개되지는 않는다(PR #234 리뷰)
+	 */
+	static final String CLEAR_FAILED = "빈 주간 구간 종목 비우기 실패";
 
 	private final RiskLevelMapper mapper;
 	private final RiskLevelCalculator calculator;
@@ -72,9 +79,12 @@ public class RiskCalcService {
 		} catch (RuntimeException e) {
 			// 예외 메시지·스택에는 DB가 넣은 원본 값이 있을 수 있어 예외 종류만 남긴다
 			log.error("위험 수준 계산 실패, 이전 값을 유지한다: baseDate={}, cause={}", baseDate, e.getClass().getSimpleName());
-			int cleared = clearKnownUnavailable(baseDate, inputs);
-			context.finish(attempt, BatchResult.failed(null, "계산 실패: " + e.getClass().getSimpleName()));
-			log.warn("계산 실패 뒤 빈 주간 구간·미해결 조정 종목만 비웠다: baseDate={}, count={}", baseDate, cleared);
+			OptionalInt cleared = clearKnownUnavailable(baseDate, inputs);
+			String reason = "계산 실패: " + e.getClass().getSimpleName();
+			if (cleared.isEmpty()) {
+				reason += ", " + CLEAR_FAILED;
+			}
+			context.finish(attempt, BatchResult.failed(null, reason));
 			return BatchStatus.FAILED;
 		}
 	}
@@ -88,11 +98,11 @@ public class RiskCalcService {
 	 * 계산이 실패해도 빈 주간 구간·미해결 조정 ETF는 이전 값 대신 {@code null}로 둔다(risk-level.md 1-4 아래). 입력을 읽지 못했으면 아무것도
 	 * 바꾸지 않는다.
 	 *
-	 * @return 비운 종목 수
+	 * @return 비운 종목 수. 비우지 못했으면(입력을 읽지 못했거나 저장이 실패) 비어 있다
 	 */
-	private int clearKnownUnavailable(LocalDate baseDate, Inputs inputs) {
+	private OptionalInt clearKnownUnavailable(LocalDate baseDate, Inputs inputs) {
 		if (inputs == null) {
-			return 0;
+			return OptionalInt.empty();
 		}
 		try {
 			List<RiskLevelResult> unavailable = inputs.targets().stream()
@@ -101,21 +111,24 @@ public class RiskCalcService {
 				.flatMap(Optional::stream)
 				.toList();
 			writer.saveUnavailable(baseDate, unavailable);
-			return unavailable.size();
+			log.warn("계산 실패 뒤 빈 주간 구간·미해결 조정 종목만 비웠다: baseDate={}, count={}", baseDate, unavailable.size());
+			return OptionalInt.of(unavailable.size());
 		} catch (RuntimeException e) {
 			log.error("계산 실패 뒤 빈 주간 구간 종목을 비우지 못했다: baseDate={}, cause={}", baseDate,
 				e.getClass().getSimpleName());
-			return 0;
+			return OptionalInt.empty();
 		}
 	}
 
 	private Inputs load(LocalDate baseDate) {
 		LocalDate from = RiskLevelCalculator.windowStart(baseDate);
 		List<RiskTarget> targets = mapper.findTargets();
+		// 약 3년치 전 종목 종가라 목록으로 모으지 않고 한 행씩 바로 종목별 맵에 넣는다(PR #234 리뷰)
 		Map<String, NavigableMap<LocalDate, Long>> closes = new HashMap<>();
-		for (RiskLevelMapper.DailyClose close : mapper.findCloses(from, baseDate)) {
+		mapper.findCloses(from, baseDate, context -> {
+			RiskLevelMapper.DailyClose close = context.getResultObject();
 			closes.computeIfAbsent(close.ticker(), ticker -> new TreeMap<>()).put(close.baseDate(), close.close());
-		}
+		});
 		Map<String, LocalDate> firstAppearances = mapper.findFirstAppearances(baseDate).stream()
 			.collect(Collectors.toMap(RiskLevelMapper.DailyClose::ticker, RiskLevelMapper.DailyClose::baseDate));
 		Set<LocalDate> observable = new HashSet<>(mapper.findObservableDates(from, baseDate));
