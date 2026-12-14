@@ -10,9 +10,13 @@ import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * ETFro 종목 응답({@code /etf/{코드}.json})에서 기본 속성과 분류 원본을 읽는다. 원본의 키 없음·{@code null}·빈 문자열, 날짜가 아닌 날짜 값,
@@ -43,13 +47,8 @@ public final class EtfroProductParser {
 	private static final int MAX_YEAR = 9999;
 	private static final int BASIC_DATE_LENGTH = 8;
 
-	/** 소수를 double이 아니라 BigDecimal로 읽어 원본 자릿수를 보존한다 */
-	private static final JsonMapper JSON = JsonMapper.builder()
-		.enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
-		.build();
-
-	/** BigDecimal로 읽을 수 없는 숫자 토큰이 있을 때 다시 읽는 설정. 그 숫자는 double 무한대·0이 되어 아래 검사에서 {@code null}이 된다 */
-	private static final JsonMapper DOUBLE_JSON = JsonMapper.builder().build();
+	private static final JsonMapper JSON = JsonMapper.builder().build();
+	private static final JsonNodeFactory NODES = JSON.getNodeFactory();
 
 	private static final Logger log = LoggerFactory.getLogger(EtfroProductParser.class);
 
@@ -58,17 +57,61 @@ public final class EtfroProductParser {
 	}
 
 	/**
-	 * ETFro 응답 본문을 소수 자릿수를 보존해 읽는다. {@link #parse}에 넘길 트리는 이 메서드로 만든다. 기본 {@link JsonMapper}는 소수를 double로
-	 * 읽어 1.0000000000000001이 1.0이 되므로, 추종 배수가 정확히 1인지 가릴 수 없다.
+	 * ETFro 응답 본문을 트리로 읽는다. {@link #parse}에 넘길 트리는 이 메서드로 만든다.
+	 * <ul>
+	 * <li>소수는 double을 거치지 않고 원본 숫자 글자에서 바로 {@link BigDecimal}로 읽는다. 기본 {@link JsonMapper}는 소수를 double로 읽어
+	 * 1.0000000000000001이 1.0이 되므로 추종 배수가 정확히 1인지 가릴 수 없다.</li>
+	 * <li>{@link BigDecimal}로 읽을 수 없는 숫자 토큰({@code 1e-2147483648} 등)은 그 필드만 {@code null}로 둔다. 응답 전체를 버리거나 다른
+	 * 필드의 자릿수를 잃지 않고, double에서 0으로 내려앉은 값을 확인된 0으로 저장하지도 않는다.</li>
+	 * </ul>
+	 * 올바르지 않은 JSON이면 예외를 던진다.
 	 */
 	public static JsonNode readTree(String body) {
+		try (JsonParser parser = JSON.createParser(body)) {
+			JsonToken token = parser.nextToken();
+			if (token == null) {
+				return NODES.missingNode();
+			}
+			JsonNode tree = readValue(parser, token);
+			if (parser.nextToken() != null) {
+				throw new IllegalArgumentException("JSON 값 뒤에 다른 내용이 있다");
+			}
+			return tree;
+		}
+	}
+
+	private static JsonNode readValue(JsonParser parser, JsonToken token) {
+		return switch (token) {
+			case START_OBJECT -> {
+				ObjectNode object = NODES.objectNode();
+				for (JsonToken next = parser.nextToken(); next != JsonToken.END_OBJECT; next = parser.nextToken()) {
+					String name = parser.currentName();
+					object.set(name, readValue(parser, parser.nextToken()));
+				}
+				yield object;
+			}
+			case START_ARRAY -> {
+				ArrayNode array = NODES.arrayNode();
+				for (JsonToken next = parser.nextToken(); next != JsonToken.END_ARRAY; next = parser.nextToken()) {
+					array.add(readValue(parser, next));
+				}
+				yield array;
+			}
+			case VALUE_STRING -> NODES.stringNode(parser.getString());
+			case VALUE_NUMBER_INT, VALUE_NUMBER_FLOAT -> exactNumberNode(parser.getString());
+			case VALUE_TRUE -> NODES.booleanNode(true);
+			case VALUE_FALSE -> NODES.booleanNode(false);
+			case VALUE_NULL -> NODES.nullNode();
+			default -> throw new IllegalArgumentException("읽을 수 없는 JSON 토큰: " + token);
+		};
+	}
+
+	/** 숫자 토큰의 원본 글자를 BigDecimal로 바꾼다. 바꿀 수 없으면 그 필드는 원본이 없는 것으로 본다 */
+	private static JsonNode exactNumberNode(String text) {
 		try {
-			return JSON.readTree(body);
+			return NODES.numberNode(new BigDecimal(text));
 		} catch (NumberFormatException e) {
-			// 1e2147483648처럼 BigDecimal 범위를 넘는 숫자 토큰 하나로 응답 전체를 버리지 않는다. double로 다시 읽으면 그 필드만 null이 되고,
-			// 소수 추종 배수는 정확한지 알 수 없어 미확인이 된다
-			log.warn("ETFro 응답에 BigDecimal로 읽을 수 없는 숫자가 있어 double로 다시 읽는다");
-			return DOUBLE_JSON.readTree(body);
+			return NODES.nullNode();
 		}
 	}
 

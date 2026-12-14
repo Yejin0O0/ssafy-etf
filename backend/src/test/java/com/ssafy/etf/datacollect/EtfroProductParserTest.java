@@ -250,4 +250,47 @@ class EtfroProductParserTest {
 		assertThat(product.return3m()).isEqualByComparingTo("1.25");
 		assertThat(product.yieldMultiple()).isEqualByComparingTo("1");
 	}
+
+	@Test
+	@DisplayName("BigDecimal로 읽을 수 없는 숫자 토큰 옆의 소수 추종 배수는 자릿수를 잃지 않고 그대로 읽는다")
+	void unreadableNumberTokenKeepsDecimalYieldMultiple() {
+		EtfroProduct product = parse("""
+			{"classification": {"yield_multiple": 1.0}, "returns_pct": {"1M": 1e-2147483648},
+				"distributions": {"ttm_pay_count": 1e-2147483648}}
+			""");
+
+		assertThat(product.yieldMultiple()).isEqualByComparingTo("1");
+		assertThat(product.return1m()).isNull();
+		assertThat(product.ttmPayCount()).isNull();
+	}
+
+	@Test
+	@DisplayName("실제 숫자 0은 0으로 읽는다")
+	void realZeroStaysZero() {
+		EtfroProduct product = parse("""
+			{"returns_pct": {"1M": 0, "3M": 0.0, "1Y": 0e10}, "distributions": {"ttm_pay_count": 0}}
+			""");
+
+		assertThat(product.return1m()).isEqualByComparingTo("0");
+		assertThat(product.return3m()).isEqualByComparingTo("0");
+		assertThat(product.return1y()).isEqualByComparingTo("0");
+		assertThat(product.ttmPayCount()).isZero();
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = {"{\"isin\": ", "{} {}", "[1, 2"})
+	@DisplayName("올바르지 않은 JSON은 예외를 던진다")
+	void invalidJsonThrows(String body) {
+		assertThatException().isThrownBy(() -> EtfroProductParser.readTree(body));
+	}
+
+	@Test
+	@DisplayName("배열·불리언·중첩 객체를 기본 JsonMapper와 같은 트리로 읽는다")
+	void readsSameTreeAsDefaultMapper() {
+		String body = """
+			{"a": [1, "x", true, false, null, {"b": [2.5]}], "c": {"d": "e"}}
+			""";
+
+		assertThat(EtfroProductParser.readTree(body).toString()).isEqualTo(DEFAULT_JSON.readTree(body).toString());
+	}
 }
