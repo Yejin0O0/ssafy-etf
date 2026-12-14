@@ -136,6 +136,20 @@ class EtfroProductStoreTest {
 	}
 
 	@Test
+	@DisplayName("저장하면 그 종목의 그 목표 거래일 ETFro 실패 행이 같은 트랜잭션에서 지워지고 다른 날·다른 종목의 행은 남는다")
+	void clearsFailedItemOfSavedTickerInSameTransaction() {
+		insertFailed(TICKER, TARGET_DATE);
+		insertFailed(TICKER, PREVIOUS_DATE);
+		insertFailed(OTHER_TICKER, TARGET_DATE);
+
+		save(TICKER, RESPONSE);
+
+		assertThat(jdbc.queryForList("SELECT CONCAT(ticker, '@', base_date) FROM batch_failed_item "
+			+ "WHERE job_name = 'ETFRO_DAILY' ORDER BY ticker, base_date", String.class))
+			.containsExactly(TICKER + "@" + PREVIOUS_DATE, OTHER_TICKER + "@" + TARGET_DATE);
+	}
+
+	@Test
 	@DisplayName("한 종목을 저장해도 다른 종목의 준비 테이블 데이터는 그대로 남는다")
 	void keepsOtherTickersLastData() {
 		save(OTHER_TICKER, RESPONSE.replace("900001", OTHER_TICKER));
@@ -232,6 +246,14 @@ class EtfroProductStoreTest {
 			jdbc.update("INSERT INTO " + table + " (ticker, name, listing_status, created_at, updated_at) "
 				+ "VALUES (?, '가짜 ETF', 'LISTED', ?, ?)", ticker, createdAt, createdAt);
 		}
+	}
+
+	private void insertFailed(String ticker, LocalDate baseDate) {
+		jdbc.update(
+			"INSERT INTO batch_failed_item (job_name, base_date, ticker, error_type, error_message, created_at) "
+				+ "VALUES ('ETFRO_DAILY', ?, ?, 'TRANSIENT_CALL', '가짜 사유', ?)",
+			baseDate, ticker,
+			LocalDateTime.of(2026, 1, 1, 0, 0));
 	}
 
 	private int count(String table, String ticker) {

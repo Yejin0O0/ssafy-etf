@@ -143,7 +143,6 @@ public class EtfroCollectionService {
 			fail(context, ticker, targetDate, BatchErrorType.VALIDATION, "저장 실패: " + e.getClass().getSimpleName());
 			return;
 		}
-		context.clearFailedItem(BatchJob.ETFRO_DAILY, targetDate, ticker);
 		shapes.count(detail);
 	}
 

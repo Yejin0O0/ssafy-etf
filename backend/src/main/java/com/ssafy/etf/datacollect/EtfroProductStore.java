@@ -30,7 +30,7 @@ import tools.jackson.databind.json.JsonMapper;
  * <li>기본 속성·분류는 #207의 {@link EtfBaseAttributeService}로 같은 트랜잭션에서 반영한다.</li>
  * <li>보수·전체 구성종목·분배금은 준비 테이블에만 쓴다. 공개 테이블은 공개 단계가 옮긴다(ADR 0030).</li>
  * <li>상위 10종목은 (종목, 목표 거래일) 스냅샷으로 쌓는다. 같은 날을 다시 저장하면 그날 행만 바꾼다.</li>
- * <li>마지막에 {@code etfro_last_success_date}를 목표 거래일로 둔다(ADR 0028).</li>
+ * <li>마지막에 {@code etfro_last_success_date}를 목표 거래일로 두고, 그 종목의 그 목표 거래일 실패 행을 지운다(ADR 0028).</li>
  * </ul>
  */
 @Service
@@ -43,11 +43,14 @@ public class EtfroProductStore {
 
 	private final EtfBaseAttributeService baseAttributeService;
 	private final EtfroStagingMapper mapper;
+	private final BatchFailedItemMapper failedItemMapper;
 	private final Clock clock;
 
-	public EtfroProductStore(EtfBaseAttributeService baseAttributeService, EtfroStagingMapper mapper, Clock clock) {
+	public EtfroProductStore(EtfBaseAttributeService baseAttributeService, EtfroStagingMapper mapper,
+		BatchFailedItemMapper failedItemMapper, Clock clock) {
 		this.baseAttributeService = baseAttributeService;
 		this.mapper = mapper;
+		this.failedItemMapper = failedItemMapper;
 		this.clock = clock;
 	}
 
@@ -83,6 +86,8 @@ public class EtfroProductStore {
 		if (mapper.markSuccess(ticker, targetDate, detail.holdingsAsOf(), now) == 0) {
 			throw new StagingRowMissingException(ticker);
 		}
+		// 성공 기록과 같은 트랜잭션에서 지운다. 사이에 서버가 꺼져 성공일과 실패 행이 함께 남으면 그 종목은 다시 부르지 않는데 실패 수에는 남는다
+		failedItemMapper.delete(BatchJob.ETFRO_DAILY, targetDate, ticker);
 	}
 
 	/** 저장은 하고 경고만 남긴다. 비중 값은 남기지 않는다(data-pipeline.md 실제 데이터 노출 금지) */
