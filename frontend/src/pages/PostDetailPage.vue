@@ -36,12 +36,17 @@ const screen = ref(0)
 // 삭제 결과를 이미 안내한 화면. 지운 상세를 다시 불러 404가 와도 '찾을 수 없는 글'을 또 안내하지 않는다
 const deletedScreen = ref<number | null>(null)
 
+function leaveMissingPost() {
+  if (deletedScreen.value === screen.value) return
+  deletedScreen.value = screen.value
+  toast.show(getErrorMessage(new ApiError(404, 'POST_NOT_FOUND', [])))
+  router.replace('/community')
+}
+
 watch(
   isPostNotFound,
   (val) => {
-    if (!val || deletedScreen.value === screen.value) return
-    toast.show(getErrorMessage(error.value))
-    router.replace('/community')
+    if (val) leaveMissingPost()
   },
   { immediate: true },
 )
@@ -187,7 +192,7 @@ function confirmDelete() {
         작성자 개인 의견이에요. 최종 판단은 직접 해주세요.
       </footer>
 
-      <CommentList :post-id="post.id" class="mt-8" />
+      <CommentList :post-id="post.id" class="mt-8" @post-not-found="leaveMissingPost" />
       <CommentForm :key="post.id" :post-id="post.id" />
     </article>
 

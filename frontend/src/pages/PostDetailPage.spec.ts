@@ -153,6 +153,14 @@ describe('PostDetailPage', () => {
     expect(w.findComponent({ name: 'CommentList' }).props('postId')).toBe(42)
   })
 
+  it('댓글 재조회에서 삭제된 글이 확인되면 목록으로 이동한다', async () => {
+    const w = mountWith()
+    w.findComponent({ name: 'CommentList' }).vm.$emit('postNotFound')
+    await flushPromises()
+    expect(mockToast.show).toHaveBeenCalledWith('찾을 수 없는 글이에요')
+    expect(mockRouter.replace).toHaveBeenCalledWith('/community')
+  })
+
   it('숫자가 아닌 postId면 토스트를 띄우고 커뮤니티 목록으로 이동한다', () => {
     mockRoute.params.postId = 'abc'
     mountWith()

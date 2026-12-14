@@ -1,29 +1,60 @@
 <script setup lang="ts">
-import { toRef } from 'vue'
+import { computed, toRef, watch } from 'vue'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import BaseErrorState from '@/shared/components/BaseErrorState.vue'
 import BaseSkeleton from '@/shared/components/BaseSkeleton.vue'
 import { formatPostDate, getCharacterImage, getCharacterTypeName } from '@/shared/format'
 import { useCommentList } from '../api/useCommentList'
+import { ApiError } from '@/shared/api'
+import { communityKeys } from '../api/communityKeys'
+import type { CommentItem } from '../api/communityApi'
 
 // 댓글 목록(MVP-C06). 오래된 순으로 한 번에 모두 보여주고 대댓글·페이지 번호는 없다.
 const props = defineProps<{ postId: number }>()
+const emit = defineEmits<{ postNotFound: [] }>()
 
-const { data, isPending, isError, refetch } = useCommentList(toRef(props, 'postId'))
+const { data, isPending, isError, error, refetch } = useCommentList(toRef(props, 'postId'))
+watch(
+  [isError, error],
+  ([failed, cause]) => {
+    if (failed && cause instanceof ApiError && cause.code === 'POST_NOT_FOUND') emit('postNotFound')
+  },
+  { immediate: true },
+)
+const queryClient = useQueryClient()
+const confirmed = useQuery({
+  queryKey: computed(() => communityKeys.confirmedComments(props.postId)),
+  queryFn: () =>
+    Promise.resolve(
+      queryClient.getQueryData<CommentItem[]>(communityKeys.confirmedComments(props.postId)) ?? [],
+    ),
+  enabled: false,
+  initialData: [] as CommentItem[],
+})
+const displayed = computed(() => {
+  const listed = data.value?.items ?? []
+  return [
+    ...listed,
+    ...(confirmed.data.value ?? []).filter(
+      (item) => !listed.some((comment) => comment.id === item.id),
+    ),
+  ]
+})
 </script>
 
 <template>
   <section aria-labelledby="comment-heading" class="border-t border-line-soft pt-6">
     <h2 id="comment-heading" class="flex gap-1 text-16 font-extrabold tracking-tight text-ink">
       <span>댓글</span>
-      <span v-if="data" data-testid="comment-count">{{ data.items.length }}</span>
+      <span v-if="data" data-testid="comment-count">{{ displayed.length }}</span>
     </h2>
 
-    <div v-if="isPending" class="grid gap-3 py-4">
+    <div v-if="isPending && displayed.length === 0" class="grid gap-3 py-4">
       <BaseSkeleton shape="text" :lines="2" />
     </div>
 
-    <ul v-else-if="data" class="mt-2 divide-y divide-line-soft">
-      <li v-for="comment in data.items" :key="comment.id" data-testid="comment" class="py-4">
+    <ul v-else-if="data || displayed.length" class="mt-2 divide-y divide-line-soft">
+      <li v-for="comment in displayed" :key="comment.id" data-testid="comment" class="py-4">
         <div class="flex items-center gap-2 text-12 text-ink-mute">
           <!-- 탈퇴한 회원: 빈 회색 원. 그 외: 유형 캐릭터(결과 없음이면 peek) -->
           <div

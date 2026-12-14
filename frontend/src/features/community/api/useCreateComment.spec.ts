@@ -2,6 +2,8 @@ import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { flushPromises, mount } from '@vue/test-utils'
 import { expect, it, vi } from 'vitest'
 import { defineComponent } from 'vue'
+import { createPinia, setActivePinia } from 'pinia'
+import { useAuthStore } from '@/features/auth'
 import { createComment, fetchComments, type CommentItem } from './communityApi'
 import { communityKeys } from './communityKeys'
 import { useCommentList } from './useCommentList'
@@ -21,6 +23,7 @@ function pendingComments() {
 }
 
 it('첫 댓글 조회 중에 등록해도 저장 후의 댓글 목록을 표시한다', async () => {
+  setActivePinia(createPinia())
   const postId = 42
   const savedComment: CommentItem = {
     id: 1,
@@ -47,13 +50,17 @@ it('첫 댓글 조회 중에 등록해도 저장 후의 댓글 목록을 표시�
       },
       template: '<div />',
     }),
-    { global: { plugins: [[VueQueryPlugin, { queryClient }]] } },
+    { global: { plugins: [createPinia(), [VueQueryPlugin, { queryClient }]] } },
   )
 
   try {
     await vi.waitFor(() => expect(fetchComments).toHaveBeenCalledTimes(1))
     await expect(wrapper.vm.submit()).resolves.toEqual(savedComment)
     await vi.waitFor(() => expect(fetchComments).toHaveBeenCalledTimes(2))
+    expect(queryClient.getQueryData(communityKeys.confirmedComments(postId))).toEqual([
+      savedComment,
+    ])
+    expect(queryClient.getQueryData(communityKeys.comments(postId))).toBeUndefined()
 
     refreshed.resolve({ items: [savedComment] })
     await vi.waitFor(() =>
@@ -66,6 +73,43 @@ it('첫 댓글 조회 중에 등록해도 저장 후의 댓글 목록을 표시�
     expect(queryClient.getQueryData(communityKeys.comments(postId))).toEqual({
       items: [savedComment],
     })
+  } finally {
+    wrapper.unmount()
+    queryClient.clear()
+  }
+})
+
+it('댓글 저장 중 인증 세대가 바뀌면 이전 응답을 반영하지 않고 현재 댓글을 다시 조회한다', async () => {
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  const auth = useAuthStore()
+  auth.setAccessToken('first-token')
+  let resolveComment!: (comment: CommentItem) => void
+  vi.mocked(createComment).mockReturnValueOnce(
+    new Promise((resolve) => {
+      resolveComment = resolve
+    }),
+  )
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  queryClient.setQueryData(communityKeys.comments(42), { items: [] })
+  const wrapper = mount(
+    defineComponent({
+      setup() {
+        const create = useCreateComment()
+        return { submit: () => create.mutateAsync({ postId: 42, body: { content: '새 댓글' } }) }
+      },
+      template: '<div />',
+    }),
+    { global: { plugins: [pinia, [VueQueryPlugin, { queryClient }]] } },
+  )
+  try {
+    const submit = wrapper.vm.submit()
+    await vi.waitFor(() => expect(createComment).toHaveBeenCalled())
+    auth.setAccessToken('second-token')
+    resolveComment({ id: 1 } as CommentItem)
+    await expect(submit).rejects.toBeDefined()
+    expect(queryClient.getQueryData(communityKeys.confirmedComments(42))).toBeUndefined()
+    expect(queryClient.getQueryState(communityKeys.comments(42))?.isInvalidated).toBe(true)
   } finally {
     wrapper.unmount()
     queryClient.clear()
