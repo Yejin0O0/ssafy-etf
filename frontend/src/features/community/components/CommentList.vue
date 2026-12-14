@@ -31,14 +31,21 @@ const displayed = computed(() => {
 
 // 댓글 수정(MVP-C08). 한 번에 한 댓글만 그 자리에서 고친다
 const editingId = ref<number | null>(null)
-// 이 목록이 떠 있고 같은 글을 보고 있는 동안만 수정 결과를 안내한다. 떠났다 돌아오면 새 목록이라 앞 요청은 안내하지 않는다
-let mounted = true
-onScopeDispose(() => (mounted = false))
-const isCurrentVisit = (postId: number) => mounted && props.postId === postId
+// 수정 결과는 요청을 보낸 방문에서만 안내한다. 다른 글로 바뀌거나 화면을 떠나면 방문이 끝나고,
+// 같은 글로 돌아와도(목록을 재사용해도) 새 방문이라 앞 요청은 안내하지 않는다
+let visit = 0
+onScopeDispose(() => visit++)
+function trackVisit() {
+  const started = visit
+  return () => visit === started
+}
 // 다른 글로 바뀌면 앞 글의 입력창을 닫는다
 watch(
   () => props.postId,
-  () => (editingId.value = null),
+  () => {
+    visit++
+    editingId.value = null
+  },
 )
 // 저장·취소로 닫으면 키보드 사용자가 자리를 잃지 않게 그 댓글의 수정 버튼으로 포커스를 돌린다
 const section = useTemplateRef<HTMLElement>('section')
@@ -123,7 +130,7 @@ watch(displayed, (list) => {
         <CommentEditForm
           v-if="editingId === comment.id"
           :post-id="postId"
-          :is-current-visit="isCurrentVisit"
+          :track-visit="trackVisit"
           :comment="comment"
           @close="closeEdit(comment.id)"
         />

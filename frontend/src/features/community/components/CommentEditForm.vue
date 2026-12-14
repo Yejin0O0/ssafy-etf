@@ -16,8 +16,8 @@ import { COMMENT_MAX_LENGTH, commentInputError } from '../commentInput'
 const props = defineProps<{
   postId: number
   comment: CommentItem
-  /** 이 글을 지금 보고 있는 그 방문인지. 폼이 먼저 사라져도 목록이 답한다 */
-  isCurrentVisit: (postId: number) => boolean
+  /** 요청 때 부르면, 그 방문(글·화면)이 계속되는지 알려 주는 함수를 돌려준다. 폼이 먼저 사라져도 목록이 답한다 */
+  trackVisit: () => () => boolean
 }>()
 /** 저장했거나 취소했거나, 더 고칠 수 없게 돼 입력창을 닫는다 */
 const emit = defineEmits<{ close: [] }>()
@@ -59,7 +59,8 @@ async function submit() {
   submitError.value = undefined
   // 실패 안내는 요청을 보낸 방문에 그대로 있을 때만 한다. 없는 댓글을 목록에서 빼면 이 폼이 먼저 사라질 수 있어
   // 폼이 남아 있는지(active)가 아니라, 같은 주소로 다시 들어온 새 방문과도 구별되는 목록의 방문으로 판단한다
-  const { postId, isCurrentVisit } = props
+  const { postId } = props
+  const isSameVisit = props.trackVisit()
   try {
     await update.mutateAsync({
       postId,
@@ -69,7 +70,7 @@ async function submit() {
     if (active) emit('close')
   } catch (error) {
     // 화면을 떠났거나(돌아왔어도 새 방문이다) 다른 글로 바뀌었다
-    if (!isCurrentVisit(postId)) return
+    if (!isSameVisit()) return
     // 요청 중 로그인이 바뀌었다. 다시 읽은 목록이 수정 버튼을 정한다
     if (isRequestCanceled(error)) return
     const code = error instanceof ApiError ? error.code : undefined

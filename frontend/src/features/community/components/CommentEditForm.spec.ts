@@ -373,6 +373,22 @@ describe('목록이 바뀔 때', () => {
     expect(router.currentRoute.value.path).toBe('/community/7')
   })
 
+  it('저장 중 다른 글로 갔다가 응답 전에 같은 글로 돌아와도 앞 요청의 안내를 새 방문에 적용하지 않는다', async () => {
+    let reject!: (error: unknown) => void
+    vi.spyOn(http, 'patch').mockReturnValue(new Promise((_, fail) => (reject = fail)) as never)
+    await render()
+    await startEdit()
+    await save()
+    await router.push('/community/8')
+    await flushPromises()
+    await router.push('/community/7')
+    await flushPromises()
+    reject(new ApiError(403, 'FORBIDDEN', []))
+    await flushPromises()
+
+    expect(mockToast.show).not.toHaveBeenCalled()
+  })
+
   it('저장 중 화면을 떠나면 늦게 온 실패를 안내하지 않는다', async () => {
     let reject!: (error: unknown) => void
     vi.spyOn(http, 'patch').mockReturnValue(new Promise((_, fail) => (reject = fail)) as never)
