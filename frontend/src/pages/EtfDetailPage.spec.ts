@@ -67,6 +67,13 @@ const baseEtf: EtfDetail = {
     source: 'ETFRO',
     delayed: false,
   },
+  risk: {
+    riskLevel: 4,
+    method: 'STANDARD',
+    weeksUsed: 156,
+    calcBaseDate: '2026-12-10',
+    yieldMultiple: 1,
+  },
   missingReasons: {},
 }
 
@@ -80,6 +87,14 @@ const delistedFees: EtfDetail['fees'] = {
   delayed: false,
 }
 
+const noRisk: EtfDetail['risk'] = {
+  riskLevel: null,
+  method: null,
+  weeksUsed: null,
+  calcBaseDate: null,
+  yieldMultiple: null,
+}
+
 // 상장폐지는 수익률 값과 기준일이 모두 비어 온다
 const delistedReturns: EtfDetail['returns'] = {
   oneMonth: null,
@@ -91,7 +106,10 @@ const delistedReturns: EtfDetail['returns'] = {
   delayed: false,
 }
 
-function mountWith(etf: EtfDetail | null, { error = null as Error | null } = {}) {
+function mountWith(
+  etf: (Omit<EtfDetail, 'risk'> & Partial<Pick<EtfDetail, 'risk'>>) | null,
+  { error = null as Error | null } = {},
+) {
   const currentError = ref(error)
   vi.mocked(useEtfDetail).mockReturnValue({
     data: ref(etf ?? undefined),
@@ -177,6 +195,91 @@ describe('EtfDetailPage', () => {
       'twoYear',
     ])
     expect(wrapper.find('[data-period="oneYear"]').classes()).toContain('bg-brand-soft')
+  })
+
+  describe('위험 영역 (MVP-D05)', () => {
+    const risk = (wrapper: ReturnType<typeof mountWith>) => wrapper.find('[data-area="risk"]')
+
+    it('가격 움직임 영역 안에 전체 형 게이지와 산출 방식 설명을 보여주고 단계 숫자는 없다', () => {
+      const wrapper = mountWith(baseEtf)
+      const area = wrapper.find('[data-area="returns"] [data-area="risk"]')
+      expect(area.exists()).toBe(true)
+      expect(area.findAll('[data-cell]')).toHaveLength(6)
+      expect(area.findAll('[data-cell="on"]')).toHaveLength(3)
+      expect(area.text()).toContain('가격 변동 보통 · 서비스 산출 기준')
+      expect(area.text()).toContain('최근 3년 동안 가격이 오르내린 폭을 바탕으로 계산했어요.')
+      expect(area.text()).not.toContain('대체 기준')
+      expect(area.text()).not.toMatch(/\d\s*단계/)
+    })
+
+    it.each([
+      ['SHORT_HISTORY', 100, '확보된 기간의 가격 변동을 바탕으로 계산했어요.'],
+      ['ASSET_CLASS', 30, '가격 이력이 짧아 ETF의 자산 유형 등을 바탕으로 표시했어요.'],
+    ] as const)(
+      '산출 방식이 %s면 해당 설명과 대체 기준을 보여준다',
+      (method, weeksUsed, sentence) => {
+        const wrapper = mountWith({ ...baseEtf, risk: { ...baseEtf.risk, method, weeksUsed } })
+        expect(risk(wrapper).text()).toContain(sentence)
+        expect(risk(wrapper).text()).not.toContain('최근 3년 동안')
+        expect(risk(wrapper).text()).toContain('대체 기준')
+      },
+    )
+
+    it.each([
+      [2, '지수 하루 수익률의 2배를 따라가요'],
+      [-1, '지수 하루 수익률을 반대로 따라가요'],
+    ])('추종 배수가 %s이면 배수 안내 배지를 보여준다', (yieldMultiple, text) => {
+      const wrapper = mountWith({ ...baseEtf, risk: { ...baseEtf.risk, yieldMultiple } })
+      expect(risk(wrapper).text()).toContain(text)
+    })
+
+    it('추종 배수가 1이거나 없으면 배수 안내가 없다', () => {
+      for (const yieldMultiple of [1, null]) {
+        const wrapper = mountWith({ ...baseEtf, risk: { ...baseEtf.risk, yieldMultiple } })
+        expect(risk(wrapper).text()).not.toContain('따라가요')
+      }
+    })
+
+    it('위험 수준이 확인 중이면 게이지 대신 가격 변동 정보 확인 중만 보여주고 설명은 없다', () => {
+      const wrapper = mountWith({
+        ...baseEtf,
+        risk: { ...baseEtf.risk, riskLevel: null },
+        missingReasons: { riskLevel: 'CHECKING' },
+      })
+      expect(risk(wrapper).text()).toContain('가격 변동 정보 확인 중')
+      expect(risk(wrapper).find('[data-cell]').exists()).toBe(false)
+      expect(risk(wrapper).text()).not.toContain('바탕으로')
+      expect(risk(wrapper).text()).not.toContain('대체 기준')
+    })
+
+    it('이전 API 응답에 위험 블록이 없어도 ETF 이름과 수익률을 보여준다', () => {
+      const { risk: _risk, ...legacyEtf } = baseEtf
+      const wrapper = mountWith(legacyEtf)
+
+      expect(wrapper.text()).toContain('테스트ETF')
+      expect(wrapper.find('[data-area="returns"]').exists()).toBe(true)
+      expect(risk(wrapper).text()).toContain('데이터 미확인')
+    })
+
+    it('사유 없이 위험 수준이 비면 -와 데이터 미확인 툴팁만 보여주고 설명은 없다', () => {
+      const wrapper = mountWith({ ...baseEtf, risk: noRisk })
+      expect(risk(wrapper).text()).toContain('-')
+      expect(risk(wrapper).text()).toContain('데이터 미확인')
+      expect(risk(wrapper).find('[data-cell]').exists()).toBe(false)
+      expect(risk(wrapper).text()).not.toContain('바탕으로')
+      expect(risk(wrapper).text()).not.toContain('대체 기준')
+    })
+
+    it('상장폐지 ETF에는 위험 영역이 없다', () => {
+      const wrapper = mountWith({
+        ...baseEtf,
+        listingStatus: 'DELISTED',
+        returns: delistedReturns,
+        risk: noRisk,
+      })
+      expect(wrapper.find('[data-area="risk"]').exists()).toBe(false)
+      expect(wrapper.text()).not.toContain('가격 변동')
+    })
   })
 
   it('종가 미갱신이면 M월 D일 종가와 종가 미갱신 배지를 붙이고 등락률을 비운다 (MVP-D02)', () => {

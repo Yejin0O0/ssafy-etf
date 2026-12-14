@@ -96,6 +96,23 @@ class KrxDailyPriceServiceTest {
 	}
 
 	@Test
+	@DisplayName("종목코드를 알 수 없어 제외한 행 수가 KRX_DAILY·KRX_BACKFILL 이력에 따로 남고, 중복 종목코드로 제외한 행은 그 수에 들어가지 않는다")
+	void recordsUnidentifiedRowCount() {
+		for (var job : List.of(BatchJob.KRX_DAILY, BatchJob.KRX_BACKFILL)) {
+			LocalDate baseDate = job == BatchJob.KRX_DAILY ? BASE_DATE : PREVIOUS;
+			List<Map<String, String>> rows = rows(baseDate, 400);
+			rows.get(0).put("ISU_CD", "");
+			rows.get(1).put("ISU_CD", "99100");
+			rows.get(3).put("ISU_CD", rows.get(2).get("ISU_CD"));
+			given(baseDate, rows);
+
+			assertThat(collect(baseDate, job)).isEqualTo(BatchStatus.SUCCESS);
+
+			assertThat(history(job, baseDate)).containsEntry("fail_count", 4).containsEntry("unidentified_count", 2);
+		}
+	}
+
+	@Test
 	@DisplayName("다시 실행하면 그 기준일의 시세 행과 실패 종목이 이번 검증 결과로 바뀌고, 이번에 제외한 종목의 지난 시세 행은 남지 않는다")
 	void rerunReplacesFailedItems() {
 		List<Map<String, String>> first = rows(BASE_DATE, 200);
@@ -317,7 +334,7 @@ class KrxDailyPriceServiceTest {
 
 	private Map<String, Object> history(BatchJob job, LocalDate baseDate) {
 		return jdbc.queryForMap("""
-			SELECT status, total_count, success_count, fail_count, error_type, error_message
+			SELECT status, total_count, success_count, fail_count, unidentified_count, error_type, error_message
 			FROM batch_run_log WHERE job_name = ? AND base_date = ?
 			""", job.name(), baseDate);
 	}

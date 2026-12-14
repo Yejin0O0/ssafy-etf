@@ -9,6 +9,7 @@ import BaseBadge from '@/shared/components/BaseBadge.vue'
 import BaseChangeRate from '@/shared/components/BaseChangeRate.vue'
 import BaseErrorState from '@/shared/components/BaseErrorState.vue'
 import BaseInfoTip from '@/shared/components/BaseInfoTip.vue'
+import BaseRiskGauge from '@/shared/components/BaseRiskGauge.vue'
 import BaseSkeleton from '@/shared/components/BaseSkeleton.vue'
 import BaseTooltip from '@/shared/components/BaseTooltip.vue'
 import {
@@ -18,10 +19,18 @@ import {
   formatWon,
   missingReasonText,
 } from '@/shared/format'
-import { etfDetailTags, feeItems, priceLabel, returnPeriods, useEtfDetail } from '@/features/etf'
+import {
+  etfDetailTags,
+  feeItems,
+  leverageGuide,
+  priceLabel,
+  returnPeriods,
+  riskExplanation,
+  useEtfDetail,
+} from '@/features/etf'
 
 /**
- * ETF 상세 (MVP-D01·D02·D04·D07). 공개 데이터 한 번 조회로 그린다. 비용·구성종목·분배금·위험 수준·평가는 아래 영역 자리에 붙인다.
+ * ETF 상세 (MVP-D01·D02·D04·D05·D07). 공개 데이터 한 번 조회로 그린다. 구성종목·분배금·평가는 아래 영역 자리에 붙인다.
  * 화면 전체 조회 실패(오류 화면)와 일부 값 누락(그 자리만 결측 사유)을 나눈다.
  */
 const route = useRoute()
@@ -58,6 +67,9 @@ const price = computed(() => (etf.value ? priceLabel(etf.value.price) : null))
 const periods = computed(() =>
   etf.value ? returnPeriods(etf.value.returns, etf.value.listedDate, etf.value.missingReasons) : [],
 )
+// 위험 수준이 없으면 게이지가 설명 없이 결측 표시만 하므로, 설명은 산출 방식만 보고 골라도 된다 (MVP-D05 보충)
+const riskText = computed(() => riskExplanation(etf.value?.risk?.method ?? null))
+const leverageText = computed(() => leverageGuide(etf.value?.risk?.yieldMultiple ?? null))
 const returnsBaseDate = computed(() => formatBaseDate(etf.value?.returns.baseDate ?? null))
 
 // 비용 (MVP-D04): 총보수만 먼저 보이고 펼치면 합성총보수·거래비용. 세 값을 더하지 않는다
@@ -188,7 +200,7 @@ const closePrice = computed(() =>
         </div>
       </header>
 
-      <!-- 가격 움직임: 기간 수익률 (MVP-D02). 위험 수준 게이지(05)도 여기에 붙는다. 상장폐지는 숨긴다 -->
+      <!-- 가격 움직임: 기간 수익률 (MVP-D02)과 위험 수준 게이지 (MVP-D05). 상장폐지는 둘 다 숨긴다 -->
       <section
         v-if="!isDelisted"
         data-area="returns"
@@ -233,6 +245,21 @@ const closePrice = computed(() =>
               </dd>
             </div>
           </dl>
+        </div>
+
+        <!-- 위험 수준 (MVP-D05): 게이지는 위험 수준이 없을 때 설명 없이 결측 표시만 한다 -->
+        <div data-area="risk" class="grid gap-3 rounded-xl bg-surface px-5 py-4">
+          <h3 class="text-14 font-bold text-ink">위험 수준</h3>
+          <BaseRiskGauge
+            variant="full"
+            :risk-level="etf.risk?.riskLevel ?? null"
+            :description="riskText?.text"
+            :is-fallback="riskText?.isFallback ?? false"
+            :missing-reason="etf.missingReasons?.riskLevel"
+          />
+          <p v-if="leverageText" class="flex">
+            <BaseBadge data-testid="leverage-guide">{{ leverageText }}</BaseBadge>
+          </p>
         </div>
       </section>
 

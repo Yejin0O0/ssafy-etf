@@ -11,6 +11,7 @@
 			total_count = NULL,
 			success_count = NULL,
 			fail_count = NULL,
+			unidentified_count = NULL,
 			error_type = NULL,
 			error_message = NULL,
 			retry_count = retry_count + 1,
@@ -31,6 +32,7 @@
 			total_count = #{result.totalCount},
 			success_count = #{result.successCount},
 			fail_count = #{result.failCount},
+			unidentified_count = #{result.unidentifiedCount},
 			error_type = #{result.errorType},
 			error_message = #{result.errorMessage},
 			finished_at = #{now}
@@ -67,12 +69,13 @@
 			<arg column="started_at" javaType="java.time.LocalDateTime"/>
 			<arg column="heartbeat_at" javaType="java.time.LocalDateTime"/>
 			<arg column="finished_at" javaType="java.time.LocalDateTime"/>
+			<arg column="unidentified_count" javaType="java.lang.Integer"/>
 		</constructor>
 	</resultMap>
 
 	<select id="find" resultMap="batchRunLog">
 		SELECT job_name, base_date, status, total_count, success_count, fail_count, error_type, error_message,
-			retry_count, started_at, heartbeat_at, finished_at
+			retry_count, started_at, heartbeat_at, finished_at, unidentified_count
 		FROM batch_run_log
 		WHERE job_name = #{job} AND base_date = #{baseDate}
 	</select>

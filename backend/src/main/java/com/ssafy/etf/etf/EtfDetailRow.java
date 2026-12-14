@@ -15,6 +15,9 @@ import java.time.LocalDate;
  * @param return1m 기간 수익률(퍼센트). 2y까지 같다
  * @param etfroAsOf ETFro 기준일
  * @param etfroLastSuccessDate ETFro 마지막 성공 수집일
+ * @param riskLevel 위험 수준. {@code etf_risk_level} 행이 없으면 이 줄의 위험 값은 모두 null
+ * @param riskMissingReason 위험 수준을 비운 사유 원문
+ * @param yieldMultiple 추종 배수
  * @param totalFee 총보수(퍼센트). ter·tradingCost도 같다. 보수 행이 없으면 넷 다 {@code null}이다
  * @param feeAsOf 보수 기준일
  */
@@ -22,8 +25,9 @@ record EtfDetailRow(String ticker, String name, String issuer, String indexNameK
 	String assetClass, String region, String themes, Boolean currencyHedged, LocalDate listedDate,
 	String listingStatus, LocalDate delistedOn, Long closePrice, BigDecimal changeRate, Long netAssets,
 	LocalDate priceBaseDate, Boolean stale, BigDecimal return1m, BigDecimal return3m, BigDecimal return1y,
-	BigDecimal return2y, LocalDate etfroAsOf, LocalDate etfroLastSuccessDate, BigDecimal totalFee, BigDecimal ter,
-	BigDecimal tradingCost, LocalDate feeAsOf) {
+	BigDecimal return2y, LocalDate etfroAsOf, LocalDate etfroLastSuccessDate, Integer riskLevel,
+	String riskMethod, Integer riskWeeksUsed, LocalDate riskCalcBaseDate, String riskMissingReason,
+	BigDecimal yieldMultiple, BigDecimal totalFee, BigDecimal ter, BigDecimal tradingCost, LocalDate feeAsOf) {
 
 	static final String DELISTED = "DELISTED";
 

@@ -119,6 +119,45 @@ class EtfDetailFlowTest {
 	}
 
 	@Test
+	@DisplayName("공개 테이블 etf_risk_level의 위험 수준·산출 방식·주간 수·계산 기준일과 etf의 추종 배수를 읽는다 (155주는 SHORT_HISTORY 그대로)")
+	void readsRiskArea() {
+		etf("D31003");
+		jdbc.update("UPDATE etf SET yield_multiple = 2 WHERE ticker = 'D31003'");
+		jdbc.update("INSERT INTO etf_risk_level (ticker, risk_level, volatility, calc_base_date, method, weeks_used) "
+			+ "VALUES ('D31003', 2, 0.2100, '2026-12-10', 'SHORT_HISTORY', 155)");
+		// 준비 테이블 값은 공개 전이라 읽지 않는다
+		jdbc.update("INSERT INTO etf_risk_level_staging (ticker, risk_level, calc_base_date, method, weeks_used) "
+			+ "VALUES ('D31003', 6, '2026-12-11', 'STANDARD', 156)");
+
+		EtfDetailRisk risk = service.get("D31003").risk();
+
+		assertThat(risk.riskLevel()).isEqualTo(2);
+		assertThat(risk.method()).isEqualTo("SHORT_HISTORY");
+		assertThat(risk.weeksUsed()).isEqualTo(155);
+		assertThat(risk.calcBaseDate()).isEqualTo(LocalDate.parse("2026-12-10"));
+		assertThat(risk.yieldMultiple()).isEqualByComparingTo("2");
+	}
+
+	@Test
+	@DisplayName("위험 수준 사유가 CHECKING이면 missingReasons.riskLevel에 담고, 빈 주간·분류 미확인 사유와 행이 없는 ETF는 키가 없다")
+	void riskMissingReasonsFromTable() {
+		etf("D31004");
+		etf("D31005");
+		etf("D31006");
+		jdbc.update("INSERT INTO etf_risk_level (ticker, risk_level, calc_base_date, missing_reason) "
+			+ "VALUES ('D31004', NULL, '2026-12-10', 'CHECKING')");
+		jdbc.update("INSERT INTO etf_risk_level (ticker, risk_level, calc_base_date, missing_reason) "
+			+ "VALUES ('D31005', NULL, '2026-12-10', 'MISSING_WEEK')");
+
+		assertThat(service.get("D31004").missingReasons())
+			.containsOnly(entry(EtfMissingKeys.RISK_LEVEL, MissingReason.CHECKING));
+		assertThat(service.get("D31005").missingReasons()).doesNotContainKey(EtfMissingKeys.RISK_LEVEL);
+		EtfDetailRisk noRow = service.get("D31006").risk();
+		assertThat(noRow.riskLevel()).isNull();
+		assertThat(noRow.calcBaseDate()).isNull();
+	}
+
+	@Test
 	@DisplayName("대소문자가 다른 종목코드는 없는 ETF로 본다")
 	void tickerIsCaseSensitive() {
 		etf("D3100A");

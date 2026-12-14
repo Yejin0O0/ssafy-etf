@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.etf.datacollect.RiskLevelMapper">
+
+	<resultMap id="riskTarget" type="com.ssafy.etf.datacollect.RiskTarget">
+		<constructor>
+			<arg column="ticker" javaType="java.lang.String"/>
+			<arg column="listed_date" javaType="java.time.LocalDate"/>
+			<arg resultMap="riskClassification" javaType="com.ssafy.etf.datacollect.RiskClassification"/>
+		</constructor>
+	</resultMap>
+
+	<resultMap id="riskClassification" type="com.ssafy.etf.datacollect.RiskClassification">
+		<constructor>
+			<arg column="yield_multiple" javaType="java.math.BigDecimal"/>
+			<arg column="is_short_term_cash" javaType="java.lang.Boolean"/>
+			<arg column="asset_class" javaType="com.ssafy.etf.datacollect.AssetClass"/>
+			<arg column="has_theme" javaType="java.lang.Boolean"/>
+		</constructor>
+	</resultMap>
+
+	<!-- 상장폐지 종목은 계산하지 않고 이전 값을 둔다. themes가 NULL이면 has_theme도 NULL(모름)이다 -->
+	<select id="findTargets" resultMap="riskTarget">
+		SELECT ticker, listed_date, yield_multiple, is_short_term_cash, asset_class,
+			JSON_LENGTH(themes) > 0 AS has_theme
+		FROM etf_staging
+		WHERE listing_status = 'LISTED'
+		ORDER BY ticker
+	</select>
+
+	<resultMap id="dailyClose" type="com.ssafy.etf.datacollect.RiskLevelMapper$DailyClose">
+		<constructor>
+			<arg column="ticker" javaType="java.lang.String"/>
+			<arg column="base_date" javaType="java.time.LocalDate"/>
+			<arg column="close_price" javaType="java.lang.Long"/>
+		</constructor>
+	</resultMap>
+
+	<select id="findCloses" resultMap="dailyClose">
+		SELECT ticker, base_date, close_price
+		FROM etf_price_daily
+		WHERE base_date BETWEEN #{from} AND #{to}
+	</select>
+
+	<select id="findFirstAppearances" resultMap="dailyClose">
+		SELECT ticker, MIN(base_date) AS base_date, NULL AS close_price
+		FROM etf_price_daily
+		WHERE base_date &lt;= #{to}
+		GROUP BY ticker
+	</select>
+
+	<!--
+		그날 성공한 KRX 이력이 모두 식별 불가 행 0개여야 한다. 하나라도 식별 불가 행이 있거나
+		unidentified_count가 NULL(칼럼을 더하기 전, 모름)이면 관측 가능으로 보지 않는다
+	-->
+	<select id="findObservableDates" resultType="java.time.LocalDate">
+		SELECT base_date
+		FROM batch_run_log
+		WHERE base_date BETWEEN #{from} AND #{to} AND job_name IN ('KRX_DAILY', 'KRX_BACKFILL') AND status = 'SUCCESS'
+		GROUP BY base_date
+		HAVING COUNT(*) = SUM(unidentified_count = 0)
+	</select>
+
+	<select id="findValidationExclusions" resultMap="dailyClose">
+		SELECT ticker, base_date, NULL AS close_price
+		FROM batch_failed_item
+		WHERE base_date BETWEEN #{from} AND #{to} AND job_name IN ('KRX_DAILY', 'KRX_BACKFILL')
+			AND error_type = 'VALIDATION'
+	</select>
+
+	<insert id="upsertStaging">
+		INSERT INTO etf_risk_level_staging (ticker, risk_level, volatility, calc_base_date, method, weeks_used,
+			calc_period_start, calc_period_end, missing_reason)
+		VALUES
+		<foreach collection="results" item="r" separator=",">
+			(#{r.ticker}, #{r.riskLevel}, #{r.volatility}, #{baseDate}, #{r.method}, #{r.weeksUsed},
+			#{r.periodStart}, #{r.periodEnd}, #{r.missingReason})
+		</foreach>
+		AS incoming
+		ON DUPLICATE KEY UPDATE
+			risk_level = incoming.risk_level,
+			volatility = incoming.volatility,
+			calc_base_date = incoming.calc_base_date,
+			method = incoming.method,
+			weeks_used = incoming.weeks_used,
+			calc_period_start = incoming.calc_period_start,
+			calc_period_end = incoming.calc_period_end,
+			missing_reason = incoming.missing_reason
+	</insert>
+</mapper>
