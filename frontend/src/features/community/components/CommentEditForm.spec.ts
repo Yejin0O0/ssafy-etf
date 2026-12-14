@@ -106,14 +106,24 @@ describe('수정 시작', () => {
     expect(wrapper.find('[data-testid="comment-edit-button"]').exists()).toBe(false)
   })
 
-  it('다른 댓글의 수정을 누르면 앞 입력창은 닫혀 한 번에 한 댓글만 고친다', async () => {
+  it('고치는 동안에는 다른 댓글의 수정 버튼을 숨겨 한 번에 한 댓글만 고친다', async () => {
     comments = [comment(1), comment(3)]
     await render()
     await startEdit(0)
-    await startEdit(1)
 
+    expect(wrapper.find('[data-testid="comment-edit-button"]').exists()).toBe(false)
     expect(wrapper.findAll('textarea[name="comment-edit"]')).toHaveLength(1)
-    expect(editValue()).toBe('댓글 3')
+  })
+
+  it('저장하거나 취소해 닫으면 그 댓글의 수정 버튼으로 포커스를 돌린다', async () => {
+    await render()
+    await startEdit()
+    await wrapper.get('[data-testid="comment-edit-cancel"]').trigger('click')
+    await flushPromises()
+
+    expect(document.activeElement).toBe(
+      items()[0]!.get('[data-testid="comment-edit-button"]').element,
+    )
   })
 
   it('취소하면 요청 없이 입력창을 닫고 원래 본문을 보여준다', async () => {
@@ -265,7 +275,7 @@ describe('거절', () => {
     expect(router.currentRoute.value.path).toBe('/community/7')
   })
 
-  it('FORBIDDEN이면 안내 없이 입력창을 닫고 목록을 다시 읽어 수정 버튼이 사라진다', async () => {
+  it('FORBIDDEN이면 수정할 수 없다고 알리고 입력창을 닫으며, 다시 읽은 목록에서 수정 버튼이 사라진다', async () => {
     vi.spyOn(http, 'patch').mockImplementation(async () => {
       comments = [comment(1, { isOwner: false }), comments[1]!]
       throw new ApiError(403, 'FORBIDDEN', [])
@@ -274,8 +284,7 @@ describe('거절', () => {
     await startEdit()
     await save()
 
-    expect(mockToast.show).not.toHaveBeenCalled()
-    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(mockToast.show).toHaveBeenCalledWith('이 댓글은 수정할 수 없어요.')
     expect(editInput().exists()).toBe(false)
     expect(wrapper.find('[data-testid="comment-edit-button"]').exists()).toBe(false)
   })

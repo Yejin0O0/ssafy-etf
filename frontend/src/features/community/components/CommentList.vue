@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, toRef, watch } from 'vue'
+import { computed, nextTick, ref, toRef, useTemplateRef, watch } from 'vue'
 import BaseErrorState from '@/shared/components/BaseErrorState.vue'
 import BaseSkeleton from '@/shared/components/BaseSkeleton.vue'
 import { formatPostDate, getCharacterImage, getCharacterTypeName } from '@/shared/format'
@@ -36,6 +36,17 @@ watch(
   () => props.postId,
   () => (editingId.value = null),
 )
+// 저장·취소로 닫으면 키보드 사용자가 자리를 잃지 않게 그 댓글의 수정 버튼으로 포커스를 돌린다
+const section = useTemplateRef<HTMLElement>('section')
+async function closeEdit(commentId: number) {
+  editingId.value = null
+  await nextTick()
+  section.value
+    ?.querySelector<HTMLElement>(
+      `[data-comment-id="${commentId}"] [data-testid="comment-edit-button"]`,
+    )
+    ?.focus()
+}
 // 다시 읽은 목록에서 고치던 댓글이 사라지거나 내 댓글이 아니게 되면(로그인 변경 등) 닫는다
 watch(displayed, (list) => {
   if (editingId.value === null) return
@@ -45,7 +56,7 @@ watch(displayed, (list) => {
 </script>
 
 <template>
-  <section aria-labelledby="comment-heading" class="border-t border-line-soft pt-6">
+  <section ref="section" aria-labelledby="comment-heading" class="border-t border-line-soft pt-6">
     <h2 id="comment-heading" class="flex gap-1 text-16 font-extrabold tracking-tight text-ink">
       <span>댓글</span>
       <span v-if="data" data-testid="comment-count">{{ displayed.length }}</span>
@@ -56,7 +67,13 @@ watch(displayed, (list) => {
     </div>
 
     <ul v-else-if="data || displayed.length" class="mt-2 divide-y divide-line-soft">
-      <li v-for="comment in displayed" :key="comment.id" data-testid="comment" class="py-4">
+      <li
+        v-for="comment in displayed"
+        :key="comment.id"
+        data-testid="comment"
+        :data-comment-id="comment.id"
+        class="py-4"
+      >
         <div class="flex items-center gap-2 text-12 text-ink-mute">
           <!-- 탈퇴한 회원: 빈 회색 원. 그 외: 유형 캐릭터(결과 없음이면 peek) -->
           <div
@@ -79,11 +96,10 @@ watch(displayed, (list) => {
           <span v-if="comment.updatedAt">(수정됨)</span>
 
           <!-- 삭제는 MVP-C09 구현 전 자리 표시. 탈퇴한 회원의 댓글은 누구도 고칠 수 없다(MVP-A06) -->
-          <div
-            v-if="comment.isOwner && comment.authorNickname != null && editingId !== comment.id"
-            class="ml-auto flex gap-2"
-          >
+          <div v-if="comment.isOwner && comment.authorNickname != null" class="ml-auto flex gap-2">
+            <!-- 고치는 중에는 다른 댓글로 옮겨 쓰던 내용과 저장 결과를 잃지 않게 수정 버튼을 숨긴다 -->
             <button
+              v-if="editingId === null"
               type="button"
               data-testid="comment-edit-button"
               class="text-12 text-ink-mute hover:text-ink"
@@ -104,7 +120,7 @@ watch(displayed, (list) => {
           v-if="editingId === comment.id"
           :post-id="postId"
           :comment="comment"
-          @close="editingId = null"
+          @close="closeEdit(comment.id)"
         />
         <p v-else class="mt-2 whitespace-pre-line break-words text-14 text-ink">
           {{ comment.content }}

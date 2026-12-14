@@ -18,6 +18,7 @@ const props = defineProps<{ postId: number; comment: CommentItem }>()
 const emit = defineEmits<{ close: [] }>()
 
 const FAILED = '댓글 수정에 실패했어요. 다시 시도해 주세요.'
+const FORBIDDEN = '이 댓글은 수정할 수 없어요.'
 
 const router = useRouter()
 const toast = useToast()
@@ -73,7 +74,8 @@ function submit() {
           toast.show(getErrorMessage(error))
           emit('close')
         } else if (code === 'FORBIDDEN') {
-          // 내 댓글이 아니게 됐다(다른 계정, 탈퇴). 다시 읽은 목록에서 수정 버튼이 사라진다
+          // 내 댓글이 아니게 됐다(다른 계정, 탈퇴). 다시 눌러도 안 되니 알리고 닫는다. 다시 읽은 목록에서 수정 버튼이 사라진다
+          toast.show(FORBIDDEN)
           emit('close')
         } else {
           submitError.value = FAILED

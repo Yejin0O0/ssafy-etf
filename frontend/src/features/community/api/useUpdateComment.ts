@@ -56,13 +56,19 @@ export function useUpdateComment() {
       // 다시 읽기는 뒤에서 한다. 저장 완료(입력창 닫기)는 다시 읽기를 기다리지 않는다
       void queryClient.invalidateQueries(comments(postId))
     },
-    onError: (error, { postId }) => {
+    onError: (error, { postId, commentId }) => {
       if (!(error instanceof ApiError)) return
       if (error.code === 'POST_NOT_FOUND') {
         // 그사이 삭제된 글이면 뒤로 가기로 남은 캐시가 보이지 않게 지운다
         queryClient.removeQueries({ queryKey: communityKeys.detail(postId) })
         void queryClient.invalidateQueries({ queryKey: communityKeys.lists() })
       } else if (error.code === 'COMMENT_NOT_FOUND' || error.code === 'FORBIDDEN') {
+        // 지워진 댓글은 목록 전에 확인된 댓글에서도 빼야 다시 읽은 목록에 되살아나지 않는다
+        if (error.code === 'COMMENT_NOT_FOUND') {
+          queryClient.setQueryData<CommentItem[]>(communityKeys.confirmedComments(postId), (old) =>
+            old?.filter((item) => item.id !== commentId),
+          )
+        }
         // 지워졌거나 내 댓글이 아니게 된 댓글을 지금 상태로 다시 읽는다
         void queryClient.invalidateQueries(comments(postId))
       }

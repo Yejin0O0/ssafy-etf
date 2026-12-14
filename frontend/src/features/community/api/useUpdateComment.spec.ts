@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { defineComponent } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { useAuthStore } from '@/features/auth'
+import { ApiError } from '@/shared/api'
 import { fetchComments, updateComment, type CommentItem } from './communityApi'
 import { communityKeys } from './communityKeys'
 import { useCommentList } from './useCommentList'
@@ -101,5 +102,17 @@ it('저장 중 인증 세대가 바뀌면 이전 응답을 반영하지 않고 �
   await expect(submit).rejects.toBeDefined()
   expect(queryClient.getQueryData(communityKeys.comments(42))).toEqual({ items: [original] })
   expect(queryClient.getQueryState(communityKeys.comments(42))?.isInvalidated).toBe(true)
+  wrapper.unmount()
+})
+
+it('없는 댓글(COMMENT_NOT_FOUND)이면 목록 전에 확인된 댓글에서도 빼 다시 읽은 목록에 되살아나지 않게 한다', async () => {
+  vi.mocked(updateComment).mockRejectedValueOnce(new ApiError(404, 'COMMENT_NOT_FOUND', []))
+  const wrapper = mountWith(false)
+  const other = { ...original, id: 2 }
+  queryClient.setQueryData(communityKeys.confirmedComments(42), [original, other])
+
+  await expect(wrapper.vm.submit()).rejects.toBeInstanceOf(ApiError)
+
+  expect(queryClient.getQueryData(communityKeys.confirmedComments(42))).toEqual([other])
   wrapper.unmount()
 })
