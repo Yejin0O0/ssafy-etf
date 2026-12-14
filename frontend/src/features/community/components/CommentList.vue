@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, toRef, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onScopeDispose, ref, toRef, useTemplateRef, watch } from 'vue'
 import BaseErrorState from '@/shared/components/BaseErrorState.vue'
 import BaseSkeleton from '@/shared/components/BaseSkeleton.vue'
 import { formatPostDate, getCharacterImage, getCharacterTypeName } from '@/shared/format'
@@ -31,6 +31,10 @@ const displayed = computed(() => {
 
 // 댓글 수정(MVP-C08). 한 번에 한 댓글만 그 자리에서 고친다
 const editingId = ref<number | null>(null)
+// 이 목록이 떠 있고 같은 글을 보고 있는 동안만 수정 결과를 안내한다. 떠났다 돌아오면 새 목록이라 앞 요청은 안내하지 않는다
+let mounted = true
+onScopeDispose(() => (mounted = false))
+const isCurrentVisit = (postId: number) => mounted && props.postId === postId
 // 다른 글로 바뀌면 앞 글의 입력창을 닫는다
 watch(
   () => props.postId,
@@ -119,6 +123,7 @@ watch(displayed, (list) => {
         <CommentEditForm
           v-if="editingId === comment.id"
           :post-id="postId"
+          :is-current-visit="isCurrentVisit"
           :comment="comment"
           @close="closeEdit(comment.id)"
         />
