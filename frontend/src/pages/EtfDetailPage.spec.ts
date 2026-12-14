@@ -1,0 +1,219 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { computed, ref } from 'vue'
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
+
+import { ApiError } from '@/shared/api'
+import type { EtfDetail } from '@/features/etf'
+import EtfDetailPage from './EtfDetailPage.vue'
+
+const { mockRouter, mockToast } = vi.hoisted(() => ({
+  mockRouter: { push: vi.fn<() => void>(), replace: vi.fn<() => void>() },
+  mockToast: { show: vi.fn<(msg: string) => number>() },
+}))
+
+vi.mock('@/features/etf', async () => {
+  const actual = await vi.importActual<typeof import('@/features/etf')>('@/features/etf')
+  return { ...actual, useEtfDetail: vi.fn<typeof actual.useEtfDetail>() }
+})
+
+vi.mock('vue-router', async () => {
+  const actual = await vi.importActual<typeof import('vue-router')>('vue-router')
+  return {
+    ...actual,
+    useRoute: () => ({ params: { ticker: '000000' } }),
+    useRouter: () => mockRouter,
+  }
+})
+
+vi.mock('@/shared/composables/useToast', () => ({ useToast: () => mockToast }))
+
+import { useEtfDetail } from '@/features/etf'
+
+const baseEtf: EtfDetail = {
+  ticker: '000000',
+  name: '테스트ETF',
+  issuer: '테스트운용',
+  indexName: '테스트지수',
+  assetClass: 'STOCK',
+  region: 'US',
+  themes: ['반도체'],
+  currencyHedged: true,
+  listedDate: '2020-01-02',
+  listingStatus: 'LISTED',
+  delistedOn: null,
+  price: {
+    closePrice: 10000,
+    changeRate: 0.0123,
+    netAssets: 500_000_000_000,
+    stale: false,
+    baseDate: '2026-12-10',
+    source: 'KRX',
+    delayed: false,
+  },
+  returns: {
+    oneMonth: 0.01,
+    threeMonth: 0.03,
+    oneYear: 0.12,
+    twoYear: 0.2,
+    baseDate: '2026-12-10',
+    source: 'ETFRO',
+    delayed: false,
+  },
+  missingReasons: {},
+}
+
+// 상장폐지는 수익률 값과 기준일이 모두 비어 온다
+const delistedReturns: EtfDetail['returns'] = {
+  oneMonth: null,
+  threeMonth: null,
+  oneYear: null,
+  twoYear: null,
+  baseDate: null,
+  source: 'ETFRO',
+  delayed: false,
+}
+
+function mountWith(etf: EtfDetail | null, { error = null as Error | null } = {}) {
+  const currentError = ref(error)
+  vi.mocked(useEtfDetail).mockReturnValue({
+    data: ref(etf ?? undefined),
+    isPending: ref(false),
+    isError: computed(() => currentError.value !== null),
+    error: currentError,
+    refetch: vi.fn<() => void>(),
+  } as unknown as ReturnType<typeof useEtfDetail>)
+  return mount(EtfDetailPage, {
+    global: {
+      stubs: {
+        RouterLink: RouterLinkStub,
+        AppLayout: { template: '<slot />' },
+        BaseErrorState: { template: '<div data-testid="error-state">오류</div>', emits: ['retry'] },
+        BaseSkeleton: { template: '<div />' },
+        teleport: true,
+      },
+    },
+  })
+}
+
+describe('EtfDetailPage', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('이름·종목코드·종가와 가격 기준일·등락률·기간 수익률·운용사·기초지수·순자산·분류 태그를 보여준다 (MVP-D02)', () => {
+    const text = mountWith(baseEtf).text()
+    for (const expected of [
+      '테스트ETF',
+      '000000',
+      '10,000원',
+      '2026.12.10 종가',
+      '+1.23%',
+      '테스트운용',
+      '테스트지수',
+      '주식',
+      '미국',
+      '환헤지',
+      '반도체',
+      '서비스 분류',
+    ]) {
+      expect(text).toContain(expected)
+    }
+    expect(mountWith(baseEtf).find('[data-cell="netAssets"]').text()).not.toContain('-')
+  })
+
+  it('기간 수익률 4개를 분배금 재투자 기준으로 보여주고 1년을 강조한다 (MVP-D02)', () => {
+    const wrapper = mountWith(baseEtf)
+    const returns = wrapper.find('[data-area="returns"]')
+    expect(returns.text()).toContain('분배금 재투자 기준')
+    expect(wrapper.findAll('[data-period]').map((p) => p.attributes('data-period'))).toEqual([
+      'oneMonth',
+      'threeMonth',
+      'oneYear',
+      'twoYear',
+    ])
+    expect(wrapper.find('[data-period="oneYear"]').classes()).toContain('bg-brand-soft')
+  })
+
+  it('종가 미갱신이면 M월 D일 종가와 종가 미갱신 배지를 붙이고 등락률을 비운다 (MVP-D02)', () => {
+    const wrapper = mountWith({
+      ...baseEtf,
+      price: { ...baseEtf.price, stale: true, changeRate: null, baseDate: '2026-12-07' },
+    })
+    const price = wrapper.find('[data-area="price"]')
+    expect(price.text()).toContain('12월 7일 종가')
+    expect(price.text()).toContain('종가 미갱신')
+    expect(price.text()).not.toContain('%')
+  })
+
+  it('없는 종목코드면 찾을 수 없는 ETF예요를 안내하고 목록으로 이동한다 (MVP-D01)', async () => {
+    mountWith(null, { error: new ApiError(404, 'ETF_NOT_FOUND', []) })
+    await flushPromises()
+    expect(mockToast.show).toHaveBeenCalledWith('찾을 수 없는 ETF예요')
+    expect(mockRouter.replace).toHaveBeenCalledWith('/etfs')
+  })
+
+  it('상장폐지 ETF는 상장폐지(폐지일)와 마지막 종가만 보여주고 수익률·순자산·등락률을 숨긴다 (MVP-D01)', () => {
+    const wrapper = mountWith({
+      ...baseEtf,
+      listingStatus: 'DELISTED',
+      delistedOn: '2026-12-01',
+      price: { ...baseEtf.price, changeRate: null, netAssets: null, baseDate: '2026-11-27' },
+      returns: delistedReturns,
+    })
+    expect(wrapper.find('[data-testid="delisted"]').text()).toBe('상장폐지(2026.12.01)')
+    expect(wrapper.text()).toContain('10,000원')
+    expect(wrapper.text()).toContain('2026.11.27 종가')
+    expect(wrapper.find('[data-area="returns"]').exists()).toBe(false)
+    expect(wrapper.find('[data-cell="netAssets"]').exists()).toBe(false)
+    expect(wrapper.find('[data-area="price"]').text()).not.toContain('%')
+  })
+
+  it('상장폐지일을 모르면 상장폐지만 보여준다 (MVP-D01)', () => {
+    const wrapper = mountWith({ ...baseEtf, listingStatus: 'DELISTED', returns: delistedReturns })
+    expect(wrapper.find('[data-testid="delisted"]').text()).toBe('상장폐지')
+  })
+
+  it('서버 오류로 응답을 받지 못하면 화면 전체 오류를 보여준다 (MVP-D01)', () => {
+    const wrapper = mountWith(null, { error: new ApiError(500, 'INTERNAL_ERROR', []) })
+    expect(wrapper.find('[data-testid="error-state"]').exists()).toBe(true)
+    expect(mockRouter.replace).not.toHaveBeenCalled()
+  })
+
+  it('일부 값만 없으면 그 자리만 -와 데이터 미확인 툴팁, 사유가 있으면 사유 문구를 보여준다 (MVP-D01)', () => {
+    const wrapper = mountWith({
+      ...baseEtf,
+      issuer: null,
+      indexName: null,
+      missingReasons: { indexName: 'UNDISCLOSED' },
+    })
+    expect(wrapper.find('[data-cell="issuer"]').text()).toContain('-')
+    expect(wrapper.find('[data-cell="issuer"]').text()).toContain('데이터 미확인')
+    expect(wrapper.find('[data-cell="indexName"] dd').text()).toBe('미공개')
+    expect(wrapper.text()).toContain('테스트ETF')
+  })
+
+  it('영역별로 지연이면 지연 배지를 붙인다 (MVP-D07)', () => {
+    const delayed = mountWith({
+      ...baseEtf,
+      price: { ...baseEtf.price, delayed: true },
+      returns: { ...baseEtf.returns, delayed: true },
+    })
+    expect(delayed.find('[data-testid="price-delayed"]').exists()).toBe(true)
+    expect(delayed.find('[data-testid="returns-delayed"]').exists()).toBe(true)
+
+    const onTime = mountWith(baseEtf)
+    expect(onTime.find('[data-testid="price-delayed"]').exists()).toBe(false)
+    expect(onTime.find('[data-testid="returns-delayed"]').exists()).toBe(false)
+  })
+
+  it('출처는 상단에 한 번, 최종 판단은 직접 해주세요는 하단에 한 번만 보인다 (MVP-D07)', () => {
+    const wrapper = mountWith(baseEtf)
+    const text = wrapper.text()
+    expect(text.split('출처: 한국거래소 통계정보, 제로인(ETFro)').length - 1).toBe(1)
+    expect(text.split('최종 판단은 직접 해주세요').length - 1).toBe(1)
+    expect(text.indexOf('출처:')).toBeLessThan(text.indexOf('테스트ETF'))
+    expect(text.lastIndexOf('최종 판단은 직접 해주세요')).toBeGreaterThan(
+      text.indexOf('기간 수익률'),
+    )
+  })
+})
