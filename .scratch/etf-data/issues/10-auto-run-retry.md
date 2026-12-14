@@ -9,7 +9,7 @@
 접근권한: "시스템(내부 데이터)"
 기획범위: "MVP"
 _status: ready-for-human
-_blocked_by: [09]
+_blocked_by: [09, "etf-recommendation/17"]
 ---
 
 # 배치 자동 실행과 재시도
