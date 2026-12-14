@@ -23,6 +23,7 @@ class DailyCollectionServiceTest {
 	private final KrxBackfillService backfillService = mock(KrxBackfillService.class);
 	private final KrxDailyPriceService krxService = mock(KrxDailyPriceService.class);
 	private final EtfroCollectionService etfroService = mock(EtfroCollectionService.class);
+	private final DelistedDateCollectionService delistedDateService = mock(DelistedDateCollectionService.class);
 	private final RiskCalcService riskCalcService = mock(RiskCalcService.class);
 	private final DailyPublishService publishService = mock(DailyPublishService.class);
 	private final BatchRunLogMapper runLogMapper = mock(BatchRunLogMapper.class);
@@ -34,8 +35,8 @@ class DailyCollectionServiceTest {
 
 	@BeforeEach
 	void setUp() {
-		service = new DailyCollectionService(backfillService, krxService, etfroService, riskCalcService,
-			publishService, runLogMapper, detectionMapper, publishMapper);
+		service = new DailyCollectionService(backfillService, krxService, etfroService, delistedDateService,
+			riskCalcService, publishService, runLogMapper, detectionMapper, publishMapper);
 		given(backfillService.fillMissing(context, TARGET)).willReturn(List.of());
 		given(krxService.collect(context, TARGET, BatchJob.KRX_DAILY)).willReturn(BatchStatus.SUCCESS);
 		given(etfroService.collect(context, TARGET)).willReturn(BatchStatus.SUCCESS);
@@ -48,9 +49,11 @@ class DailyCollectionServiceTest {
 	void runsStepsInOrder() {
 		service.run(context, TARGET);
 
-		InOrder order = inOrder(backfillService, krxService, etfroService, riskCalcService, publishService);
+		InOrder order = inOrder(backfillService, krxService, delistedDateService, etfroService, riskCalcService,
+			publishService);
 		order.verify(backfillService).fillMissing(context, TARGET);
 		order.verify(krxService).collect(context, TARGET, BatchJob.KRX_DAILY);
+		order.verify(delistedDateService).collect(TARGET);
 		order.verify(etfroService).collect(context, TARGET);
 		order.verify(riskCalcService).calculate(context, TARGET);
 		order.verify(publishService).publish(context, TARGET);
@@ -155,6 +158,43 @@ class DailyCollectionServiceTest {
 		service.run(context, TARGET);
 
 		verifyNoInteractions(publishService);
+	}
+
+	@Test
+	@DisplayName("상장폐지일 조회는 KRX_DAILY가 이미 SUCCESS여도 ETFro 전에 부른다")
+	void looksUpDelistedDateWhenKrxAlreadySucceeded() {
+		succeeded(BatchJob.KRX_DAILY);
+
+		service.run(context, TARGET);
+
+		InOrder order = inOrder(delistedDateService, etfroService);
+		order.verify(delistedDateService).collect(TARGET);
+		order.verify(etfroService).collect(context, TARGET);
+	}
+
+	@Test
+	@DisplayName("상장폐지일 조회가 예외로 끝나도 ETFro·위험 수준 계산·공개로 이어진다")
+	void delistedDateExceptionDoesNotStopRun() {
+		willThrow(new IllegalStateException("가짜 오류")).given(delistedDateService).collect(TARGET);
+
+		service.run(context, TARGET);
+
+		verify(etfroService).collect(context, TARGET);
+		verify(riskCalcService).calculate(context, TARGET);
+		verify(publishService).publish(context, TARGET);
+	}
+
+	@Test
+	@DisplayName("KRX가 성공하지 않거나 이미 공개됐으면 상장폐지일을 조회하지 않는다")
+	void skipsDelistedDateWhenKrxNotSuccessOrPublished() {
+		given(krxService.collect(context, TARGET, BatchJob.KRX_DAILY)).willReturn(BatchStatus.FAILED);
+
+		service.run(context, TARGET);
+
+		succeeded(BatchJob.DAILY_PUBLISH);
+		service.run(context, TARGET);
+
+		verifyNoInteractions(delistedDateService);
 	}
 
 	private void succeeded(BatchJob job) {
