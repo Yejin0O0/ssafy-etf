@@ -26,6 +26,8 @@ class DailyCollectionServiceTest {
 	private final RiskCalcService riskCalcService = mock(RiskCalcService.class);
 	private final DailyPublishService publishService = mock(DailyPublishService.class);
 	private final BatchRunLogMapper runLogMapper = mock(BatchRunLogMapper.class);
+	private final DelistingDetectionMapper detectionMapper = mock(DelistingDetectionMapper.class);
+	private final DailyPublishMapper publishMapper = mock(DailyPublishMapper.class);
 	private final BatchRunContext context = new BatchRunContext(mock(BatchRunLogService.class));
 
 	private DailyCollectionService service;
@@ -33,7 +35,7 @@ class DailyCollectionServiceTest {
 	@BeforeEach
 	void setUp() {
 		service = new DailyCollectionService(backfillService, krxService, etfroService, riskCalcService,
-			publishService, runLogMapper);
+			publishService, runLogMapper, detectionMapper, publishMapper);
 		given(backfillService.fillMissing(context, TARGET)).willReturn(List.of());
 		given(krxService.collect(context, TARGET, BatchJob.KRX_DAILY)).willReturn(BatchStatus.SUCCESS);
 		given(etfroService.collect(context, TARGET)).willReturn(BatchStatus.SUCCESS);
@@ -52,6 +54,40 @@ class DailyCollectionServiceTest {
 		order.verify(etfroService).collect(context, TARGET);
 		order.verify(riskCalcService).calculate(context, TARGET);
 		order.verify(publishService).publish(context, TARGET);
+	}
+
+	@Test
+	@DisplayName("더 늦은 목표일이 KRX까지 성공한 뒤 도착한 이전 실행은 어떤 단계도 시작하지 않는다")
+	void stopsOlderRunAfterNewerKrxSuccess() {
+		LocalDate older = TARGET.minusDays(1);
+		given(krxService.collect(context, TARGET, BatchJob.KRX_DAILY)).willAnswer(invocation -> {
+			given(detectionMapper.findLatestDailyBaseDate()).willReturn(TARGET);
+			succeeded(BatchJob.KRX_DAILY);
+			return BatchStatus.SUCCESS;
+		});
+		given(etfroService.collect(context, TARGET)).willReturn(BatchStatus.PARTIAL, BatchStatus.SUCCESS);
+
+		service.run(context, TARGET);
+		clearInvocations(backfillService, krxService, etfroService, riskCalcService, publishService);
+
+		service.run(context, older);
+
+		verifyNoInteractions(backfillService, krxService, etfroService, riskCalcService, publishService);
+
+		service.run(context, TARGET);
+
+		verifyNoInteractions(krxService);
+		verify(publishService).publish(context, TARGET);
+	}
+
+	@Test
+	@DisplayName("공개 기준일보다 이전이면 KRX 이력과 관계없이 어떤 단계도 시작하지 않는다")
+	void stopsOlderRunAfterNewerPublish() {
+		given(publishMapper.findPublishedBaseDate()).willReturn(TARGET.plusDays(1));
+
+		service.run(context, TARGET);
+
+		verifyNoInteractions(backfillService, krxService, etfroService, riskCalcService, publishService);
 	}
 
 	@Test

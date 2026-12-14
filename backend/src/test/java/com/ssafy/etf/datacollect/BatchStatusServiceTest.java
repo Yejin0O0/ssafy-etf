@@ -73,6 +73,25 @@ class BatchStatusServiceTest {
 	}
 
 	@Test
+	@DisplayName("기존 예외 원문은 응답에서 가리고 허용된 KRX 실패 사유는 유지한다")
+	void exposesOnlySafeReasons() {
+		LocalDate start = InitialLoadService.startDate(TARGET);
+		given(runLogMapper.find(BatchJob.INITIAL_LOAD, start))
+			.willReturn(new BatchRunLog(BatchJob.INITIAL_LOAD, start, BatchStatus.FAILED, null, null, null,
+				null, "작업 예외로 중단: PRIVATE_MARKER", 0, STARTED_UTC, STARTED_UTC, FINISHED_UTC));
+		given(runLogMapper.find(BatchJob.KRX_DAILY, TARGET))
+			.willReturn(new BatchRunLog(BatchJob.KRX_DAILY, TARGET, BatchStatus.FAILED, null, null, null,
+				BatchErrorType.TRANSIENT_CALL, "KRX 오류 응답 status=503", 0, STARTED_UTC, STARTED_UTC,
+				FINISHED_UTC));
+
+		BatchStatusResponse status = service.status();
+
+		assertThat(status.initialLoad().status()).isEqualTo(BatchJobState.FAILED);
+		assertThat(status.initialLoad().errorMessage()).isEqualTo("작업 실패");
+		assertThat(status.jobs().getFirst().errorMessage()).isEqualTo("KRX 오류 응답 status=503");
+	}
+
+	@Test
 	@DisplayName("KRX·ETFro·위험 수준 계산이 모두 성공해도 DAILY_PUBLISH 기록이 없으면 공개 상태는 대기 중이고 지연이다")
 	void jobsSucceededButNotPublished() {
 		given(runLogMapper.find(BatchJob.KRX_DAILY, TARGET)).willReturn(log(BatchJob.KRX_DAILY, BatchStatus.SUCCESS));

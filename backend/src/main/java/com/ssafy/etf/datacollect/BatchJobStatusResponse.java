@@ -4,6 +4,8 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Set;
+import java.util.regex.Pattern;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -34,14 +36,40 @@ public record BatchJobStatusResponse(
 	private static final String FINISHED_EXAMPLE = "2026-12-14T08:35:00+09:00";
 	private static final String FINISHED_AT = "종료 시각(한국 시각). 실행 중이거나 기록이 없으면 null";
 
+	// 이전 버전은 예외 원문도 같은 열에 저장했다. 고정 사유와 형식이 제한된 값만 응답한다.
+	private static final Set<String> PUBLIC_REASONS = Set.of(
+		BatchRunLogService.SERVER_SHUTDOWN_REASON, InitialLoadService.NO_HOLIDAY,
+		KrxDailyPriceService.DETECTION_SKIPPED_UNCHECKED, "KRX_AUTH_KEY 미설정", "KRX 응답을 읽을 수 없다",
+		"KRX 응답에 빈 행이 있다", "KRX 재시도 대기 중 중단", "거래일인데 0건", "응답 기준일(BAS_DD) 없음",
+		"응답 기준일이 요청 날짜와 다름", "수집 건수가 직전 거래일의 90% 미만", "검증에서 제외한 행이 1% 초과");
+	private static final Pattern KRX_HTTP_REASON = Pattern.compile("KRX 오류 응답 status=[45][0-9]{2}");
+	private static final Pattern ETFRO_HTTP_REASON = Pattern.compile("ETFro 응답 상태 [45][0-9]{2}");
+
 	static BatchJobStatusResponse of(BatchJob job, LocalDate baseDate, BatchRunLog runLog) {
 		if (runLog == null) {
 			return new BatchJobStatusResponse(job, baseDate, BatchJobState.WAITING, null, null, null, null, null, null,
 				null, null);
 		}
 		return new BatchJobStatusResponse(job, baseDate, BatchJobState.of(runLog.status()), runLog.errorType(),
-			runLog.errorMessage(), runLog.totalCount(), runLog.successCount(), runLog.failCount(), runLog.retryCount(),
+			publicReason(runLog), runLog.totalCount(), runLog.successCount(), runLog.failCount(), runLog.retryCount(),
 			korea(runLog.startedAt()), korea(runLog.finishedAt()));
+	}
+
+	private static String publicReason(BatchRunLog runLog) {
+		String reason = runLog.errorMessage();
+		if (reason == null) {
+			return null;
+		}
+		if (PUBLIC_REASONS.contains(reason)
+			|| (runLog.jobName() == BatchJob.KRX_DAILY && KRX_HTTP_REASON.matcher(reason).matches())
+			|| (runLog.jobName() == BatchJob.ETFRO_DAILY && ETFRO_HTTP_REASON.matcher(reason).matches())) {
+			return reason;
+		}
+		return switch (runLog.status()) {
+			case FAILED -> "작업 실패";
+			case PARTIAL -> "작업 부분 실패";
+			case RUNNING, SUCCESS -> null;
+		};
 	}
 
 	/** 이력의 시각은 UTC 벽시계 값이다(data-pipeline.md 시간대) */
