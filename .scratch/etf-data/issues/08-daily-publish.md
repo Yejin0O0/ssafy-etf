@@ -5,11 +5,11 @@
 소분류: "공개본 전환"
 기능: "공개본 전환"
 기능 설명: "같은 목표 거래일의 KRX·ETFro 수집·검증과 위험 수준 계산이 모두 성공하면 준비 테이블을 한 트랜잭션으로 공개 테이블에 옮기고 공개 기준일을 바꾼다."
-제한사항: "RENAME TABLE은 쓰지 않는다. 공개 테이블에서 행을 지우지 않는다(etf_holding만 etf_staging의 모든 종목에 대해 종목별 DELETE 뒤 INSERT). 공개가 실패하면 마지막 공개본을 유지한다. 현재 시세(종가 미갱신 포함)를 다시 만드는 일은 etf-list/01이 맡고 이 공개 트랜잭션 안에서 부른다. 임베딩 실패는 공개를 막지 않는다. 실제 API로 받은 KRX·ETFro 수치와 응답 내용은 코드·테스트·커밋·Issue·PR·리뷰에 표시하지 않는다. 테스트는 가짜 응답으로 만든다(CONTRIBUTING '스크린샷과 데이터')."
+제한사항: "RENAME TABLE은 쓰지 않는다. 공개 테이블에서 행을 지우지 않는다(etf_holding만 etf_staging의 모든 종목에 대해 종목별 DELETE 뒤 INSERT). 공개가 실패하면 마지막 공개본을 유지한다. 현재 시세(종가 미갱신 포함)를 다시 만드는 일은 #211(`ClosingPriceSnapshotService`)이 맡고 이 공개 트랜잭션 안에서 부른다. 임베딩 실패는 공개를 막지 않는다. 실제 API로 받은 KRX·ETFro 수치와 응답 내용은 코드·테스트·커밋·Issue·PR·리뷰에 표시하지 않는다. 테스트는 가짜 응답으로 만든다(CONTRIBUTING '스크린샷과 데이터')."
 접근권한: "시스템(내부 데이터)"
 기획범위: "MVP"
 _status: ready-for-agent
-_blocked_by: [04, 06, 07, "#207", "etf-list/01", "etf-recommendation/14"]
+_blocked_by: [04, 06, 07, "#207", "#211", "etf-recommendation/14"]
 ---
 
 # 공개본 전환
