@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.etf.datacollect.ClosingPriceSnapshotMapper">
+
+	<!--
+		종목별 가장 최근 실제 시세 행(base_date <= 목표 거래일)을 쓴다. 가짜 시세 행은 만들지 않는다.
+		그 행의 기준일이 목표 거래일보다 이르면 종가 미갱신이고 등락률·거래대금은 NULL이다(data-pipeline.md 검증 규칙).
+		등락률은 KRX가 준 값(FLUC_RT, 직전 거래일 대비)을 그대로 쓴다.
+	-->
+	<insert id="upsertFromLatestPrice">
+		INSERT INTO etf_current_price_staging
+			(ticker, price_base_date, close_price, change_rate, trade_value, net_assets, is_stale)
+		SELECT * FROM (
+			SELECT p.ticker,
+				p.base_date AS price_base_date,
+				p.close_price,
+				CASE WHEN p.base_date &lt; #{targetBaseDate} THEN NULL ELSE p.change_rate END AS change_rate,
+				CASE WHEN p.base_date &lt; #{targetBaseDate} THEN NULL ELSE p.trade_value END AS trade_value,
+				p.net_assets,
+				p.base_date &lt; #{targetBaseDate} AS is_stale
+			FROM etf_staging s
+			JOIN etf_price_daily p ON p.ticker = s.ticker
+			WHERE p.base_date = (
+				SELECT MAX(latest.base_date)
+				FROM etf_price_daily latest
+				WHERE latest.ticker = s.ticker
+					AND latest.base_date &lt;= #{targetBaseDate}
+			)
+		) AS snapshot
+		ON DUPLICATE KEY UPDATE
+			price_base_date = snapshot.price_base_date,
+			close_price = snapshot.close_price,
+			change_rate = snapshot.change_rate,
+			trade_value = snapshot.trade_value,
+			net_assets = snapshot.net_assets,
+			is_stale = snapshot.is_stale
+	</insert>
+</mapper>
