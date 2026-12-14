@@ -1,6 +1,7 @@
 package com.ssafy.etf.datacollect;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
@@ -127,5 +128,15 @@ class InitialLoadCommandTest {
 		command.run(new DefaultApplicationArguments());
 
 		verifyNoInteractions(loadService);
+	}
+
+	@Test
+	@DisplayName("적재가 Error로 끝나도 기다림이 풀리고 종료 코드가 0이 아니다")
+	void exitsNonZeroOnError() {
+		when(loadService.load(any(), eq(T0))).thenThrow(new StackOverflowError("가짜 오류"));
+
+		assertTimeoutPreemptively(java.time.Duration.ofSeconds(10), () -> command.run(ARGS));
+
+		assertThat(command.getExitCode()).isNotZero();
 	}
 }

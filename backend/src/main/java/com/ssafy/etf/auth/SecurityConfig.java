@@ -1,5 +1,6 @@
 package com.ssafy.etf.auth;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -53,7 +54,9 @@ public class SecurityConfig {
 	private static final String RISK_PROFILE_RESULT_PATH = "/api/v1/risk-profiles/results";
 	private static final String AI_RECOMMENDATION_CARD_PATH = "/api/v1/etf-recommendations";
 
+	// 초기 적재 명령(Issue #225)은 웹 서버 없이 켜져 HttpSecurity가 없다. 요청 보안 체인은 서블릿 웹에서만 만든다
 	@Bean
+	@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 	SecurityFilterChain securityFilterChain(HttpSecurity http, LoginTokenService loginTokenService,
 		ProblemResponseWriter problemWriter) throws Exception {
 		http

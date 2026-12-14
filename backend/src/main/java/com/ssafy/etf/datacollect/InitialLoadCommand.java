@@ -65,7 +65,8 @@ public class InitialLoadCommand implements ApplicationRunner, ExitCodeGenerator 
 		BatchStartResult result = runner.start(BatchJob.INITIAL_LOAD, start, context -> {
 			try {
 				done.complete(loadService.load(context, t0));
-			} catch (RuntimeException e) {
+			} catch (RuntimeException | Error e) {
+				// Error도 기다림을 풀어 종료 코드 없이 멈추지 않게 한다. 이력은 BatchRunner가 FAILED로 남긴다
 				done.completeExceptionally(e);
 				throw e;
 			}

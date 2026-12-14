@@ -2,6 +2,7 @@ package com.ssafy.etf.auth;
 
 import java.time.Clock;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -58,8 +59,10 @@ public class KakaoLoginConfig {
 		return new InMemoryClientRegistrationRepository(kakao.build());
 	}
 
+	// 초기 적재 명령(Issue #225)은 웹 서버 없이 켜져 HttpSecurity가 없다. 요청 보안 체인은 서블릿 웹에서만 만든다
 	@Bean
 	@Order(1)
+	@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 	SecurityFilterChain kakaoLoginFilterChain(HttpSecurity http, ClientRegistrationRepository registrations,
 		JwtProperties jwtProperties, Clock clock, MemberService memberService, KakaoLoginCookie loginCookie,
 		KakaoSignupCookie signupCookie) throws Exception {
