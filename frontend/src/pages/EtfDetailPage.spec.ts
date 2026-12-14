@@ -216,13 +216,9 @@ describe('EtfDetailPage', () => {
     expect(html.indexOf('data-area="distributions"')).toBeLessThan(html.indexOf('data-area="info"'))
   })
 
-  it('상장폐지 ETF는 분배금 영역을 보여주지 않는다 (MVP-D01)', () => {
-    const wrapper = mountWith({
-      ...baseEtf,
-      listingStatus: 'DELISTED',
-      returns: delistedReturns,
-      distributions: { ...baseEtf.distributions, frequency: null, payments: [], baseDate: null },
-    })
+  it('상장폐지 ETF는 분배금 값이 와도 분배금 영역을 보여주지 않는다 (MVP-D01)', () => {
+    // 응답에 지급 내역이 남아 있어도 화면이 숨기는지 본다
+    const wrapper = mountWith({ ...baseEtf, listingStatus: 'DELISTED', returns: delistedReturns })
     expect(wrapper.find('[data-area="distributions"]').exists()).toBe(false)
   })
 
