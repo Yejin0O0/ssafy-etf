@@ -43,6 +43,13 @@ public interface EtfEmbeddingMapper {
 		@Param("ticker")
 		String ticker);
 
+	/** 종목의 재시도 가능한 {@code EMBEDDING} 실패 행(①·②) 중 다른 기준일 행만 지운다. 같은 기준일 행은 처음 실패한 시각을 지키려고 남긴다 */
+	void deleteRetryableFailedItemsOnOtherDates(
+		@Param("baseDate")
+		LocalDate baseDate,
+		@Param("ticker")
+		String ticker);
+
 	/** {@code EMBEDDING} 실패 행을 남긴다. 같은 기준일에 이미 있으면 유형·사유만 바꾼다 */
 	void upsertFailedItem(
 		@Param("baseDate")
@@ -59,14 +66,14 @@ public interface EtfEmbeddingMapper {
 	/** 재시도 가능한 실패(①·②)를 남긴다. 종목마다 최신 기준일 하나만 둔다 */
 	default void replaceRetryableFailedItem(LocalDate baseDate, String ticker, BatchErrorType errorType,
 		String errorMessage, LocalDateTime now) {
-		deleteRetryableFailedItems(ticker);
+		deleteRetryableFailedItemsOnOtherDates(baseDate, ticker);
 		upsertFailedItem(baseDate, ticker, errorType, errorMessage, now);
 	}
 
 	/** '생성 불가'를 ④로 남기고, 다시 시도할 일이 없어진 ①·② 행을 지운다 */
 	default void recordGenerationImpossible(LocalDate baseDate, String ticker, String errorMessage,
 		LocalDateTime now) {
-		deleteRetryableFailedItems(ticker);
+		deleteRetryableFailedItemsOnOtherDates(baseDate, ticker);
 		upsertFailedItem(baseDate, ticker, BatchErrorType.VALIDATION, errorMessage, now);
 	}
 }

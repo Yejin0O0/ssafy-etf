@@ -184,6 +184,23 @@ class EtfEmbeddingMapperTest {
 	}
 
 	@Test
+	@DisplayName("같은 기준일에 다시 실패하면 유형·사유만 바꾸고 처음 실패한 시각을 유지한다")
+	void keepsFirstFailureTimeOnSameBaseDate() {
+		failedItem("T90001", DAY2, "TRANSIENT_CALL");
+		failedItem("T90002", DAY2, "VALIDATION");
+		LocalDateTime first = createdAt("T90001");
+
+		mapper.replaceRetryableFailedItem(DAY2, "T90001", BatchErrorType.NOT_REFLECTED, "입력 누락",
+			NOW_LDT.plusDays(1));
+		mapper.recordGenerationImpossible(DAY2, "T90002", "생성 불가: 사유", NOW_LDT.plusDays(1));
+
+		assertThat(failedRows("T90001")).containsExactly(DAY2 + " NOT_REFLECTED");
+		assertThat(createdAt("T90001")).isEqualTo(first);
+		assertThat(failedRows("T90002")).containsExactly(DAY2 + " VALIDATION");
+		assertThat(createdAt("T90002")).isEqualTo(first);
+	}
+
+	@Test
 	@DisplayName("생성 불가를 기록하면 그 종목의 ①·② 행을 지우고 ④ 행을 남긴다")
 	void recordsGenerationImpossibleAndClearsRetryableRows() {
 		failedItem("T90001", DAY0, "TRANSIENT_CALL");
@@ -255,6 +272,12 @@ class EtfEmbeddingMapperTest {
 	private void failedItem(String ticker, LocalDate baseDate, String errorType) {
 		jdbc.update("INSERT INTO batch_failed_item (job_name, base_date, ticker, error_type, created_at) "
 			+ "VALUES ('EMBEDDING', ?, ?, ?, ?)", baseDate, ticker, errorType, NOW);
+	}
+
+	private LocalDateTime createdAt(String ticker) {
+		return jdbc.queryForObject(
+			"SELECT created_at FROM batch_failed_item WHERE job_name = 'EMBEDDING' AND ticker = ?",
+			LocalDateTime.class, ticker);
 	}
 
 	private List<String> failedRows(String ticker) {
