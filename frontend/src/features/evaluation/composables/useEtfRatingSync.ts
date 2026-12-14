@@ -95,13 +95,13 @@ export function useEtfRatingSync(
         try {
           response = await sendWithRetry(symbol, startedGeneration, desired, isCurrent)
         } catch (error) {
-          if (!isCurrent()) return
+          if (!isCurrent()) return refreshLeftQuery()
           await handleFailure(error)
           // 실패를 정리하는 동안 누른 평가가 남아 있으면, 갱신된 서버 상태를 기준으로 이어서 보낸다
           known = confirmed.value
           continue
         }
-        if (!isCurrent()) return
+        if (!isCurrent()) return refreshLeftQuery()
         // 요청 중에 시작된 재조회가 변경 전 상태로 늦게 도착해 이 응답을 덮지 않게 한다
         await queryClient.cancelQueries({ queryKey: key, exact: true })
         queryClient.setQueryData(key, response)
@@ -113,6 +113,15 @@ export function useEtfRatingSync(
         desired.value = null
         isSending.value = false
       }
+    }
+
+    /**
+     * 문맥을 떠난 요청이 끝났다. 결과를 쓰지는 않지만 서버 상태가 바뀌었을 수 있으므로, 그 회원·종목의 조회를 다시 읽게 한다.
+     * 같은 종목으로 돌아온 화면은 다시 읽은 서버 상태를 보고, 화면이 없으면 다음에 열 때 읽는다.
+     * 응답을 그대로 쓰지 않는 것은 돌아온 화면에서 그사이 보낸 더 새로운 평가를 덮지 않기 위해서다.
+     */
+    function refreshLeftQuery() {
+      void queryClient.invalidateQueries({ queryKey: key, exact: true })
     }
 
     /**
