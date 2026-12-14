@@ -46,6 +46,8 @@ class FlywayTradingDayPlaceholderConfig {
 
 	/**
 	 * 마이그레이션 전에 들어 있는 휴장일. DB를 처음 만들 때는 표가 아직 없어 주말만 뺀다. 그때 고른 날은 휴장일을 넣은 달력의 기대 기준일과 같거나 더 최근이다
+	 * <p>
+	 * SQL을 Mapper XML에 두지 않은 예외다. MyBatis Mapper는 Flyway 마이그레이션이 끝난 뒤에 만들어지므로, 마이그레이션 전에 도는 이 설정에서는 쓸 수 없다
 	 */
 	private static List<LocalDate> holidays(DataSource dataSource) {
 		try {
