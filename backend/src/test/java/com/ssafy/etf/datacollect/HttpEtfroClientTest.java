@@ -47,7 +47,7 @@ class HttpEtfroClientTest {
 
 	@ParameterizedTest(name = "{0} → {1}")
 	@CsvSource({"400, AUTH_REQUEST", "401, AUTH_REQUEST", "403, AUTH_REQUEST", "404, NOT_FOUND",
-		"429, RATE_LIMITED", "500, TRANSIENT", "503, TRANSIENT"})
+		"410, NOT_FOUND", "408, TRANSIENT", "429, RATE_LIMITED", "500, TRANSIENT", "503, TRANSIENT"})
 	@DisplayName("응답 상태를 ③ 인증·요청 오류, 종목 없음, 호출 제한, ① 일시적 실패로 나눈다")
 	void classifiesErrorStatus(int status, Kind kind) {
 		server.expect(requestTo("https://etfro.test/etf/900001.json"))

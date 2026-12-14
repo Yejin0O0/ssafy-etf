@@ -60,9 +60,10 @@ public class HttpEtfroClient implements EtfroClient {
 		if (status.value() == 429) {
 			return Kind.RATE_LIMITED;
 		}
-		if (status.value() == 404) {
+		if (status.value() == 404 || status.value() == 410) {
 			return Kind.NOT_FOUND;
 		}
-		return status.is5xxServerError() ? Kind.TRANSIENT : Kind.AUTH_REQUEST;
+		// 408(요청 시간 초과)은 일시적 실패다. ③은 400·401·403과 그 밖의 요청 오류다
+		return status.is5xxServerError() || status.value() == 408 ? Kind.TRANSIENT : Kind.AUTH_REQUEST;
 	}
 }
