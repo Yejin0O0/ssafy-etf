@@ -20,6 +20,7 @@ import {
   missingReasonText,
 } from '@/shared/format'
 import {
+  EtfDistributionsSection,
   etfDetailTags,
   leverageGuide,
   priceLabel,
@@ -29,7 +30,7 @@ import {
 } from '@/features/etf'
 
 /**
- * ETF 상세 (MVP-D01·D02·D05·D07). 공개 데이터 한 번 조회로 그린다. 비용·구성종목·분배금·평가는 아래 영역 자리에 붙인다.
+ * ETF 상세 (MVP-D01·D02·D05·D06·D07). 공개 데이터 한 번 조회로 그린다. 비용·구성종목·평가는 아래 영역 자리에 붙인다.
  * 화면 전체 조회 실패(오류 화면)와 일부 값 누락(그 자리만 결측 사유)을 나눈다.
  */
 const route = useRoute()
@@ -249,7 +250,13 @@ const closePrice = computed(() =>
         </div>
       </section>
 
-      <!-- 구성종목·비용·분배금·평가 영역 자리 (etf-detail 02~06) -->
+      <!-- 구성종목·비용·평가 영역 자리 (etf-detail 02·03·06) -->
+
+      <!-- 분배금 (MVP-D06). 상장폐지는 숨긴다 -->
+      <EtfDistributionsSection
+        v-if="!isDelisted && etf.distributions"
+        :distributions="etf.distributions"
+      />
 
       <section data-area="info" aria-labelledby="ds-info" class="grid gap-3">
         <h2 id="ds-info" class="text-18 font-extrabold text-ink">기본 정보</h2>

@@ -1473,6 +1473,23 @@ export interface components {
             baseDate: string | null;
             page: components["schemas"]["PageInfo"];
         };
+        EtfDetailDistributions: {
+            /**
+             * @description 지급 주기 코드
+             * @enum {string|null}
+             */
+            frequency: "MONTHLY" | "QUARTERLY" | "SEMI_ANNUAL" | "ANNUAL" | "NONE" | "UNDETERMINED" | null;
+            payments: components["schemas"]["EtfDistributionPayment"][];
+            /**
+             * Format: date
+             * @description ETFro 기준일
+             */
+            baseDate: string | null;
+            /** @enum {string} */
+            source: "KRX" | "ETFRO";
+            /** @description ETFro 수집 지연 */
+            delayed: boolean;
+        };
         EtfDetailPrice: {
             /**
              * Format: int64
@@ -1534,6 +1551,8 @@ export interface components {
             price: components["schemas"]["EtfDetailPrice"];
             /** @description 기간 수익률 */
             returns: components["schemas"]["EtfDetailReturns"];
+            /** @description 분배금 */
+            distributions: components["schemas"]["EtfDetailDistributions"];
             /** @description 위험 수준 */
             risk: components["schemas"]["EtfDetailRisk"];
             missingReasons: {
@@ -1554,6 +1573,19 @@ export interface components {
             source: "KRX" | "ETFRO";
             /** @description ETFro 수집 지연 */
             delayed: boolean;
+        };
+        EtfDistributionPayment: {
+            /**
+             * Format: date
+             * @description 지급기준일
+             */
+            recordDate: string;
+            /**
+             * Format: date
+             * @description 실지급일
+             */
+            payDate: string | null;
+            amountPerShare: number | null;
         };
         EtfDetailRisk: {
             /**

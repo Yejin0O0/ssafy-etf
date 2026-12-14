@@ -22,7 +22,7 @@ import com.ssafy.etf.global.exception.BusinessException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * ETF 상세 조회 (MVP-D01·D02·D05·D07). 지연은 영역마다 서버가 판단한다: 가격은 공개 기준일, 수익률은 그 종목의 ETFro 마지막 성공 수집일을
+ * ETF 상세 조회 (MVP-D01·D02·D05·D06·D07). 지연은 영역마다 서버가 판단한다: 가격은 공개 기준일, 수익률은 그 종목의 ETFro 마지막 성공 수집일을
  * 기대 기준일과 비교한다.
  */
 @Service
@@ -32,6 +32,9 @@ public class EtfDetailService {
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 	/** 기대 기준일보다 이만큼 이상 늦으면 지연이다 (MVP-D07) */
 	private static final int DELAY_TRADING_DAYS = 1;
+
+	/** 분배금 지급 내역으로 보여주는 최대 건수 (MVP-D06) */
+	private static final int DISTRIBUTION_LIMIT = 12;
 
 	private final EtfDetailMapper mapper;
 	private final TradingCalendarService tradingCalendarService;
@@ -55,7 +58,7 @@ public class EtfDetailService {
 		return new EtfDetailResponse(row.ticker(), row.name(), row.issuer(), indexName(row), row.assetClass(),
 			row.region(), themes(row.ticker(), row.themes()), row.currencyHedged(), row.listedDate(),
 			row.listingStatus(), row.delistedOn(), price(row, delay, mapper.findPublishedBaseDate()),
-			returns(row, delay), risk(row), missingReasons(row));
+			returns(row, delay), distributions(row, delay), risk(row), missingReasons(row));
 	}
 
 	private static String indexName(EtfDetailRow row) {
@@ -92,6 +95,19 @@ public class EtfDetailService {
 		}
 		return new EtfDetailRisk(row.riskLevel(), row.riskMethod(), row.riskWeeksUsed(), row.riskCalcBaseDate(),
 			row.yieldMultiple());
+	}
+
+	/**
+	 * 분배금 영역. 지급 내역은 ETFro 최근 목록에서 빠진 과거 건도 포함한 DB 행 기준이고, 상장폐지는 지난 내역을 현재 값처럼 보이지 않게
+	 * 비운다 (MVP-D06). 지급 주기는 수집 쪽이 계산해 둔 값 그대로다.
+	 */
+	private EtfDetailDistributions distributions(EtfDetailRow row, Delay delay) {
+		if (row.delisted()) {
+			return new EtfDetailDistributions(null, List.of(), null, EtfDataSource.ETFRO, false);
+		}
+		return new EtfDetailDistributions(row.distributionFrequency(),
+			mapper.findDistributions(row.ticker(), DISTRIBUTION_LIMIT), row.etfroAsOf(), EtfDataSource.ETFRO,
+			delay.isLate(row.etfroLastSuccessDate()));
 	}
 
 	/**
