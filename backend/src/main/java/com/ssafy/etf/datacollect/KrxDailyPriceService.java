@@ -13,7 +13,8 @@ import org.springframework.stereotype.Service;
  * {@link BatchRunContext}로 부르고, 결과는 그 기준일의 {@code KRX_DAILY} 또는 {@code KRX_BACKFILL} 이력에 남긴다.
  * <ul>
  *   <li>①·③ 호출 실패, ② 데이터 미반영, ④ 기준일 전체 검증 실패는 저장하지 않고 {@code FAILED}로 남긴다.</li>
- *   <li>검증에서 제외한 종목은 저장하지 않고 {@code batch_failed_item}에 ④로 남긴다. 종목코드를 알 수 없는 행은 개수만 로그에 남긴다.</li>
+ *   <li>검증에서 제외한 종목은 저장하지 않고 {@code batch_failed_item}에 ④로 남긴다. 종목코드를 알 수 없는 행은 개수만 이력의
+ *   {@code unidentified_count}와 로그에 남긴다(위험 수준의 관측 가능 판정, Issue #230).</li>
  *   <li>{@code KRX_DAILY}는 저장과 같은 트랜잭션에서 상장폐지를 감지하고 {@code SUCCESS} 이력을 남긴다(Issue #224).</li>
  *   <li>저장·감지·커밋 중 오류가 나면 그 기준일의 변경(시세 행·준비 테이블·실패 종목·감지 결과)은 모두 취소되고 이력은 {@code FAILED}다.</li>
  * </ul>
@@ -97,7 +98,7 @@ public class KrxDailyPriceService {
 		String note = !accepted.countCheckSkipped() ? null
 			: job == BatchJob.KRX_DAILY ? DETECTION_SKIPPED_UNCHECKED : COUNT_CHECK_SKIPPED;
 		BatchResult success = new BatchResult(BatchStatus.SUCCESS, accepted.totalCount(), accepted.rows().size(),
-			accepted.excludedRowCount(), null, note);
+			accepted.excludedRowCount(), null, note, accepted.unidentifiedRowCount());
 		KrxDailyPriceWriter.Saved saved;
 		DelistingDetector.Detected detected = null;
 		try {
