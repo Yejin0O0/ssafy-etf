@@ -5,11 +5,11 @@
 소분류: "화면 공통"
 기능: "수집 칼럼이 생긴 뒤 상세 빈칸 채우기"
 기능 설명: "구성종목 공개 범위, 최근 12개월 분배율, 위험 수준 계산 기간 날짜를 상세 화면에 붙인다."
-제한사항: "세 값 모두 아직 칼럼이 없다. 수집 쪽(명남)이 칼럼을 더한 뒤 시작한다."
+제한사항: "구성 공개 범위와 분배율 칼럼은 #250이 더한다(etf·etf_staging의 holdings_count, holdings_disclosure_policy, distribution_rate). 위험 수준 계산 기간은 V15 calc_period_start·calc_period_end다."
 접근권한: "전체 사용자"
 기획범위: "MVP"
 _status: needs-info
-_blocked_by: [03, 04, 05, "#216", "etf-data/07"]
+_blocked_by: [03, 04, 05, "#216", "#230", "#250"]
 ---
 
 # 수집 칼럼이 생긴 뒤 상세 빈칸 채우기
@@ -31,3 +31,4 @@ _blocked_by: [03, 04, 05, "#216", "etf-data/07"]
 
 - 2026-12-14 (#230): 위험 수준 계산 기간은 `etf_risk_level`·`_staging`의 `calc_period_start`·`calc_period_end`(V15)로 정했다. σ로 계산한 경우(156개 포함)에 채우고, 자산 분류 대체 기준과 미확인은 비어 있다. 이 초안은 응답과 화면만 붙인다.
 - 2026-12-14 grill: 칼럼 이름과 위치는 명남이 정한다. 칼럼이 확정되면 `_status`를 `ready-for-agent`로 바꾼다.
+- 2026-12-14 (#250): 구성 공개 범위는 `etf.holdings_count`(ETFro `holdings.count`, 정수)와 `etf.holdings_disclosure_policy`(`holdings.disclosure.policy` 원본 문자열), 최근 12개월 분배율은 `etf.distribution_rate`(`distributions.ttm_distribute_rt_pct`, 퍼센트 저장이라 API에서 ÷100)다. 세 칼럼 모두 NULL은 미확인이고 숫자 0은 0이다. 더미 데이터는 NULL이라 이 초안에서 보여 줄 경우를 채운다.
