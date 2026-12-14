@@ -62,6 +62,10 @@ const returnsBaseDate = computed(() => formatBaseDate(etf.value?.returns.baseDat
 
 // 비용 (MVP-D04): 총보수만 먼저 보이고 펼치면 합성총보수·거래비용. 세 값을 더하지 않는다
 const feesExpanded = ref(false)
+// 같은 화면에서 다른 ETF로 옮기면 다시 총보수만 보인다
+watch(ticker, () => {
+  feesExpanded.value = false
+})
 const fees = computed(() => {
   if (!etf.value) return []
   const items = feeItems(etf.value.fees, etf.value.missingReasons)

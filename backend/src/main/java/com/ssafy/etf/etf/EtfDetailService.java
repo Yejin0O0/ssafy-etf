@@ -87,13 +87,15 @@ public class EtfDetailService {
 
 	/**
 	 * 상장폐지는 수익률과 같이 값과 기준일을 비운다 (MVP-D01). 보수 기준일은 원래 드물게 바뀌므로 지연은 ETFro 수집으로만 보고,
-	 * 보수 행이 없으면 결측이라 지연으로 보지 않는다 (MVP-D07).
+	 * 보수 값과 기준일이 모두 없으면(보수 행 없음) 결측이라 지연으로 보지 않는다 (MVP-D07). 기준일만 없는 행은 지연을 판단한다.
 	 */
 	private static EtfDetailFees fees(EtfDetailRow row, Delay delay) {
 		if (row.delisted()) {
 			return new EtfDetailFees(null, null, null, null, EtfDataSource.ETFRO, false);
 		}
-		boolean delayed = row.feeAsOf() != null && delay.isLate(row.etfroLastSuccessDate());
+		boolean hasFees = row.totalFee() != null || row.ter() != null || row.tradingCost() != null
+			|| row.feeAsOf() != null;
+		boolean delayed = hasFees && delay.isLate(row.etfroLastSuccessDate());
 		return new EtfDetailFees(EtfRowValues.ratio(row.totalFee()), EtfRowValues.ratio(row.ter()),
 			EtfRowValues.ratio(row.tradingCost()), row.feeAsOf(), EtfDataSource.ETFRO, delayed);
 	}

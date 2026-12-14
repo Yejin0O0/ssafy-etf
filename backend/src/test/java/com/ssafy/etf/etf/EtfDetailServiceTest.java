@@ -194,6 +194,18 @@ class EtfDetailServiceTest {
 	}
 
 	@Test
+	@DisplayName("보수 값은 있는데 보수 기준일만 없어도 ETFro 수집이 늦으면 비용 영역이 지연이다")
+	void feesWithoutBaseDateAreDelayed() {
+		given(mapper.findByTicker(TICKER)).willReturn(
+			row().feeAsOf(null).etfroLastSuccessDate(LocalDate.parse("2026-12-09")).build());
+
+		EtfDetailFees fees = service.get(TICKER).fees();
+
+		assertThat(fees.baseDate()).isNull();
+		assertThat(fees.delayed()).isTrue();
+	}
+
+	@Test
 	@DisplayName("보수 기준일이 오래돼도 ETFro 수집이 제때면 비용 영역은 지연이 아니다")
 	void oldFeeBaseDateIsNotDelayed() {
 		given(mapper.findByTicker(TICKER)).willReturn(row().feeAsOf(LocalDate.parse("2026-06-30")).build());
