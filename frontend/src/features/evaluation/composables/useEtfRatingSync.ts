@@ -1,0 +1,149 @@
+import { useQueryClient } from '@tanstack/vue-query'
+import { computed, ref, type MaybeRefOrGetter, toValue, watch } from 'vue'
+
+import { useAuthStore } from '@/features/auth'
+import { getErrorMessage, isRequestCanceled, MemberAuthLostError, NetworkError } from '@/shared/api'
+import { useToast } from '@/shared/composables/useToast'
+import { putEtfRating } from '../api/evaluationApi'
+import { useEtfRating } from '../api/useEtfRating'
+import type { EtfRatingChoice, EtfRatingResult, EtfRatingValue } from '../types'
+
+/**
+ * 평가 조회와 남기기 (MVP-D08·D09, MVP-D08 보충 평가 동시성 처리). 화면은 이 합성 함수만 쓴다.
+ * 평가 요청은 원하는 최종 상태(LIKE·DISLIKE·NONE)를 보내는 멱등 요청이고, 같은 화면의 요청은 순서대로 보낸다.
+ * <ul>
+ *   <li>같은 버튼을 다시 누르면 NONE, 반대 버튼을 누르면 그 상태가 희망 상태가 된다. 요청 중에 누르면 마지막 희망 상태만 기억하고,
+ *       앞 요청이 끝난 뒤 서버 상태와 다르면 한 번 더 보낸다. 끝나면 화면은 서버 응답이다.</li>
+ *   <li>4xx·5xx 응답이면 알리고 GET으로 서버 상태에 다시 맞춘다. 기다리던 희망 상태는 보내지 않는다.</li>
+ *   <li>시간 초과·끊김(NetworkError)은 서버가 받았는지 모른다. GET으로 읽지 않고 그때의 최종 희망 상태로 같은 PUT을 한 번만
+ *       다시 보내 그 응답을 쓴다. 또 불확실하면 안내하고 마지막으로 확인한 서버 상태로 둔다. 시간 초과된 PUT이 서버에 늦게
+ *       반영돼 뒤에 보낸 다른 상태를 덮는 경우는 보장하지 않는다(서버는 요청 순서를 검사하지 않는다).</li>
+ *   <li>보낼 때 로그인이 지워졌으면(MemberAuthLostError) 다시 보내지 않고 로그인 안내를 요청한다.</li>
+ * </ul>
+ * 조회 결과는 로그인 상태(인증 세대·로그인 여부)별로 따로 두어, 로그아웃·계정 전환 뒤 이전 회원의 '내 평가'가 남지 않는다.
+ */
+export function useEtfRatingSync(
+  ticker: MaybeRefOrGetter<string>,
+  options: { enabled?: MaybeRefOrGetter<boolean> } = {},
+) {
+  const auth = useAuthStore()
+  const queryClient = useQueryClient()
+  const toast = useToast()
+  const { query, queryKey } = useEtfRating(ticker, options.enabled)
+
+  /** 요청이 끝나기 전의 마지막 희망 상태. 기다리는 요청이 없으면 null이다 */
+  const desired = ref<EtfRatingChoice | null>(null)
+  const isSending = ref(false)
+  /** 화면이 로그인 안내를 띄워야 하는지 */
+  const needsLogin = ref(false)
+
+  const result = computed<EtfRatingResult | undefined>(() => query.data.value)
+  /** 서버가 마지막으로 확인해 준 내 평가 */
+  const confirmed = computed<EtfRatingChoice>(() => query.data.value?.myRating ?? 'NONE')
+  /** 버튼에 보이는 내 평가. 요청 중에는 마지막 희망 상태, 아니면 서버 상태다 */
+  const myRating = computed<EtfRatingValue | null>(() => {
+    const shown = desired.value ?? confirmed.value
+    return shown === 'NONE' ? null : shown
+  })
+
+  // 로그인 상태가 바뀌면 이전 로그인 상태에서 기다리던 희망 상태를 버린다
+  watch(
+    () => auth.generation,
+    () => {
+      desired.value = null
+      needsLogin.value = false
+    },
+  )
+
+  /** 좋아요·별로예요 버튼을 눌렀다. 같은 버튼을 다시 누르면 평가를 지운다 */
+  function select(choice: EtfRatingValue) {
+    if (!auth.isLoggedIn) {
+      needsLogin.value = true
+      return
+    }
+    if (query.data.value === undefined) return
+    const current = desired.value ?? confirmed.value
+    desired.value = current === choice ? 'NONE' : choice
+    if (!isSending.value) void flush()
+  }
+
+  function clearNeedsLogin() {
+    needsLogin.value = false
+  }
+
+  /** 마지막 희망 상태가 서버 상태와 같아질 때까지 한 번에 하나씩 보낸다 */
+  async function flush() {
+    isSending.value = true
+    // 보낸 시점의 로그인 상태와 조회 키. 그사이 로그인이 바뀌면 이 요청의 결과는 화면에 쓰지 않는다
+    const startedGeneration = auth.generation
+    const key = queryKey.value
+    const symbol = toValue(ticker)
+    const isCurrent = () => auth.generation === startedGeneration && toValue(ticker) === symbol
+    let known = confirmed.value
+    try {
+      while (isCurrent() && desired.value !== null && desired.value !== known) {
+        let response: EtfRatingResult
+        try {
+          response = await sendWithRetry(symbol, startedGeneration, desired)
+        } catch (error) {
+          if (isCurrent()) await handleFailure(error)
+          return
+        }
+        if (!isCurrent()) return
+        // 요청 중에 시작된 재조회가 변경 전 상태로 늦게 도착해 이 응답을 덮지 않게 한다
+        await queryClient.cancelQueries({ queryKey: key, exact: true })
+        queryClient.setQueryData(key, response)
+        known = response.myRating ?? 'NONE'
+      }
+    } finally {
+      // 보낼 것이 없거나 실패했으면 화면은 서버 상태(조회 결과)를 따른다
+      if (isCurrent()) desired.value = null
+      isSending.value = false
+    }
+
+    /** 확정 못 한 요청의 실패를 정리한다. 서버 상태로 돌아가므로 기다리던 희망 상태는 버린다 */
+    async function handleFailure(error: unknown) {
+      desired.value = null
+      if (error instanceof MemberAuthLostError) {
+        needsLogin.value = true
+        return
+      }
+      if (isRequestCanceled(error)) return
+      toast.show(getErrorMessage(error))
+      // 다시 보내고도 확인하지 못했다(NetworkError)면 읽지 않고 마지막으로 확인한 서버 상태로 둔다
+      if (error instanceof NetworkError) return
+      await query.refetch()
+    }
+  }
+
+  return {
+    /** 평가 결과. 아직 받지 못했으면 undefined */
+    result,
+    myRating,
+    isPending: computed(() => query.isPending.value && query.fetchStatus.value !== 'idle'),
+    isError: computed(() => query.isError.value),
+    isSending,
+    refetch: () => query.refetch(),
+    select,
+    needsLogin,
+    clearNeedsLogin,
+  }
+}
+
+/**
+ * 첫 시도가 시간 초과·끊김이면 서버가 받았는지 모르므로, 그때의 최종 희망 상태로 같은 PUT을 한 번만 다시 보낸다.
+ * 희망 상태는 멱등이라 앞 요청이 반영됐어도 결과가 같다.
+ */
+async function sendWithRetry(
+  ticker: string,
+  memberAuthGeneration: number,
+  desired: { value: EtfRatingChoice | null },
+): Promise<EtfRatingResult> {
+  const first = desired.value ?? 'NONE'
+  try {
+    return await putEtfRating(ticker, first, { memberAuthGeneration })
+  } catch (error) {
+    if (!(error instanceof NetworkError)) throw error
+    return await putEtfRating(ticker, desired.value ?? first, { memberAuthGeneration })
+  }
+}
