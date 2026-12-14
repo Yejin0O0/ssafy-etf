@@ -5,7 +5,7 @@
 	<!--
 		임베딩 대상 ETF마다 상위 10종목 스냅샷의 구성종목명을 순위대로 읽는다. 쓸 구성종목이 없는 ETF도 한 행(holding_name NULL)으로 나온다 (MVP-L09).
 		- 상장 ETF: 공개된 ETFro 마지막 성공일의 스냅샷만 읽는다. 그날 행이 없으면(빈 top[]) 이전 날짜로 내려가지 않고 입력 누락이다.
-		- 상장폐지 ETF: 공개 기준일 이하 가장 최근 스냅샷을 읽는다. 스냅샷은 공개 전에 쌓이므로 공개 기준일로 거른다.
+		- 상장폐지 ETF: 공개 기준일 이하에서 쓸 이름(현금·파생이 아닌 행)이 있는 가장 최근 스냅샷을 읽는다. 스냅샷은 공개 전에 쌓이므로 공개 기준일로 거른다.
 		  임베딩이 있거나 지금 폐지 기간(감지일 이상)의 '생성 불가'(④) 행이 있으면 읽지 않는다.
 		- 현금·파생 행은 code가 비었거나 이름에 '현금'('설정현금액' 포함)이 든 행이다. 이름의 '선물'로는 빼지 않는다(field-mapping.md).
 	-->
@@ -23,7 +23,9 @@
 		                            ELSE (SELECT MAX(l.base_date)
 		                                  FROM etf_holding_top10_snapshot l
 		                                  WHERE l.ticker = e.ticker
-		                                    AND l.base_date &lt;= (SELECT published_base_date FROM publish_state WHERE id = 1))
+		                                    AND l.base_date &lt;= (SELECT published_base_date FROM publish_state WHERE id = 1)
+		                                    AND l.code IS NOT NULL AND TRIM(l.code) &lt;&gt; ''
+		                                    AND l.name NOT LIKE '%현금%')
 		                            END
 		      AND s.code IS NOT NULL AND TRIM(s.code) &lt;&gt; ''
 		      AND s.name NOT LIKE '%현금%'

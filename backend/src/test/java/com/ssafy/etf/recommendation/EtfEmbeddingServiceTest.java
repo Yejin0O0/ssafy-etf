@@ -269,6 +269,19 @@ class EtfEmbeddingServiceTest {
 		assertThat(result.failed()).containsExactly("T00001", "T00002");
 	}
 
+	@Test
+	@DisplayName("API 실패 사유가 1000자를 넘으면 잘라서 기록한다")
+	void truncatesLongFailureMessage() {
+		givenSources(source("T00001", "테스트 지수", null, "테스트 종목 A"));
+		client.failOn.add("테스트 지수\n테스트 종목 A");
+		client.failureMessage = "가".repeat(1200);
+
+		service.generateAll(BASE_DATE);
+
+		verify(mapper).replaceRetryableFailedItem(eq(BASE_DATE), eq("T00001"), eq(BatchErrorType.TRANSIENT_CALL),
+			eq("가".repeat(1000)), eq(NOW));
+	}
+
 	private void givenSources(EtfEmbeddingSource... sources) {
 		when(mapper.findSources()).thenReturn(List.of(sources));
 	}
@@ -297,12 +310,13 @@ class EtfEmbeddingServiceTest {
 	private static final class FakeEmbeddingClient implements EmbeddingClient {
 		private final List<String> texts = new ArrayList<>();
 		private final Set<String> failOn = new HashSet<>();
+		private String failureMessage = "임베딩 API 오류 응답 status=500";
 
 		@Override
 		public float[] embed(String text) {
 			texts.add(text);
 			if (failOn.contains(text)) {
-				throw new EmbeddingFailedException("임베딩 API 오류 응답 status=500");
+				throw new EmbeddingFailedException(failureMessage);
 			}
 			return new float[] {1f, 2f};
 		}

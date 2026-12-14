@@ -31,6 +31,7 @@ import com.ssafy.etf.datacollect.BatchErrorType;
 @Service
 public class EtfEmbeddingService {
 	private static final Logger log = LoggerFactory.getLogger(EtfEmbeddingService.class);
+	private static final int MAX_ERROR_MESSAGE = 1000;
 	private static final String MISSING_INPUT = "입력 누락: 상위 10종목 스냅샷에 쓸 구성종목명이 없다";
 	private static final String GENERATION_IMPOSSIBLE = "생성 불가: 상장폐지 전 마지막 상위 10종목 스냅샷에 쓸 구성종목명이 없다";
 
@@ -90,7 +91,7 @@ public class EtfEmbeddingService {
 			} catch (EmbeddingFailedException ex) {
 				log.warn("임베딩 생성 실패. 다음 배치에서 다시 시도한다. ticker={}, {}", input.ticker(), ex.getMessage());
 				mapper.replaceRetryableFailedItem(baseDate, input.ticker(), BatchErrorType.TRANSIENT_CALL,
-					ex.getMessage(),
+					truncate(ex.getMessage()),
 					now());
 				failed.add(input.ticker());
 				continue;
@@ -117,6 +118,12 @@ public class EtfEmbeddingService {
 			log.warn("상장폐지 ETF의 마지막 스냅샷에 쓸 구성종목명이 없어 임베딩 생성 불가로 남겼다. tickers={}", generationImpossible);
 		}
 		return result;
+	}
+
+	/** {@code batch_failed_item.error_message}는 1000자까지다 */
+	private static String truncate(String message) {
+		return message == null || message.length() <= MAX_ERROR_MESSAGE ? message
+			: message.substring(0, MAX_ERROR_MESSAGE);
 	}
 
 	private LocalDateTime now() {

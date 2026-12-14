@@ -80,6 +80,17 @@ class EtfEmbeddingMapperTest {
 	}
 
 	@Test
+	@DisplayName("상장폐지 ETF의 가장 최근 스냅샷에 현금·파생 행만 있으면 쓸 이름이 있는 그 이전 스냅샷을 읽는다")
+	void readsDelistedEarlierSnapshotWhenLatestHasOnlyCashRows() {
+		publish(DAY2);
+		etf("T90001", "DELISTED", null, null, DAY2, DAY2);
+		snapshot("T90001", DAY1, 1, "테스트 종목 A", "C1");
+		snapshot("T90001", DAY2, 1, "테스트 원화현금", "C1");
+
+		assertThat(sourcesOf("T90001")).containsExactly(delisted("T90001", null, null, "테스트 종목 A"));
+	}
+
+	@Test
 	@DisplayName("스냅샷에서 코드가 비었거나 이름에 현금·설정현금액이 든 행은 빼고, 이름에 선물만 든 행은 남긴다")
 	void excludesCashRowsButKeepsFuturesNames() {
 		publish(DAY2);
