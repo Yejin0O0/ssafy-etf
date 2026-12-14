@@ -19,9 +19,10 @@ import {
   missingReasonText,
 } from '@/shared/format'
 import { etfDetailTags, priceLabel, returnPeriods, useEtfDetail } from '@/features/etf'
+import { EtfRatingSection } from '@/features/evaluation'
 
 /**
- * ETF 상세 (MVP-D01·D02·D07). 공개 데이터 한 번 조회로 그린다. 비용·구성종목·분배금·위험 수준·평가는 아래 영역 자리에 붙인다.
+ * ETF 상세 (MVP-D01·D02·D07). 공개 데이터 한 번 조회로 그린다. 비용·구성종목·분배금·위험 수준은 아래 영역 자리에 붙이고, 평가는 따로 조회한다(회원별 값이 섞여서).
  * 화면 전체 조회 실패(오류 화면)와 일부 값 누락(그 자리만 결측 사유)을 나눈다.
  */
 const route = useRoute()
@@ -223,7 +224,10 @@ const closePrice = computed(() =>
         </div>
       </section>
 
-      <!-- 구성종목·비용·분배금·평가 영역 자리 (etf-detail 02~06) -->
+      <!-- 구성종목·비용·분배금 영역 자리 (etf-detail 02~05) -->
+
+      <!-- 평가 (MVP-D08·D09). 상장폐지는 버튼도 결과도 없다 -->
+      <EtfRatingSection :ticker="etf.ticker" :is-delisted="isDelisted" />
 
       <section data-area="info" aria-labelledby="ds-info" class="grid gap-3">
         <h2 id="ds-info" class="text-18 font-extrabold text-ink">기본 정보</h2>
