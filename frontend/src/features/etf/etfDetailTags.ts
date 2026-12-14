@@ -20,8 +20,10 @@ export function etfDetailTags(
   detail: Pick<EtfDetail, 'assetClass' | 'region' | 'currencyHedged' | 'themes'>,
 ): EtfDetailTag[] {
   const assetLabel = detail.assetClass === null ? undefined : ASSET_CLASS_LABEL[detail.assetClass]
-  if (assetLabel === undefined) return [{ kind: 'assetClass', text: MISSING, missing: true }]
-  const tags: EtfDetailTag[] = [{ kind: 'assetClass', text: assetLabel, missing: false }]
+  // 자산 유형을 몰라도 환헤지 여부와 테마는 따로 정해지므로 이어서 붙인다
+  const tags: EtfDetailTag[] = [
+    { kind: 'assetClass', text: assetLabel ?? MISSING, missing: assetLabel === undefined },
+  ]
   if (detail.assetClass === 'STOCK') {
     const regionLabel = detail.region === null ? undefined : REGION_LABEL[detail.region]
     tags.push({ kind: 'region', text: regionLabel ?? MISSING, missing: regionLabel === undefined })

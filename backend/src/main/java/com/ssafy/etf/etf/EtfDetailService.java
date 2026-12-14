@@ -2,7 +2,9 @@ package com.ssafy.etf.etf;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.math.BigDecimal;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -12,6 +14,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.ssafy.etf.datacollect.Region;
 import com.ssafy.etf.datacollect.TradingCalendar;
 import com.ssafy.etf.datacollect.TradingCalendarService;
 import com.ssafy.etf.global.exception.BusinessException;
@@ -52,7 +55,7 @@ public class EtfDetailService {
 		return new EtfDetailResponse(row.ticker(), row.name(), row.issuer(), indexName(row), row.assetClass(),
 			row.region(), themes(row.ticker(), row.themes()), row.currencyHedged(), row.listedDate(),
 			row.listingStatus(), row.delistedOn(), price(row, delay, mapper.findPublishedBaseDate()),
-			returns(row, delay), Map.of());
+			returns(row, delay), missingReasons(row));
 	}
 
 	private static String indexName(EtfDetailRow row) {
@@ -66,8 +69,8 @@ public class EtfDetailService {
 				false);
 		}
 		boolean stale = Boolean.TRUE.equals(row.stale());
-		// 종가 미갱신이면 '지연' 대신 '종가 미갱신'만 표시한다 (MVP-D07)
-		boolean delayed = !stale && delay.isLate(publishedBaseDate);
+		// 종가 미갱신이면 '지연' 대신 '종가 미갱신'만 표시하고, 종가 자체가 없으면 결측이라 지연으로 보지 않는다 (MVP-D07)
+		boolean delayed = !stale && row.priceBaseDate() != null && delay.isLate(publishedBaseDate);
 		return new EtfDetailPrice(row.closePrice(), stale ? null : EtfRowValues.ratio(row.changeRate()),
 			row.netAssets(), stale, row.priceBaseDate(), EtfDataSource.KRX, delayed);
 	}
@@ -80,6 +83,34 @@ public class EtfDetailService {
 		return new EtfDetailReturns(EtfRowValues.ratio(row.return1m()), EtfRowValues.ratio(row.return3m()),
 			EtfRowValues.ratio(row.return1y()), EtfRowValues.ratio(row.return2y()), row.etfroAsOf(),
 			EtfDataSource.ETFRO, delay.isLate(row.etfroLastSuccessDate()));
+	}
+
+	/**
+	 * 사유를 아는 결측 (ADR 0027). 국내 ETF의 환헤지 여부와, 상장일부터 ETFro 기준일까지가 그 기간보다 짧아 값이 없는 기간 수익률은 해당 없음이다.
+	 * 그 밖의 결측(상장일·기준일 없음 포함)은 미확인이라 담지 않는다 (MVP-D02).
+	 */
+	private static Map<String, MissingReason> missingReasons(EtfDetailRow row) {
+		Map<String, MissingReason> reasons = new HashMap<>();
+		if (row.currencyHedged() == null && Region.DOMESTIC.name().equals(row.region())) {
+			reasons.put(EtfMissingKeys.CURRENCY_HEDGED, MissingReason.NOT_APPLICABLE);
+		}
+		if (row.delisted()) {
+			return Map.copyOf(reasons);
+		}
+		putIfShorterThanListing(reasons, row, row.return1m(), 1, EtfMissingKeys.RETURNS_ONE_MONTH);
+		putIfShorterThanListing(reasons, row, row.return3m(), 3, EtfMissingKeys.RETURNS_THREE_MONTH);
+		putIfShorterThanListing(reasons, row, row.return1y(), 12, EtfMissingKeys.RETURNS_ONE_YEAR);
+		putIfShorterThanListing(reasons, row, row.return2y(), 24, EtfMissingKeys.RETURNS_TWO_YEAR);
+		return Map.copyOf(reasons);
+	}
+
+	/** 상장일에 기간을 더한 날이 기준일보다 뒤면 그 기간을 채우지 못했다. 월말은 짧은 달의 마지막 날로 맞춘다(1월 31일 + 1개월 = 2월 28일) */
+	private static void putIfShorterThanListing(Map<String, MissingReason> reasons, EtfDetailRow row,
+		BigDecimal value, int months, String key) {
+		if (value == null && row.listedDate() != null && row.etfroAsOf() != null
+			&& row.listedDate().plusMonths(months).isAfter(row.etfroAsOf())) {
+			reasons.put(key, MissingReason.NOT_APPLICABLE);
+		}
 	}
 
 	/** 테마 JSON 배열. 없거나 읽을 수 없으면 {@code null}(미확인)이다 */

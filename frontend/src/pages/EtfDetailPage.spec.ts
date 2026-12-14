@@ -192,6 +192,12 @@ describe('EtfDetailPage', () => {
     expect(wrapper.text()).toContain('테스트ETF')
   })
 
+  it('ETFro 기준일이 없으면 수익률 영역에 기준일 문구를 붙이지 않는다 (MVP-D07)', () => {
+    const wrapper = mountWith({ ...baseEtf, returns: { ...baseEtf.returns, baseDate: null } })
+    expect(wrapper.find('[data-area="returns"]').text()).not.toContain('기준일')
+    expect(wrapper.find('[data-area="returns"]').text()).not.toContain('- 기준')
+  })
+
   it('영역별로 지연이면 지연 배지를 붙인다 (MVP-D07)', () => {
     const delayed = mountWith({
       ...baseEtf,

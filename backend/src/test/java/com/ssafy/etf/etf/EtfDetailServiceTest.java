@@ -197,6 +197,67 @@ class EtfDetailServiceTest {
 		assertThat(service.get("000003").returns().delayed()).isFalse();
 	}
 
+	@Test
+	@DisplayName("ETF의 종가가 없으면 공개가 늦어도 가격 영역을 지연으로 보지 않는다")
+	void missingClosingPriceIsNotDelayed() {
+		given(mapper.findPublishedBaseDate()).willReturn(LocalDate.parse("2026-12-08"));
+		given(mapper.findByTicker(TICKER)).willReturn(row().priceBaseDate(null).build());
+
+		EtfDetailPrice price = service.get(TICKER).price();
+
+		assertThat(price.closePrice()).isNull();
+		assertThat(price.delayed()).isFalse();
+	}
+
+	@Test
+	@DisplayName("상장일부터 ETFro 기준일까지가 그 기간보다 짧아 값이 없는 수익률은 결측 사유가 해당 없음이다")
+	void shortListingReturnsAreNotApplicable() {
+		given(mapper.findByTicker(TICKER)).willReturn(row().noReturns().listedDate(LocalDate.parse("2026-04-15"))
+			.etfroAsOf(LocalDate.parse("2026-12-10")).build());
+
+		EtfDetailResponse detail = service.get(TICKER);
+
+		// 1개월은 상장 기간이 더 길어 미확인이고, 2년은 값이 없어도 미확인이 아니라 해당 없음이다
+		assertThat(detail.missingReasons()).containsOnly(
+			entry(EtfMissingKeys.RETURNS_ONE_YEAR, MissingReason.NOT_APPLICABLE),
+			entry(EtfMissingKeys.RETURNS_TWO_YEAR, MissingReason.NOT_APPLICABLE));
+	}
+
+	@Test
+	@DisplayName("상장 기간이 그 기간과 딱 같으면 짧은 것이 아니고, 월말 상장은 짧은 달의 마지막 날을 한 달로 센다")
+	void listingBoundaryIsNotShorter() {
+		given(mapper.findByTicker("000001")).willReturn(row().ticker("000001").noReturns()
+			.listedDate(LocalDate.parse("2025-12-10")).etfroAsOf(LocalDate.parse("2026-12-10")).build());
+		given(mapper.findByTicker("000002")).willReturn(row().ticker("000002").noReturns()
+			.listedDate(LocalDate.parse("2026-01-31")).etfroAsOf(LocalDate.parse("2026-02-28")).build());
+
+		assertThat(service.get("000001").missingReasons()).doesNotContainKey(EtfMissingKeys.RETURNS_ONE_YEAR);
+		assertThat(service.get("000002").missingReasons()).doesNotContainKey(EtfMissingKeys.RETURNS_ONE_MONTH);
+	}
+
+	@Test
+	@DisplayName("상장일이나 ETFro 기준일이 없으면 값이 없는 수익률은 미확인이라 사유를 담지 않는다")
+	void returnsWithoutListedDateAreUnknown() {
+		given(mapper.findByTicker("000001"))
+			.willReturn(row().ticker("000001").noReturns().listedDate(null).build());
+		given(mapper.findByTicker("000002"))
+			.willReturn(row().ticker("000002").noReturns().etfroAsOf(null).build());
+
+		assertThat(service.get("000001").missingReasons()).isEmpty();
+		assertThat(service.get("000002").missingReasons()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("국내 ETF의 환헤지 여부는 해당 없음이고, 해외인데 모르면 미확인이다")
+	void domesticCurrencyHedgeIsNotApplicable() {
+		given(mapper.findByTicker("000001")).willReturn(row().ticker("000001").region("DOMESTIC", null).build());
+		given(mapper.findByTicker("000002")).willReturn(row().ticker("000002").region("US", null).build());
+
+		assertThat(service.get("000001").missingReasons())
+			.containsOnly(entry(EtfMissingKeys.CURRENCY_HEDGED, MissingReason.NOT_APPLICABLE));
+		assertThat(service.get("000002").missingReasons()).isEmpty();
+	}
+
 	private static RowBuilder row() {
 		return new RowBuilder();
 	}
@@ -212,6 +273,34 @@ class EtfDetailServiceTest {
 		private LocalDate priceBaseDate = EXPECTED;
 		private boolean stale;
 		private LocalDate etfroLastSuccessDate = EXPECTED;
+		private String region = "US";
+		private Boolean currencyHedged = true;
+		private LocalDate listedDate = LocalDate.parse("2020-01-02");
+		private LocalDate etfroAsOf = LocalDate.parse("2026-12-09");
+		private BigDecimal return1m = new BigDecimal("1");
+		private BigDecimal return1y = new BigDecimal("12");
+
+		RowBuilder region(String value, Boolean hedged) {
+			region = value;
+			currencyHedged = hedged;
+			return this;
+		}
+
+		RowBuilder listedDate(LocalDate value) {
+			listedDate = value;
+			return this;
+		}
+
+		RowBuilder etfroAsOf(LocalDate value) {
+			etfroAsOf = value;
+			return this;
+		}
+
+		RowBuilder noReturns() {
+			return1m = null;
+			return1y = null;
+			return this;
+		}
 
 		RowBuilder ticker(String value) {
 			ticker = value;
@@ -259,10 +348,10 @@ class EtfDetailServiceTest {
 		}
 
 		EtfDetailRow build() {
-			return new EtfDetailRow(ticker, "테스트ETF", "테스트운용", indexNameKrx, indexNameEtfro, "STOCK", "US", themes,
-				true, LocalDate.parse("2020-01-02"), listingStatus, delistedOn, 10000L, new BigDecimal("1.23"),
-				500_000_000L, priceBaseDate, stale, new BigDecimal("1"), new BigDecimal("3"), new BigDecimal("12"),
-				null, LocalDate.parse("2026-12-09"), etfroLastSuccessDate);
+			return new EtfDetailRow(ticker, "테스트ETF", "테스트운용", indexNameKrx, indexNameEtfro, "STOCK", region,
+				themes, currencyHedged, listedDate, listingStatus, delistedOn, priceBaseDate == null ? null : 10000L,
+				new BigDecimal("1.23"), 500_000_000L, priceBaseDate, stale, return1m, new BigDecimal("3"), return1y,
+				null, etfroAsOf, etfroLastSuccessDate);
 		}
 	}
 }

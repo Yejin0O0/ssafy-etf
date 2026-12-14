@@ -56,7 +56,7 @@ const delistedText = computed(() => {
 const tags = computed(() => (etf.value ? etfDetailTags(etf.value) : []))
 const price = computed(() => (etf.value ? priceLabel(etf.value.price) : null))
 const periods = computed(() =>
-  etf.value ? returnPeriods(etf.value.returns, etf.value.listedDate) : [],
+  etf.value ? returnPeriods(etf.value.returns, etf.value.listedDate, etf.value.missingReasons) : [],
 )
 const returnsBaseDate = computed(() => formatBaseDate(etf.value?.returns.baseDate ?? null))
 
@@ -189,7 +189,9 @@ const closePrice = computed(() =>
             text="그 기간 동안 받은 분배금을 다시 투자했다고 보고 계산한 수익률이에요."
           />
           <span class="text-12 text-ink-mute">분배금 재투자 기준</span>
-          <span class="text-12 text-ink-mute">· {{ returnsBaseDate }} 기준</span>
+          <span v-if="etf.returns.baseDate" class="text-12 text-ink-mute"
+            >· {{ returnsBaseDate }} 기준</span
+          >
           <BaseBadge v-if="etf.returns.delayed" data-testid="returns-delayed">지연</BaseBadge>
         </div>
         <dl class="grid grid-cols-2 gap-3 desktop:grid-cols-4">

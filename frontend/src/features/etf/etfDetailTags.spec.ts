@@ -50,6 +50,10 @@ describe('etfDetailTags', () => {
     ])
   })
 
+  it('자산 유형을 몰라도 환헤지 여부와 테마 태그는 붙인다', () => {
+    expect(texts({ assetClass: null, themes: ['반도체'] })).toEqual(['-', '환헤지', '반도체'])
+  })
+
   it('명세에 없는 코드는 화면에 보이지 않고 미확인(-)으로 본다', () => {
     const unknown = 'GOLD' as TagSource['assetClass']
     expect(etfDetailTags({ ...base, assetClass: unknown, currencyHedged: null })).toEqual([
