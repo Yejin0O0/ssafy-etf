@@ -29,6 +29,15 @@ public final class EtfroProductParser {
 	private static final int RATE_PRECISION = 10;
 	private static final int RATE_SCALE = 6;
 
+	/** 숫자 문자열 길이·지수 상한. 칼럼에 담을 수 있는 값보다 넉넉하다 */
+	private static final int MAX_NUMBER_LENGTH = 64;
+	private static final int MAX_EXPONENT = 64;
+
+	/** MySQL {@code DATE} 범위 */
+	private static final int MIN_YEAR = 1000;
+	private static final int MAX_YEAR = 9999;
+	private static final int BASIC_DATE_LENGTH = 8;
+
 	private EtfroProductParser() {
 		// 인스턴스를 만들지 않는다
 	}
@@ -45,11 +54,11 @@ public final class EtfroProductParser {
 			text(classification.path("asset_path"), NAME_LENGTH),
 			text(classification.path("market_path"), NAME_LENGTH),
 			text(classification.path("theme_code"), THEME_CODE_LENGTH),
-			decimal(classification.path("yield_multiple"), YIELD_MULTIPLE_PRECISION, YIELD_MULTIPLE_SCALE),
-			decimal(returns.path("1M"), RATE_PRECISION, RATE_SCALE),
-			decimal(returns.path("3M"), RATE_PRECISION, RATE_SCALE),
-			decimal(returns.path("1Y"), RATE_PRECISION, RATE_SCALE),
-			decimal(returns.path("2Y"), RATE_PRECISION, RATE_SCALE),
+			exactDecimal(classification.path("yield_multiple"), YIELD_MULTIPLE_PRECISION, YIELD_MULTIPLE_SCALE),
+			roundedDecimal(returns.path("1M"), RATE_PRECISION, RATE_SCALE),
+			roundedDecimal(returns.path("3M"), RATE_PRECISION, RATE_SCALE),
+			roundedDecimal(returns.path("1Y"), RATE_PRECISION, RATE_SCALE),
+			roundedDecimal(returns.path("2Y"), RATE_PRECISION, RATE_SCALE),
 			integer(response.path("distributions").path("ttm_pay_count")));
 	}
 
@@ -70,31 +79,60 @@ public final class EtfroProductParser {
 		return value.isEmpty() ? null : value;
 	}
 
-	/** 숫자와 숫자로 읽을 수 있는 문자열을 읽는다. 칼럼 범위를 넘으면 {@code null} */
-	private static BigDecimal decimal(JsonNode node, int precision, int scale) {
+	/**
+	 * 추종 배수를 읽는다. 소수부가 칼럼 자리보다 길어 반올림해야 담기는 값은 {@code null}이다. 1.004가 1.00으로 저장되면 배수 1로 읽혀 레버리지·인버스
+	 * 판정과 카드 안전 필터를 잘못 통과하기 때문이다.
+	 */
+	private static BigDecimal exactDecimal(JsonNode node, int precision, int scale) {
 		BigDecimal value = number(node);
-		if (value == null || value.setScale(scale, RoundingMode.HALF_UP).precision() - scale > precision - scale) {
+		if (value == null || value.stripTrailingZeros().scale() > scale) {
 			return null;
 		}
-		return value;
+		return fitsIntegerDigits(value, precision, scale) ? value : null;
 	}
 
-	private static BigDecimal number(JsonNode node) {
-		if (node.isNumber()) {
-			return node.decimalValue();
-		}
-		String value = rawText(node);
+	/** 비율을 칼럼 소수 자리로 반올림해 읽는다. 정수부가 칼럼 범위를 넘으면 {@code null} */
+	private static BigDecimal roundedDecimal(JsonNode node, int precision, int scale) {
+		BigDecimal value = number(node);
 		if (value == null) {
 			return null;
 		}
-		try {
-			return new BigDecimal(value);
-		} catch (NumberFormatException e) {
-			return null;
-		}
+		BigDecimal rounded = value.setScale(scale, RoundingMode.HALF_UP);
+		return fitsIntegerDigits(rounded, precision, scale) ? rounded : null;
 	}
 
-	/** 정수로 떨어지는 숫자만 읽는다. 2.5처럼 소수가 남으면 {@code null} */
+	private static boolean fitsIntegerDigits(BigDecimal value, int precision, int scale) {
+		BigDecimal stripped = value.stripTrailingZeros();
+		return stripped.precision() - stripped.scale() <= precision - scale;
+	}
+
+	/**
+	 * 숫자와 숫자로 읽을 수 있는 문자열을 읽는다. 길이가 {@value #MAX_NUMBER_LENGTH}자를 넘거나 지수가 {@value #MAX_EXPONENT}를 넘는 값은
+	 * {@code null}이다. 무한대도 {@code null}이다. {@code 1e2147483647} 같은 값을 자릿수 변환에 넘기면 큰 메모리를 쓰거나 산술 예외가 나기 때문이다.
+	 */
+	private static BigDecimal number(JsonNode node) {
+		BigDecimal value;
+		if (node.isNumber()) {
+			// JSON 숫자 1e400은 double 무한대로 읽혀 BigDecimal로 바꿀 수 없다
+			if (node.isFloatingPointNumber() && !Double.isFinite(node.doubleValue())) {
+				return null;
+			}
+			value = node.decimalValue();
+		} else {
+			String text = rawText(node);
+			if (text == null || text.length() > MAX_NUMBER_LENGTH) {
+				return null;
+			}
+			try {
+				value = new BigDecimal(text);
+			} catch (NumberFormatException e) {
+				return null;
+			}
+		}
+		return Math.abs(value.scale()) > MAX_EXPONENT ? null : value;
+	}
+
+	/** 정수로 떨어지는 숫자만 읽는다. 2.5처럼 소수가 남거나 int 범위를 넘으면 {@code null} */
 	private static Integer integer(JsonNode node) {
 		BigDecimal value = number(node);
 		if (value == null) {
@@ -107,15 +145,19 @@ public final class EtfroProductParser {
 		}
 	}
 
-	/** 문자열이나 정수로 떨어지는 숫자({@code 20261118}, {@code 20261118.0})를 날짜로 읽는다 */
+	/**
+	 * 문자열이나 정수로 떨어지는 숫자({@code 20261118}, {@code 20261118.0})를 날짜로 읽는다. MySQL {@code DATE} 범위(1000~9999년) 밖이면
+	 * {@code null}이다.
+	 */
 	private static LocalDate date(JsonNode node) {
-		String value = node.isNumber() ? plainInteger(node.decimalValue()) : rawText(node);
+		String value = node.isNumber() ? basicDate(node) : rawText(node);
 		if (value == null) {
 			return null;
 		}
 		for (DateTimeFormatter format : DATE_FORMATS) {
 			try {
-				return LocalDate.parse(value, format);
+				LocalDate date = LocalDate.parse(value, format);
+				return date.getYear() < MIN_YEAR || date.getYear() > MAX_YEAR ? null : date;
 			} catch (DateTimeParseException e) {
 				// 다음 형식으로 읽어 본다
 			}
@@ -123,11 +165,16 @@ public final class EtfroProductParser {
 		return null;
 	}
 
-	private static String plainInteger(BigDecimal value) {
-		try {
-			return value.toBigIntegerExact().toString();
-		} catch (ArithmeticException e) {
+	/** 8자리 정수 숫자만 {@code yyyyMMdd} 문자열로 바꾼다 */
+	private static String basicDate(JsonNode node) {
+		BigDecimal value = number(node);
+		if (value == null) {
 			return null;
 		}
+		BigDecimal stripped = value.stripTrailingZeros();
+		if (stripped.scale() > 0 || stripped.precision() - stripped.scale() != BASIC_DATE_LENGTH) {
+			return null;
+		}
+		return stripped.toPlainString();
 	}
 }

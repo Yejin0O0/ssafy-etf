@@ -38,13 +38,13 @@ public class EtfBaseAttributeService {
 	 * @param ticker 종목코드
 	 * @param response ETFro 종목 응답({@code /etf/{코드}.json})
 	 * @param targetDate 목표 거래일. 분배 주기 판단 기준일이다
-	 * @throws IllegalStateException 준비 테이블에 종목이 없을 때. KRX 수집이 추가하지 않은 종목의 행을 지어내지 않는다
+	 * @throws StagingRowMissingException 준비 테이블에 종목이 없을 때. KRX 수집이 추가하지 않은 종목의 행을 지어내지 않는다
 	 */
 	@Transactional
 	public void apply(String ticker, JsonNode response, LocalDate targetDate) {
 		EtfStagingKrxNames names = mapper.findKrxNames(ticker);
 		if (names == null) {
-			throw new IllegalStateException("준비 테이블에 종목이 없다: " + ticker);
+			throw new StagingRowMissingException(ticker);
 		}
 		EtfroProduct product = EtfroProductParser.parse(response);
 		EtfClassification classification = EtfClassifier.classify(new EtfClassificationSource(names.name(),
@@ -62,7 +62,7 @@ public class EtfBaseAttributeService {
 		int updated = mapper.updateBaseAttributes(ticker, product, classification,
 			JSON.writeValueAsString(classification.themes()), distributionFrequency, LocalDateTime.now(clock));
 		if (updated == 0) {
-			throw new IllegalStateException("준비 테이블에 종목이 없다: " + ticker);
+			throw new StagingRowMissingException(ticker);
 		}
 	}
 }

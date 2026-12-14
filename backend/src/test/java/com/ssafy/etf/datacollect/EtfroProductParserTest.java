@@ -39,7 +39,9 @@ class EtfroProductParserTest {
 
 		assertThat(product).isEqualTo(new EtfroProduct("KR7900001000", "가짜운용", LocalDate.of(2020, 1, 2), "가짜 지수",
 			LocalDate.of(2026, 12, 11), "주식 > 시장대표 > 시장대표", "국내", "0101999", new BigDecimal("1.0"),
-			new BigDecimal("1.5"), new BigDecimal("-2.25"), new BigDecimal("10.123456"), new BigDecimal("20"), 4));
+			new BigDecimal("1.500000"), new BigDecimal("-2.250000"), new BigDecimal("10.123456"),
+			new BigDecimal("20.000000"),
+			4));
 	}
 
 	@Test
@@ -140,5 +142,46 @@ class EtfroProductParserTest {
 	@DisplayName("소수점으로 온 정수 날짜도 날짜로 읽는다")
 	void readsFloatingIntegralDate() {
 		assertThat(parse("{\"as_of\": 20261211.0}").asOf()).isEqualTo(LocalDate.of(2026, 12, 11));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = {"1e2147483647", "1e-2147483647", "1e65"})
+	@DisplayName("지수가 아주 큰 숫자 문자열도 예외 없이 null로 읽는다")
+	void hugeExponentIsNull(String value) {
+		EtfroProduct product = parse("{\"classification\": {\"yield_multiple\": \"" + value
+			+ "\"}, \"returns_pct\": {\"1M\": \"" + value + "\"}, \"distributions\": {\"ttm_pay_count\": \"" + value
+			+ "\"}, \"as_of\": " + value + "}");
+
+		assertThat(product.yieldMultiple()).isNull();
+		assertThat(product.return1m()).isNull();
+		assertThat(product.ttmPayCount()).isNull();
+		assertThat(product.asOf()).isNull();
+	}
+
+	@Test
+	@DisplayName("64자를 넘는 숫자 문자열은 null로 읽는다")
+	void tooLongNumberTextIsNull() {
+		assertThat(parse("{\"returns_pct\": {\"1M\": \"" + "1".repeat(65) + "\"}}").return1m()).isNull();
+	}
+
+	@Test
+	@DisplayName("추종 배수가 칼럼 소수 둘째 자리에 그대로 담기지 않으면 반올림하지 않고 null로 읽는다")
+	void yieldMultipleNeedingRoundingIsNull() {
+		assertThat(parse("{\"classification\": {\"yield_multiple\": 1.004}}").yieldMultiple()).isNull();
+		assertThat(parse("{\"classification\": {\"yield_multiple\": \"2.000\"}}").yieldMultiple())
+			.isEqualByComparingTo("2");
+	}
+
+	@Test
+	@DisplayName("기간 수익률은 칼럼 소수 여섯째 자리로 반올림해 읽는다")
+	void returnIsRoundedToColumnScale() {
+		assertThat(parse("{\"returns_pct\": {\"1M\": 1.23456789}}").return1m()).isEqualTo(new BigDecimal("1.234568"));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = {"\"+10000-01-01\"", "\"0999-12-31\"", "\"09991231\""})
+	@DisplayName("MySQL DATE 범위(1000~9999년) 밖의 날짜는 null로 읽는다")
+	void dateOutOfColumnRangeIsNull(String value) {
+		assertThat(parse("{\"as_of\": " + value + "}").asOf()).isNull();
 	}
 }

@@ -232,7 +232,8 @@ class EtfBaseAttributeServiceTest {
 	@Test
 	@DisplayName("준비 테이블에 없는 종목은 행을 만들지 않고 예외를 던진다")
 	void failsWhenStagingRowMissing() {
-		assertThatIllegalStateException().isThrownBy(() -> service.apply(TICKER, json(FULL_RESPONSE), TARGET_DATE));
+		assertThatExceptionOfType(StagingRowMissingException.class)
+			.isThrownBy(() -> service.apply(TICKER, json(FULL_RESPONSE), TARGET_DATE));
 
 		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM etf_staging WHERE ticker = ?", Integer.class, TICKER))
 			.isZero();
