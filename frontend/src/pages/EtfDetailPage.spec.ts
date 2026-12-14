@@ -88,7 +88,10 @@ const delistedReturns: EtfDetail['returns'] = {
   delayed: false,
 }
 
-function mountWith(etf: EtfDetail | null, { error = null as Error | null } = {}) {
+function mountWith(
+  etf: (Omit<EtfDetail, 'risk'> & Partial<Pick<EtfDetail, 'risk'>>) | null,
+  { error = null as Error | null } = {},
+) {
   const currentError = ref(error)
   vi.mocked(useEtfDetail).mockReturnValue({
     data: ref(etf ?? undefined),
@@ -229,6 +232,15 @@ describe('EtfDetailPage', () => {
       expect(risk(wrapper).find('[data-cell]').exists()).toBe(false)
       expect(risk(wrapper).text()).not.toContain('바탕으로')
       expect(risk(wrapper).text()).not.toContain('대체 기준')
+    })
+
+    it('이전 API 응답에 위험 블록이 없어도 ETF 이름과 수익률을 보여준다', () => {
+      const { risk: _risk, ...legacyEtf } = baseEtf
+      const wrapper = mountWith(legacyEtf)
+
+      expect(wrapper.text()).toContain('테스트ETF')
+      expect(wrapper.find('[data-area="returns"]').exists()).toBe(true)
+      expect(risk(wrapper).text()).toContain('데이터 미확인')
     })
 
     it('사유 없이 위험 수준이 비면 -와 데이터 미확인 툴팁만 보여주고 설명은 없다', () => {

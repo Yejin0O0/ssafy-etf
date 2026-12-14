@@ -67,8 +67,8 @@ const periods = computed(() =>
   etf.value ? returnPeriods(etf.value.returns, etf.value.listedDate, etf.value.missingReasons) : [],
 )
 // 위험 수준이 없으면 게이지가 설명 없이 결측 표시만 하므로, 설명은 산출 방식만 보고 골라도 된다 (MVP-D05 보충)
-const riskText = computed(() => riskExplanation(etf.value?.risk.method ?? null))
-const leverageText = computed(() => leverageGuide(etf.value?.risk.yieldMultiple ?? null))
+const riskText = computed(() => riskExplanation(etf.value?.risk?.method ?? null))
+const leverageText = computed(() => leverageGuide(etf.value?.risk?.yieldMultiple ?? null))
 const returnsBaseDate = computed(() => formatBaseDate(etf.value?.returns.baseDate ?? null))
 
 /** 값이 없으면 결측 사유 문구, 사유가 없으면 미확인(`-`)과 '데이터 미확인' 툴팁 (ADR 0027) */
@@ -238,10 +238,10 @@ const closePrice = computed(() =>
           <h3 class="text-14 font-bold text-ink">위험 수준</h3>
           <BaseRiskGauge
             variant="full"
-            :risk-level="etf.risk.riskLevel"
+            :risk-level="etf.risk?.riskLevel ?? null"
             :description="riskText?.text"
             :is-fallback="riskText?.isFallback ?? false"
-            :missing-reason="etf.missingReasons.riskLevel"
+            :missing-reason="etf.missingReasons?.riskLevel"
           />
           <p v-if="leverageText" class="flex">
             <BaseBadge data-testid="leverage-guide">{{ leverageText }}</BaseBadge>
