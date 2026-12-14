@@ -32,4 +32,10 @@ class ArchitectureTest {
 		.ignoreDependency(alwaysTrue(), not(simpleNameEndingWith("Service")))
 		.because("도메인 간 Service가 서로를 참조하는 순환 의존을 만들지 않는다 (BE 컨벤션 5절)")
 		.allowEmptyShould(true);
+
+	@ArchTest
+	static final ArchRule RECOMMENDATION_DOES_NOT_USE_EVALUATION = noClasses()
+		.that().resideInAPackage("com.ssafy.etf.recommendation..")
+		.should().dependOnClassesThat().resideInAPackage("com.ssafy.etf.evaluation..")
+		.because("ETF 평가는 추천 점수에 영향을 주지 않는다 (MVP-D08)");
 }
