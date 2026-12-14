@@ -1382,6 +1382,23 @@ export interface components {
             baseDate: string | null;
             page: components["schemas"]["PageInfo"];
         };
+        EtfDetailFees: {
+            /** @description 총보수 */
+            totalFee: number | null;
+            /** @description 합성총보수(TER) */
+            ter: number | null;
+            /** @description 거래비용 */
+            tradingCost: number | null;
+            /**
+             * Format: date
+             * @description 보수 기준일
+             */
+            baseDate: string | null;
+            /** @enum {string} */
+            source: "KRX" | "ETFRO";
+            /** @description ETFro 수집 지연 */
+            delayed: boolean;
+        };
         EtfDetailPrice: {
             /**
              * Format: int64
@@ -1443,6 +1460,8 @@ export interface components {
             price: components["schemas"]["EtfDetailPrice"];
             /** @description 기간 수익률 */
             returns: components["schemas"]["EtfDetailReturns"];
+            /** @description 비용. 상장폐지면 값과 기준일이 모두 null */
+            fees: components["schemas"]["EtfDetailFees"];
             missingReasons: {
                 [key: string]: "UNDISCLOSED" | "NOT_APPLICABLE" | "CHECKING";
             };

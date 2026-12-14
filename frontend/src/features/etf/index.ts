@@ -18,6 +18,7 @@ export { useEtfList } from './api/useEtfList'
 export { useEtfDetail } from './api/useEtfDetail'
 export { etfDetailTags, type EtfDetailTag } from './etfDetailTags'
 export { returnPeriods } from './returnPeriods'
+export { feeItems, type FeeItem } from './feeItems'
 export { priceLabel } from './priceLabel'
 export { useHomeEtfIndex } from './api/useHomeEtfIndex'
 export type {
