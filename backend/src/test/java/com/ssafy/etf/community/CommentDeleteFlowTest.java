@@ -215,7 +215,7 @@ class CommentDeleteFlowTest {
 				SELECT COUNT(*)
 				FROM information_schema.PROCESSLIST
 				WHERE ID = ?
-				  AND INFO LIKE '%FROM post%FOR SHARE%'
+				AND INFO LIKE '%FROM post%FOR SHARE%'
 				""", Integer.class, connectionId);
 			seen = running != null && running > 0 ? seen + 1 : 0;
 			if (seen == 3) {
