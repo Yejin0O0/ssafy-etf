@@ -53,8 +53,9 @@ public class LoginService {
 	@Transactional(noRollbackFor = BusinessException.class)
 	public LoginTokens login(String rawEmail, String password) {
 		Email email = Email.of(rawEmail);
+		LoginFailure failure = lockFailure(email);
+		// 같은 이메일의 다른 요청이 행을 잡고 있었으면 기다린 만큼 지났으므로, 잠금을 얻은 뒤의 시각으로 판단한다
 		Instant now = clock.instant();
-		LoginFailure failure = lockFailure(email, now);
 		if (failure.isLocked(now)) {
 			throw new BusinessException(AuthErrorCode.AUTH_LOGIN_LOCKED, "로그인 시도가 많아 잠긴 이메일입니다.");
 		}
@@ -79,8 +80,8 @@ public class LoginService {
 	 */
 	@Transactional(propagation = Propagation.MANDATORY)
 	public PasswordAttempt confirmPassword(Email email, String password, String passwordHash) {
+		LoginFailure failure = lockFailure(email);
 		Instant now = clock.instant();
-		LoginFailure failure = lockFailure(email, now);
 		if (failure.isLocked(now)) {
 			return PasswordAttempt.LOCKED;
 		}
@@ -92,9 +93,11 @@ public class LoginService {
 		return PasswordAttempt.MATCHED;
 	}
 
-	/** 같은 이메일의 시도를 줄 세우려고 실패 기록 행을 만들고 잠근다 */
-	private LoginFailure lockFailure(Email email, Instant now) {
-		loginFailureMapper.insertIfAbsent(email.value(), now);
+	/**
+	 * 같은 이메일의 시도를 줄 세우려고 실패 기록 행을 만들고 잠근다. 행을 기다릴 수 있으므로 부른 쪽은 돌아온 뒤에 현재 시각을 읽는다.
+	 */
+	private LoginFailure lockFailure(Email email) {
+		loginFailureMapper.insertIfAbsent(email.value(), clock.instant());
 		return loginFailureMapper.findForUpdate(email.value());
 	}
 
