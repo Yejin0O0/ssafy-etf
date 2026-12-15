@@ -12,6 +12,7 @@ const props = withDefaults(defineProps<{ loginType?: 'EMAIL' | 'KAKAO' }>(), {
   loginType: 'EMAIL',
 })
 const emit = defineEmits<{ withdrawn: [] }>()
+const PASSWORD_ERRORS = new Set(['MEMBER_WITHDRAWAL_PASSWORD_MISMATCH', 'MEMBER_WITHDRAWAL_LOCKED'])
 const isKakao = computed(() => props.loginType === 'KAKAO')
 const password = ref('')
 const open = ref(false)
@@ -40,9 +41,9 @@ async function submit() {
     open.value = false
   } catch (cause) {
     if (isRequestCanceled(cause)) return
-    // 비밀번호 불일치만 입력 오류로 안내하고, 다른 사유는 비밀번호 문제로 보이지 않게 한다
+    // 비밀번호 불일치와 시도 잠금만 입력 옆에 안내하고, 다른 사유는 비밀번호 문제로 보이지 않게 한다
     error.value =
-      cause instanceof ApiError && cause.code === 'MEMBER_WITHDRAWAL_PASSWORD_MISMATCH'
+      cause instanceof ApiError && PASSWORD_ERRORS.has(cause.code)
         ? getErrorMessage(cause)
         : '탈퇴를 완료하지 못했어요. 잠시 후 다시 시도해 주세요.'
   } finally {
