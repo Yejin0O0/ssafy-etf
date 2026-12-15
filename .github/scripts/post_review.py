@@ -14,6 +14,9 @@ REVIEWER = "Yejin0O0"
 # AI 작성 표시는 서명·푸터 줄만 막는다. 리뷰 내용에서 제품 이름(Claude Code 등)을 말하는 것은 허용한다.
 BANNED = re.compile(r"^[\s_*>]*(?:🤖|generated (?:with|by)\b|co-authored-by:)", re.IGNORECASE | re.MULTILINE)
 GRADE = re.compile(r"^\s*P([123])\s*·")
+# 리뷰는 예진 계정으로 올라가므로 예진을 부르는 말("예진님", @Yejin0O0 멘션)이 있으면 작성자를 착각한 것이다.
+# GitHub 사용자 이름에는 -가 들어갈 수 있어, 뒤에 영문·숫자·_·-가 이어지면 다른 사용자로 본다.
+SELF_ADDRESS = re.compile(r"예진\s*님|@Yejin0O0(?![\w-])", re.IGNORECASE)
 
 
 def gh(*args, payload=None):
@@ -49,9 +52,12 @@ def load_review(path):
                 and isinstance(c.get("line"), int) and isinstance(c.get("body"), str)):
             fail(f"인라인 댓글 형식이 맞지 않아요: {c}")
 
-    texts = [body] + [c["body"] for c in comments]
+    # 422 재시도 때 줄 댓글은 경로와 함께 본문으로 옮겨지므로 경로도 함께 검사한다.
+    texts = [body] + [c["body"] for c in comments] + [c["path"] for c in comments]
     if any(BANNED.search(t) for t in texts):
         fail("AI 작성 표시가 들어 있어 게시하지 않아요.")
+    if any(SELF_ADDRESS.search(t) for t in texts):
+        fail("리뷰가 예진을 부르고 있어 게시하지 않아요(작성자를 착각함).")
 
     # 승인 여부는 AI가 정한다. 단 P1이 있으면 승인하지 않는다(CONTRIBUTING 병합 기준).
     event = review.get("event")
