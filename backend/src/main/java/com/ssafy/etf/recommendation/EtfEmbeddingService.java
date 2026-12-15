@@ -1,6 +1,7 @@
 package com.ssafy.etf.recommendation;
 
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -13,20 +14,26 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
+import com.ssafy.etf.datacollect.BatchErrorType;
+
 /**
- * 상장 ETF마다 기초지수명과 상위 10개 구성종목명으로 임베딩을 만들어 저장한다 (MVP-L09, ADR 0024). 수집 배치 뒤에 부른다.
+ * ETF마다 기초지수명과 상위 10종목 스냅샷의 구성종목명으로 임베딩을 만들어 저장한다 (MVP-L09, ADR 0024). 임베딩 작업({@code EMBEDDING})이 부른다.
  * <ul>
- *   <li>임베딩이 없으면 새로 만들고, 입력 텍스트의 해시나 모델이 바뀌었으면 다시 만든다. 같으면 그대로 둔다.</li>
- *   <li>구성종목명이 없으면 만들지 않고 입력 누락으로 돌려준다.</li>
- *   <li>API 호출이 실패하면 그 종목만 실패로 남기고 다음 종목으로 넘어간다. 기존 임베딩은 덮어쓰지 않는다. 다음 배치에서 해시가 여전히 다르거나
- *   임베딩이 없으므로 다시 시도된다.</li>
+ *   <li>상장 ETF: 임베딩이 없으면 새로 만들고, 입력 텍스트의 해시나 모델이 바뀌었으면 다시 만든다. 같으면 그대로 둔다. 구성종목명이 없으면 만들지
+ *   않고 입력 누락(②)으로 남긴다. 다음 실행에서 다시 본다.</li>
+ *   <li>상장폐지 ETF: 임베딩이 없는 종목만 상장 중 마지막 스냅샷으로 만든다. 쓸 이름이 없으면 '임베딩 생성 불가'(④)로 남기고 지금 폐지 기간에는
+ *   다시 처리하지 않는다. 이전 임베딩이 있으면 마지막 임베딩을 보존한다.</li>
+ *   <li>API 호출이 실패하면 그 종목만 ①로 남기고 다음 종목으로 넘어간다. 기존 임베딩은 덮어쓰지 않고 다음 실행에서 다시 시도한다.</li>
  * </ul>
- * 상장폐지 ETF는 다루지 않는다. 마지막 임베딩과 입력 텍스트를 그대로 둔다. 끝나면 메모리의 임베딩({@link EtfEmbeddingIndex})을 다시 읽어 다음 추천
- * 갱신부터 반영한다.
+ * 실패 행은 {@code batch_failed_item}에 기준일로 남긴다. ①·②는 종목마다 최신 기준일 하나만 두고, 다시 시도할 이유가 없어지면 지운다(data-pipeline.md
+ * 수집 이력). 끝나면 메모리의 임베딩({@link EtfEmbeddingIndex})을 다시 읽어 다음 추천 갱신부터 반영한다.
  */
 @Service
 public class EtfEmbeddingService {
 	private static final Logger log = LoggerFactory.getLogger(EtfEmbeddingService.class);
+	private static final int MAX_ERROR_MESSAGE = 1000;
+	private static final String MISSING_INPUT = "입력 누락: 상위 10종목 스냅샷에 쓸 구성종목명이 없다";
+	private static final String GENERATION_IMPOSSIBLE = "생성 불가: 상장폐지 전 마지막 상위 10종목 스냅샷에 쓸 구성종목명이 없다";
 
 	private final EtfEmbeddingMapper mapper;
 	private final EmbeddingClient client;
@@ -42,26 +49,39 @@ public class EtfEmbeddingService {
 	}
 
 	/**
-	 * 행마다 따로 저장한다. 한 종목의 API 실패가 다른 종목의 저장을 되돌리지 않는다. DB 오류는 작업 자체의 실패로 보고 그대로 던진다. 이미 저장한 종목은
+	 * 임베딩 작업 하나를 돈다. 행마다 따로 저장한다. 한 종목의 API 실패가 다른 종목의 저장을 되돌리지 않는다. DB 오류는 작업 자체의 실패로 보고 그대로 던진다. 이미 저장한 종목은
 	 * 남고, 다음 실행에서 해시 비교로 이어서 처리한다.
+	 *
+	 * @param baseDate 이 {@code EMBEDDING} 실행의 기준일(목표 거래일). 실패 행의 기준일이다
 	 */
-	public EtfEmbeddingBatchResult generateAll() {
+	public EtfEmbeddingBatchResult generateAll(LocalDate baseDate) {
+		mapper.deleteRetryableFailedItemsOfDelistedWithEmbedding();
 		Map<String, EtfEmbeddingState> states = mapper.findStates().stream()
 			.collect(Collectors.toMap(EtfEmbeddingState::ticker, Function.identity()));
 		int created = 0;
 		int updated = 0;
 		int reused = 0;
 		List<String> missingInput = new ArrayList<>();
+		List<String> generationImpossible = new ArrayList<>();
 		List<String> failed = new ArrayList<>();
 		for (Input input : groupByTicker(mapper.findSources())) {
 			String text = EtfEmbeddingText.compose(input.indexName(), input.holdingNames()).orElse(null);
 			if (text == null) {
-				missingInput.add(input.ticker());
+				if (input.delisted()) {
+					mapper.recordGenerationImpossible(baseDate, input.ticker(), GENERATION_IMPOSSIBLE, now());
+					generationImpossible.add(input.ticker());
+				} else {
+					mapper.replaceRetryableFailedItem(baseDate, input.ticker(), BatchErrorType.NOT_REFLECTED,
+						MISSING_INPUT,
+						now());
+					missingInput.add(input.ticker());
+				}
 				continue;
 			}
 			String hash = EtfEmbeddingText.hash(text);
 			EtfEmbeddingState state = states.get(input.ticker());
 			if (state != null && state.textHash().equals(hash) && state.model().equals(client.model())) {
+				mapper.deleteRetryableFailedItems(input.ticker());
 				reused++;
 				continue;
 			}
@@ -70,11 +90,15 @@ public class EtfEmbeddingService {
 				vector = client.embed(text);
 			} catch (EmbeddingFailedException ex) {
 				log.warn("임베딩 생성 실패. 다음 배치에서 다시 시도한다. ticker={}, {}", input.ticker(), ex.getMessage());
+				mapper.replaceRetryableFailedItem(baseDate, input.ticker(), BatchErrorType.TRANSIENT_CALL,
+					truncate(ex.getMessage()),
+					now());
 				failed.add(input.ticker());
 				continue;
 			}
 			mapper.upsert(new EtfEmbeddingRow(input.ticker(), EtfEmbeddingVector.toBytes(vector), text, hash,
-				client.model(), LocalDateTime.now(clock)));
+				client.model(), now()));
+			mapper.deleteFailedItems(input.ticker());
 			if (state == null) {
 				created++;
 			} else {
@@ -82,20 +106,36 @@ public class EtfEmbeddingService {
 			}
 		}
 		index.reload();
-		EtfEmbeddingBatchResult result = new EtfEmbeddingBatchResult(created, updated, reused, missingInput, failed);
-		log.info("임베딩 생성 배치 완료. created={}, updated={}, reused={}, missingInput={}, failed={}", created, updated,
-			reused, missingInput.size(), failed.size());
+		EtfEmbeddingBatchResult result = new EtfEmbeddingBatchResult(created, updated, reused, missingInput,
+			generationImpossible, failed);
+		log.info("임베딩 생성 배치 완료. baseDate={}, created={}, updated={}, reused={}, missingInput={}, "
+			+ "generationImpossible={}, failed={}", baseDate, created, updated, reused, missingInput.size(),
+			generationImpossible.size(), failed.size());
 		if (!missingInput.isEmpty()) {
 			log.warn("구성종목명이 없어 임베딩을 만들지 않았다. tickers={}", missingInput);
 		}
+		if (!generationImpossible.isEmpty()) {
+			log.warn("상장폐지 ETF의 마지막 스냅샷에 쓸 구성종목명이 없어 임베딩 생성 불가로 남겼다. tickers={}", generationImpossible);
+		}
 		return result;
+	}
+
+	/** {@code batch_failed_item.error_message}는 1000자까지다 */
+	private static String truncate(String message) {
+		return message == null || message.length() <= MAX_ERROR_MESSAGE ? message
+			: message.substring(0, MAX_ERROR_MESSAGE);
+	}
+
+	private LocalDateTime now() {
+		return LocalDateTime.now(clock);
 	}
 
 	private static List<Input> groupByTicker(List<EtfEmbeddingSource> sources) {
 		Map<String, Input> inputs = new LinkedHashMap<>();
 		for (EtfEmbeddingSource source : sources) {
 			Input input = inputs.computeIfAbsent(source.ticker(), ticker -> new Input(ticker,
-				isBlank(source.indexNameKrx()) ? source.indexNameEtfro() : source.indexNameKrx(), new ArrayList<>()));
+				isBlank(source.indexNameKrx()) ? source.indexNameEtfro() : source.indexNameKrx(), new ArrayList<>(),
+				source.delisted()));
 			if (source.holdingName() != null) {
 				input.holdingNames().add(source.holdingName());
 			}
@@ -108,6 +148,6 @@ public class EtfEmbeddingService {
 	}
 
 	/** 기초지수명은 KRX 지수명, 없으면 ETFro 지수명이다 (MVP-L09) */
-	private record Input(String ticker, String indexName, List<String> holdingNames) {
+	private record Input(String ticker, String indexName, List<String> holdingNames, boolean delisted) {
 	}
 }

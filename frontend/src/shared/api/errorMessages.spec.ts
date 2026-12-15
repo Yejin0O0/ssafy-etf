@@ -22,6 +22,12 @@ describe('getErrorMessage', () => {
     )
   })
 
+  it('상장폐지 ETF의 평가 거절은 정해진 문구를 보여준다 (MVP-D08)', () => {
+    expect(getErrorMessage(new ApiError(409, 'ETF_DELISTED', []))).toBe(
+      '상장폐지된 ETF는 평가할 수 없어요',
+    )
+  })
+
   it('로그인 실패와 로그인 잠금은 정해진 문구를 보여준다 (MVP-A02)', () => {
     expect(getErrorMessage(new ApiError(401, 'AUTH_LOGIN_FAILED', []))).toBe(
       '이메일 또는 비밀번호가 맞지 않아요',

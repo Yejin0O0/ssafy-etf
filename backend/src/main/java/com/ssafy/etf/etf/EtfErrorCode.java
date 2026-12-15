@@ -10,7 +10,9 @@ import com.ssafy.etf.global.exception.ErrorCode;
 public enum EtfErrorCode implements ErrorCode {
 	ETF_NOT_FOUND(HttpStatus.NOT_FOUND),
 	/** 목록 다음 페이지 요청의 기준일이 서버 기준일과 다름 (ADR 0013 보완) */
-	ETF_LIST_BASE_DATE_CHANGED(HttpStatus.CONFLICT);
+	ETF_LIST_BASE_DATE_CHANGED(HttpStatus.CONFLICT),
+	/** 상장폐지 ETF에는 평가를 남기거나 취소할 수 없음 (MVP-D08) */
+	ETF_DELISTED(HttpStatus.CONFLICT);
 
 	private final HttpStatus status;
 

@@ -215,9 +215,9 @@ class DummyEtfDataTest {
 		assertThat(count("etf", DUMMY + " AND (holdings_as_of IS NULL OR etfro_as_of IS NULL"
 			+ " OR etfro_last_success_date IS NULL OR listed_date IS NULL)")).isZero();
 		assertThat(count("etf_fee", DUMMY + " AND as_of IS NULL")).isZero();
-		assertThat(count("etf_holding_top10_snapshot s",
-			"s.ticker LIKE 'D%' AND s.base_date <> (SELECT holdings_as_of FROM etf e WHERE e.ticker = s.ticker)"))
-			.isZero();
+		// 수집 코드처럼 스냅샷은 ETFro 마지막 성공일에 있다. 임베딩 입력이 이 날짜의 행을 읽는다(Issue #262)
+		assertThat(count("etf_holding_top10_snapshot s", "s.ticker LIKE 'D%' AND s.base_date <> "
+			+ "(SELECT etfro_last_success_date FROM etf e WHERE e.ticker = s.ticker)")).isZero();
 	}
 
 	@Test
@@ -382,6 +382,23 @@ class DummyEtfDataTest {
 		assertThat(count("etf_risk_level r JOIN etf e ON e.ticker = r.ticker",
 			"r.ticker LIKE 'D%' AND e.listing_status = 'DELISTED' AND r.calc_base_date > e.etfro_last_success_date"))
 			.as("상장폐지 뒤 기준일").isZero();
+	}
+
+	@Test
+	@DisplayName("시연용 예시 평가가 5명 이상인 ETF와 5명 미만인 ETF, 상장폐지 ETF 것이 들어 있고 다시 적용해도 겹치지 않는다")
+	void includesDemoRatings() {
+		String listed = "etf_ticker LIKE 'D%'"
+			+ " AND etf_ticker IN (SELECT ticker FROM etf WHERE listing_status = 'LISTED')";
+
+		assertThat(count("etf_rating_demo", listed + " AND like_count + dislike_count >= 5")).isPositive();
+		assertThat(count("etf_rating_demo", listed + " AND like_count + dislike_count < 5")).isPositive();
+		assertThat(count("etf_rating_demo", "etf_ticker IN (SELECT ticker FROM etf WHERE listing_status = 'DELISTED')"))
+			.isPositive();
+		int before = count("etf_rating_demo", "etf_ticker LIKE 'D%'");
+
+		DummyEtfScript.apply(dataSource, CALENDAR, NOW);
+
+		assertThat(count("etf_rating_demo", "etf_ticker LIKE 'D%'")).isEqualTo(before);
 	}
 
 	@Test

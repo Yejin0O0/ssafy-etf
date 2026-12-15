@@ -156,6 +156,7 @@ DELETE FROM etf_holding WHERE ticker LIKE 'D%';
 DELETE FROM etf_holding_top10_snapshot WHERE ticker LIKE 'D%';
 DELETE FROM etf_distribution WHERE ticker LIKE 'D%';
 DELETE FROM etf_risk_level WHERE ticker LIKE 'D%';
+DELETE FROM etf_rating_demo WHERE etf_ticker LIKE 'D%';
 
 -- ETFro 기준일은 1거래일 전, 마지막 성공 수집일은 공개 기준일. 상장폐지 종목은 마지막 시세일까지다
 -- 상장폐지는 처음 빠진 거래일(마지막 시세일 다음 거래일)을 감지일로 둔다
@@ -375,9 +376,9 @@ JOIN (SELECT g.holding_group, n.holding_rank, n.holding_name, w.weight, n.holdin
                               ELSE 'KR_MARKET' END
 WHERE e.ticker LIKE 'D%';
 
--- 상위 10종목 스냅샷. 구성 기준일 하루치만 둔다
+-- 상위 10종목 스냅샷. 하루치만 둔다. 수집 코드처럼 ETFro 마지막 성공일에 쓴다(임베딩 입력이 이 날짜의 행을 읽는다, Issue #262)
 INSERT INTO etf_holding_top10_snapshot (ticker, base_date, holding_rank, name, code, weight)
-SELECT h.ticker, e.holdings_as_of, h.holding_rank, h.name, h.code, h.weight
+SELECT h.ticker, e.etfro_last_success_date, h.holding_rank, h.name, h.code, h.weight
 FROM etf_holding h
 JOIN etf e ON e.ticker = h.ticker
 WHERE h.ticker LIKE 'D%'
@@ -437,6 +438,17 @@ FROM (SELECT m.ticker,
              m.risk_missing_reason
       FROM dummy_etf_market_seed m
       JOIN dummy_etf_seed s ON s.ticker = m.ticker) AS r;
+
+-- 시연용 예시 평가 (MVP-D09, Issue #238). ETF별 개수로 두고, 실제 평가와 따로 둬 집계에서 더한다
+-- 5명 이상(% 표시): D00001(24명), D00007(12명), D00003(딱 5명). 5명 미만('아직 평가가 적어요'): D00002(3명), D00009(4명)
+-- 상장폐지 D00032는 평가가 있어도 화면에 보이지 않는다. 그 밖의 종목은 예시 평가가 없다
+INSERT INTO etf_rating_demo (etf_ticker, like_count, dislike_count)
+VALUES ('D00001', 18, 6),
+       ('D00007', 9, 3),
+       ('D00003', 3, 2),
+       ('D00002', 2, 1),
+       ('D00009', 1, 3),
+       ('D00032', 5, 2);
 
 DROP TEMPORARY TABLE dummy_etf_seed;
 DROP TEMPORARY TABLE dummy_etf_market_seed;

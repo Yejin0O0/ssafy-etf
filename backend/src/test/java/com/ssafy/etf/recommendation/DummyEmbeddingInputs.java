@@ -42,16 +42,19 @@ final class DummyEmbeddingInputs {
 	}
 
 	/**
-	 * 더미 ETF마다 지금 구성종목으로 만든 임베딩 입력 텍스트. 임베딩 생성 배치({@link EtfEmbeddingService})와 같게 기초지수명(KRX, 없으면 ETFro)과
-	 * 현금·파생을 뺀 구성종목명을 순위대로 쓴다. 상장폐지 ETF도 넣는다(마지막 임베딩이 남아 있는 경우). 종목코드 순이다.
+	 * 더미 ETF마다 지금 상위 10종목 스냅샷으로 만든 임베딩 입력 텍스트. 임베딩 생성 배치({@link EtfEmbeddingService})와 같게 기초지수명(KRX, 없으면
+	 * ETFro)과 ETFro 마지막 성공일 스냅샷에서 현금·파생을 뺀 구성종목명을 순위대로 쓴다. 상장폐지 ETF도 넣는다(마지막 임베딩이 남아 있는 경우). 더미
+	 * 스냅샷은 ETFro 마지막 성공일 하루치뿐이라 상장폐지 ETF의 '공개 기준일 이하 가장 최근 스냅샷'과 같다. 종목코드 순이다.
 	 */
 	static Map<String, String> texts(JdbcTemplate jdbc) {
 		Map<String, String> indexNames = new LinkedHashMap<>();
 		Map<String, List<String>> holdings = new LinkedHashMap<>();
 		jdbc.query("SELECT e.ticker, COALESCE(NULLIF(TRIM(e.index_name_krx), ''), e.index_name_etfro) AS index_name, "
-			+ "COALESCE(NULLIF(TRIM(h.name_ko), ''), h.name) AS holding_name FROM etf e "
-			+ "LEFT JOIN etf_holding h ON h.ticker = e.ticker AND h.is_cash_or_derivative = FALSE "
-			+ "WHERE e.ticker LIKE 'D%' ORDER BY e.ticker, h.holding_rank", rs -> {
+			+ "s.name AS holding_name FROM etf e "
+			+ "LEFT JOIN etf_holding_top10_snapshot s ON s.ticker = e.ticker "
+			+ "AND s.base_date = e.etfro_last_success_date "
+			+ "AND s.code IS NOT NULL AND TRIM(s.code) <> '' AND s.name NOT LIKE '%현금%' "
+			+ "WHERE e.ticker LIKE 'D%' ORDER BY e.ticker, s.holding_rank", rs -> {
 				String ticker = rs.getString("ticker");
 				indexNames.put(ticker, rs.getString("index_name"));
 				List<String> names = holdings.computeIfAbsent(ticker, key -> new ArrayList<>());

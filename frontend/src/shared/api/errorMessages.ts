@@ -44,6 +44,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   AUTH_REFRESH_REUSED: '보안을 위해 로그아웃했어요. 다시 로그인해 주세요.',
   // ETF (MVP-D01, MVP-W01)
   ETF_NOT_FOUND: '찾을 수 없는 ETF예요',
+  // 상장폐지 ETF에는 평가를 남기거나 취소할 수 없다 (MVP-D08). 화면은 이 ETF의 평가 영역을 숨기므로 늦게 상장폐지된 경우에만 나온다
+  ETF_DELISTED: '상장폐지된 ETF는 평가할 수 없어요',
   // ETF 목록 다음 페이지의 기준일이 바뀜 (MVP-L02, ADR 0013 보완). 여기는 본문만 둔다.
   // '새로 보기' 버튼은 목록 화면이 이 문구 옆에 함께 띄우고, 보이는 목록은 그대로 둔다
   ETF_LIST_BASE_DATE_CHANGED: '새 종가가 나왔어요',
