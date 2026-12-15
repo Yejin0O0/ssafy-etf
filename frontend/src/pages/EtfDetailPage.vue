@@ -31,9 +31,10 @@ import {
   useEtfDetail,
 } from '@/features/etf'
 import { EtfRatingSection } from '@/features/evaluation'
+import { EtfInterestHeart } from '@/features/interest-etf'
 
 /**
- * ETF 상세 (MVP-D01·D02·D03·D04·D05·D06·D07). 공개 데이터 한 번 조회로 그리고, 평가는 따로 조회한다(회원별 값이 섞여서).
+ * ETF 상세 (MVP-D01·D02·D03·D04·D05·D06·D07, 하트는 MVP-W01·W02). 공개 데이터 한 번 조회로 그리고, 평가는 따로 조회한다(회원별 값이 섞여서).
  * 화면 전체 조회 실패(오류 화면)와 일부 값 누락(그 자리만 결측 사유)을 나눈다.
  */
 const route = useRoute()
@@ -162,6 +163,10 @@ const closePrice = computed(() =>
             {{ etf.name }}
           </h1>
           <span class="text-13 text-ink-mute tabular-nums">{{ etf.ticker }}</span>
+          <!-- 관심 ETF 하트 (MVP-W01·W02). 상장폐지 ETF도 찜할 수 있다 -->
+          <span class="ml-auto self-center">
+            <EtfInterestHeart :ticker="etf.ticker" />
+          </span>
         </div>
         <ul class="flex flex-wrap items-center gap-1.5" aria-label="분류">
           <li v-for="tag in tags" :key="`${tag.kind}-${tag.text}`" :data-tag="tag.kind">

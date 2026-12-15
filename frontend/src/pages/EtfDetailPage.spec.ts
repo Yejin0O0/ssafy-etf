@@ -150,6 +150,11 @@ function mountWith(
           template:
             '<section data-testid="rating-section" :data-ticker="ticker" :data-delisted="String(isDelisted)" />',
         },
+        // 하트는 로그인·조회 상태가 필요해 EtfInterestHeart.spec이 따로 본다. 여기서는 붙는 자리와 받는 값만 본다
+        EtfInterestHeart: {
+          props: ['ticker'],
+          template: '<button data-testid="interest-heart" :data-ticker="ticker" />',
+        },
         teleport: true,
       },
     },
@@ -207,6 +212,19 @@ describe('EtfDetailPage', () => {
     expect(info.find('[data-cell="listedDate"] dd').text()).toBe('2020.01.02')
     const html = wrapper.html()
     expect(html.indexOf('data-area="returns"')).toBeLessThan(html.indexOf('data-area="info"'))
+  })
+
+  it('관심 ETF 하트는 이름 줄에 붙고 상장폐지 ETF에도 보인다 (MVP-W01)', () => {
+    const heart = mountWith(baseEtf).get('[data-testid="title"] [data-testid="interest-heart"]')
+    expect(heart.attributes('data-ticker')).toBe('000000')
+
+    const delisted = mountWith({
+      ...baseEtf,
+      listingStatus: 'DELISTED',
+      delistedOn: '2026-11-30',
+      returns: delistedReturns,
+    })
+    expect(delisted.find('[data-testid="interest-heart"]').exists()).toBe(true)
   })
 
   it('평가 영역은 기본 정보 앞에 붙고 종목코드와 상장폐지 여부를 넘겨 받는다 (MVP-D08·D09)', () => {
