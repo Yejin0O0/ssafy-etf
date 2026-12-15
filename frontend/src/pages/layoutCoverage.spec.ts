@@ -9,11 +9,8 @@ const editor = import.meta.glob<string>('../features/community/components/PostEd
 })
 const sources = { ...pages, ...editor }
 
-/** 전역 헤더를 쓰지 않는 화면과 그 이유 */
+/** AppLayout을 직접 쓰지 않는 화면과 그 이유 */
 const OWN_HEADER = {
-  // 투자 스타일 테스트 문항·결과·공유 결과는 테스트 화면 목업의 자체 헤더(RiskProfileQuestionScreen)를 쓴다
-  './RiskProfileResultPage.vue': 'RiskProfileQuestionScreen',
-  './RiskProfileSharedPage.vue': 'RiskProfileQuestionScreen',
   // 글 수정 화면은 PostEditEditor가 AppLayout을 그린다
   './PostEditPage.vue': 'PostEditEditor',
 } as const
@@ -28,6 +25,14 @@ describe('전역 헤더를 쓰는 화면 (MVP-H03)', () => {
 
   it.each(Object.entries(OWN_HEADER))('%s는 예외로 %s를 쓴다', (path, component) => {
     expect(pages[path]).toContain(`<${component}`)
+  })
+
+  // MVP-H03 예외: 투자 스타일 테스트 문항 화면만 몰입을 위해 자체 헤더(RiskProfileQuestionScreen)를 쓴다
+  it('자체 헤더는 테스트 화면의 문항 진행에만 쓴다', () => {
+    const users = Object.keys(pages).filter((path) =>
+      pages[path]!.includes('<RiskProfileQuestionScreen'),
+    )
+    expect(users).toEqual(['./RiskProfileTestPage.vue'])
   })
 
   it.each(Object.keys(sources))('%s는 헤더 메뉴·검색을 화면마다 넘기지 않는다', (path) => {

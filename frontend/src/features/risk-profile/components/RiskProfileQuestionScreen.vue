@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 문항·제출·결과 화면의 틀. 목업처럼 사이트 헤더 없이 이름과 홈으로 가는 링크만 둔다
+// 테스트 문항·제출 화면의 틀. 몰입을 위해 전역 헤더 없이 이름과 나가는 링크만 둔다 (MVP-H03 예외)
 withDefaults(defineProps<{ exitLabel?: string }>(), { exitLabel: '나가기' })
 </script>
 
@@ -10,12 +10,7 @@ withDefaults(defineProps<{ exitLabel?: string }>(), { exitLabel: '나가기' })
         <RouterLink to="/" class="text-18 text-ink desktop:text-20">
           <b class="font-extrabold">ssafy</b> ETF
         </RouterLink>
-        <div class="flex items-center gap-5">
-          <slot name="account" />
-          <RouterLink to="/" class="text-15 text-ink hover:text-brand"
-            >← {{ exitLabel }}</RouterLink
-          >
-        </div>
+        <RouterLink to="/" class="text-15 text-ink hover:text-brand">← {{ exitLabel }}</RouterLink>
       </header>
       <slot />
     </div>

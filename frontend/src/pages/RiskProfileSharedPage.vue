@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import AppLayout from '@/shared/components/AppLayout.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import {
   findProfileTypeContent,
@@ -9,12 +10,11 @@ import {
   readSharedResult,
   recordRiskProfileEvent,
   RESULT_DISCLAIMER,
-  RiskProfileQuestionScreen,
   toChannel,
   topicTag,
 } from '@/features/risk-profile'
 
-// 공유 화면 (MVP-T09, routes.md /test/shared/{code}). 목업 「ETF 탐색 홈 · 미니멀」의 공유 화면을 따른다.
+// 공유 화면 (MVP-T09, routes.md /test/shared/{code}). 목업 「ETF 탐색 홈 · 미니멀」의 공유 화면을 따르고, 헤더는 전역 헤더(MVP-H03).
 // 내용은 링크만으로 정해진다. 보낸 사람의 답변·근거·추천은 보여 주지 않는다
 const route = useRoute()
 const router = useRouter()
@@ -79,7 +79,7 @@ const TORN_TAPE = 'polygon(2% 8%,40% 0,98% 6%,100% 52%,97% 96%,55% 100%,3% 94%,0
 </script>
 
 <template>
-  <RiskProfileQuestionScreen exit-label="홈으로">
+  <AppLayout>
     <div v-if="shared && content" data-testid="shared-page" class="flex flex-col">
       <section
         aria-labelledby="shared-type-name"
@@ -173,5 +173,5 @@ const TORN_TAPE = 'polygon(2% 8%,40% 0,98% 6%,100% 52%,97% 96%,55% 100%,3% 94%,0
 
       <p class="mt-14 text-13 text-ink-mute">{{ RESULT_DISCLAIMER }}</p>
     </div>
-  </RiskProfileQuestionScreen>
+  </AppLayout>
 </template>
