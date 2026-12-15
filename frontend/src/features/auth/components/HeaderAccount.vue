@@ -11,7 +11,7 @@ import { useAuthStore } from '../stores/useAuthStore'
 
 /**
  * 전역 헤더 오른쪽 끝의 계정 영역 (MVP-H03).
- * 비회원은 지금 화면을 돌아갈 곳으로 담은 로그인 버튼(MVP-A03), 회원은 닉네임 메뉴를 본다.
+ * 비회원은 지금 화면을 돌아갈 곳으로 담은 로그인 버튼(MVP-A03), 회원은 닉네임 메뉴(내 정보·관심 ETF·로그아웃)를 본다.
  * 닉네임을 아직 모르면(조회 중·실패) 로그인 버튼으로 되돌리지 않고 내 정보로 가는 아이콘을 둔다.
  */
 const auth = useAuthStore()
@@ -25,7 +25,11 @@ const loginPath = computed(() =>
   authPagePath('/login', allowedReturnPath(route.fullPath) ?? route.query.returnTo),
 )
 const nickname = computed(() => info.data.value?.nickname)
-const MENU = [{ label: '내 정보', to: '/me' }]
+// 관심 ETF 페이지의 진입점은 이 메뉴 하나다 (MVP-W04). 비회원은 메뉴가 없어 보이지 않는다
+const MENU = [
+  { label: '내 정보', to: '/me' },
+  { label: '관심 ETF', to: '/interest-etfs' },
+]
 </script>
 
 <template>
