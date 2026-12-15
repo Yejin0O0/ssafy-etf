@@ -34,15 +34,15 @@ public class DailyRunService {
 	 */
 	public void run(BatchRunContext context, LocalDate target) {
 		collectionService.run(context, target);
+		runEmbedding(context, target);
+	}
+
+	/** 공개가 끝난 목표 거래일의 임베딩만 다시 돈다. KRX·ETFro는 부르지 않는다. 임베딩을 도는 조건은 {@link #run}과 같다 */
+	public void runEmbedding(BatchRunContext context, LocalDate target) {
 		if (target.equals(publishMapper.findPublishedBaseDate()) && succeeded(BatchJob.DAILY_PUBLISH, target)
 			&& !succeeded(BatchJob.EMBEDDING, target)) {
 			embeddingJobService.run(context, target);
 		}
-	}
-
-	/** 공개가 끝난 목표 거래일의 임베딩만 다시 돈다. KRX·ETFro는 부르지 않는다 */
-	public BatchStatus runEmbedding(BatchRunContext context, LocalDate target) {
-		return embeddingJobService.run(context, target);
 	}
 
 	private boolean succeeded(BatchJob job, LocalDate baseDate) {

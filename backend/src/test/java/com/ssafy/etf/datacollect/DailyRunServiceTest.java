@@ -96,12 +96,24 @@ class DailyRunServiceTest {
 	@Test
 	@DisplayName("임베딩만 다시 돌 때는 일상 수집(KRX·ETFro)을 부르지 않는다")
 	void embeddingOnlyDoesNotCollect() {
-		given(embeddingJobService.run(context, TARGET)).willReturn(BatchStatus.PARTIAL);
+		given(publishMapper.findPublishedBaseDate()).willReturn(TARGET);
+		log(BatchJob.DAILY_PUBLISH, BatchStatus.SUCCESS);
 
-		assertThat(service.runEmbedding(context, TARGET)).isEqualTo(BatchStatus.PARTIAL);
+		service.runEmbedding(context, TARGET);
 
+		verify(embeddingJobService).run(context, TARGET);
 		verifyNoInteractions(collectionService);
-		verify(runLogMapper, never()).find(eq(BatchJob.DAILY_PUBLISH), any());
+	}
+
+	@Test
+	@DisplayName("임베딩만 다시 돌 때도 더 늦은 기준일이 공개돼 있으면 지난 목표 거래일의 임베딩을 돌지 않는다")
+	void embeddingOnlySkipsOlderTarget() {
+		given(publishMapper.findPublishedBaseDate()).willReturn(TARGET.plusDays(3));
+		log(BatchJob.DAILY_PUBLISH, BatchStatus.SUCCESS);
+
+		service.runEmbedding(context, TARGET);
+
+		verifyNoInteractions(embeddingJobService);
 	}
 
 	private void log(BatchJob job, BatchStatus status) {

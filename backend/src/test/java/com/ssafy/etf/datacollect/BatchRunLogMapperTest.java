@@ -216,6 +216,17 @@ class BatchRunLogMapperTest {
 		assertThat(mapper.existsKrxAuthFailureBetween(BASE_DATE, BASE_DATE)).isFalse();
 	}
 
+	@Test
+	@DisplayName("③으로 남은 KRX_DAILY 날짜의 시세를 누락분 채우기가 SUCCESS로 받았으면 더 보지 않는다")
+	void ignoresKrxAuthFailureRecoveredByBackfill() {
+		failed(BatchJob.KRX_DAILY, BASE_DATE, BatchErrorType.AUTH_REQUEST);
+		BatchAttempt backfill = new BatchAttempt(BatchJob.KRX_BACKFILL, BASE_DATE, SECOND);
+		mapper.start(BatchJob.KRX_BACKFILL, BASE_DATE, SECOND);
+		mapper.finish(backfill, BatchResult.success(10, 10, 0), SECOND.plusMinutes(1));
+
+		assertThat(mapper.existsKrxAuthFailureBetween(BASE_DATE, BASE_DATE)).isFalse();
+	}
+
 	private void failed(BatchJob job, LocalDate baseDate, BatchErrorType errorType) {
 		mapper.start(job, baseDate, FIRST);
 		BatchRunLog log = mapper.find(job, baseDate);

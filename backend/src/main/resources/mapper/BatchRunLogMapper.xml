@@ -82,9 +82,13 @@
 
 	<select id="existsKrxAuthFailureBetween" resultType="boolean">
 		SELECT EXISTS (
-			SELECT 1 FROM batch_run_log
-			WHERE job_name IN ('KRX_DAILY', 'KRX_BACKFILL') AND status = 'FAILED' AND error_type = 'AUTH_REQUEST'
-				AND base_date BETWEEN #{from} AND #{to}
+			SELECT 1 FROM batch_run_log f
+			WHERE f.job_name IN ('KRX_DAILY', 'KRX_BACKFILL') AND f.status = 'FAILED' AND f.error_type = 'AUTH_REQUEST'
+				AND f.base_date BETWEEN #{from} AND #{to}
+				AND NOT EXISTS (
+					SELECT 1 FROM batch_run_log s
+					WHERE s.base_date = f.base_date AND s.job_name IN ('KRX_DAILY', 'KRX_BACKFILL') AND s.status = 'SUCCESS'
+				)
 		)
 	</select>
 </mapper>

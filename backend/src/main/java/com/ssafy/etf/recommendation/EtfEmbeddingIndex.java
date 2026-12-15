@@ -17,7 +17,8 @@ import org.springframework.stereotype.Component;
  * 저장된 ETF 임베딩을 메모리({@code Map<ticker, float[]>})에 올려 둔다 (ADR 0024). 서버가 뜰 때와 임베딩 생성 배치 뒤에 다시 읽는다. 지금 쓰는 모델의
  * 벡터만 읽고, 상장폐지 ETF의 마지막 임베딩도 읽는다. 벡터는 길이를 1로 맞춰 둔다. 쓸 수 없는 벡터(길이 오류, 설정과 다른 차원, 영벡터, 비유한 값)는
  * 경고를 남기고 빼서, 한 행 때문에 서버 시작이나 추천 요청이 실패하지 않게 한다. 빠진 ETF는 임베딩이 없는 ETF로 다룬다(MVP-L04). 조회 자체가 DB 오류로
- * 실패하면 오류를 남기고 이전 묶음을 그대로 둔다(서버 시작 때는 빈 묶음). 추천 기능만 반영 대기가 되고 서버 전체는 뜬다. 한 계산은
+ * 실패하면 오류를 남기고 이전 묶음을 그대로 둔다(서버 시작 때는 빈 묶음). 추천 기능만 반영 대기가 되고 서버 전체는 뜬다. 임베딩 작업 뒤에는
+ * {@link #reloadOrThrow()}로 읽어 실패를 작업 실패로 넘긴다. 다음 실행이 저장된 벡터를 재사용하며 다시 읽는다(PR #271 리뷰). 한 계산은
  * {@link #snapshot()}으로 잡은 한 묶음만 쓴다.
  */
 @Component
@@ -39,16 +40,19 @@ public class EtfEmbeddingIndex {
 		this.dimensions = dimensions;
 	}
 
-	/** 통째로 바꿔 끼운다. 이미 잡은 스냅샷은 바꾸기 전 묶음을 그대로 쓴다 */
+	/** 통째로 바꿔 끼운다. 이미 잡은 스냅샷은 바꾸기 전 묶음을 그대로 쓴다. 조회가 DB 오류로 실패하면 이전 묶음을 그대로 둔다 */
 	@EventListener(ApplicationReadyEvent.class)
 	public void reload() {
-		List<EtfEmbeddingVectorRow> rows;
 		try {
-			rows = mapper.findVectors(model);
+			reloadOrThrow();
 		} catch (DataAccessException ex) {
 			log.error("임베딩을 읽지 못해 이전 묶음을 그대로 쓴다. model={}, count={}", model, current.vectors().size(), ex);
-			return;
 		}
+	}
+
+	/** {@link #reload()}와 같지만 조회의 DB 오류를 그대로 던진다. 이전 묶음은 그대로 남는다 */
+	public void reloadOrThrow() {
+		List<EtfEmbeddingVectorRow> rows = mapper.findVectors(model);
 		Map<String, float[]> loaded = new HashMap<>();
 		int skipped = 0;
 		for (EtfEmbeddingVectorRow row : rows) {

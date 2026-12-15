@@ -110,7 +110,8 @@ public class EtfEmbeddingService implements EmbeddingGenerator {
 				updated++;
 			}
 		}
-		index.reload();
+		// 읽지 못하면 작업을 실패로 남겨 다음 실행이 다시 읽게 한다. 저장한 벡터는 다음 실행이 재사용한다
+		index.reloadOrThrow();
 		EtfEmbeddingBatchResult result = new EtfEmbeddingBatchResult(created, updated, reused, missingInput,
 			generationImpossible, failed);
 		log.info("임베딩 생성 배치 완료. baseDate={}, created={}, updated={}, reused={}, missingInput={}, "

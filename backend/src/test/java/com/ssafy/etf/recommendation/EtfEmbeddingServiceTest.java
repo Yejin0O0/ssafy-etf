@@ -18,6 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.dao.DataAccessResourceFailureException;
 
 import com.ssafy.etf.datacollect.BatchErrorType;
 import com.ssafy.etf.datacollect.EmbeddingOutcome;
@@ -70,7 +71,18 @@ class EtfEmbeddingServiceTest {
 
 		var order = inOrder(mapper, index);
 		order.verify(mapper).upsert(any());
-		order.verify(index).reload();
+		order.verify(index).reloadOrThrow();
+	}
+
+	@Test
+	@DisplayName("벡터를 저장한 뒤 메모리로 다시 읽지 못하면 작업을 실패로 넘겨 다음 실행이 다시 읽게 한다")
+	void propagatesIndexReloadFailure() {
+		givenSources(source("D00001", "더미 반도체 지수", null, "더미전자"));
+		doThrow(new DataAccessResourceFailureException("DB 연결 실패")).when(index).reloadOrThrow();
+
+		assertThatThrownBy(() -> service.generate(BASE_DATE)).isInstanceOf(DataAccessResourceFailureException.class);
+
+		verify(mapper).upsert(any());
 	}
 
 	@Test

@@ -102,6 +102,15 @@ class AutoRunPlannerTest {
 	}
 
 	@Test
+	@DisplayName("목표 거래일의 ETFro가 ③으로 FAILED면 자동 재시도하지 않는다(담당자가 수동 갱신)")
+	void skipsEtfroAuthFailure() {
+		log(BatchJob.KRX_DAILY, BatchStatus.SUCCESS, null);
+		log(BatchJob.ETFRO_DAILY, BatchStatus.FAILED, BatchErrorType.AUTH_REQUEST);
+
+		assertThat(plan()).isEqualTo(AutoRunPlanner.Plan.SKIP);
+	}
+
+	@Test
 	@DisplayName("① 일시적 호출 실패나 사유 없는 FAILED(서버 종료 등)는 다음 정시에 다시 시작한다")
 	void retriesTransientAndInterrupted() {
 		log(BatchJob.KRX_DAILY, BatchStatus.FAILED, BatchErrorType.TRANSIENT_CALL);

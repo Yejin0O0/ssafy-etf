@@ -19,6 +19,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.DefaultApplicationArguments;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -126,6 +128,42 @@ class AutoDailyRunJobTest {
 	}
 
 	@Test
+	@DisplayName("잠금을 얻는 사이 다른 실행이 ③·④ 실패를 남겼으면 잠금 안에서 다시 판단해 시작하지 않는다")
+	void replansAfterAcquiringLock() {
+		given(planner.plan(eq(FRIDAY), any())).willReturn(AutoRunPlanner.Plan.COLLECT, AutoRunPlanner.Plan.SKIP);
+
+		job(MONDAY, 9).run();
+
+		work(BatchJob.DAILY_PUBLISH).run(context);
+		verifyNoInteractions(dailyRunService);
+	}
+
+	@Test
+	@DisplayName("잠금을 얻는 사이 공개가 끝났으면 잠금 안에서 다시 판단해 임베딩만 돈다")
+	void followsPlanDecidedInsideLock() {
+		given(planner.plan(eq(FRIDAY), any())).willReturn(AutoRunPlanner.Plan.COLLECT,
+			AutoRunPlanner.Plan.EMBEDDING_ONLY);
+
+		job(MONDAY, 9).run();
+
+		work(BatchJob.DAILY_PUBLISH).run(context);
+		verify(dailyRunService).runEmbedding(context, FRIDAY);
+		verify(dailyRunService, never()).run(any(), any());
+	}
+
+	@Test
+	@DisplayName("초기 적재 명령으로 켠 프로세스에서는 자동 실행을 하지 않는다")
+	void skipsInInitialLoadProcess() {
+		Instant now = ZonedDateTime.of(MONDAY.atTime(8, 30), TradingCalendar.KOREA).toInstant();
+		AutoDailyRunJob job = new AutoDailyRunJob(runner, dailyRunService, planner, calendarService,
+			Clock.fixed(now, ZoneOffset.UTC), new DefaultApplicationArguments("--batch.initial-load=true"));
+
+		job.run();
+
+		verifyNoInteractions(runner, planner, dailyRunService);
+	}
+
+	@Test
 	@DisplayName("더 할 일이 없으면 잠금을 잡지 않는다")
 	void doesNothingWhenSkipped(CapturedOutput output) {
 		given(planner.plan(eq(FRIDAY), any())).willReturn(AutoRunPlanner.Plan.SKIP);
@@ -155,6 +193,7 @@ class AutoDailyRunJobTest {
 			.withBean(AutoRunPlanner.class, () -> planner)
 			.withBean(TradingCalendarService.class, () -> calendarService)
 			.withBean(Clock.class, Clock::systemUTC)
+			.withBean(ApplicationArguments.class, DefaultApplicationArguments::new)
 			.withUserConfiguration(AutoDailyRunJob.class);
 	}
 
@@ -162,7 +201,7 @@ class AutoDailyRunJobTest {
 	private AutoDailyRunJob job(LocalDate date, int hour) {
 		Instant now = ZonedDateTime.of(date.atTime(hour, 30), TradingCalendar.KOREA).toInstant();
 		return new AutoDailyRunJob(runner, dailyRunService, planner, calendarService,
-			Clock.fixed(now, ZoneOffset.UTC));
+			Clock.fixed(now, ZoneOffset.UTC), new DefaultApplicationArguments());
 	}
 
 	private BatchWork work(BatchJob job) {
