@@ -16,7 +16,8 @@ BANNED = re.compile(r"^[\s_*>]*(?:🤖|generated (?:with|by)\b|co-authored-by:)"
 GRADE = re.compile(r"^\s*P([123])\s*·")
 # 리뷰는 예진 계정으로 올라가므로 예진을 부르는 말("예진님", @Yejin0O0 멘션)이 있으면 작성자를 착각한 것이다.
 # GitHub 사용자 이름에는 -가 들어갈 수 있어, 뒤에 영문·숫자·_·-가 이어지면 다른 사용자로 본다(한글은 이어져도 예진 멘션).
-SELF_ADDRESS = re.compile(r"예진\s*님|@Yejin0O0(?![A-Za-z0-9_-])", re.IGNORECASE)
+# 접미사 문자 집합은 대소문자 무시를 꺼서 켈빈 기호(U+212A) 같은 비ASCII 문자를 영문으로 보지 않는다.
+SELF_ADDRESS = re.compile(r"예진\s*님|@Yejin0O0(?!(?-i:[A-Za-z0-9_-]))", re.IGNORECASE)
 
 
 def gh(*args, payload=None):
