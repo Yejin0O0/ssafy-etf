@@ -141,6 +141,7 @@ Tailwind 기본 색·글자 크기·모서리·화면 구간은 지웠다. `text
 아래는 규칙만 있다. 두 도메인 이상에서 쓰게 되면 `Base*`로 만든다.
 
 - 목록 표: `bg-surface border border-line rounded-xl`, 행 구분 `border-line-soft`, 행 hover `bg-page`. 숫자 열은 오른쪽 정렬, `tabular-nums`. 열 구성이 도메인마다 달라서 지금은 각 도메인에서 만든다.
+- 인라인 수정: 값 하나를 고칠 때는 화면·창을 따로 두지 않고 그 자리에서 고친다. 보기 상태는 값 옆에 `BaseButton variant="text" size="sm"` 수정 버튼을 둔다. 편집 상태는 `BaseInput`과 오른쪽 아래 취소(`text`)·저장(`primary`) `sm` 버튼이다. 입력창에 포커스를 옮기고, Esc는 취소다. 취소·저장 뒤에는 수정 버튼으로 포커스를 돌려준다. 지금은 닉네임 변경(MVP-A11, `NicknameEditor`)만 쓴다.
 
 ## 캐릭터
 

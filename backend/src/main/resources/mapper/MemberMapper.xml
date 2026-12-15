@@ -22,6 +22,16 @@
 		SELECT EXISTS (SELECT 1 FROM member WHERE LOWER(nickname) = LOWER(#{nickname}))
 	</select>
 
+	<select id="existsByNicknameOfOtherMember" resultType="boolean">
+		SELECT EXISTS (SELECT 1 FROM member WHERE LOWER(nickname) = LOWER(#{nickname}) AND id &lt;&gt; #{memberId})
+	</select>
+
+	<update id="updateNickname">
+		UPDATE member
+		SET nickname = #{nickname}, updated_at = #{updatedAt}
+		WHERE id = #{memberId}
+	</update>
+
 	<select id="existsLocalAccountByEmail" resultType="boolean">
 		SELECT EXISTS (SELECT 1 FROM local_account WHERE email = #{email})
 	</select>

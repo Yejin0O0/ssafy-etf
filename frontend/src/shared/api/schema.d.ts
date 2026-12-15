@@ -498,6 +498,34 @@ export interface paths {
         patch: operations["updateComment"];
         trace?: never;
     };
+    "/api/v1/members/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 내 정보
+         * @description 닉네임, 로그인 방식, 이메일 계정이면 이메일
+         */
+        get: operations["getMyInfo"];
+        put?: never;
+        post?: never;
+        /**
+         * 회원 탈퇴
+         * @description 계정과 연관 데이터를 삭제한다. 이메일 계정은 현재 비밀번호를 확인하고, 카카오 계정은 본문 없이 보낸다(확인 버튼). 카카오 계정은 삭제 뒤 카카오에 연결 끊기를 요청하며, 그 요청이 실패해도 204다. 모든 로그인 토큰은 이후 인증 요청부터 거부된다. Refresh 쿠키는 만료시키지 않는다. 탈퇴한 회원의 쿠키로 재발급하면 AUTH_REFRESH_INVALID로 거부된다. 다른 탭에서 로그인한 계정의 유효한 쿠키로는 새 토큰을 받을 수 있다.
+         */
+        delete: operations["withdraw"];
+        options?: never;
+        head?: never;
+        /**
+         * 닉네임 변경
+         * @description 규칙은 가입과 같다. 내 닉네임은 중복으로 보지 않아 영문 대소문자만 바꿀 수 있다
+         */
+        patch: operations["changeNickname"];
+        trace?: never;
+    };
     "/api/v1/risk-profiles/questions": {
         parameters: {
             query?: never;
@@ -613,30 +641,6 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/members/me": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 내 정보
-         * @description 닉네임, 로그인 방식, 이메일 계정이면 이메일
-         */
-        get: operations["getMyInfo"];
-        put?: never;
-        post?: never;
-        /**
-         * 회원 탈퇴
-         * @description 계정과 연관 데이터를 삭제한다. 이메일 계정은 현재 비밀번호를 확인하고, 카카오 계정은 본문 없이 보낸다(확인 버튼). 카카오 계정은 삭제 뒤 카카오에 연결 끊기를 요청하며, 그 요청이 실패해도 204다. 모든 로그인 토큰은 이후 인증 요청부터 거부된다. Refresh 쿠키는 만료시키지 않는다. 탈퇴한 회원의 쿠키로 재발급하면 AUTH_REFRESH_INVALID로 거부된다. 다른 탭에서 로그인한 계정의 유효한 쿠키로는 새 토큰을 받을 수 있다.
-         */
-        delete: operations["withdraw"];
         options?: never;
         head?: never;
         patch?: never;
@@ -935,7 +939,7 @@ export interface components {
              * @enum {string}
              */
             rating: "LIKE" | "DISLIKE" | "NONE";
-            /** @description 보유 확인. LIKE·DISLIKE는 true여야 한다 */
+            /** @description 보유 확인. 좋아요·별로예요는 true */
             holdingConfirmed?: boolean;
         };
         EtfRatingResponse: {
@@ -952,7 +956,7 @@ export interface components {
             /** @description 시연용 예시 평가가 들어 있는지 */
             demoIncluded: boolean;
             /**
-             * @description 내 평가. 평가가 없거나 비회원이면 null
+             * @description 내 평가. 없으면 null
              * @enum {string|null}
              */
             myRating: "LIKE" | "DISLIKE" | null;
@@ -1295,6 +1299,30 @@ export interface components {
         CommentUpdateRequest: {
             content: string;
         };
+        NicknameChangeRequest: {
+            /**
+             * @description 2~10자 한글·영문·숫자. 다른 회원과 영문 대소문자 무시 중복 불가
+             * @example 투자자1
+             */
+            nickname: string;
+        };
+        MyInfoResponse: {
+            /**
+             * Format: int64
+             * @example 1
+             */
+            memberId: number;
+            /** @example 투자자 */
+            nickname: string;
+            /** @enum {string} */
+            loginType: "EMAIL" | "KAKAO";
+            /** @description 카카오 계정이면 null */
+            email: string | null;
+            /** Format: int64 */
+            followerCount: number;
+            /** Format: int64 */
+            followingCount: number;
+        };
         RiskProfileOptionItem: {
             /** @example q01-1 */
             optionId: string;
@@ -1379,23 +1407,6 @@ export interface components {
         FollowMemberListResponse: {
             items: components["schemas"]["FollowMemberItem"][];
             page: components["schemas"]["PageInfo"];
-        };
-        MyInfoResponse: {
-            /**
-             * Format: int64
-             * @example 1
-             */
-            memberId: number;
-            /** @example 투자자 */
-            nickname: string;
-            /** @enum {string} */
-            loginType: "EMAIL" | "KAKAO";
-            /** @description 카카오 계정이면 null */
-            email: string | null;
-            /** Format: int64 */
-            followerCount: number;
-            /** Format: int64 */
-            followingCount: number;
         };
         InterestEtfListItem: {
             ticker: string;
@@ -3394,6 +3405,153 @@ export interface operations {
             };
         };
     };
+    getMyInfo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 조회 성공 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MyInfoResponse"];
+                };
+            };
+            /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description MEMBER_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    withdraw: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["WithdrawalRequest"];
+            };
+        };
+        responses: {
+            /** @description 삭제 완료 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description MEMBER_WITHDRAWAL_PASSWORD_MISMATCH(비밀번호 불일치), INVALID_INPUT(이메일 계정의 비밀번호 누락·길이 초과), MALFORMED_REQUEST */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description MEMBER_NOT_FOUND(이미 탈퇴함) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    changeNickname: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NicknameChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description 변경 성공. 바뀐 내 정보 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MyInfoResponse"];
+                };
+            };
+            /** @description INVALID_INPUT(닉네임 없음, 규칙 위반) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description MEMBER_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description MEMBER_NICKNAME_DUPLICATED */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
     listRiskProfileQuestions: {
         parameters: {
             query?: never;
@@ -3614,93 +3772,6 @@ export interface operations {
                 };
             };
             /** @description MEMBER_NOT_FOUND */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemResponse"];
-                };
-            };
-        };
-    };
-    getMyInfo: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 조회 성공 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["MyInfoResponse"];
-                };
-            };
-            /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemResponse"];
-                };
-            };
-            /** @description MEMBER_NOT_FOUND */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemResponse"];
-                };
-            };
-        };
-    };
-    withdraw: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["WithdrawalRequest"];
-            };
-        };
-        responses: {
-            /** @description 삭제 완료 */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description MEMBER_WITHDRAWAL_PASSWORD_MISMATCH(비밀번호 불일치), INVALID_INPUT(이메일 계정의 비밀번호 누락·길이 초과), MALFORMED_REQUEST */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemResponse"];
-                };
-            };
-            /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemResponse"];
-                };
-            };
-            /** @description MEMBER_NOT_FOUND(이미 탈퇴함) */
             404: {
                 headers: {
                     [name: string]: unknown;
