@@ -15,8 +15,11 @@ REVIEWER = "Yejin0O0"
 BANNED = re.compile(r"^[\s_*>]*(?:🤖|generated (?:with|by)\b|co-authored-by:)", re.IGNORECASE | re.MULTILINE)
 GRADE = re.compile(r"^\s*P([123])\s*·")
 # 리뷰는 예진 계정으로 올라가므로 예진을 부르는 말("예진님", @Yejin0O0 멘션)이 있으면 작성자를 착각한 것이다.
-# GitHub 사용자 이름에는 -가 들어갈 수 있어, 뒤에 영문·숫자·_·-가 이어지면 다른 사용자로 본다.
-SELF_ADDRESS = re.compile(r"예진\s*님|@Yejin0O0(?![\w-])", re.IGNORECASE)
+# GitHub 사용자 이름에는 -가 들어갈 수 있어, 뒤에 영문·숫자·_·-가 이어지면 다른 사용자로 본다(한글은 이어져도 예진 멘션).
+# 접미사 문자 집합은 대소문자 무시를 꺼서 켈빈 기호(U+212A) 같은 비ASCII 문자를 영문으로 보지 않는다.
+# 422 재시도 때 경로는 `{path}:{line}` 형태로 본문에 들어가므로, 줄바꿈·제어 문자·백틱이 든 경로는 받지 않는다.
+UNSAFE_PATH = re.compile(r"[\x00-\x1f\x7f`]")
+SELF_ADDRESS = re.compile(r"예진\s*님|@Yejin0O0(?!(?-i:[A-Za-z0-9_-]))", re.IGNORECASE)
 
 
 def gh(*args, payload=None):
@@ -51,12 +54,16 @@ def load_review(path):
         if not (isinstance(c, dict) and isinstance(c.get("path"), str)
                 and isinstance(c.get("line"), int) and isinstance(c.get("body"), str)):
             fail(f"인라인 댓글 형식이 맞지 않아요: {c}")
+        if not c["path"].strip() or UNSAFE_PATH.search(c["path"]):
+            fail(f"인라인 댓글 경로가 올바르지 않아요: {c['path']!r}")
 
-    # 422 재시도 때 줄 댓글은 경로와 함께 본문으로 옮겨지므로 경로도 함께 검사한다.
-    texts = [body] + [c["body"] for c in comments] + [c["path"] for c in comments]
+    texts = [body] + [c["body"] for c in comments]
     if any(BANNED.search(t) for t in texts):
         fail("AI 작성 표시가 들어 있어 게시하지 않아요.")
-    if any(SELF_ADDRESS.search(t) for t in texts):
+    # 422 재시도 때 줄 댓글은 경로와 함께 본문으로 옮겨지므로 경로도 예진 호칭 검사를 한다.
+    # 경로는 파일 이름이라 AI 표시 검사는 하지 않는다(🤖.md 같은 파일로 리뷰가 막히지 않게).
+    paths = [c["path"] for c in comments]
+    if any(SELF_ADDRESS.search(t) for t in texts + paths):
         fail("리뷰가 예진을 부르고 있어 게시하지 않아요(작성자를 착각함).")
 
     # 승인 여부는 AI가 정한다. 단 P1이 있으면 승인하지 않는다(CONTRIBUTING 병합 기준).
@@ -110,6 +117,9 @@ def publish(repo, pr, head, payload):
         print(f"줄 위치 오류로 인라인 댓글을 본문으로 옮겨 다시 올려요: {err.strip()}")
         moved = "\n".join(f"- `{c['path']}:{c['line']}` {c['body']}" for c in payload["comments"])
         payload = {**payload, "body": f"{payload['body']}\n\n**줄 댓글**\n{moved}", "comments": []}
+        # 옮긴 최종 본문도 게시 전 검사를 한 번 더 한다.
+        if BANNED.search(payload["body"]) or SELF_ADDRESS.search(payload["body"]):
+            fail("본문으로 옮긴 리뷰가 게시 전 검사에 걸려 게시하지 않아요.")
         code, out, err = gh("-X", "POST", url, "--input", "-", "--jq", ".html_url", payload=payload)
         if code == 0:
             return out.strip()
