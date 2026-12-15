@@ -17,7 +17,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-import com.ssafy.etf.datacollect.BatchErrorType;
 import com.ssafy.etf.support.DbTest;
 
 /** 임베딩 입력 조회와 저장 SQL을 실제 DB로 확인한다 (MVP-L09, ADR 0024). */
@@ -167,49 +166,6 @@ class EtfEmbeddingMapperTest {
 		assertThat(failedRows("T90001")).isEmpty();
 		assertThat(failedRows("T90002")).containsExactly(DAY1 + " TRANSIENT_CALL");
 		assertThat(failedRows("T90003")).containsExactly(DAY1 + " NOT_REFLECTED");
-	}
-
-	@Test
-	@DisplayName("재시도 가능한 실패 행을 기록하면 그 종목의 다른 기준일 ①·② 행은 지우고 최신 기준일 하나만 남긴다")
-	void retryableRowKeepsOnlyLatestBaseDate() {
-		failedItem("T90001", DAY0, "TRANSIENT_CALL");
-		failedItem("T90001", DAY1, "NOT_REFLECTED");
-		failedItem("T90001", DAY1.minusDays(10), "VALIDATION");
-		failedItem("T90002", DAY1, "NOT_REFLECTED");
-
-		mapper.replaceRetryableFailedItem(DAY2, "T90001", BatchErrorType.NOT_REFLECTED, "입력 누락", NOW_LDT);
-
-		assertThat(failedRows("T90001")).containsExactly(DAY1.minusDays(10) + " VALIDATION", DAY2 + " NOT_REFLECTED");
-		assertThat(failedRows("T90002")).containsExactly(DAY1 + " NOT_REFLECTED");
-	}
-
-	@Test
-	@DisplayName("같은 기준일에 다시 실패하면 유형·사유만 바꾸고 처음 실패한 시각을 유지한다")
-	void keepsFirstFailureTimeOnSameBaseDate() {
-		failedItem("T90001", DAY2, "TRANSIENT_CALL");
-		failedItem("T90002", DAY2, "VALIDATION");
-		LocalDateTime first = createdAt("T90001");
-
-		mapper.replaceRetryableFailedItem(DAY2, "T90001", BatchErrorType.NOT_REFLECTED, "입력 누락",
-			NOW_LDT.plusDays(1));
-		mapper.recordGenerationImpossible(DAY2, "T90002", "생성 불가: 사유", NOW_LDT.plusDays(1));
-
-		assertThat(failedRows("T90001")).containsExactly(DAY2 + " NOT_REFLECTED");
-		assertThat(createdAt("T90001")).isEqualTo(first);
-		assertThat(failedRows("T90002")).containsExactly(DAY2 + " VALIDATION");
-		assertThat(createdAt("T90002")).isEqualTo(first);
-	}
-
-	@Test
-	@DisplayName("생성 불가를 기록하면 그 종목의 ①·② 행을 지우고 ④ 행을 남긴다")
-	void recordsGenerationImpossibleAndClearsRetryableRows() {
-		failedItem("T90001", DAY0, "TRANSIENT_CALL");
-
-		mapper.recordGenerationImpossible(DAY2, "T90001", "생성 불가: 사유", NOW_LDT);
-
-		assertThat(failedRows("T90001")).containsExactly(DAY2 + " VALIDATION");
-		assertThat(jdbc.queryForObject("SELECT error_message FROM batch_failed_item WHERE ticker = 'T90001'",
-			String.class)).isEqualTo("생성 불가: 사유");
 	}
 
 	@Test

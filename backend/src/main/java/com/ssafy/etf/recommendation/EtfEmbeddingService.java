@@ -39,13 +39,15 @@ public class EtfEmbeddingService {
 	private final EmbeddingClient client;
 	private final Clock clock;
 	private final EtfEmbeddingIndex index;
+	private final EtfEmbeddingFailureRecorder failureRecorder;
 
 	public EtfEmbeddingService(EtfEmbeddingMapper mapper, EmbeddingClient client, Clock clock,
-		EtfEmbeddingIndex index) {
+		EtfEmbeddingIndex index, EtfEmbeddingFailureRecorder failureRecorder) {
 		this.mapper = mapper;
 		this.client = client;
 		this.clock = clock;
 		this.index = index;
+		this.failureRecorder = failureRecorder;
 	}
 
 	/**
@@ -68,10 +70,10 @@ public class EtfEmbeddingService {
 			String text = EtfEmbeddingText.compose(input.indexName(), input.holdingNames()).orElse(null);
 			if (text == null) {
 				if (input.delisted()) {
-					mapper.recordGenerationImpossible(baseDate, input.ticker(), GENERATION_IMPOSSIBLE, now());
+					failureRecorder.recordGenerationImpossible(baseDate, input.ticker(), GENERATION_IMPOSSIBLE, now());
 					generationImpossible.add(input.ticker());
 				} else {
-					mapper.replaceRetryableFailedItem(baseDate, input.ticker(), BatchErrorType.NOT_REFLECTED,
+					failureRecorder.recordRetryable(baseDate, input.ticker(), BatchErrorType.NOT_REFLECTED,
 						MISSING_INPUT,
 						now());
 					missingInput.add(input.ticker());
@@ -90,7 +92,7 @@ public class EtfEmbeddingService {
 				vector = client.embed(text);
 			} catch (EmbeddingFailedException ex) {
 				log.warn("임베딩 생성 실패. 다음 배치에서 다시 시도한다. ticker={}, {}", input.ticker(), ex.getMessage());
-				mapper.replaceRetryableFailedItem(baseDate, input.ticker(), BatchErrorType.TRANSIENT_CALL,
+				failureRecorder.recordRetryable(baseDate, input.ticker(), BatchErrorType.TRANSIENT_CALL,
 					truncate(ex.getMessage()),
 					now());
 				failed.add(input.ticker());

@@ -30,6 +30,7 @@ class EtfEmbeddingServiceTest {
 
 	private EtfEmbeddingMapper mapper;
 	private EtfEmbeddingIndex index;
+	private EtfEmbeddingFailureRecorder failureRecorder;
 	private FakeEmbeddingClient client;
 	private EtfEmbeddingService service;
 
@@ -38,7 +39,8 @@ class EtfEmbeddingServiceTest {
 		mapper = mock(EtfEmbeddingMapper.class);
 		client = new FakeEmbeddingClient();
 		index = mock(EtfEmbeddingIndex.class);
-		service = new EtfEmbeddingService(mapper, client, CLOCK, index);
+		failureRecorder = mock(EtfEmbeddingFailureRecorder.class);
+		service = new EtfEmbeddingService(mapper, client, CLOCK, index, failureRecorder);
 	}
 
 	@Test
@@ -184,7 +186,7 @@ class EtfEmbeddingServiceTest {
 
 		assertThat(client.texts).isEmpty();
 		verify(mapper, never()).upsert(any());
-		verify(mapper).replaceRetryableFailedItem(eq(BASE_DATE), eq("T00001"), eq(BatchErrorType.NOT_REFLECTED),
+		verify(failureRecorder).recordRetryable(eq(BASE_DATE), eq("T00001"), eq(BatchErrorType.NOT_REFLECTED),
 			contains("입력 누락"), eq(NOW));
 		assertThat(result.missingInput()).containsExactly("T00001");
 	}
@@ -244,8 +246,8 @@ class EtfEmbeddingServiceTest {
 		EtfEmbeddingBatchResult result = service.generateAll(BASE_DATE);
 
 		assertThat(client.texts).isEmpty();
-		verify(mapper).recordGenerationImpossible(eq(BASE_DATE), eq("T00001"), contains("생성 불가"), eq(NOW));
-		verify(mapper, never()).replaceRetryableFailedItem(any(), eq("T00001"), any(), any(), any());
+		verify(failureRecorder).recordGenerationImpossible(eq(BASE_DATE), eq("T00001"), contains("생성 불가"), eq(NOW));
+		verify(failureRecorder, never()).recordRetryable(any(), eq("T00001"), any(), any(), any());
 		assertThat(result.generationImpossible()).containsExactly("T00001");
 		assertThat(result.missingInput()).containsExactly("T00002");
 		assertThat(result.failed()).isEmpty();
@@ -262,7 +264,7 @@ class EtfEmbeddingServiceTest {
 		EtfEmbeddingBatchResult result = service.generateAll(BASE_DATE);
 
 		for (String ticker : List.of("T00001", "T00002")) {
-			verify(mapper).replaceRetryableFailedItem(eq(BASE_DATE), eq(ticker), eq(BatchErrorType.TRANSIENT_CALL),
+			verify(failureRecorder).recordRetryable(eq(BASE_DATE), eq(ticker), eq(BatchErrorType.TRANSIENT_CALL),
 				contains("status=500"), eq(NOW));
 		}
 		verify(mapper, never()).deleteFailedItems(any());
@@ -278,7 +280,7 @@ class EtfEmbeddingServiceTest {
 
 		service.generateAll(BASE_DATE);
 
-		verify(mapper).replaceRetryableFailedItem(eq(BASE_DATE), eq("T00001"), eq(BatchErrorType.TRANSIENT_CALL),
+		verify(failureRecorder).recordRetryable(eq(BASE_DATE), eq("T00001"), eq(BatchErrorType.TRANSIENT_CALL),
 			eq("가".repeat(1000)), eq(NOW));
 	}
 
