@@ -163,7 +163,7 @@ const closePrice = computed(() =>
             {{ etf.name }}
           </h1>
           <span class="text-13 text-ink-mute tabular-nums">{{ etf.ticker }}</span>
-          <!-- 관심 ETF 하트 (MVP-W01·W02). 상장폐지 ETF도 찜할 수 있다 -->
+          <!-- 관심 ETF 하트 (MVP-W01·W02). 상장폐지 ETF도 관심 등록할 수 있다 -->
           <span class="ml-auto self-center">
             <EtfInterestHeart :ticker="etf.ticker" />
           </span>

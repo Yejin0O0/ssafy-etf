@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, ref } from 'vue'
 
 import { useAuthStore } from '@/features/auth'
-import { ApiError, MemberAuthLostError, NetworkError } from '@/shared/api'
+import { ApiError, createAuthCanceledError, MemberAuthLostError, NetworkError } from '@/shared/api'
 import { deleteInterestEtf, fetchInterestEtfs, putInterestEtf } from '../api/interestEtfApi'
 import { interestEtfKeys } from '../api/interestEtfKeys'
 import type { InterestEtfList } from '../types'
@@ -97,7 +97,7 @@ describe('useInterestEtfToggle', () => {
   })
 
   describe('바로 바뀜', () => {
-    it('빈 하트를 누르면 PUT 응답 전에 찜 상태가 된다', async () => {
+    it('빈 하트를 누르면 PUT 응답 전에 관심 등록 상태가 된다', async () => {
       const put = deferred()
       vi.mocked(putInterestEtf).mockReturnValue(put.promise)
       const { toggle } = await setup()
@@ -113,7 +113,7 @@ describe('useInterestEtfToggle', () => {
       expect(toggle.isInterested.value).toBe(true)
     })
 
-    it('찜이 성공하면 하트는 응답대로 남고, 관심 목록 조회는 다음에 열 때 다시 읽는다', async () => {
+    it('관심 등록이 성공하면 하트는 응답대로 남고, 관심 목록 조회는 다음에 열 때 다시 읽는다', async () => {
       const { toggle, queryClient, auth } = await setup()
 
       toggle.toggle()
@@ -145,15 +145,63 @@ describe('useInterestEtfToggle', () => {
       expect(toggle.isInterested.value).toBe(false)
     })
 
-    it('관심 목록 조회에 실패하면 누를 수 없다', async () => {
+    it('처음 관심 목록 조회에 실패하면 누를 수 없다', async () => {
       vi.mocked(fetchInterestEtfs).mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR', []))
       const { toggle } = await setup()
 
       expect(toggle.canToggle.value).toBe(false)
     })
-  })
 
-  describe('실패', () => {
+    it('관심 목록을 다시 읽는 동안에는 누를 수 없다', async () => {
+      const { toggle, queryClient, auth } = await setup()
+      vi.mocked(fetchInterestEtfs).mockReturnValue(new Promise(() => {}))
+
+      void queryClient.refetchQueries({
+        queryKey: interestEtfKeys.list({ generation: auth.generation, isLoggedIn: true }),
+      })
+      await flushPromises()
+
+      expect(toggle.canToggle.value).toBe(false)
+      toggle.toggle()
+      expect(toggle.isInterested.value).toBe(false)
+    })
+
+    it('같은 화면에서 다른 종목을 보고 돌아와도 등록한 상태가 남는다', async () => {
+      const { toggle, tickerRef } = await setup()
+
+      toggle.toggle()
+      await flushPromises()
+      tickerRef.value = OTHER
+      await flushPromises()
+      expect(toggle.isInterested.value).toBe(false)
+      tickerRef.value = TICKER
+      await flushPromises()
+
+      expect(toggle.isInterested.value).toBe(true)
+    })
+
+    it('요청 중에 시작한 관심 목록 조회가 옛 목록으로 늦게 와도 등록한 하트를 덮지 않는다', async () => {
+      const put = deferred()
+      vi.mocked(putInterestEtf).mockReturnValue(put.promise)
+      const { toggle, queryClient, auth } = await setup()
+      toggle.toggle()
+      await flushPromises()
+      // 요청 중에 창으로 돌아와 목록 다시 읽기가 시작됐고, 서버는 반영 전 목록을 돌려준다
+      const stale = deferred<InterestEtfList>()
+      vi.mocked(fetchInterestEtfs).mockReturnValue(stale.promise)
+      void queryClient.refetchQueries({
+        queryKey: interestEtfKeys.list({ generation: auth.generation, isLoggedIn: true }),
+      })
+      await flushPromises()
+
+      put.resolve()
+      await flushPromises()
+      stale.resolve(list())
+      await flushPromises()
+
+      expect(toggle.isInterested.value).toBe(true)
+    })
+
     it('거절(5xx)이면 원래 하트로 돌아가고 안내한 뒤 관심 목록을 다시 읽는다', async () => {
       vi.mocked(putInterestEtf).mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR', []))
       const { toggle } = await setup()
@@ -192,6 +240,31 @@ describe('useInterestEtfToggle', () => {
       expect(toggle.isInterested.value).toBe(true)
     })
 
+    it('다시 읽기도 실패하면 마지막으로 받은 목록으로 다시 누를 수 있다', async () => {
+      vi.mocked(putInterestEtf).mockRejectedValue(new NetworkError('offline'))
+      const { toggle } = await setup()
+      vi.mocked(fetchInterestEtfs).mockRejectedValue(new NetworkError('offline'))
+
+      toggle.toggle()
+      await flushPromises()
+
+      expect(toggle.isInterested.value).toBe(false)
+      expect(toggle.canToggle.value).toBe(true)
+    })
+
+    it('요청이 취소되면 안내 없이 관심 목록을 다시 읽어 서버 상태대로 그린다', async () => {
+      vi.mocked(putInterestEtf).mockRejectedValue(createAuthCanceledError())
+      const { toggle } = await setup()
+      vi.mocked(fetchInterestEtfs).mockResolvedValue(list(item(TICKER)))
+
+      toggle.toggle()
+      await flushPromises()
+
+      expect(mockToast.show).not.toHaveBeenCalled()
+      expect(fetchInterestEtfs).toHaveBeenCalledTimes(2)
+      expect(toggle.isInterested.value).toBe(true)
+    })
+
     it('실패하면 기다리던 다음 상태는 보내지 않는다', async () => {
       const put = deferred()
       vi.mocked(putInterestEtf).mockReturnValue(put.promise)
@@ -207,7 +280,7 @@ describe('useInterestEtfToggle', () => {
     })
   })
 
-  describe('31번째 찜', () => {
+  describe('31번째 관심 등록', () => {
     it('409 INTEREST_ETF_LIMIT_EXCEEDED면 빈 하트로 돌아가고 30개 안내가 뜬다', async () => {
       vi.mocked(putInterestEtf).mockRejectedValue(
         new ApiError(409, 'INTEREST_ETF_LIMIT_EXCEEDED', []),
@@ -223,7 +296,7 @@ describe('useInterestEtfToggle', () => {
   })
 
   describe('연타', () => {
-    it('요청 중 찜→해제를 누르면 PUT이 끝난 뒤 DELETE를 보내 빈 하트로 끝난다', async () => {
+    it('요청 중 등록→해제를 누르면 PUT이 끝난 뒤 DELETE를 보내 빈 하트로 끝난다', async () => {
       const put = deferred()
       vi.mocked(putInterestEtf).mockReturnValue(put.promise)
       const { toggle } = await setup()
@@ -241,7 +314,7 @@ describe('useInterestEtfToggle', () => {
       expect(toggle.isInterested.value).toBe(false)
     })
 
-    it('요청 중 찜→해제→찜이면 PUT 하나만 보낸다', async () => {
+    it('요청 중 등록→해제→등록이면 PUT 하나만 보낸다', async () => {
       const put = deferred()
       vi.mocked(putInterestEtf).mockReturnValue(put.promise)
       const { toggle } = await setup()
@@ -309,7 +382,7 @@ describe('useInterestEtfToggle', () => {
       expect(toggle.isInterested.value).toBe(false)
     })
 
-    it('로그인하면 그 계정 관심 목록대로 그리고 찜을 보내지 않는다', async () => {
+    it('로그인하면 그 계정 관심 목록대로 그리고 관심 등록을 보내지 않는다', async () => {
       const { toggle, auth } = await setup({ loggedIn: false })
       toggle.toggle()
       vi.mocked(fetchInterestEtfs).mockResolvedValue(list())
@@ -320,6 +393,35 @@ describe('useInterestEtfToggle', () => {
       expect(fetchInterestEtfs).toHaveBeenCalledTimes(1)
       expect(toggle.isInterested.value).toBe(false)
       expect(sent()).toEqual([])
+    })
+
+    it('로그인 복원 중에 누르면 복원이 끝날 때까지 안내를 미루고, 끝난 뒤에도 비회원일 때만 띄운다', async () => {
+      const { toggle, auth } = await setup({ loggedIn: false })
+      const restoring = deferred()
+      vi.spyOn(auth, 'whenRestored').mockReturnValue(restoring.promise)
+
+      toggle.toggle()
+      await flushPromises()
+      expect(toggle.needsLogin.value).toBe(false)
+
+      restoring.resolve()
+      await flushPromises()
+      expect(toggle.needsLogin.value).toBe(true)
+      expect(sent()).toEqual([])
+    })
+
+    it('요청 중 다른 계정으로 바뀌어 로그인 확인에 실패해도 새 회원에게 로그인 안내를 띄우지 않는다', async () => {
+      const put = deferred()
+      vi.mocked(putInterestEtf).mockReturnValue(put.promise)
+      const { toggle, auth } = await setup()
+
+      toggle.toggle()
+      await flushPromises()
+      auth.setAccessToken('other-access')
+      put.reject(new MemberAuthLostError())
+      await flushPromises()
+
+      expect(toggle.needsLogin.value).toBe(false)
     })
 
     it('보낼 때 로그인이 지워졌으면 다시 보내지 않고 로그인 안내를 요청한다', async () => {
@@ -337,7 +439,7 @@ describe('useInterestEtfToggle', () => {
   })
 
   describe('스냅샷', () => {
-    it('찜해도 ETF 목록과 AI 추천 카드 조회를 다시 읽게 하지 않는다', async () => {
+    it('관심 등록해도 ETF 목록과 AI 추천 카드 조회를 다시 읽게 하지 않는다', async () => {
       const { toggle, queryClient } = await setup()
       const listKey = ['etf', 'list', 'snapshot']
       const cardKey = ['recommendation', 'aiCard', 'snapshot']
