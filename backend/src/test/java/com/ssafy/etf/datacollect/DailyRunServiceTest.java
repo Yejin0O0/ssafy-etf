@@ -8,6 +8,7 @@ import static org.mockito.Mockito.*;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
@@ -23,9 +24,15 @@ class DailyRunServiceTest {
 	private final DailyCollectionService collectionService = mock(DailyCollectionService.class);
 	private final EmbeddingJobService embeddingJobService = mock(EmbeddingJobService.class);
 	private final BatchRunLogMapper runLogMapper = mock(BatchRunLogMapper.class);
+	private final DailyPublishMapper publishMapper = mock(DailyPublishMapper.class);
 	private final BatchRunContext context = new BatchRunContext(mock(BatchRunLogService.class));
 	private final DailyRunService service = new DailyRunService(collectionService, embeddingJobService,
-		runLogMapper);
+		runLogMapper, publishMapper);
+
+	@BeforeEach
+	void setUp() {
+		given(publishMapper.findPublishedBaseDate()).willReturn(TARGET);
+	}
 
 	@Test
 	@DisplayName("일상 수집으로 목표 거래일이 공개되면 이어서 임베딩 작업을 돈다")
@@ -73,6 +80,17 @@ class DailyRunServiceTest {
 		service.run(context, TARGET);
 
 		verify(embeddingJobService).run(context, TARGET);
+	}
+
+	@Test
+	@DisplayName("더 늦은 기준일이 공개돼 있으면 지난 목표 거래일의 임베딩을 돌지 않는다")
+	void skipsEmbeddingOfOlderTarget() {
+		given(publishMapper.findPublishedBaseDate()).willReturn(TARGET.plusDays(3));
+		log(BatchJob.DAILY_PUBLISH, BatchStatus.SUCCESS);
+
+		service.run(context, TARGET);
+
+		verifyNoInteractions(embeddingJobService);
 	}
 
 	@Test

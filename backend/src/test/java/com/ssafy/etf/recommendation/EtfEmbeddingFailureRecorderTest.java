@@ -2,6 +2,8 @@ package com.ssafy.etf.recommendation;
 
 import static org.assertj.core.api.Assertions.*;
 
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -14,6 +16,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Propagation;
@@ -24,7 +29,7 @@ import com.ssafy.etf.support.DbTest;
 
 /** 임베딩 작업의 실패 행 기록을 실제 DB로 확인한다 (data-pipeline.md 수집 이력, Issue #268). 종목코드는 가짜 값이다. */
 @DbTest
-@Import(EtfEmbeddingFailureRecorder.class)
+@Import({EtfEmbeddingFailureRecorder.class, EtfEmbeddingFailureRecorderTest.Config.class})
 class EtfEmbeddingFailureRecorderTest {
 	private static final Timestamp NOW = Timestamp.from(Instant.parse("2026-12-08T00:00:00Z"));
 	private static final LocalDateTime NOW_LDT = LocalDateTime.of(2026, 12, 8, 0, 0);
@@ -35,13 +40,40 @@ class EtfEmbeddingFailureRecorderTest {
 	@Autowired
 	private EtfEmbeddingFailureRecorder recorder;
 	@Autowired
+	private ApplicationContext applicationContext;
+	/** 이전 행 삭제는 실제로 하고 새 행 쓰기만 DB 오류처럼 실패하는 기록기. 트랜잭션은 실제 빈과 같게 걸린다 */
+	private EtfEmbeddingFailureRecorder failingRecorder;
+	@Autowired
 	private DataSource dataSource;
 
 	private JdbcTemplate jdbc;
 
+	@TestConfiguration
+	static class Config {
+
+		/** 주입 후보에서 빼서 실제 기록기 주입과 겹치지 않게 한다 */
+		@Bean(autowireCandidate = false)
+		EtfEmbeddingFailureRecorder failingRecorder(EtfEmbeddingMapper mapper) {
+			EtfEmbeddingMapper failing = (EtfEmbeddingMapper)Proxy.newProxyInstance(
+				EtfEmbeddingMapper.class.getClassLoader(), new Class<?>[] {EtfEmbeddingMapper.class},
+				(proxy, method, args) -> {
+					if (method.getName().equals("upsertFailedItem")) {
+						throw new IllegalStateException("가짜 DB 오류");
+					}
+					try {
+						return method.invoke(mapper, args);
+					} catch (InvocationTargetException e) {
+						throw e.getCause();
+					}
+				});
+			return new EtfEmbeddingFailureRecorder(failing);
+		}
+	}
+
 	@BeforeEach
 	void setUp() {
 		jdbc = new JdbcTemplate(dataSource);
+		failingRecorder = applicationContext.getBean("failingRecorder", EtfEmbeddingFailureRecorder.class);
 	}
 
 	@Test
@@ -93,9 +125,9 @@ class EtfEmbeddingFailureRecorderTest {
 		try {
 			failedItem("T90001", DAY0, "TRANSIENT_CALL");
 
-			// error_type은 NOT NULL이라 새 행 쓰기가 DB 오류로 끝난다
-			assertThatThrownBy(() -> recorder.recordRetryable(DAY2, "T90001", null, "사유", NOW_LDT))
-				.isInstanceOf(RuntimeException.class);
+			assertThatThrownBy(
+				() -> failingRecorder.recordRetryable(DAY2, "T90001", BatchErrorType.TRANSIENT_CALL, "사유", NOW_LDT))
+				.isInstanceOf(IllegalStateException.class);
 
 			assertThat(failedRows("T90001")).containsExactly(DAY0 + " TRANSIENT_CALL");
 		} finally {
@@ -110,9 +142,8 @@ class EtfEmbeddingFailureRecorderTest {
 		try {
 			failedItem("T90001", DAY0, "NOT_REFLECTED");
 
-			// error_message는 1000자까지라 새 행 쓰기가 DB 오류로 끝난다
-			assertThatThrownBy(() -> recorder.recordGenerationImpossible(DAY2, "T90001", "가".repeat(1001), NOW_LDT))
-				.isInstanceOf(RuntimeException.class);
+			assertThatThrownBy(() -> failingRecorder.recordGenerationImpossible(DAY2, "T90001", "생성 불가", NOW_LDT))
+				.isInstanceOf(IllegalStateException.class);
 
 			assertThat(failedRows("T90001")).containsExactly(DAY0 + " NOT_REFLECTED");
 		} finally {

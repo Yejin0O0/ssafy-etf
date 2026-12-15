@@ -58,7 +58,7 @@ public class AutoDailyRunJob {
 			case SKIP -> null;
 		};
 		if (work == null) {
-			log.info("이력상 더 할 일이 없어 자동 실행을 건너뛴다: target={}", target);
+			log.info("자동 실행을 건너뛴다: target={}", target);
 			return;
 		}
 		// 임베딩만 다시 돌 때도 일상 수집의 한 부분이므로 대표 작업은 DAILY_PUBLISH다(상태 조회의 실행 종류 DAILY_COLLECTION)

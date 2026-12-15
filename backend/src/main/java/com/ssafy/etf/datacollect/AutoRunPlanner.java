@@ -2,6 +2,8 @@ package com.ssafy.etf.datacollect;
 
 import java.time.LocalDate;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
@@ -18,6 +20,8 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class AutoRunPlanner {
+
+	private static final Logger log = LoggerFactory.getLogger(AutoRunPlanner.class);
 
 	/** 이번 정시에 할 일 */
 	public enum Plan {
@@ -43,10 +47,12 @@ public class AutoRunPlanner {
 			return hasStatus(BatchJob.EMBEDDING, target, BatchStatus.SUCCESS) ? Plan.SKIP : Plan.EMBEDDING_ONLY;
 		}
 		if (runLogMapper.existsKrxAuthFailureBetween(backfillStart(target, calendar), target)) {
+			log.warn("KRX ③ 인증·요청 오류 이력이 남아 자동 실행을 건너뛴다. 키를 고친 뒤 수동 갱신한다: target={}", target);
 			return Plan.SKIP;
 		}
 		if (failedWith(BatchJob.KRX_DAILY, target, BatchErrorType.VALIDATION)
 			|| failedWith(BatchJob.ETFRO_DAILY, target, BatchErrorType.VALIDATION)) {
+			log.warn("목표 거래일이 ④ 검증 실패로 끝나 자동 재시도하지 않는다: target={}", target);
 			return Plan.SKIP;
 		}
 		return Plan.COLLECT;
