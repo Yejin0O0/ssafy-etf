@@ -49,10 +49,10 @@ public class GmsEmbeddingClient implements EmbeddingClient {
 	@Override
 	public float[] embed(String text) {
 		if (addressProblem != null) {
-			throw new EmbeddingFailedException(addressProblem);
+			throw new EmbeddingAuthException(addressProblem);
 		}
 		if (isBlank(apiKey)) {
-			throw new EmbeddingFailedException("GMS_API_KEY 미설정");
+			throw new EmbeddingAuthException("GMS_API_KEY 미설정");
 		}
 		Result result;
 		try {
@@ -64,7 +64,12 @@ public class GmsEmbeddingClient implements EmbeddingClient {
 				.body(Result.class);
 		} catch (RestClientResponseException ex) {
 			// 응답 본문, 요청 헤더(API 키), 요청 주소는 남기지 않는다
-			throw new EmbeddingFailedException("임베딩 API 오류 응답 status=" + ex.getStatusCode().value(), ex);
+			String message = "임베딩 API 오류 응답 status=" + ex.getStatusCode().value();
+			int status = ex.getStatusCode().value();
+			if (status == 401 || status == 403) {
+				throw new EmbeddingAuthException(message, ex);
+			}
+			throw new EmbeddingFailedException(message, ex);
 		} catch (RestClientException ex) {
 			throw new EmbeddingFailedException("임베딩 API 호출 실패 cause=" + ex.getClass().getSimpleName(), ex);
 		}

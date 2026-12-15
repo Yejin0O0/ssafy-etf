@@ -79,4 +79,17 @@
 		FROM batch_run_log
 		WHERE job_name = #{job} AND base_date = #{baseDate}
 	</select>
+
+	<!-- ③ 실패 뒤에 시작한 KRX 작업이 하나라도 SUCCESS면(날짜와 관계없이) 키가 복구된 것으로 본다. 실패보다 앞선 성공은 복구가 아니다 -->
+	<select id="existsKrxAuthFailureBetween" resultType="boolean">
+		SELECT EXISTS (
+			SELECT 1 FROM batch_run_log f
+			WHERE f.job_name IN ('KRX_DAILY', 'KRX_BACKFILL') AND f.status = 'FAILED' AND f.error_type = 'AUTH_REQUEST'
+				AND f.base_date BETWEEN #{from} AND #{to}
+				AND NOT EXISTS (
+					SELECT 1 FROM batch_run_log s
+					WHERE s.job_name IN ('KRX_DAILY', 'KRX_BACKFILL') AND s.status = 'SUCCESS' AND s.started_at > f.started_at
+				)
+		)
+	</select>
 </mapper>

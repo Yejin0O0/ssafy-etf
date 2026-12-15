@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
  * 돌아온다. 이미 실행 중이면 새 실행 없이 현재 실행 정보를 돌려준다.
  * <ul>
  *   <li>목표 거래일은 받지 않고 요청 시점의 직전 거래일로 정한다. 지난 기준일을 {@code KRX_DAILY}로 다시 돌리지 않는다(PR #227 리뷰).</li>
+ *   <li>일상 수집은 공개 뒤 임베딩 작업까지 이어서 돈다({@link DailyRunService}, Issue #268).</li>
  *   <li>초기 적재는 배포 전 적재 명령과 같은 {@link InitialLoadService}를 쓴다. 운영 중 20거래일보다 오래된 빈 날을 채운다.</li>
  * </ul>
  */
@@ -21,15 +22,15 @@ public class BatchRunRequestService {
 	private static final Logger log = LoggerFactory.getLogger(BatchRunRequestService.class);
 
 	private final BatchRunner runner;
-	private final DailyCollectionService dailyCollectionService;
+	private final DailyRunService dailyRunService;
 	private final InitialLoadService initialLoadService;
 	private final TradingCalendarService calendarService;
 	private final Clock clock;
 
-	public BatchRunRequestService(BatchRunner runner, DailyCollectionService dailyCollectionService,
+	public BatchRunRequestService(BatchRunner runner, DailyRunService dailyRunService,
 		InitialLoadService initialLoadService, TradingCalendarService calendarService, Clock clock) {
 		this.runner = runner;
-		this.dailyCollectionService = dailyCollectionService;
+		this.dailyRunService = dailyRunService;
 		this.initialLoadService = initialLoadService;
 		this.calendarService = calendarService;
 		this.clock = clock;
@@ -38,7 +39,7 @@ public class BatchRunRequestService {
 	public BatchRunRequestResponse requestDailyCollection() {
 		LocalDate target = targetTradingDay();
 		BatchStartResult result = runner.start(BatchJob.DAILY_PUBLISH, target,
-			context -> dailyCollectionService.run(context, target));
+			context -> dailyRunService.run(context, target));
 		logRequest(BatchRunType.DAILY_COLLECTION, result);
 		return BatchRunRequestResponse.of(result);
 	}

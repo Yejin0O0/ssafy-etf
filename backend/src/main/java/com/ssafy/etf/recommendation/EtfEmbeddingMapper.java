@@ -62,18 +62,4 @@ public interface EtfEmbeddingMapper {
 		String errorMessage,
 		@Param("now")
 		LocalDateTime now);
-
-	/** 재시도 가능한 실패(①·②)를 남긴다. 종목마다 최신 기준일 하나만 둔다 */
-	default void replaceRetryableFailedItem(LocalDate baseDate, String ticker, BatchErrorType errorType,
-		String errorMessage, LocalDateTime now) {
-		deleteRetryableFailedItemsOnOtherDates(baseDate, ticker);
-		upsertFailedItem(baseDate, ticker, errorType, errorMessage, now);
-	}
-
-	/** '생성 불가'를 ④로 남기고, 다시 시도할 일이 없어진 ①·② 행을 지운다 */
-	default void recordGenerationImpossible(LocalDate baseDate, String ticker, String errorMessage,
-		LocalDateTime now) {
-		deleteRetryableFailedItemsOnOtherDates(baseDate, ticker);
-		upsertFailedItem(baseDate, ticker, BatchErrorType.VALIDATION, errorMessage, now);
-	}
 }
