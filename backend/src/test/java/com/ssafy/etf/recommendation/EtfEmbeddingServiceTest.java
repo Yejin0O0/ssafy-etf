@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import com.ssafy.etf.datacollect.BatchErrorType;
+import com.ssafy.etf.datacollect.EmbeddingOutcome;
 
 /** ETF 임베딩 생성 배치 (MVP-L09, ADR 0024). 임베딩 API와 Mapper는 대역으로 바꾼다. */
 class EtfEmbeddingServiceTest {
@@ -282,6 +283,18 @@ class EtfEmbeddingServiceTest {
 
 		verify(failureRecorder).recordRetryable(eq(BASE_DATE), eq("T00001"), eq(BatchErrorType.TRANSIENT_CALL),
 			eq("가".repeat(1000)), eq(NOW));
+	}
+
+	@Test
+	@DisplayName("임베딩 작업에는 만들거나 그대로 쓴 종목, 다시 처리할 종목(①·②), 생성 불가 종목(④)의 수를 돌려준다")
+	void generateCountsForEmbeddingJob() {
+		givenSources(source("D00001", "더미 지수", null, "더미전자"), source("D00002", "더미 지수2", null, "더미화학"),
+			source("D00003", "더미 지수3", null, "더미중공업"), source("D00004", "더미 지수4", null, null),
+			delistedSource("D00005", "더미 지수5", null, null));
+		givenStates(new EtfEmbeddingState("D00002", EtfEmbeddingText.hash("더미 지수2\n더미화학"), MODEL));
+		client.failOn.add("더미 지수3\n더미중공업");
+
+		assertThat(service.generate(BASE_DATE)).isEqualTo(new EmbeddingOutcome(2, 2, 1));
 	}
 
 	private void givenSources(EtfEmbeddingSource... sources) {
