@@ -20,6 +20,16 @@ class LoadReviewTest(unittest.TestCase):
                                  "comments": [{"path": "a.py", "line": 1, "body": "P2 · 의견"}]})
         self.assertEqual(event, "APPROVE")
 
+    def test_p1_blocks_ai_approve(self):
+        event, _, _ = self.load({"event": "APPROVE", "body": "본문",
+                                 "comments": [{"path": "a.py", "line": 1, "body": "P1 · 문제"}]})
+        self.assertEqual(event, "REQUEST_CHANGES")
+
+    def test_ai_request_changes_is_kept_without_p1(self):
+        event, _, _ = self.load({"event": "REQUEST_CHANGES", "body": "본문",
+                                 "comments": [{"path": "a.py", "line": 1, "body": "P2 · 의견"}]})
+        self.assertEqual(event, "REQUEST_CHANGES")
+
     def test_ai_request_changes_is_kept(self):
         event, _, _ = self.load({"event": "REQUEST_CHANGES", "body": "본문",
                                  "comments": [{"path": "a.py", "line": 1, "body": "P1 · 문제"}]})
