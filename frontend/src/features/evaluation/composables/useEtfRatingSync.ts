@@ -25,6 +25,7 @@ const leftCount = (key: readonly unknown[]) => leftCompletions.get(JSON.stringif
  *   <li>시간 초과·끊김(NetworkError)은 서버가 받았는지 모른다. GET으로 읽지 않고 그때의 최종 희망 상태로 같은 PUT을 한 번만
  *       다시 보내 그 응답을 쓴다. 또 불확실하면 안내하고 마지막으로 확인한 서버 상태로 둔다. 시간 초과된 PUT이 서버에 늦게
  *       반영돼 뒤에 보낸 다른 상태를 덮는 경우는 보장하지 않는다(서버는 요청 순서를 검사하지 않는다).</li>
+ *   <li>로그인 뒤 이어서 반영(apply)은 재클릭 취소 없이 누른 버튼의 상태를 그 희망 상태로 두고 같은 경로로 보낸다.</li>
  *   <li>보낼 때 로그인이 지워졌으면(MemberAuthLostError) 다시 보내지 않고 로그인 안내를 요청한다.</li>
  * </ul>
  * 조회 결과는 로그인 상태(인증 세대·로그인 여부)별로 따로 두어, 로그아웃·계정 전환 뒤 이전 회원의 '내 평가'가 남지 않는다.
@@ -83,6 +84,16 @@ export function useEtfRatingSync(
     if (query.data.value === undefined) return
     const current = desired.value ?? confirmed.value
     desired.value = current === choice ? 'NONE' : choice
+    if (!isSending.value) void flush()
+  }
+
+  /**
+   * 로그인 뒤 비회원이 고른 평가를 이어서 반영한다 (#239). 재클릭 취소 규칙 없이 그 버튼 그대로의 최종 상태를 보낸다.
+   * 비회원이거나 평가 조회 전이면 보내지 않는다
+   */
+  function apply(choice: EtfRatingValue) {
+    if (!auth.isLoggedIn || query.data.value === undefined) return
+    desired.value = choice
     if (!isSending.value) void flush()
   }
 
@@ -184,6 +195,7 @@ export function useEtfRatingSync(
     isSending,
     refetch: () => query.refetch(),
     select,
+    apply,
     needsLogin,
     clearNeedsLogin,
   }

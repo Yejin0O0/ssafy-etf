@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { useAuthStore } from '@/features/auth'
+import { peekPendingRatingTicker, savePendingRating } from '@/features/evaluation'
 import { http } from '@/shared/api'
 import router from './index'
 import { isMemberOnly } from './memberOnly'
@@ -26,6 +27,21 @@ describe('로그인 라우트', () => {
   it('비회원은 /login에 들어온다', async () => {
     await router.push('/login')
     expect(router.currentRoute.value.name).toBe('login')
+  })
+})
+
+describe('로그인 뒤 평가 이어서 반영 (#239)', () => {
+  afterEach(() => sessionStorage.clear())
+
+  it('앱 라우터는 로그인 화면을 떠나 다른 화면에 가면 보관한 평가 선택을 지운다', async () => {
+    await router.push('/etf/000000')
+    savePendingRating({ ticker: '000000', choice: 'LIKE' })
+    await router.push('/login?returnTo=%2Fetf%2F000000')
+    expect(peekPendingRatingTicker()).toBe('000000')
+
+    await router.push('/')
+
+    expect(peekPendingRatingTicker()).toBeNull()
   })
 })
 

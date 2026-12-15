@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
 import { authPagePath, useAuthStore } from '@/features/auth'
+import { guardPendingRating } from '@/features/evaluation'
 import { trackHistoryRestore } from '@/shared/composables/useHistoryRestore'
 
 import { isFollowingTab } from './memberOnly'
@@ -162,5 +163,8 @@ router.beforeEach((to) => {
 
 // 뒤로·앞으로가기로 온 화면인지 기록한다. 일반 목록이 스냅샷 복원과 목록 갱신을 가른다 (MVP-L01·L02·L06·L08 공통)
 trackHistoryRestore(router)
+
+// 로그인을 마치지 않고 인증 화면을 떠나면 비회원이 고른 평가 선택을 버린다 (MVP-D08 보충, MVP-A03)
+guardPendingRating(router)
 
 export default router

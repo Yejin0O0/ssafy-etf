@@ -86,6 +86,38 @@ describe('useEtfRatingSync', () => {
     expect(sync.result.value?.totalCount).toBe(7)
   })
 
+  it('이어서 반영(apply)은 누른 버튼 그대로의 최종 상태를 한 번 보내고, 응답이 오면 화면은 그 상태다', async () => {
+    vi.mocked(putEtfRating).mockResolvedValue(result('LIKE', { totalCount: 7, likeCount: 5 }))
+    const { sync } = await setup()
+
+    sync.apply('LIKE')
+    await flushPromises()
+
+    expect(putArgs()).toEqual(['LIKE'])
+    expect(sync.myRating.value).toBe('LIKE')
+    expect(sync.result.value?.totalCount).toBe(7)
+  })
+
+  it('이어서 반영(apply)은 이미 같은 평가가 있어도 취소하지 않는다(재클릭 규칙을 쓰지 않는다)', async () => {
+    vi.mocked(fetchEtfRating).mockResolvedValue(result('LIKE'))
+    const { sync } = await setup()
+
+    sync.apply('LIKE')
+    await flushPromises()
+
+    expect(putEtfRating).not.toHaveBeenCalled()
+    expect(sync.myRating.value).toBe('LIKE')
+  })
+
+  it('이어서 반영(apply)은 비회원이거나 평가 조회 전이면 보내지 않는다', async () => {
+    const { sync } = await setup({ loggedIn: false })
+
+    sync.apply('LIKE')
+    await flushPromises()
+
+    expect(putEtfRating).not.toHaveBeenCalled()
+  })
+
   it('같은 버튼을 다시 누르면 NONE을 보내 취소하고, 응답 뒤 내 평가가 없다', async () => {
     vi.mocked(fetchEtfRating).mockResolvedValue(result('LIKE'))
     vi.mocked(putEtfRating).mockResolvedValue(result(null, { totalCount: 5, likeCount: 3 }))
