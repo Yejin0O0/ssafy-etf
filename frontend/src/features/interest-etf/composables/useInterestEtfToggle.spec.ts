@@ -1,5 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
+import { onlineManager, QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, ref } from 'vue'
@@ -179,6 +179,37 @@ describe('useInterestEtfToggle', () => {
       expect(toggle.canToggle.value).toBe(false)
       toggle.toggle()
       expect(toggle.isInterested.value).toBe(false)
+    })
+
+    it('관심 목록 다시 읽기가 연결을 기다리며 멈춘 동안에도 누를 수 없다', async () => {
+      const { toggle, queryClient, auth } = await setup()
+      onlineManager.setOnline(false)
+      try {
+        void queryClient.refetchQueries({
+          queryKey: interestEtfKeys.list({ generation: auth.generation, isLoggedIn: true }),
+        })
+        await flushPromises()
+
+        expect(toggle.canToggle.value).toBe(false)
+        toggle.toggle()
+        expect(toggle.isInterested.value).toBe(false)
+      } finally {
+        onlineManager.setOnline(true)
+      }
+    })
+
+    it('등록한 뒤 화면을 떠났다가 다시 열 때 받은 목록에 없으면(다른 탭에서 해제) 빈 하트다', async () => {
+      const { toggle, wrapper, remount } = await setup()
+      toggle.toggle()
+      await flushPromises()
+      expect(toggle.isInterested.value).toBe(true)
+      wrapper.unmount()
+
+      vi.mocked(fetchInterestEtfs).mockResolvedValue(list())
+      const reopened = await remount()
+
+      expect(fetchInterestEtfs).toHaveBeenCalledTimes(2)
+      expect(reopened.isInterested.value).toBe(false)
     })
 
     it('같은 화면에서 다른 종목을 보고 돌아와도 등록한 상태가 남는다', async () => {

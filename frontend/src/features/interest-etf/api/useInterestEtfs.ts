@@ -3,6 +3,7 @@ import { computed } from 'vue'
 
 import { useAuthStore } from '@/features/auth'
 import { fetchInterestEtfs } from './interestEtfApi'
+import { noteListFetchStart } from './listFetchSeq'
 import { interestEtfKeys } from './interestEtfKeys'
 
 /**
@@ -16,7 +17,10 @@ export function useInterestEtfs() {
   )
   const query = useQuery({
     queryKey,
-    queryFn: ({ signal }) => fetchInterestEtfs(signal),
+    queryFn: ({ signal, client }) => {
+      noteListFetchStart(client)
+      return fetchInterestEtfs(signal)
+    },
     enabled: computed(() => auth.isLoggedIn),
   })
   return { query, queryKey }

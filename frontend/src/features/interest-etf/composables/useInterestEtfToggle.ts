@@ -5,6 +5,7 @@ import { useAuthStore } from '@/features/auth'
 import { getErrorMessage, isRequestCanceled, MemberAuthLostError } from '@/shared/api'
 import { useToast } from '@/shared/composables/useToast'
 import { deleteInterestEtf, putInterestEtf } from '../api/interestEtfApi'
+import { listFetchSeq } from '../api/listFetchSeq'
 import { useInterestEtfs } from '../api/useInterestEtfs'
 
 /** 한 종목의 관심 등록 상태. 같은 회원 안에서 다른 종목을 보고 오거나 화면을 다시 열어도 이어진다 */
@@ -17,8 +18,8 @@ type TickerState = {
   sent: { value: boolean; seq: number } | null
 }
 
-/** 한 회원(인증 세대)의 종목별 상태와, 관심 목록 조회가 시작될 때마다 올라가는 번호 */
-type MemberState = { generation: number; tickers: Map<string, TickerState>; fetchSeq: number }
+/** 한 회원(인증 세대)의 종목별 상태 */
+type MemberState = { generation: number; tickers: Map<string, TickerState> }
 
 const IDLE: Readonly<TickerState> = Object.freeze({ desired: null, sending: false, sent: null })
 
@@ -32,7 +33,7 @@ function memberState(queryClient: QueryClient, generation: number): MemberState 
   let state = registry.get(queryClient)
   // 로그인 상태가 바뀌면 이전 회원의 상태는 버린다. 나가 있던 요청은 세대를 보고 결과를 쓰지 않는다
   if (!state || state.generation !== generation) {
-    state = reactive({ generation, tickers: new Map(), fetchSeq: 0 }) as MemberState
+    state = reactive({ generation, tickers: new Map() }) as MemberState
     registry.set(queryClient, state)
   }
   return state
@@ -70,19 +71,12 @@ export function useInterestEtfToggle(ticker: MaybeRefOrGetter<string>) {
   /** 화면이 로그인 안내를 띄워야 하는지 */
   const needsLogin = ref(false)
 
-  watch(
-    () => query.fetchStatus.value,
-    (status) => {
-      if (status === 'fetching') member.value.fetchSeq += 1
-    },
-    { flush: 'sync' },
-  )
   // 요청 성공 뒤에 시작한 조회의 목록을 받으면 그것이 서버 상태다. 요청 전·중에 시작한 조회의 늦은 응답은 하트를 덮지 않는다
   watch(
     () => query.dataUpdatedAt.value,
     () => {
       for (const state of member.value.tickers.values()) {
-        if (state.sent && member.value.fetchSeq > state.sent.seq) state.sent = null
+        if (state.sent && listFetchSeq(queryClient) > state.sent.seq) state.sent = null
       }
     },
   )
@@ -97,11 +91,12 @@ export function useInterestEtfToggle(ticker: MaybeRefOrGetter<string>) {
   )
   /**
    * 하트를 누를 수 있는지. 회원은 관심 목록을 받아 서버 상태를 알 때만 누른다(모르는 채 빈 하트로 덮지 않게).
-   * 목록을 다시 읽는 동안에도 막아, 읽기가 끝나기 전 옛 상태를 보고 누르지 않게 한다.
+   * 목록을 다시 읽는 동안(연결을 기다리며 멈춘 때 포함)에도 막아, 읽기가 끝나기 전 옛 상태를 보고 누르지 않게 한다.
    * 다시 읽기가 실패하면 마지막으로 받은 목록으로 다시 누를 수 있다
    */
   const canToggle = computed(
-    () => !auth.isLoggedIn || (query.data.value !== undefined && !query.isFetching.value),
+    () =>
+      !auth.isLoggedIn || (query.data.value !== undefined && query.fetchStatus.value === 'idle'),
   )
 
   // 종목이나 로그인 상태가 바뀌면 앞 화면의 로그인 안내 요청은 버린다
@@ -146,7 +141,6 @@ export function useInterestEtfToggle(ticker: MaybeRefOrGetter<string>) {
   async function flush(symbol: string, state: TickerState) {
     state.sending = true
     const memberAuthGeneration = auth.generation
-    const owner = member.value
     const key = queryKey.value
     // 같은 회원인 동안만 결과를 쓴다. 로그인 상태가 바뀌면 이 상태는 버려진 회원의 것이다
     const isSameMember = () => auth.generation === memberAuthGeneration
@@ -174,7 +168,7 @@ export function useInterestEtfToggle(ticker: MaybeRefOrGetter<string>) {
         changed = true
         if (!isSameMember()) return
         known = target
-        state.sent = { value: target, seq: owner.fetchSeq }
+        state.sent = { value: target, seq: listFetchSeq(queryClient) }
       }
     } finally {
       state.sending = false
