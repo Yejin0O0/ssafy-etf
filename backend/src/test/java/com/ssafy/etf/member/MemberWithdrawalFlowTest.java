@@ -27,21 +27,25 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ssafy.etf.auth.AccessTokenProvider;
+import com.ssafy.etf.auth.AuthErrorCode;
 import com.ssafy.etf.auth.JwtProperties;
 import com.ssafy.etf.auth.KakaoProperties;
 import com.ssafy.etf.auth.KakaoUnlinkCallbackController;
 import com.ssafy.etf.auth.KakaoUnlinkCallbackService;
 import com.ssafy.etf.auth.KakaoUnlinkClient;
+import com.ssafy.etf.auth.LoginService;
 import com.ssafy.etf.auth.LoginTokenService;
 import com.ssafy.etf.auth.LoginTokens;
 import com.ssafy.etf.auth.MyBatisRefreshTokenStore;
+import com.ssafy.etf.auth.PasswordAttempt;
 import com.ssafy.etf.global.config.PasswordEncoderConfig;
 import com.ssafy.etf.global.exception.BusinessException;
 import com.ssafy.etf.global.exception.CommonErrorCode;
 import com.ssafy.etf.support.DbTest;
 
 @DbTest
-@Import({MemberWithdrawalService.class, MemberDeletion.class, MemberService.class, LoginTokenService.class,
+@Import({MemberWithdrawalService.class, MemberDeletion.class, MemberService.class, LoginService.class,
+	LoginTokenService.class,
 	AccessTokenProvider.class, MyBatisRefreshTokenStore.class, PasswordEncoderConfig.class,
 	MemberWithdrawalFlowTest.Config.class})
 class MemberWithdrawalFlowTest {
@@ -53,6 +57,8 @@ class MemberWithdrawalFlowTest {
 	private MemberDeletion deletion;
 	@Autowired
 	private LoginTokenService tokens;
+	@Autowired
+	private LoginService login;
 	@Autowired
 	private JdbcTemplate jdbc;
 	@MockitoBean
@@ -204,6 +210,125 @@ class MemberWithdrawalFlowTest {
 			jdbc.execute("DROP TABLE withdrawal_delete_blocker");
 			withdrawal.withdraw(id, "secret123");
 		}
+	}
+
+	@Test
+	@DisplayName("탈퇴 확인 비밀번호를 5번 연속 틀리면 맞는 비밀번호도 MEMBER_WITHDRAWAL_LOCKED이고, 로그인도 잠긴다")
+	void locksWithdrawalAndLoginAfterFiveWrongPasswords() {
+		long id = members.createEmailMember(new NewEmailMember("lock@example.com", "secret123", "잠금회원", "v1"));
+		for (int i = 0; i < 5; i++) {
+			assertThat(withdrawFails(id, "wrong123")).isEqualTo(MemberErrorCode.MEMBER_WITHDRAWAL_PASSWORD_MISMATCH);
+		}
+
+		assertThat(withdrawFails(id, "secret123")).isEqualTo(MemberErrorCode.MEMBER_WITHDRAWAL_LOCKED);
+
+		assertThat(members.getMyInfo(id).email()).isEqualTo("lock@example.com");
+		assertThat(loginFails("lock@example.com", "secret123")).isEqualTo(AuthErrorCode.AUTH_LOGIN_LOCKED);
+	}
+
+	@Test
+	@DisplayName("로그인이 잠긴 계정은 맞는 비밀번호로도 탈퇴 확인이 잠겨 있고 데이터를 지우지 않는다")
+	void loginLockAlsoLocksWithdrawal() {
+		long id = members.createEmailMember(new NewEmailMember("loginlock@example.com", "secret123", "로그인잠금", "v1"));
+		for (int i = 0; i < 5; i++) {
+			assertThat(loginFails("LoginLock@example.com", "wrong123")).isEqualTo(AuthErrorCode.AUTH_LOGIN_FAILED);
+		}
+
+		assertThat(withdrawFails(id, "secret123")).isEqualTo(MemberErrorCode.MEMBER_WITHDRAWAL_LOCKED);
+
+		assertThat(members.getMyInfo(id).email()).isEqualTo("loginlock@example.com");
+	}
+
+	@Test
+	@DisplayName("로그인 실패와 탈퇴 확인 실패는 합쳐 5번이면 잠긴다")
+	void countsLoginAndWithdrawalFailuresTogether() {
+		long id = members.createEmailMember(new NewEmailMember("mixed@example.com", "secret123", "합쳐세기", "v1"));
+		for (int i = 0; i < 3; i++) {
+			loginFails("mixed@example.com", "wrong123");
+		}
+		withdrawFails(id, "wrong123");
+		withdrawFails(id, "wrong123");
+
+		assertThat(loginFails("mixed@example.com", "secret123")).isEqualTo(AuthErrorCode.AUTH_LOGIN_LOCKED);
+		assertThat(withdrawFails(id, "secret123")).isEqualTo(MemberErrorCode.MEMBER_WITHDRAWAL_LOCKED);
+	}
+
+	@Test
+	@DisplayName("탈퇴 확인 비밀번호를 맞히면 실패 횟수를 지우고, 비밀번호 확인이 끝나 탈퇴한다")
+	void correctPasswordClearsFailuresAndWithdraws() {
+		long id = members.createEmailMember(new NewEmailMember("reset@example.com", "secret123", "초기화", "v1"));
+		for (int i = 0; i < 4; i++) {
+			withdrawFails(id, "wrong123");
+		}
+		assertThat(failCount("reset@example.com")).isEqualTo(4);
+
+		withdrawal.withdraw(id, "secret123");
+
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM member WHERE id = ?", Integer.class, id)).isZero();
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM login_failure WHERE email = 'reset@example.com'",
+			Integer.class)).isZero();
+	}
+
+	@Test
+	@DisplayName("탈퇴 확인 비밀번호를 맞히면 그전 로그인 실패 횟수도 지운다")
+	void correctWithdrawalPasswordClearsLoginFailures() {
+		long id = members.createEmailMember(new NewEmailMember("clear@example.com", "secret123", "로그인초기화", "v1"));
+		for (int i = 0; i < 4; i++) {
+			loginFails("clear@example.com", "wrong123");
+		}
+		// 탈퇴에 성공하면 회원과 함께 기록이 지워져 초기화를 따로 볼 수 없다. 탈퇴가 쓰는 같은 비밀번호 확인만 부른다
+		assertThat(login.confirmPassword(Email.of("clear@example.com"), "secret123",
+			jdbc.queryForObject("SELECT password_hash FROM local_account WHERE member_id = ?", String.class, id)))
+			.isEqualTo(PasswordAttempt.MATCHED);
+
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM login_failure WHERE email = 'clear@example.com'",
+			Integer.class)).isZero();
+		for (int i = 0; i < 4; i++) {
+			assertThat(loginFails("clear@example.com", "wrong123")).isEqualTo(AuthErrorCode.AUTH_LOGIN_FAILED);
+		}
+	}
+
+	@Test
+	@DisplayName("잠금 10분이 지나면 맞는 비밀번호로 탈퇴할 수 있다")
+	void withdrawsAfterLockExpires() {
+		long id = members.createEmailMember(new NewEmailMember("expired@example.com", "secret123", "잠금끝", "v1"));
+		for (int i = 0; i < 5; i++) {
+			withdrawFails(id, "wrong123");
+		}
+		jdbc.update("UPDATE login_failure SET locked_until = ? WHERE email = 'expired@example.com'",
+			Timestamp.from(Instant.now().minusSeconds(1)));
+
+		withdrawal.withdraw(id, "secret123");
+
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM member WHERE id = ?", Integer.class, id)).isZero();
+	}
+
+	@Test
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	@DisplayName("탈퇴 확인 실패 기록은 오류 응답으로 롤백되지 않고 남는다")
+	void keepsFailureRecordAfterMismatch() {
+		long id = members.createEmailMember(new NewEmailMember("commit@example.com", "secret123", "실패기록", "v1"));
+		try {
+			assertThat(withdrawFails(id, "wrong123")).isEqualTo(MemberErrorCode.MEMBER_WITHDRAWAL_PASSWORD_MISMATCH);
+			assertThat(withdrawFails(id, "wrong123")).isEqualTo(MemberErrorCode.MEMBER_WITHDRAWAL_PASSWORD_MISMATCH);
+
+			assertThat(failCount("commit@example.com")).isEqualTo(2);
+			assertThat(members.getMyInfo(id).email()).isEqualTo("commit@example.com");
+		} finally {
+			withdrawal.withdraw(id, "secret123");
+		}
+	}
+
+	private Object withdrawFails(long id, String password) {
+		return catchThrowableOfType(BusinessException.class, () -> withdrawal.withdraw(id, password)).getErrorCode();
+	}
+
+	private Object loginFails(String email, String password) {
+		return catchThrowableOfType(BusinessException.class, () -> login.login(email, password)).getErrorCode();
+	}
+
+	private int failCount(String email) {
+		return jdbc.queryForObject("SELECT fail_count FROM login_failure WHERE email = ?", Integer.class, email);
 	}
 
 	@Test

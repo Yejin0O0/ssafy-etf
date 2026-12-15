@@ -3490,6 +3490,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemResponse"];
                 };
             };
+            /** @description MEMBER_WITHDRAWAL_LOCKED(로그인·탈퇴 확인을 합쳐 5번 연속 틀려 10분 잠김. 맞는 비밀번호도 거절하고 데이터는 그대로다) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
         };
     };
     changeNickname: {

@@ -24,9 +24,6 @@
     <delete id="deleteEmailVerification">
         DELETE FROM email_verification WHERE email = #{email}
     </delete>
-    <delete id="deleteLoginFailure">
-        DELETE FROM login_failure WHERE email = #{email}
-    </delete>
     <!-- 계정·동의·로그인·팔로우는 CASCADE, 글·댓글 작성자는 SET NULL -->
     <delete id="deleteMember">
         DELETE FROM member WHERE id = #{memberId}

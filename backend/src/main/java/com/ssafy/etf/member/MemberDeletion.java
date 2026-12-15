@@ -5,10 +5,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.ssafy.etf.auth.LoginService;
+import com.ssafy.etf.auth.PasswordAttempt;
 import com.ssafy.etf.global.exception.BusinessException;
 import com.ssafy.etf.global.exception.CommonErrorCode;
 import com.ssafy.etf.global.exception.FieldErrorResponse;
@@ -23,19 +24,21 @@ public class MemberDeletion {
 	private static final String PASSWORD_REQUIRED = "이메일 계정은 비밀번호가 필요합니다.";
 
 	private final MemberWithdrawalMapper mapper;
-	private final PasswordEncoder passwordEncoder;
+	private final LoginService login;
 
-	public MemberDeletion(MemberWithdrawalMapper mapper, PasswordEncoder passwordEncoder) {
+	public MemberDeletion(MemberWithdrawalMapper mapper, LoginService login) {
 		this.mapper = mapper;
-		this.passwordEncoder = passwordEncoder;
+		this.login = login;
 	}
 
 	/**
 	 * 이메일 계정은 비밀번호를 확인하고, 카카오 계정은 확인 버튼으로 온 요청이라 비밀번호를 보지 않는다.
+	 * 이메일 계정의 비밀번호 확인은 로그인 잠금과 합쳐 센다(MVP-A06). 회원 행을 잠근 뒤 실패 기록 행을 잠근다.
+	 * 실패 기록은 오류를 던져도 남겨야 하므로 업무 오류로는 롤백하지 않는다. 그 전에는 아무것도 지우지 않는다.
 	 *
 	 * @return 카카오 계정이면 카카오 회원번호. 커밋한 뒤 연결 끊기를 요청하는 데 쓴다
 	 */
-	@Transactional
+	@Transactional(noRollbackFor = BusinessException.class)
 	public Optional<String> withdraw(long memberId, String password) {
 		WithdrawalAccount account = mapper.findAccountForUpdate(memberId);
 		if (account == null) {
@@ -44,7 +47,6 @@ public class MemberDeletion {
 		if (account.email() != null) {
 			verifyPassword(account, password);
 			mapper.deleteEmailVerification(account.email());
-			mapper.deleteLoginFailure(account.email());
 		}
 		mapper.deleteMember(memberId);
 		return Optional.ofNullable(account.kakaoUserId());
@@ -75,7 +77,12 @@ public class MemberDeletion {
 				Map.of(BusinessException.ERRORS,
 					List.of(new FieldErrorResponse("password", "REQUIRED", PASSWORD_REQUIRED))));
 		}
-		if (!passwordEncoder.matches(password, account.passwordHash())) {
+		// 맞으면 실패 기록도 지운다
+		PasswordAttempt attempt = login.confirmPassword(Email.of(account.email()), password, account.passwordHash());
+		if (attempt == PasswordAttempt.LOCKED) {
+			throw new BusinessException(MemberErrorCode.MEMBER_WITHDRAWAL_LOCKED, "비밀번호를 여러 번 틀려 탈퇴 확인이 잠겼습니다.");
+		}
+		if (attempt == PasswordAttempt.MISMATCH) {
 			throw new BusinessException(MemberErrorCode.MEMBER_WITHDRAWAL_PASSWORD_MISMATCH, "비밀번호가 맞지 않습니다.");
 		}
 	}

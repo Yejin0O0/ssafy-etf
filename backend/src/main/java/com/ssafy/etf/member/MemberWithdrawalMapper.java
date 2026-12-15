@@ -17,7 +17,5 @@ public interface MemberWithdrawalMapper {
 
 	void deleteEmailVerification(String email);
 
-	void deleteLoginFailure(String email);
-
 	void deleteMember(long memberId);
 }
