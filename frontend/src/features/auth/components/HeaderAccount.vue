@@ -6,7 +6,7 @@ import AppAccountMenu from '@/shared/components/AppAccountMenu.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import { useMyInfo } from '../api/useWithdrawal'
 import { useLogout } from '../api/useLogout'
-import { authPagePath } from '../composables/returnTo'
+import { allowedReturnPath, authPagePath } from '../composables/returnTo'
 import { useAuthStore } from '../stores/useAuthStore'
 
 /**
@@ -20,8 +20,10 @@ const router = useRouter()
 const info = useMyInfo()
 const logout = useLogout()
 
-// 로그인·가입 화면 주소는 authPagePath가 돌아갈 곳으로 넘기지 않는다
-const loginPath = computed(() => authPagePath('/login', route.fullPath))
+// 지금 화면이 돌아갈 곳이 될 수 없으면(로그인·가입·비밀번호 재설정) 그 화면이 이미 받은 돌아갈 곳을 이어 간다
+const loginPath = computed(() =>
+  authPagePath('/login', allowedReturnPath(route.fullPath) ?? route.query.returnTo),
+)
 const nickname = computed(() => info.data.value?.nickname)
 const MENU = [{ label: '내 정보', to: '/me' }]
 </script>
@@ -47,13 +49,14 @@ const MENU = [{ label: '내 정보', to: '/me' }]
       </svg>
     </RouterLink>
   </template>
-  <!-- 링크는 Space로 눌리지 않으므로 버튼처럼 Space에도 이동한다 -->
+  <!-- 링크는 Space로 눌리지 않으므로 버튼처럼 Space를 뗄 때 한 번 이동한다. 누르는 동안은 화면 스크롤만 막는다 -->
   <BaseButton
     v-else
     :to="loginPath"
     variant="secondary"
     size="sm"
-    @keydown.space.prevent="router.push(loginPath)"
+    @keydown.space.prevent
+    @keyup.space.prevent="router.push(loginPath)"
     >로그인</BaseButton
   >
 </template>

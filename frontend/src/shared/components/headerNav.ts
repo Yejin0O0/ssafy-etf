@@ -7,11 +7,11 @@ export const HEADER_NAV = [
 
 export type HeaderNavPath = (typeof HEADER_NAV)[number]['to']
 
-// 메뉴마다 활성으로 볼 경로의 첫 구간. ETF 상세(`/etf/*`)는 ETF 둘러보기에 속한다
+// 메뉴마다 활성으로 볼 경로의 첫 구간. ETF 상세(`/etf/*`)는 ETF 둘러보기에 속한다. 라우터처럼 대소문자를 가리지 않는다
 const SECTIONS: { path: HeaderNavPath; pattern: RegExp }[] = [
-  { path: '/etfs', pattern: /^\/(etfs(\/|$)|etf\/)/ },
-  { path: '/test', pattern: /^\/test(\/|$)/ },
-  { path: '/community', pattern: /^\/community(\/|$)/ },
+  { path: '/etfs', pattern: /^\/(etfs(\/|$)|etf\/)/i },
+  { path: '/test', pattern: /^\/test(\/|$)/i },
+  { path: '/community', pattern: /^\/community(\/|$)/i },
 ]
 
 /** 현재 라우트 경로(`route.path`)에 맞는 메뉴. 랜딩·로그인·내 정보 등은 어느 메뉴에도 속하지 않는다 */

@@ -44,6 +44,13 @@ describe('activeHeaderNav (경로에 맞는 헤더 메뉴)', () => {
     expect(activeHeaderNav(path)).toBeNull()
   })
 
+  it.each(['/ETFS', '/Etf/0001', '/Community/12'])(
+    '라우터처럼 대소문자를 가리지 않는다: %s',
+    (path) => {
+      expect(activeHeaderNav(path)).not.toBeNull()
+    },
+  )
+
   it.each(['/etfsx', '/tests', '/etf', '/communityx'])(
     '앞부분만 같은 %s는 활성으로 보지 않는다',
     (path) => {

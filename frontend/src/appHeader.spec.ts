@@ -138,16 +138,36 @@ describe('전역 헤더 검색창·계정 영역 (MVP-H03)', () => {
       )
     })
 
-    it('로그인 버튼은 Space 키로도 누를 수 있다', async () => {
+    it('로그인 버튼은 Space 키로도 누를 수 있고, 버튼처럼 키를 뗄 때 한 번만 이동한다', async () => {
       await render({ path: '/community' })
+      const push = vi.spyOn(router, 'push')
       await loginButton()!.trigger('keydown', { key: ' ' })
+      await loginButton()!.trigger('keydown', { key: ' ', repeat: true })
+      expect(push).not.toHaveBeenCalled()
+      await loginButton()!.trigger('keyup', { key: ' ' })
       await flushPromises()
+      expect(push).toHaveBeenCalledTimes(1)
       expect(router.currentRoute.value.path).toBe('/login')
       expect(router.currentRoute.value.query.returnTo).toBe('/community')
     })
 
     it.each(['/login', '/signup'])('%s에서는 돌아갈 곳 없이 로그인 화면으로 간다', async (path) => {
       await render({ path })
+      expect(loginButton()!.attributes('href')).toBe('/login')
+    })
+
+    it.each(['/login', '/signup'])(
+      '%s에 돌아갈 곳이 있으면 그 돌아갈 곳을 이어 간다',
+      async (path) => {
+        await render({ path: `${path}?returnTo=${encodeURIComponent('/community')}` })
+        expect(loginButton()!.attributes('href')).toBe(
+          `/login?returnTo=${encodeURIComponent('/community')}`,
+        )
+      },
+    )
+
+    it('비밀번호 재설정 화면에서는 링크의 토큰을 돌아갈 곳으로 넘기지 않는다', async () => {
+      await render({ path: '/password/reset?token=test-token' })
       expect(loginButton()!.attributes('href')).toBe('/login')
     })
   })
