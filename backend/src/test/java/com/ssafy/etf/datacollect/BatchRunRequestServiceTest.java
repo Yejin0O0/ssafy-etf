@@ -30,7 +30,7 @@ class BatchRunRequestServiceTest {
 	private static final OffsetDateTime NOW_KST = OffsetDateTime.of(2097, 3, 11, 10, 0, 0, 0, ZoneOffset.ofHours(9));
 
 	private final BatchRunner runner = mock(BatchRunner.class);
-	private final DailyCollectionService dailyCollectionService = mock(DailyCollectionService.class);
+	private final DailyRunService dailyRunService = mock(DailyRunService.class);
 	private final InitialLoadService initialLoadService = mock(InitialLoadService.class);
 	private final TradingCalendarService calendarService = mock(TradingCalendarService.class);
 	private final BatchRunContext context = new BatchRunContext(mock(BatchRunLogService.class));
@@ -40,7 +40,7 @@ class BatchRunRequestServiceTest {
 	@BeforeEach
 	void setUp() {
 		given(calendarService.calendar()).willReturn(new TradingCalendar(List.of()));
-		service = new BatchRunRequestService(runner, dailyCollectionService, initialLoadService, calendarService,
+		service = new BatchRunRequestService(runner, dailyRunService, initialLoadService, calendarService,
 			new MutableClock(NOW));
 	}
 
@@ -55,9 +55,9 @@ class BatchRunRequestServiceTest {
 
 		assertThat(response).isEqualTo(new BatchRunRequestResponse(true,
 			new BatchRunResponse(BatchRunType.DAILY_COLLECTION, TARGET, NOW_KST)));
-		verifyNoInteractions(dailyCollectionService);
+		verifyNoInteractions(dailyRunService);
 		work.getValue().run(context);
-		verify(dailyCollectionService).run(context, TARGET);
+		verify(dailyRunService).run(context, TARGET);
 	}
 
 	@Test
@@ -89,6 +89,6 @@ class BatchRunRequestServiceTest {
 
 		assertThat(response).isEqualTo(new BatchRunRequestResponse(false,
 			new BatchRunResponse(BatchRunType.INITIAL_LOAD, start, NOW_KST.minusMinutes(1))));
-		verifyNoInteractions(dailyCollectionService, initialLoadService);
+		verifyNoInteractions(dailyRunService, initialLoadService);
 	}
 }
