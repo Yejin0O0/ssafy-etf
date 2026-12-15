@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { HeaderAccount } from '@/features/auth'
-import { EtfSearchBox } from '@/features/etf'
-import AppHeader from './AppHeader.vue'
+import { inject } from 'vue'
 
-// 모든 화면이 같은 전역 헤더(MVP-H03)를 쓴다. 검색·계정은 각 도메인의 컴포넌트로 채운다
+import AppHeader from './AppHeader.vue'
+import { APP_HEADER_PARTS } from './appHeaderParts'
+
+// 모든 화면이 같은 전역 헤더(MVP-H03)를 쓴다. 검색·계정은 앱이 appHeaderParts로 넘긴 도메인 부품으로 채운다
+const parts = inject(APP_HEADER_PARTS, null)
 withDefaults(
   defineProps<{
     /** surface: 흰 바탕(테스트·결과·로그인), page: 정보 화면 바탕(둘러보기·상세·커뮤니티) */
@@ -23,13 +25,13 @@ withDefaults(
       >본문으로 건너뛰기</a
     >
     <AppHeader>
-      <template #search>
+      <template v-if="parts" #search>
         <!-- Enter는 검색창이 처리한다. form은 검색 영역(role=search)을 알리는 데만 쓴다 -->
         <form role="search" @submit.prevent>
-          <EtfSearchBox />
+          <component :is="parts.search" />
         </form>
       </template>
-      <template #account><HeaderAccount /></template>
+      <template v-if="parts" #account><component :is="parts.account" /></template>
     </AppHeader>
     <main
       id="main"

@@ -8,6 +8,7 @@ import { ApiError, http } from '@/shared/api'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import HomePage from './HomePage.vue'
 import source from './HomePage.vue?raw'
+import { appHeader } from '@/appHeader'
 
 // 이 화면의 테스트는 /etfs로 가는지만 본다. 목록 화면(AI 추천 카드 포함)을 불러오느라 이동 확인이 늦어지지 않게 비운다
 vi.mock('@/pages/EtfListPage.vue', () => ({ default: { render: () => null } }))
@@ -46,7 +47,7 @@ afterEach(() => {
 async function mountPage() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   wrapper = mount(HomePage, {
-    global: { plugins: [router, [VueQueryPlugin, { queryClient }]] },
+    global: { plugins: [router, [VueQueryPlugin, { queryClient }], appHeader] },
     attachTo: document.body,
   })
   await flushPromises()

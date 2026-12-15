@@ -6,6 +6,7 @@ import { createMemoryHistory, createRouter, createWebHistory } from 'vue-router'
 import { ApiError, http } from '@/shared/api'
 import { trackHistoryRestore } from '@/shared/composables/useHistoryRestore'
 import EtfListPage from './EtfListPage.vue'
+import { appHeader } from '@/appHeader'
 
 // 목록 요청만 세도록 AI 추천 카드는 대역으로 둔다. 카드의 추천 갱신 규칙은 useAiRecommendationCard.spec.ts가 본다
 const refreshCard = vi.hoisted(() => vi.fn<() => Promise<unknown>>(() => Promise.resolve()))
@@ -116,7 +117,7 @@ async function render(path = '/etfs', history = createMemoryHistory()) {
   await router.push(path)
   wrapper = mount(
     { template: '<RouterView />' },
-    { global: { plugins: [router, [VueQueryPlugin, { queryClient: queries }]] } },
+    { global: { plugins: [router, [VueQueryPlugin, { queryClient: queries }], appHeader] } },
   )
   await flushPromises()
   return router
