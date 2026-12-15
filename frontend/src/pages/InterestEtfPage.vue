@@ -20,6 +20,7 @@ const page = useInterestEtfPage()
       :is-pending="page.isPending.value"
       :is-error="page.isError.value"
       @retry="page.retry()"
+      @remove="page.remove"
     />
   </AppLayout>
 </template>

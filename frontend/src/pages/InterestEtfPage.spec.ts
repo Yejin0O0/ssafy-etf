@@ -160,6 +160,94 @@ describe('관심 ETF 페이지 (MVP-W03)', () => {
   })
 })
 
+describe('관심 ETF 삭제 (MVP-W02)', () => {
+  it('하트를 누르면 DELETE를 보내고 응답 전에 행이 사라진다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue(list([FIRST, SECOND]))
+    const del = vi.spyOn(http, 'delete').mockReturnValue(deferred().promise)
+    await render()
+
+    await heartOf('테스트ETF 가').trigger('click')
+    await flushPromises()
+
+    expect(del).toHaveBeenCalledWith(
+      '/api/v1/members/me/interest-etfs/000001',
+      expect.objectContaining({ memberAuthGeneration: useAuthStore().generation }),
+    )
+    expect(rowNames()).toEqual(['테스트ETF 나'])
+  })
+
+  it('삭제에 성공하면 되돌리기 토스트를 띄우지 않는다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue(list([FIRST, SECOND]))
+    vi.spyOn(http, 'delete').mockResolvedValue({ data: null })
+    await render()
+
+    await heartOf('테스트ETF 가').trigger('click')
+    await flushPromises()
+
+    expect(rowNames()).toEqual(['테스트ETF 나'])
+    expect(useToast().toasts.value).toEqual([])
+  })
+
+  it('마지막 행을 지우면 "아직 관심 ETF가 없어요"가 보인다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue(list([FIRST]))
+    vi.spyOn(http, 'delete').mockResolvedValue({ data: null })
+    await render()
+
+    await heartOf('테스트ETF 가').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('아직 관심 ETF가 없어요')
+  })
+
+  it.each([
+    ['서버 오류', new ApiError(500, 'INTERNAL_ERROR', [])],
+    ['응답 없음(결과 불확실)', new NetworkError('timeout')],
+  ])(
+    '삭제가 실패하면(%s) 목록을 다시 조회해 서버 목록대로 그리고 다시 시도 안내를 띄운다',
+    async (_, error) => {
+      const get = vi
+        .spyOn(http, 'get')
+        .mockResolvedValueOnce(list([FIRST, SECOND]))
+        .mockResolvedValue(list([FIRST, SECOND]))
+      vi.spyOn(http, 'delete').mockRejectedValue(error)
+      await render()
+
+      await heartOf('테스트ETF 가').trigger('click')
+      await flushPromises()
+
+      expect(get).toHaveBeenCalledTimes(2)
+      expect(rowNames()).toEqual(['테스트ETF 가', '테스트ETF 나'])
+      expect(useToast().toasts.value.map((t) => t.message)).toEqual([DEFAULT_ERROR_MESSAGE])
+    },
+  )
+
+  it('연달아 지우다 하나가 실패하면 진행 중인 삭제가 끝난 뒤 다시 조회한다', async () => {
+    const get = vi
+      .spyOn(http, 'get')
+      .mockResolvedValueOnce(list([FIRST, SECOND]))
+      .mockResolvedValue(list([FIRST]))
+    const first = deferred()
+    const second = deferred()
+    vi.spyOn(http, 'delete').mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+    await render()
+
+    await heartOf('테스트ETF 가').trigger('click')
+    await heartOf('테스트ETF 나').trigger('click')
+    first.reject(new ApiError(500, 'INTERNAL_ERROR', []))
+    await flushPromises()
+
+    // 두 번째 삭제가 끝나기 전에는 다시 조회하지 않아, 지운 행이 다시 나타나지 않는다
+    expect(get).toHaveBeenCalledTimes(1)
+    expect(rowNames()).toEqual([])
+
+    second.resolve()
+    await flushPromises()
+
+    expect(get).toHaveBeenCalledTimes(2)
+    expect(rowNames()).toEqual(['테스트ETF 가'])
+  })
+})
+
 describe('다시 조회 (MVP-W03)', () => {
   it('상세에 갔다가 뒤로가기로 돌아오면 이전 목록을 보여주지 않고 다시 조회한 목록을 그린다', async () => {
     let answer!: (value: { data: List }) => void

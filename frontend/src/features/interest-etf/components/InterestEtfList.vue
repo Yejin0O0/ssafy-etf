@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { EtfListRow } from '@/features/etf'
 import BaseErrorState from '@/shared/components/BaseErrorState.vue'
+import BaseHeartButton from '@/shared/components/BaseHeartButton.vue'
 import BaseSkeleton from '@/shared/components/BaseSkeleton.vue'
 import { formatBaseDate } from '@/shared/format'
 
 import type { InterestEtfItem } from '../types'
 
 /**
- * 관심 ETF 목록 (MVP-W03). 행은 일반 목록 행을 쓰고 오른쪽에 채워진 하트를 둔다.
+ * 관심 ETF 목록 (MVP-W03). 행은 일반 목록 행을 쓰고 오른쪽에 채워진 하트를 둔다. 하트를 누르면 해제한다(MVP-W02).
  * 정렬 선택·무한 스크롤 없이 서버가 준 순서(최근 찜한 순, 상장폐지는 뒤)로 한 번에 그린다.
  * 종가 기준일이 오래되어도 경고하지 않는다(종가 스냅샷).
  */
@@ -46,6 +47,11 @@ const SOURCE = '출처: 한국거래소 통계정보, 제로인(ETFro)'
         class="flex items-center border-b border-line-soft pr-4 last:border-b-0"
       >
         <EtfListRow :etf="etf" :delisted="etf.delisted" class="min-w-0 flex-1" />
+        <BaseHeartButton
+          :is-pressed="true"
+          :label="`${etf.name} 관심 ETF 찜`"
+          @toggle="$emit('remove', etf.ticker)"
+        />
       </li>
     </ul>
   </section>
