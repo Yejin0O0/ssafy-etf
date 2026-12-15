@@ -11,13 +11,20 @@ import java.util.List;
  * @param missingInput 구성종목명이 없어 만들지 않은 상장 종목. 다음 실행에서 다시 본다
  * @param generationImpossible 임베딩 생성 불가로 남긴 상장폐지 종목. 지금 폐지 기간에는 다시 처리하지 않는다
  * @param failed 임베딩 API 호출에 실패한 종목
+ * @param authFailure 인증·요청 오류(③)로 남은 종목을 부르지 않고 멈췄으면 그 사유. 아니면 {@code null}
  */
 public record EtfEmbeddingBatchResult(int created, int updated, int reused, List<String> missingInput,
-	List<String> generationImpossible, List<String> failed) {
+	List<String> generationImpossible, List<String> failed, String authFailure) {
 
 	public EtfEmbeddingBatchResult {
 		missingInput = List.copyOf(missingInput);
 		generationImpossible = List.copyOf(generationImpossible);
 		failed = List.copyOf(failed);
+	}
+
+	/** 끝까지 처리한 결과 */
+	public EtfEmbeddingBatchResult(int created, int updated, int reused, List<String> missingInput,
+		List<String> generationImpossible, List<String> failed) {
+		this(created, updated, reused, missingInput, generationImpossible, failed, null);
 	}
 }

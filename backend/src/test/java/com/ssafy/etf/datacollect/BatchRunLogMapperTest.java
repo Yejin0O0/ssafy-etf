@@ -227,6 +227,19 @@ class BatchRunLogMapperTest {
 		assertThat(mapper.existsKrxAuthFailureBetween(BASE_DATE, BASE_DATE)).isFalse();
 	}
 
+	@Test
+	@DisplayName("같은 날짜의 KRX SUCCESS가 ③ 실패보다 먼저였으면 복구로 보지 않는다")
+	void keepsKrxAuthFailureAfterEarlierSuccess() {
+		mapper.start(BatchJob.KRX_BACKFILL, BASE_DATE, FIRST);
+		mapper.finish(new BatchAttempt(BatchJob.KRX_BACKFILL, BASE_DATE, FIRST), BatchResult.success(10, 10, 0),
+			FIRST.plusMinutes(1));
+		mapper.start(BatchJob.KRX_DAILY, BASE_DATE, SECOND);
+		mapper.finish(new BatchAttempt(BatchJob.KRX_DAILY, BASE_DATE, SECOND),
+			BatchResult.failed(BatchErrorType.AUTH_REQUEST, "인증 오류"), SECOND.plusMinutes(1));
+
+		assertThat(mapper.existsKrxAuthFailureBetween(BASE_DATE, BASE_DATE)).isTrue();
+	}
+
 	private void failed(BatchJob job, LocalDate baseDate, BatchErrorType errorType) {
 		mapper.start(job, baseDate, FIRST);
 		BatchRunLog log = mapper.find(job, baseDate);

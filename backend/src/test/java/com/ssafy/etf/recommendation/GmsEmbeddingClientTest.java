@@ -53,6 +53,22 @@ class GmsEmbeddingClientTest {
 	}
 
 	@Test
+	@DisplayName("API가 401·403으로 답하거나 키가 없으면 인증·요청 오류(③) 예외를 던진다")
+	void throwsAuthFailureOnUnauthorized() {
+		GMS.fail(401);
+		assertThatThrownBy(() -> client(API_KEY, GMS.url()).embed("더미전자"))
+			.isInstanceOf(EmbeddingAuthException.class)
+			.hasMessageContaining("status=401");
+
+		GMS.fail(403);
+		assertThatThrownBy(() -> client(API_KEY, GMS.url()).embed("더미전자"))
+			.isInstanceOf(EmbeddingAuthException.class);
+
+		assertThatThrownBy(() -> client("", GMS.url()).embed("더미전자"))
+			.isInstanceOf(EmbeddingAuthException.class);
+	}
+
+	@Test
 	@DisplayName("모델 이름은 설정값을 쓴다")
 	void usesConfiguredModel() {
 		assertThat(client(API_KEY, GMS.url()).model()).isEqualTo("text-embedding-3-small");
@@ -206,7 +222,11 @@ class GmsEmbeddingClientTest {
 		}
 
 		void fail() {
-			status = 500;
+			fail(500);
+		}
+
+		void fail(int code) {
+			status = code;
 		}
 
 		void reset() {

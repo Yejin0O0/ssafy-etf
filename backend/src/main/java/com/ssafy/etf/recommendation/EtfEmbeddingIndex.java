@@ -50,8 +50,11 @@ public class EtfEmbeddingIndex {
 		}
 	}
 
-	/** {@link #reload()}와 같지만 조회의 DB 오류를 그대로 던진다. 이전 묶음은 그대로 남는다 */
-	public void reloadOrThrow() {
+	/**
+	 * {@link #reload()}와 같지만 조회의 DB 오류를 그대로 던진다. 이전 묶음은 그대로 남는다. 조회와 교체를 한 번에 하나씩 해서, 서버 시작의 읽기와
+	 * 임베딩 작업 뒤의 읽기가 겹쳐도 먼저 읽은 예전 벡터가 나중에 교체되지 않는다(PR #271 리뷰)
+	 */
+	public synchronized void reloadOrThrow() {
 		List<EtfEmbeddingVectorRow> rows = mapper.findVectors(model);
 		Map<String, float[]> loaded = new HashMap<>();
 		int skipped = 0;

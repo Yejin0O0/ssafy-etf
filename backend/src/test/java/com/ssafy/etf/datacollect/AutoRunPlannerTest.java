@@ -61,6 +61,15 @@ class AutoRunPlannerTest {
 	}
 
 	@Test
+	@DisplayName("임베딩이 임베딩 API ③으로 FAILED면 임베딩도 자동으로 다시 돌지 않는다(담당자가 수동 갱신)")
+	void skipsEmbeddingAuthFailure() {
+		log(BatchJob.DAILY_PUBLISH, BatchStatus.SUCCESS, null);
+		log(BatchJob.EMBEDDING, BatchStatus.FAILED, BatchErrorType.AUTH_REQUEST);
+
+		assertThat(plan()).isEqualTo(AutoRunPlanner.Plan.SKIP);
+	}
+
+	@Test
 	@DisplayName("공개는 성공했는데 임베딩이 없거나 PARTIAL·FAILED면 임베딩만 다시 돈다")
 	void embeddingOnlyAfterPublish() {
 		log(BatchJob.DAILY_PUBLISH, BatchStatus.SUCCESS, null);

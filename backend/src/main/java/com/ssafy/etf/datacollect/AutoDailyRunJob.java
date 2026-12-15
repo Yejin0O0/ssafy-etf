@@ -69,7 +69,8 @@ public class AutoDailyRunJob {
 		BatchStartResult result = runner.start(BatchJob.DAILY_PUBLISH, target, context -> runPlanned(context, target,
 			calendar));
 		switch (result) {
-			case BatchStartResult.Started started -> log.info("배치 자동 실행 시작: plan={}, target={}", plan, target);
+			case BatchStartResult.Started started -> log.info("자동 실행이 잠금을 얻었다. 할 일은 잠금 안에서 다시 정한다: plan={}, target={}",
+				plan, target);
 			case BatchStartResult.AlreadyRunning running -> log.info(
 				"다른 배치가 실행 중이라 자동 실행을 건너뛴다: plan={}, target={}, runningJob={}, runningBaseDate={}", plan, target,
 				running.running().job(), running.running().baseDate());
@@ -79,8 +80,14 @@ public class AutoDailyRunJob {
 	/** 잠금 안에서 할 일을 다시 정하고 그대로 돈다 */
 	private void runPlanned(BatchRunContext context, LocalDate target, TradingCalendar calendar) {
 		switch (planner.plan(target, calendar)) {
-			case COLLECT -> dailyRunService.run(context, target);
-			case EMBEDDING_ONLY -> dailyRunService.runEmbedding(context, target);
+			case COLLECT -> {
+				log.info("배치 자동 실행 시작(일상 수집): target={}", target);
+				dailyRunService.run(context, target);
+			}
+			case EMBEDDING_ONLY -> {
+				log.info("배치 자동 실행 시작(임베딩만): target={}", target);
+				dailyRunService.runEmbedding(context, target);
+			}
 			case SKIP -> log.info("잠금을 얻는 사이 이력이 바뀌어 자동 실행을 건너뛴다: target={}", target);
 		}
 	}

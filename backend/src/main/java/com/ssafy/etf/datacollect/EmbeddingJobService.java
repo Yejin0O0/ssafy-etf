@@ -36,6 +36,12 @@ public class EmbeddingJobService {
 	private static BatchResult toResult(EmbeddingOutcome outcome) {
 		int failCount = outcome.retryableFailed() + outcome.generationImpossible();
 		int total = outcome.succeeded() + failCount;
+		if (outcome.authFailure() != null) {
+			// 키를 고치기 전에는 진행할 수 없다. 자동 실행은 다시 시작하지 않고 담당자가 수동 갱신한다(재시도 표 ③)
+			return new BatchResult(BatchStatus.FAILED, total, outcome.succeeded(), failCount,
+				BatchErrorType.AUTH_REQUEST,
+				outcome.authFailure());
+		}
 		String message = failCount == 0 ? null
 			: "재시도 대상 %d건, 생성 불가 %d건".formatted(outcome.retryableFailed(), outcome.generationImpossible());
 		if (outcome.retryableFailed() > 0) {

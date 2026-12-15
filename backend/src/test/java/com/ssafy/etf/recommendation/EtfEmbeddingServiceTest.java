@@ -160,6 +160,20 @@ class EtfEmbeddingServiceTest {
 	}
 
 	@Test
+	@DisplayName("임베딩 API가 인증·요청 오류(③)면 남은 ETF를 부르지 않고 멈추며, 종목 실패로 남기지 않는다")
+	void stopsBatchOnAuthFailure() {
+		givenSources(source("D00001", "더미 지수1", null, "더미전자"), source("D00002", "더미 지수2", null, "더미화학"));
+		client.unauthorized = true;
+
+		EmbeddingOutcome outcome = service.generate(BASE_DATE);
+
+		assertThat(outcome.authFailure()).contains("status=401");
+		assertThat(client.texts).hasSize(1);
+		verifyNoInteractions(failureRecorder);
+		verify(mapper, never()).upsert(any());
+	}
+
+	@Test
 	@DisplayName("재생성에 실패하면 기존 임베딩을 덮어쓰지 않고, 다음 배치에서 다시 시도한다")
 	void keepsOldEmbeddingAndRetriesNextBatchWhenRegenerationFails() {
 		givenSources(source("D00001", "더미 지수", null, "더미전자"));
@@ -338,10 +352,14 @@ class EtfEmbeddingServiceTest {
 		private final List<String> texts = new ArrayList<>();
 		private final Set<String> failOn = new HashSet<>();
 		private String failureMessage = "임베딩 API 오류 응답 status=500";
+		private boolean unauthorized;
 
 		@Override
 		public float[] embed(String text) {
 			texts.add(text);
+			if (unauthorized) {
+				throw new EmbeddingAuthException("임베딩 API 오류 응답 status=401");
+			}
 			if (failOn.contains(text)) {
 				throw new EmbeddingFailedException(failureMessage);
 			}

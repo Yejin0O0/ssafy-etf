@@ -80,6 +80,7 @@
 		WHERE job_name = #{job} AND base_date = #{baseDate}
 	</select>
 
+	<!-- ③ 실패 뒤에 시작해 같은 날짜의 시세를 받은 KRX 작업(SUCCESS)이 있으면 복구된 것으로 본다. 실패보다 앞선 성공은 복구가 아니다 -->
 	<select id="existsKrxAuthFailureBetween" resultType="boolean">
 		SELECT EXISTS (
 			SELECT 1 FROM batch_run_log f
@@ -88,6 +89,7 @@
 				AND NOT EXISTS (
 					SELECT 1 FROM batch_run_log s
 					WHERE s.base_date = f.base_date AND s.job_name IN ('KRX_DAILY', 'KRX_BACKFILL') AND s.status = 'SUCCESS'
+						AND s.started_at > f.started_at
 				)
 		)
 	</select>

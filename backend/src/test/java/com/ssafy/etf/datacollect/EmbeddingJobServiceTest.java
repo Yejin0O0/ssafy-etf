@@ -63,6 +63,19 @@ class EmbeddingJobServiceTest {
 	}
 
 	@Test
+	@DisplayName("임베딩 API 인증·요청 오류(③)로 멈췄으면 EMBEDDING은 FAILED이고 ③으로 남긴다")
+	void failedWhenAuthFailureStopsGeneration() {
+		given(generator.generate(TARGET)).willReturn(new EmbeddingOutcome(3, 0, 0, "임베딩 API 오류 응답 status=401"));
+
+		assertThat(service.run(context, TARGET)).isEqualTo(BatchStatus.FAILED);
+
+		BatchResult result = finished();
+		assertThat(result.errorType()).isEqualTo(BatchErrorType.AUTH_REQUEST);
+		assertThat(result.successCount()).isEqualTo(3);
+		assertThat(result.errorMessage()).contains("status=401");
+	}
+
+	@Test
 	@DisplayName("실패가 없으면 SUCCESS이고 사유를 비운다")
 	void successWithoutFailures() {
 		given(generator.generate(TARGET)).willReturn(new EmbeddingOutcome(5, 0, 0));

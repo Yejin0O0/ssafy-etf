@@ -69,6 +69,7 @@ public class EtfEmbeddingService implements EmbeddingGenerator {
 		List<String> missingInput = new ArrayList<>();
 		List<String> generationImpossible = new ArrayList<>();
 		List<String> failed = new ArrayList<>();
+		String authFailure = null;
 		for (Input input : groupByTicker(mapper.findSources())) {
 			String text = EtfEmbeddingText.compose(input.indexName(), input.holdingNames()).orElse(null);
 			if (text == null) {
@@ -93,6 +94,11 @@ public class EtfEmbeddingService implements EmbeddingGenerator {
 			float[] vector;
 			try {
 				vector = client.embed(text);
+			} catch (EmbeddingAuthException ex) {
+				// ③은 종목 실패로 남기지 않고(재시도 표) 남은 종목도 부르지 않는다. 키를 고친 뒤 수동 갱신으로 이어서 처리한다
+				log.warn("임베딩 API 인증·요청 오류로 남은 종목을 부르지 않는다. ticker={}, {}", input.ticker(), ex.getMessage());
+				authFailure = ex.getMessage();
+				break;
 			} catch (EmbeddingFailedException ex) {
 				log.warn("임베딩 생성 실패. 다음 배치에서 다시 시도한다. ticker={}, {}", input.ticker(), ex.getMessage());
 				failureRecorder.recordRetryable(baseDate, input.ticker(), BatchErrorType.TRANSIENT_CALL,
@@ -113,7 +119,7 @@ public class EtfEmbeddingService implements EmbeddingGenerator {
 		// 읽지 못하면 작업을 실패로 남겨 다음 실행이 다시 읽게 한다. 저장한 벡터는 다음 실행이 재사용한다
 		index.reloadOrThrow();
 		EtfEmbeddingBatchResult result = new EtfEmbeddingBatchResult(created, updated, reused, missingInput,
-			generationImpossible, failed);
+			generationImpossible, failed, authFailure);
 		log.info("임베딩 생성 배치 완료. baseDate={}, created={}, updated={}, reused={}, missingInput={}, "
 			+ "generationImpossible={}, failed={}", baseDate, created, updated, reused, missingInput.size(),
 			generationImpossible.size(), failed.size());
@@ -131,7 +137,8 @@ public class EtfEmbeddingService implements EmbeddingGenerator {
 	public EmbeddingOutcome generate(LocalDate baseDate) {
 		EtfEmbeddingBatchResult result = generateAll(baseDate);
 		return new EmbeddingOutcome(result.created() + result.updated() + result.reused(),
-			result.missingInput().size() + result.failed().size(), result.generationImpossible().size());
+			result.missingInput().size() + result.failed().size(), result.generationImpossible().size(),
+			result.authFailure());
 	}
 
 	/** {@code batch_failed_item.error_message}는 1000자까지다 */
