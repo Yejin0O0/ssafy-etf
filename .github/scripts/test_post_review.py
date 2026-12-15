@@ -66,6 +66,11 @@ class LoadReviewTest(unittest.TestCase):
             with self.subTest(body=body), self.assertRaises(SystemExit):
                 self.load({"event": "APPROVE", "body": body, "comments": []})
 
+    def test_comment_path_is_checked_too(self):
+        with self.assertRaises(SystemExit):
+            self.load({"event": "APPROVE", "body": "본문",
+                       "comments": [{"path": "예진님.md", "line": 1, "body": "P3 · 의견"}]})
+
     def test_addressing_author_is_allowed(self):
         for body in ("명남님, 수고 많으셨어요.", "@Ddingnam 수고 많으셨어요.", "수고 많으셨어요.",
                      "@Yejin0O0-extra 계정 이야기예요."):

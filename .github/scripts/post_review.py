@@ -52,7 +52,8 @@ def load_review(path):
                 and isinstance(c.get("line"), int) and isinstance(c.get("body"), str)):
             fail(f"인라인 댓글 형식이 맞지 않아요: {c}")
 
-    texts = [body] + [c["body"] for c in comments]
+    # 422 재시도 때 줄 댓글은 경로와 함께 본문으로 옮겨지므로 경로도 함께 검사한다.
+    texts = [body] + [c["body"] for c in comments] + [c["path"] for c in comments]
     if any(BANNED.search(t) for t in texts):
         fail("AI 작성 표시가 들어 있어 게시하지 않아요.")
     if any(SELF_ADDRESS.search(t) for t in texts):
