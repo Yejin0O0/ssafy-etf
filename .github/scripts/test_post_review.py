@@ -66,5 +66,52 @@ class LoadReviewTest(unittest.TestCase):
             self.load({"event": "APPROVE", "body": "본문", "comments": [{"path": "a.py", "body": "P3 · 의견"}]})
 
 
+class PublishTest(unittest.TestCase):
+    """게시 실패 처리: 줄 위치 오류(422)만 본문으로 옮겨 다시 올리고, 결과가 불명확하면 중복을 먼저 확인한다."""
+
+    PAYLOAD = {"commit_id": "abc123", "event": "APPROVE", "body": "본문",
+               "comments": [{"path": "a.py", "line": 1, "side": "RIGHT", "body": "P3 · 의견"}]}
+
+    def run_publish(self, responses):
+        calls = []
+
+        def fake_gh(*args, payload=None):
+            calls.append((args, payload))
+            return responses.pop(0)
+
+        original = post_review.gh
+        post_review.gh = fake_gh
+        self.addCleanup(setattr, post_review, "gh", original)
+        payload = json.loads(json.dumps(self.PAYLOAD))
+        return post_review.publish("o/r", "1", "abc123", payload), calls
+
+    def test_line_error_422_moves_inline_comments_to_body(self):
+        url, calls = self.run_publish([
+            (1, "", "gh: Validation Failed (HTTP 422) pull_request_review_thread.line must be part of the diff"),
+            (0, "https://example/review/2\n", ""),
+        ])
+        self.assertEqual(url, "https://example/review/2")
+        self.assertEqual(len(calls), 2)
+        retried = calls[1][1]
+        self.assertEqual(retried["comments"], [])
+        self.assertIn("`a.py:1` P3 · 의견", retried["body"])
+
+    def test_unclear_error_finds_existing_review_and_does_not_post_again(self):
+        url, calls = self.run_publish([
+            (1, "", "gh: HTTP 502 Bad Gateway"),
+            (0, "https://example/review/1\n", ""),
+        ])
+        self.assertEqual(url, "https://example/review/1")
+        self.assertEqual(len(calls), 2)
+        self.assertNotIn("POST", calls[1][0])
+
+    def test_unclear_error_without_existing_review_fails(self):
+        with self.assertRaises(SystemExit):
+            self.run_publish([
+                (1, "", "gh: HTTP 502 Bad Gateway"),
+                (0, "\n", ""),
+            ])
+
+
 if __name__ == "__main__":
     unittest.main()

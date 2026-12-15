@@ -3,6 +3,7 @@
 review-on-request.yml에서 실행한다. 환경 변수: REVIEW_FILE, PR_NUMBER, HEAD_SHA, REPO, GH_TOKEN.
 """
 
+import datetime
 import json
 import os
 import re
@@ -83,18 +84,36 @@ def main():
         "body": body,
         "comments": [{**c, "side": "RIGHT"} for c in comments],
     }
+    url = publish(repo, pr, head, payload)
+    print(f"{REVIEWER} 리뷰 게시({event}): {url}")
+
+
+def publish(repo, pr, head, payload):
+    """리뷰를 올리고 링크를 돌려준다. 실패하면 중복 게시를 피해 한 번만 다시 시도한다."""
     url = f"repos/{repo}/pulls/{pr}/reviews"
+    # 같은 커밋에 예전 요청으로 올린 리뷰와 구분하려고, 게시 시작 시각 뒤에 올라간 리뷰만 본다.
+    since = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
     code, out, err = gh("-X", "POST", url, "--input", "-", "--jq", ".html_url", payload=payload)
-    if code != 0 and comments:
-        # diff 밖 줄을 가리킨 댓글이 있으면 422가 난다. 인라인 댓글을 본문으로 옮겨 다시 올린다.
-        print(f"인라인 게시 실패, 본문으로 옮겨 다시 올려요: {err.strip()}")
-        moved = "\n".join(f"- `{c['path']}:{c['line']}` {c['body']}" for c in comments)
-        payload["body"] = f"{body}\n\n**줄 댓글**\n{moved}"
-        payload["comments"] = []
+    if code == 0:
+        return out.strip()
+
+    if payload["comments"] and "HTTP 422" in err:
+        # diff 밖 줄을 가리킨 댓글이 있으면 422가 나고 리뷰는 만들어지지 않는다. 인라인 댓글을 본문으로 옮겨 다시 올린다.
+        print(f"줄 위치 오류로 인라인 댓글을 본문으로 옮겨 다시 올려요: {err.strip()}")
+        moved = "\n".join(f"- `{c['path']}:{c['line']}` {c['body']}" for c in payload["comments"])
+        payload = {**payload, "body": f"{payload['body']}\n\n**줄 댓글**\n{moved}", "comments": []}
         code, out, err = gh("-X", "POST", url, "--input", "-", "--jq", ".html_url", payload=payload)
-    if code != 0:
+        if code == 0:
+            return out.strip()
         fail(f"리뷰를 게시하지 못했어요: {err}")
-    print(f"{REVIEWER} 리뷰 게시({event}): {out.strip()}")
+
+    # 결과가 불명확한 오류(응답 유실 등)는 다시 올리지 않고, 같은 커밋에 이미 올라갔는지만 확인한다.
+    jq = f'[.[] | select(.user.login == "{REVIEWER}" and .commit_id == "{head}" and .submitted_at >= "{since}")] | last | .html_url // ""'
+    code, out, _ = gh(f"{url}?per_page=100", "--jq", jq)
+    if code == 0 and out.strip():
+        print(f"게시 응답은 실패였지만 리뷰가 이미 올라가 있어요: {out.strip()}")
+        return out.strip()
+    fail(f"리뷰를 게시하지 못했어요: {err}")
 
 
 if __name__ == "__main__":
