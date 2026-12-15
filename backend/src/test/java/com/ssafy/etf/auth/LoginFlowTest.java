@@ -251,7 +251,9 @@ class LoginFlowTest {
 	}
 
 	/**
-	 * 다른 연결이 그 이메일의 실패 기록 행을 잡은 동안 {@code attempt}를 시작해 기다리게 하고, 그사이 {@code whileWaiting}을 한 뒤 행을 놓는다.
+	 * 다른 연결이 그 이메일의 실패 기록 행을 잡은 동안 {@code attempt}를 시작하고, 시도가 행 잠금 전에 시각을 처음 읽은 뒤
+	 * {@code whileWaiting}을 하고 행을 놓는다. 시도는 행을 놓기 전에는 잠금을 얻지 못하므로, 잠금 뒤에 읽는 시각은 언제나
+	 * {@code whileWaiting} 뒤의 시각이다. 그래서 시도가 실제로 잠금 대기에 들어갔는지와 관계없이 잠금 전후에 읽은 시각을 가려낸다.
 	 */
 	private Object whileRowIsHeld(String email, Callable<Object> attempt, Runnable whileWaiting) throws Exception {
 		CompletableFuture<Object> result;
@@ -262,6 +264,7 @@ class LoginFlowTest {
 				lock.setString(1, email);
 				lock.executeQuery().close();
 			}
+			int readsBefore = clock.reads();
 			result = CompletableFuture.supplyAsync(() -> {
 				try {
 					return attempt.call();
@@ -269,8 +272,12 @@ class LoginFlowTest {
 					throw new IllegalStateException(ex);
 				}
 			});
-			// 시도가 행 잠금을 기다리기 시작할 때까지 둔다. 늦게 도달해도 테스트가 틀리게 실패하지는 않는다
-			Thread.sleep(500);
+			// 시도가 행 잠금 전에 시각을 읽을 때까지 기다린다(실패 기록 행을 만들 때 읽는다)
+			long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+			while (clock.reads() == readsBefore) {
+				assertThat(System.nanoTime()).as("시도가 시각을 읽지 않았다").isLessThan(deadline);
+				Thread.onSpinWait();
+			}
 			whileWaiting.run();
 			holder.commit();
 		}
