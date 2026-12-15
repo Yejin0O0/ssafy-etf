@@ -19,5 +19,5 @@
 | ETF 검색 | [etf-search.md](etf-search.md) | 2 | 0 |
 | ETF 상세 | [etf-detail.md](etf-detail.md) | 9 | 5 |
 | 투자성향 테스트 | [risk-profile.md](risk-profile.md) | 12 | 0 |
-| 관심 ETF | [interest-etf.md](interest-etf.md) | 3 | 1 |
+| 관심 ETF | [interest-etf.md](interest-etf.md) | 4 | 0 |
 | 커뮤니티 | [community.md](community.md) | 14 | 6 |

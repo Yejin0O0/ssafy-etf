@@ -115,7 +115,7 @@ Tailwind 기본 색·글자 크기·모서리·화면 구간은 지웠다. `text
 | `AppHeader` | 전역 헤더 껍데기(MVP-H03). 로고 `ssafy ETF`(랜딩 `/`으로)와 고정 메뉴 3개(ETF 둘러보기·투자 스타일 테스트·커뮤니티). 활성 메뉴는 경로로 정해 `aria-current="page"`를 붙인다(`/etf/*`는 ETF 둘러보기, 랜딩은 없음). 검색칸은 `search` 슬롯, 계정 영역은 `account` 슬롯 | 페이지마다 헤더나 메뉴를 따로 만들기 |
 | `AppLayout` | 페이지 틀. "본문으로 건너뛰기" + 전역 헤더 + 폭이 정해진 `main`. 헤더 검색칸은 `form[role=search]` 안의 ETF 검색창, 계정 영역은 비회원이면 로그인 버튼(`BaseButton` 보조, 지금 화면을 돌아갈 곳으로 담음), 회원이면 닉네임 메뉴(`AppAccountMenu`)로 채운다. 정보 화면은 `tone="page"`. 투자 스타일 테스트 문항 진행 화면만 자체 헤더(`RiskProfileQuestionScreen`)를 쓴다(MVP-H03 예외). 결과·공유 결과 화면은 전역 헤더를 쓴다 | 페이지마다 바깥 여백·최대 폭을 따로 정하기, 화면마다 메뉴·검색칸 넘기기 |
 | `NotFoundPage` (`pages/`) | 없는 주소(라우터 맨 끝 `not-found`)만 맡는다. 캐릭터 + "페이지를 찾을 수 없어요" + 랜딩(`/`)으로. 없는 ETF는 etf 상세 화면이 "찾을 수 없는 ETF예요" 안내 후 목록으로 보낸다(MVP-D01) | 없는 ETF를 빈 상세 화면으로 보여주기 |
-| `AppAccountMenu` | 로그인한 헤더의 닉네임 메뉴(`nickname`, `items`, `@logout`). 로그아웃 위 항목은 밖에서 넘긴다(지금은 "내 정보") | 메뉴 안에서 로그아웃 API를 직접 부르기(auth 도메인이 `@logout`에서 한다) |
+| `AppAccountMenu` | 로그인한 헤더의 닉네임 메뉴(`nickname`, `items`, `@logout`). 로그아웃 위 항목은 밖에서 넘긴다(지금은 "내 정보"·"관심 ETF", MVP-A05·W04) | 메뉴 안에서 로그아웃 API를 직접 부르기(auth 도메인이 `@logout`에서 한다) |
 | `BaseCheckbox` | 라벨까지 눌리는 체크박스(`v-model`). 가입 약관 동의(`required`면 "(필수)")와 평가 전 "이 ETF를 보유해 봤어요" | 동의 문구를 체크박스 밖 다른 줄에 따로 쓰기 |
 | `BaseDialog` | 확인 창(`v-model:is-open`, `title`, `description`, `actions` 슬롯). 포커스를 창 안에 가두고, Esc·바깥 클릭으로 닫고, 닫히면 연 버튼으로 포커스를 돌려준다 | 단순 알림을 창으로 띄우기(토스트를 쓴다), 창 안에 창 열기 |
 | `LoginPromptDialog` | 로그인 유도 창(MVP-A03). 비회원이 찜·평가·결과 저장을 누르면 `reason`과 함께 띄운다. `@login`에서 auth가 로그인 화면으로 보내고 원래 화면으로 돌려보낸다. 취소하면 원래 화면 그대로 | 회원 기능을 누르자마자 로그인 화면으로 바로 보내기 |
