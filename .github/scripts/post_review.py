@@ -11,7 +11,6 @@ import sys
 
 REVIEWER = "Yejin0O0"
 BANNED = re.compile(r"generated (with|by)|co-authored-by|claude code|🤖", re.IGNORECASE)
-GRADE = re.compile(r"^\s*P([123])\s*·")
 
 
 def gh(*args, payload=None):
@@ -51,11 +50,10 @@ def load_review(path):
     if any(BANNED.search(t) for t in texts):
         fail("AI 작성 표시가 들어 있어 게시하지 않아요.")
 
-    # 이벤트는 AI 판단이 아니라 P1 유무로 정한다.
-    has_p1 = any((m := GRADE.match(c["body"])) and m.group(1) == "1" for c in comments)
-    event = "REQUEST_CHANGES" if has_p1 else "APPROVE"
-    if review.get("event") != event:
-        print(f"event를 P1 유무에 맞춰 {event}로 정했어요.")
+    # 승인 여부는 AI 판단을 따른다. 값만 검사한다.
+    event = review.get("event")
+    if event not in ("APPROVE", "REQUEST_CHANGES"):
+        fail(f"event는 APPROVE나 REQUEST_CHANGES여야 해요: {event!r}")
     return event, body, comments
 
 

@@ -15,27 +15,31 @@ class LoadReviewTest(unittest.TestCase):
         self.addCleanup(os.unlink, f.name)
         return post_review.load_review(f.name)
 
-    def test_p1_comment_makes_request_changes_even_if_ai_says_approve(self):
+    def test_ai_approve_is_kept(self):
         event, _, _ = self.load({"event": "APPROVE", "body": "본문",
-                                 "comments": [{"path": "a.py", "line": 1, "body": "P1 · 문제"}]})
-        self.assertEqual(event, "REQUEST_CHANGES")
-
-    def test_no_p1_makes_approve_even_if_ai_says_request_changes(self):
-        event, _, _ = self.load({"event": "REQUEST_CHANGES", "body": "본문",
                                  "comments": [{"path": "a.py", "line": 1, "body": "P2 · 의견"}]})
         self.assertEqual(event, "APPROVE")
 
+    def test_ai_request_changes_is_kept(self):
+        event, _, _ = self.load({"event": "REQUEST_CHANGES", "body": "본문",
+                                 "comments": [{"path": "a.py", "line": 1, "body": "P1 · 문제"}]})
+        self.assertEqual(event, "REQUEST_CHANGES")
+
+    def test_unknown_event_is_rejected(self):
+        with self.assertRaises(SystemExit):
+            self.load({"event": "COMMENT", "body": "본문", "comments": []})
+
     def test_ai_mark_is_rejected(self):
         with self.assertRaises(SystemExit):
-            self.load({"body": "좋아요\n\nGenerated with Claude Code", "comments": []})
+            self.load({"event": "APPROVE", "body": "좋아요\n\nGenerated with Claude Code", "comments": []})
 
     def test_empty_body_is_rejected(self):
         with self.assertRaises(SystemExit):
-            self.load({"body": " ", "comments": []})
+            self.load({"event": "APPROVE", "body": " ", "comments": []})
 
     def test_comment_without_line_is_rejected(self):
         with self.assertRaises(SystemExit):
-            self.load({"body": "본문", "comments": [{"path": "a.py", "body": "P3 · 의견"}]})
+            self.load({"event": "APPROVE", "body": "본문", "comments": [{"path": "a.py", "body": "P3 · 의견"}]})
 
 
 if __name__ == "__main__":
