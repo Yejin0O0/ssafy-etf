@@ -7,7 +7,7 @@ import BaseHeartButton from '@/shared/components/BaseHeartButton.vue'
 import LoginPromptDialog from '@/shared/components/LoginPromptDialog.vue'
 import { useInterestEtfToggle } from '../composables/useInterestEtfToggle'
 
-/** 상세 화면 하트 (MVP-W01·W02). 상장폐지 ETF도 찜할 수 있다 */
+/** 상세 화면 하트 (MVP-W01·W02). 상장폐지 ETF도 관심 등록할 수 있다 */
 const props = defineProps<{ ticker: string }>()
 
 const route = useRoute()
@@ -29,7 +29,7 @@ watch(interest.needsLogin, (needed) => {
 })
 
 function login() {
-  // 로그인 뒤 이 상세로 돌아온다. 누른 찜은 이어가지 않는다 (MVP-A03)
+  // 로그인 뒤 이 상세로 돌아온다. 누른 관심 등록은 이어가지 않는다 (MVP-A03)
   router.push(authPagePath('/login', route.fullPath))
 }
 </script>
