@@ -172,6 +172,82 @@ class LoginTokenFlowTest {
 	}
 
 	@Test
+	@DisplayName("교체 응답이 유실된 직후 여러 탭이 쓴 Refresh를 보내면 10초 안에는 새 토큰 없이 RETRY만 주고 묶음은 유지한다")
+	void keepsFamilyWhenTabsReuseWithinGraceAfterLostResponse() {
+		long memberId = insertMember("투자자1");
+		LoginTokens login = loginTokenService.issue(memberId, MemberRole.USER);
+		// 서버는 회전했지만 이 응답(교체 쿠키)이 브라우저에 닿지 않았다
+		LoginTokens lost = loginTokenService.refresh(login.refreshToken());
+
+		for (int tab = 0; tab < 3; tab++) {
+			clock.advance(Duration.ofSeconds(3));
+			assertThatThrownBy(() -> loginTokenService.refresh(login.refreshToken()))
+				.satisfies(hasCode(AuthErrorCode.AUTH_REFRESH_RETRY));
+		}
+
+		String familyId = loginTokenService.authenticate(lost.accessToken()).familyId();
+		assertThat(store.isFamilyActive(familyId, memberId)).isTrue();
+		assertThat(loginTokenMapper.countFamiliesOf(memberId)).isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("교체 쿠키가 브라우저에 저장됐다면 응답 본문을 잃어도 다음 재발급이 그 쿠키로 복구된다")
+	void recoversWithReplacementCookieAfterLostBody() {
+		long memberId = insertMember("투자자1");
+		LoginTokens login = loginTokenService.issue(memberId, MemberRole.USER);
+		LoginTokens cookieOnly = loginTokenService.refresh(login.refreshToken());
+
+		clock.advance(Duration.ofSeconds(2));
+		assertThatThrownBy(() -> loginTokenService.refresh(login.refreshToken()))
+			.satisfies(hasCode(AuthErrorCode.AUTH_REFRESH_RETRY));
+		LoginTokens recovered = loginTokenService.refresh(cookieOnly.refreshToken());
+
+		assertThat(loginTokenService.authenticate(recovered.accessToken()).memberId()).isEqualTo(memberId);
+	}
+
+	@Test
+	@DisplayName("교체 응답 유실 뒤 10초가 지나 쓴 Refresh가 오면 묶음을 끝내 다른 탭의 Access와 유실된 교체 Refresh도 거부한다")
+	void revokesFamilyWhenReusedAfterGraceFollowingLostResponse() {
+		long memberId = insertMember("투자자1");
+		LoginTokens login = loginTokenService.issue(memberId, MemberRole.USER);
+		LoginTokens lost = loginTokenService.refresh(login.refreshToken());
+
+		clock.advance(Duration.ofSeconds(9));
+		assertThatThrownBy(() -> loginTokenService.refresh(login.refreshToken()))
+			.satisfies(hasCode(AuthErrorCode.AUTH_REFRESH_RETRY));
+		clock.advance(Duration.ofSeconds(1));
+		assertThatThrownBy(() -> loginTokenService.refresh(login.refreshToken()))
+			.satisfies(hasCode(AuthErrorCode.AUTH_REFRESH_REUSED));
+
+		// 다른 탭이 아직 들고 있던 Access와, 브라우저가 받지 못한 교체 토큰 모두 이후 요청부터 거부된다
+		assertThatThrownBy(() -> loginTokenService.authenticate(login.accessToken()))
+			.satisfies(hasCode(AuthErrorCode.AUTH_TOKEN_INVALID));
+		assertThatThrownBy(() -> loginTokenService.authenticate(lost.accessToken()))
+			.satisfies(hasCode(AuthErrorCode.AUTH_TOKEN_INVALID));
+		assertThatThrownBy(() -> loginTokenService.refresh(lost.refreshToken()))
+			.satisfies(hasCode(AuthErrorCode.AUTH_REFRESH_INVALID));
+		assertThatThrownBy(() -> loginTokenService.refresh(login.refreshToken()))
+			.satisfies(hasCode(AuthErrorCode.AUTH_REFRESH_INVALID));
+	}
+
+	@Test
+	@DisplayName("교체 응답 유실로 RETRY를 받은 뒤에도 로그아웃은 그 묶음을 끝낸다")
+	void logoutEndsFamilyAfterLostResponse() {
+		long memberId = insertMember("투자자1");
+		LoginTokens login = loginTokenService.issue(memberId, MemberRole.USER);
+		LoginTokens lost = loginTokenService.refresh(login.refreshToken());
+		assertThatThrownBy(() -> loginTokenService.refresh(login.refreshToken()))
+			.satisfies(hasCode(AuthErrorCode.AUTH_REFRESH_RETRY));
+
+		loginTokenService.logout(login.refreshToken(), null);
+
+		assertThatThrownBy(() -> loginTokenService.authenticate(lost.accessToken()))
+			.satisfies(hasCode(AuthErrorCode.AUTH_TOKEN_INVALID));
+		assertThatThrownBy(() -> loginTokenService.refresh(lost.refreshToken()))
+			.satisfies(hasCode(AuthErrorCode.AUTH_REFRESH_INVALID));
+	}
+
+	@Test
 	@DisplayName("정리 작업은 만료된 Refresh, 끝난 지 30분 지난 묶음, Refresh가 남지 않은 활성 묶음을 지운다")
 	void cleansUpExpiredTokensAndFamilies() {
 		long memberId = insertMember("투자자1");
