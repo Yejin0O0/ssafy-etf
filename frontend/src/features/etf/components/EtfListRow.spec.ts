@@ -145,4 +145,35 @@ describe('ETF 목록 행', () => {
     const row = mount(EtfListRow, { props: { etf: interest }, global: { plugins: [router] } })
     expect(row.text()).toContain('1,234억 원')
   })
+
+  describe('관심 ETF 목록의 상장폐지 행 (MVP-W03)', () => {
+    function renderDelisted(etf: Partial<EtfListItem> = {}) {
+      const router = createRouter({
+        history: createMemoryHistory(),
+        routes: [{ path: '/:path(.*)*', component: { template: '<div />' } }],
+      })
+      return mount(EtfListRow, {
+        props: { etf: { ...item, ...etf }, delisted: true },
+        global: { plugins: [router] },
+      })
+    }
+
+    it('상장폐지 배지를 보여 주고 지난 위험 수준·총보수·순자산총액·현재가·등락률은 숨긴다', () => {
+      const text = renderDelisted().text()
+      expect(text).toContain('상장폐지')
+      expect(text).not.toContain('변동')
+      expect(text).not.toContain('0.15%')
+      expect(text).not.toContain('1,234억 원')
+      expect(text).not.toContain('10,235원')
+      expect(text).not.toContain('−0.45%')
+    })
+
+    it('종가 미갱신이어도 종가 미갱신 배지를 붙이지 않는다', () => {
+      expect(renderDelisted({ stale: true }).text()).not.toContain('종가 미갱신')
+    })
+
+    it('행 링크는 그 ETF의 상세 주소다', () => {
+      expect(renderDelisted().get('a').attributes('href')).toBe('/etf/000001')
+    })
+  })
 })
