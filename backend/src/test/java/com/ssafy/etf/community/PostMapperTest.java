@@ -90,10 +90,10 @@ class PostMapperTest {
 	@DisplayName("글 목록의 ETF 태그는 상장폐지면 true, 상장이면 false, 태그가 없으면 null이다 (글 상세와 같다)")
 	void listEtfIsDelisted() {
 		long author = insertMember("태그작성자");
-		insertEtf("111110", "DELISTED");
-		insertEtf("222220", "LISTED");
-		long delisted = insertPost(author, "111110");
-		long listed = insertPost(author, "222220");
+		insertEtf("T18DEL", "DELISTED");
+		insertEtf("T18LST", "LISTED");
+		long delisted = insertPost(author, "T18DEL");
+		long listed = insertPost(author, "T18LST");
 		long untagged = insertPost(author, null);
 
 		List<PostRow> rows = postMapper.findPosts(0, 10);
@@ -123,9 +123,10 @@ class PostMapperTest {
 		riskProfileResultMapper.upsertMemberResult(memberId, score, "{}", 1, LocalDateTime.of(2026, 12, 8, 0, 0));
 	}
 
+	// 로컬 DB(TEST_DB=local)에 글이 있어도 첫 페이지에 오도록 먼 미래 시각으로 넣는다
 	private long insertPost(long memberId, String etfTicker) {
-		jdbc.update("INSERT INTO post(member_id, title, content, etf_ticker) VALUES (?, '목록 테스트 글', '내용', ?)",
-			memberId, etfTicker);
+		jdbc.update("INSERT INTO post(member_id, title, content, etf_ticker, created_at) "
+			+ "VALUES (?, '목록 테스트 글', '내용', ?, '2099-01-01 00:00:00')", memberId, etfTicker);
 		return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
 	}
 
