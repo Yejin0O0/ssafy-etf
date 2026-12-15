@@ -345,6 +345,26 @@ describe('useInterestEtfToggle', () => {
       expect(sent()).toEqual(['PUT'])
     })
 
+    it('다른 종목으로 옮긴 뒤 앞 요청이 실패하면 보고 있는 화면의 관심 목록을 다시 읽는다', async () => {
+      const put = deferred()
+      vi.mocked(putInterestEtf).mockReturnValue(put.promise)
+      const { toggle, tickerRef } = await setup()
+
+      toggle.toggle()
+      await flushPromises()
+      tickerRef.value = OTHER
+      await flushPromises()
+      // 시간 초과였지만 서버는 받았다
+      vi.mocked(fetchInterestEtfs).mockResolvedValue(list(item(TICKER)))
+      put.reject(new NetworkError('timeout'))
+      await flushPromises()
+      tickerRef.value = TICKER
+      await flushPromises()
+
+      expect(fetchInterestEtfs).toHaveBeenCalledTimes(2)
+      expect(toggle.isInterested.value).toBe(true)
+    })
+
     it('요청 중 로그인 상태가 바뀌면 이전 요청 결과를 쓰지 않는다', async () => {
       const put = deferred()
       vi.mocked(putInterestEtf).mockReturnValue(put.promise)

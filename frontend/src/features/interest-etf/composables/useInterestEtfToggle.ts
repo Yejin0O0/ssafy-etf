@@ -147,8 +147,9 @@ export function useInterestEtfToggle(ticker: MaybeRefOrGetter<string>) {
             ) {
               needsLogin.value = true
             }
-            // 서버에 반영됐을 수 있으니 이 회원의 목록을 다음에 열 때 다시 읽게 한다
-            return markListStale()
+            // 서버에 반영됐을 수 있다. 같은 회원의 목록을 지금 보고 있으면 바로, 아니면 다음에 열 때 다시 읽는다
+            void queryClient.invalidateQueries({ queryKey: key, exact: true })
+            return
           }
           await handleFailure(error)
           return
