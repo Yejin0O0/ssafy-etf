@@ -11,12 +11,19 @@ export type PendingRating = {
   choice: EtfRatingValue
 }
 
+/** 저장할 때마다 다른 값을 붙여, 같은 선택을 다시 저장해도 앞 저장과 구분한다 */
+let saveCount = 0
+
 const STORAGE_KEY = 'etf.pendingRating'
 
 /** 선택을 저장한다. 저장소가 막혔으면 이어서 반영하지 못할 뿐 로그인 이동은 막지 않는다 */
 export function savePendingRating(pending: PendingRating) {
   try {
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(pending))
+    saveCount += 1
+    sessionStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ ...pending, savedAt: `${Date.now()}-${saveCount}` }),
+    )
   } catch (error) {
     console.error(error)
   }
@@ -36,6 +43,19 @@ export function peekPendingRatingTicker(): string | null {
   try {
     const raw = sessionStorage.getItem(STORAGE_KEY)
     return raw ? (parse(raw)?.ticker ?? null) : null
+  } catch (error) {
+    console.error(error)
+    return null
+  }
+}
+
+/**
+ * 지금 보관한 선택을 가리키는 값. 같은 선택이 그대로면 같고, 새로 저장했거나 지웠으면 달라진다(없으면 null).
+ * 기다렸다가 지울 때 그사이 새로 저장한 선택을 지우지 않으려고 쓴다
+ */
+export function peekPendingRatingStamp(): string | null {
+  try {
+    return sessionStorage.getItem(STORAGE_KEY)
   } catch (error) {
     console.error(error)
     return null

@@ -1,7 +1,11 @@
 import type { Router } from 'vue-router'
 
 import { useAuthStore } from '@/features/auth'
-import { clearPendingRating, peekPendingRatingTicker } from './pendingRatingStorage'
+import {
+  clearPendingRating,
+  peekPendingRatingStamp,
+  peekPendingRatingTicker,
+} from './pendingRatingStorage'
 
 /** 로그인·가입 흐름의 화면. 이 화면들 사이를 오가는 동안은 비회원이 고른 평가 선택을 유지한다 */
 const AUTH_PATHS = new Set([
@@ -29,9 +33,17 @@ export function guardPendingRating(router: Router) {
       return
     }
     const auth = useAuthStore()
+    const stamp = peekPendingRatingStamp()
     void auth.whenRestored().then(() => {
-      // 그사이 다른 화면으로 옮겼으면 그 도착에서 이미 판단했다(새로 저장한 선택을 지우지 않는다)
-      if (!auth.isLoggedIn && router.currentRoute.value === to) clearPendingRating()
+      // 기다리기 전에 본 선택이 그대로일 때만 지운다. 그사이 다른 화면으로 옮겼으면 그 도착에서 이미 판단했고,
+      // 새로 저장한 선택(로그인 화면으로 이동을 요청한 직후라 아직 이 화면일 수 있다)은 새 로그인 시도의 것이라 남긴다
+      if (
+        !auth.isLoggedIn &&
+        router.currentRoute.value === to &&
+        peekPendingRatingStamp() === stamp
+      ) {
+        clearPendingRating()
+      }
     })
   })
 }

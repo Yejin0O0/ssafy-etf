@@ -149,6 +149,27 @@ describe('로그인 뒤 이어서 반영할 평가 선택의 보관 (#239)', () 
     expect(peekPendingRatingTicker()).toBe('000000')
   })
 
+  it('복원 대기 중 새 선택을 저장하고 로그인 화면으로 이동을 요청하면, 이동이 끝나기 전에 복원이 끝나도 새 선택은 지우지 않는다', async () => {
+    await go('/auth/callback')
+    savePendingRating({ ticker: '000000', choice: 'LIKE' })
+    const auth = useAuthStore()
+    let finish!: () => void
+    const restoring = new Promise<void>((r) => (finish = r))
+    vi.spyOn(auth, 'whenRestored').mockReturnValue(restoring)
+    await go('/etf/000000')
+    // 앱 라우터처럼 이동도 인증 복원을 기다린다
+    router.beforeEach(() => restoring)
+
+    // 상세 화면은 선택을 먼저 저장하고 로그인 화면 이동을 요청한다. 이동은 복원이 끝나야 완료된다
+    savePendingRating({ ticker: '000000', choice: 'DISLIKE' })
+    const moving = router.push('/login')
+    finish()
+    await moving
+    await flushPromises()
+
+    expect(peekPendingRatingTicker()).toBe('000000')
+  })
+
   it('보관한 선택이 없으면 아무 일도 없다', async () => {
     await go('/login')
     await go('/etfs')
