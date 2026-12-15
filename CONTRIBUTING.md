@@ -441,6 +441,16 @@ git config --local commit.template .github/commit_template.txt
 > 표시 없이 · 오류 응답을 별도 타입으로 구분해 호출하는 쪽에서 처리 흐름을 이해하기 쉽네요.
 >
 
+### 자동 리뷰
+
+예진(Yejin0O0)에게 리뷰를 요청하면 GitHub Actions([`.github/workflows/review-on-request.yml`](.github/workflows/review-on-request.yml))가 위 규칙으로 리뷰를 쓰고 예진 계정으로 게시한다.
+
+- 승인과 변경 요청은 AI가 리뷰 결과로 정하고, 리뷰 본문 첫 줄에 근거를 적는다. P1이 있으면 게시 전 검사([`.github/scripts/post_review.py`](.github/scripts/post_review.py))가 승인을 변경 요청으로 바꾼다.
+- 같은 PR에 다시 요청하면 그때 head 기준으로 다시 리뷰한다. 게시 직전에 head가 바뀌었으면 올리지 않는다.
+- fork PR은 리뷰하지 않는다.
+- PR 브랜치의 코드는 실행하지 않는다. 워크플로와 게시 스크립트는 develop 것이 돌고, 리뷰 작성과 게시는 다른 러너에서 리뷰 JSON만 주고받는다. 그래서 게시 스크립트를 바꾼 PR은 머지된 뒤부터 반영된다.
+- 게시 스크립트 테스트: `python3 -m unittest discover -s .github/scripts`
+
 ### 병합 기준
 
 - P1 의견을 모두 해결합니다.
