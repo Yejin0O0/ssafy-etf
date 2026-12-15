@@ -62,12 +62,13 @@ class LoadReviewTest(unittest.TestCase):
             self.load({"event": "APPROVE", "body": "예진님, 수고 많으셨어요.", "comments": []})
 
     def test_mentioning_yejin_is_rejected(self):
-        for body in ("@Yejin0O0 확인 부탁해요.", "@yejin0o0 확인 부탁해요."):
+        for body in ("@Yejin0O0 확인 부탁해요.", "@yejin0o0 확인 부탁해요.", "확인은 @yejin0o0."):
             with self.subTest(body=body), self.assertRaises(SystemExit):
                 self.load({"event": "APPROVE", "body": body, "comments": []})
 
     def test_addressing_author_is_allowed(self):
-        for body in ("명남님, 수고 많으셨어요.", "@Ddingnam 수고 많으셨어요.", "수고 많으셨어요."):
+        for body in ("명남님, 수고 많으셨어요.", "@Ddingnam 수고 많으셨어요.", "수고 많으셨어요.",
+                     "@Yejin0O0-extra 계정 이야기예요."):
             with self.subTest(body=body):
                 event, _, _ = self.load({"event": "APPROVE", "body": body, "comments": []})
                 self.assertEqual(event, "APPROVE")
