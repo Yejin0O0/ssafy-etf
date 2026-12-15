@@ -38,7 +38,7 @@ function goToPage(page: number) {
 </script>
 
 <template>
-  <AppLayout :nav="[{ to: '/community', label: '커뮤니티' }]" tone="page">
+  <AppLayout tone="page">
     <BaseEmptyState v-if="notFound" title="찾을 수 없는 회원이에요" />
     <!-- 기준 회원을 확인하지 못하면 누구의 목록인지 알 수 없어 목록을 보여주지 않는다 -->
     <BaseErrorState v-else-if="memberFailed" @retry="retryMember()" />

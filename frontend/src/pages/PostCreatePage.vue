@@ -12,7 +12,6 @@ import { ApiError } from '@/shared/api'
 import AppLayout from '@/shared/components/AppLayout.vue'
 
 // 게시글 작성 (MVP-C03). 회원 전용이라 비회원은 라우터가 로그인 화면으로 보낸다
-const NAV = [{ to: '/community', label: '커뮤니티' }]
 const FAILED = '게시글 등록에 실패했어요. 다시 시도해 주세요.'
 const TAG_NOT_SELECTABLE = '이 ETF는 태그로 고를 수 없어요. 다른 ETF를 고르거나 태그를 빼 주세요.'
 
@@ -58,7 +57,7 @@ function submit(body: PostCreateRequest) {
 </script>
 
 <template>
-  <AppLayout :nav="NAV" tone="page">
+  <AppLayout tone="page">
     <h1 class="text-24 font-black tracking-tighter text-ink desktop:text-30">글쓰기</h1>
     <PostForm
       v-model:title="title"

@@ -22,8 +22,6 @@ if (isNaN(postId.value)) {
   router.replace('/community')
 }
 
-const NAV = [{ to: '/community', label: '커뮤니티' }]
-
 const { data: post, isPending, isError, error, refetch } = usePostDetail(postId)
 
 const isNotFound = (e: unknown) => e instanceof ApiError && e.code === 'POST_NOT_FOUND'
@@ -106,7 +104,7 @@ function confirmDelete() {
 </script>
 
 <template>
-  <AppLayout :nav="NAV" tone="page">
+  <AppLayout tone="page">
     <div v-if="isPending" class="grid gap-3 py-4">
       <BaseSkeleton shape="text" :lines="3" />
     </div>

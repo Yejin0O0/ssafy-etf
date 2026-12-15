@@ -11,7 +11,9 @@ describe('NotFoundPage', () => {
   })
 
   it('안내 문구와 메인으로 가는 버튼을 보여준다', () => {
-    const w = mount(NotFoundPage, { global: { stubs: { RouterLink: RouterLinkStub } } })
+    const w = mount(NotFoundPage, {
+      global: { stubs: { RouterLink: RouterLinkStub, AppLayout: { template: '<slot />' } } },
+    })
     expect(w.text()).toContain('페이지를 찾을 수 없어요')
     expect(w.findComponent(RouterLinkStub).props('to')).toBe('/')
   })

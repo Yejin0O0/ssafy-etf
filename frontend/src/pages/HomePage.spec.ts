@@ -101,7 +101,11 @@ describe('HomePage (MVP-H01)', () => {
 
   it('두 CTA는 공통 버튼(BaseButton)으로 그린다', async () => {
     const w = await mountPage()
-    const labels = w.findAllComponents(BaseButton).map((b) => b.text())
+    // 헤더의 로그인 버튼도 BaseButton이므로 본문 버튼만 본다
+    const labels = w
+      .findAllComponents(BaseButton)
+      .filter((b) => b.element.closest('main'))
+      .map((b) => b.text())
     expect(labels).toEqual(['ETF 탐색하기 →', '투자 스타일 알아보기'])
   })
 
@@ -115,7 +119,9 @@ describe('HomePage (MVP-H01)', () => {
 
   it('헤더에 ETF 목록 화면과 같은 ETF 검색창이 있다 (MVP-S01)', async () => {
     const w = await mountPage()
-    expect(w.get('header input[role="combobox"]').attributes('aria-label')).toBe('ETF 검색')
+    expect(w.get('header input[role="combobox"]').attributes('aria-label')).toBe(
+      'ETF 이름이나 종목코드 검색',
+    )
   })
 
   it('검색창에 글자가 있는 채로 Enter를 누르면 검색어를 붙여 ETF 목록 화면으로 간다 (MVP-S01)', async () => {
@@ -224,10 +230,14 @@ describe('HomePage (MVP-H01)', () => {
     expect(w.text()).toContain('상품명은 실제 ETF, 가격·수익률 등 숫자는 시연용 데이터예요')
   })
 
-  it('로그인 여부와 관계없이 같은 화면이다', async () => {
+  // 헤더의 계정 영역(로그인 버튼·닉네임 메뉴)만 다르고 랜딩 본문은 같다 (MVP-H03)
+  it('로그인 여부와 관계없이 본문은 같은 화면이다', async () => {
     const snapshot = (w: VueWrapper) => ({
-      text: w.text(),
-      links: w.findAll('a').map((a) => a.attributes('href')),
+      text: w.get('main').text(),
+      links: w
+        .get('main')
+        .findAll('a')
+        .map((a) => a.attributes('href')),
     })
     const guest = snapshot(await mountPage())
     wrapper.unmount()

@@ -20,8 +20,6 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 
-const NAV = [{ to: '/community', label: '커뮤니티' }]
-
 const screenPage = computed(() => normalizePageParam(route.query.page as string | undefined))
 const apiPage = computed(() => toApiPage(screenPage.value))
 
@@ -107,7 +105,7 @@ function goToPage(page: number) {
 </script>
 
 <template>
-  <AppLayout :nav="NAV" tone="page">
+  <AppLayout tone="page">
     <div class="flex items-center justify-between">
       <h1 class="text-24 font-black tracking-tighter text-ink desktop:text-30">커뮤니티</h1>
       <BaseButton size="sm" @click="write">글쓰기</BaseButton>

@@ -41,7 +41,6 @@ const route = useRoute()
 const router = useRouter()
 const toast = useToast()
 
-const NAV = [{ to: '/etfs', label: 'ETF 둘러보기' }]
 const SOURCE_TEXT = '출처: 한국거래소 통계정보, 제로인(ETFro)'
 
 const ticker = computed(() => String(route.params.ticker ?? ''))
@@ -145,7 +144,7 @@ const closePrice = computed(() =>
 </script>
 
 <template>
-  <AppLayout :nav="NAV" tone="page">
+  <AppLayout tone="page">
     <div v-if="isPending" class="grid gap-3 py-4">
       <BaseSkeleton shape="text" :lines="4" />
     </div>

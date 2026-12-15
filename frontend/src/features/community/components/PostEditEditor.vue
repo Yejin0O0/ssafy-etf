@@ -13,7 +13,6 @@ import BaseErrorState from '@/shared/components/BaseErrorState.vue'
 import BaseSkeleton from '@/shared/components/BaseSkeleton.vue'
 
 // 게시글 수정 (MVP-C04). 회원 전용이라 비회원은 라우터가 로그인 화면으로 보내고, 본인 확인은 여기와 서버가 한다
-const NAV = [{ to: '/community', label: '커뮤니티' }]
 const FAILED = '게시글 수정에 실패했어요. 다시 시도해 주세요.'
 const TAG_NOT_SELECTABLE = '이 ETF는 태그로 고를 수 없어요. 다른 ETF를 고르거나 태그를 빼 주세요.'
 
@@ -117,7 +116,7 @@ function submit(form: PostCreateRequest) {
 </script>
 
 <template>
-  <AppLayout :nav="NAV" tone="page">
+  <AppLayout tone="page">
     <h1 class="text-24 font-black tracking-tighter text-ink desktop:text-30">글 수정</h1>
     <!-- 한 번 채운 뒤에는 뒤에서 다시 읽다 실패해도 폼을 그대로 둔다 -->
     <PostForm

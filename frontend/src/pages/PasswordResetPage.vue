@@ -7,7 +7,6 @@ import AppLayout from '@/shared/components/AppLayout.vue'
 
 const router = useRouter()
 const route = useRoute()
-const NAV = [{ to: '/community', label: '커뮤니티' }]
 
 const token = computed(() =>
   typeof route.query.token === 'string' && route.query.token ? route.query.token : undefined,
@@ -20,7 +19,7 @@ function onReset() {
 </script>
 
 <template>
-  <AppLayout :nav="NAV" tone="page">
+  <AppLayout tone="page">
     <div class="mx-auto grid w-full max-w-md gap-6">
       <h1 class="text-24 font-black tracking-tighter text-ink desktop:text-30">비밀번호 재설정</h1>
       <!-- 같은 탭에서 다른 링크를 열면 폼 상태(만료 안내 등)를 새로 시작한다 -->
