@@ -16,8 +16,10 @@ on:
 
 permissions: {}
 
+# 요청받은 리뷰어까지 키에 넣는다. 같은 PR에 다른 사람 리뷰 요청이 와도 예진 리뷰 실행은 취소되지 않고,
+# 예진에게 다시 요청이 왔을 때만 이전 예진 실행을 대체한다.
 concurrency:
-  group: review-on-request-${{ github.event.pull_request.number }}
+  group: review-on-request-${{ github.event.pull_request.number }}-${{ github.event.requested_reviewer.login || github.event.requested_team.slug }}
   cancel-in-progress: true
 
 env:

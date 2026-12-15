@@ -10,7 +10,8 @@ import subprocess
 import sys
 
 REVIEWER = "Yejin0O0"
-BANNED = re.compile(r"generated (with|by)|co-authored-by|claude code|🤖", re.IGNORECASE)
+# AI 작성 표시는 서명·푸터 줄만 막는다. 리뷰 내용에서 제품 이름(Claude Code 등)을 말하는 것은 허용한다.
+BANNED = re.compile(r"^[\s_*>]*(?:🤖|generated (?:with|by)\b|co-authored-by:)", re.IGNORECASE | re.MULTILINE)
 GRADE = re.compile(r"^\s*P([123])\s*·")
 
 
