@@ -15,16 +15,16 @@ import {
   reportResultReached,
   takeMemberSubmission,
   takeResultReached,
-  RiskProfileQuestionScreen,
   RiskProfileResultView,
   useLostLogin,
   useMyRiskProfileResult,
 } from '@/features/risk-profile'
 import { getErrorMessage } from '@/shared/api'
+import AppLayout from '@/shared/components/AppLayout.vue'
 import BaseErrorState from '@/shared/components/BaseErrorState.vue'
 import BaseSkeleton from '@/shared/components/BaseSkeleton.vue'
 
-// 테스트 결과 페이지 (MVP-T05·T06, routes.md /test/result). 문항 화면과 같은 틀을 쓴다(목업 결과 화면)
+// 테스트 결과 페이지 (MVP-T05·T06, routes.md /test/result). 헤더는 전역 헤더(MVP-H03)
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
@@ -120,13 +120,6 @@ watch(
   { immediate: true },
 )
 
-// 목업처럼 헤더에 로그인 자리를 둔다. 로그인하면 이 결과 화면으로 돌아온다
-const headerAccount = computed(() =>
-  auth.isLoggedIn
-    ? { to: '/me', label: '내 정보' }
-    : { to: authPagePath('/login', route.fullPath), label: '로그인' },
-)
-
 // 테스트 화면에서 방금 넘어와 결과를 그렸을 때만 결과 도달을 남긴다 (MVP-T11 보충).
 // 계정 결과를 다시 읽는 동안에는 이 화면이 시도 ID를 보관한다. 화면을 나가면 함께 사라진다.
 let reachedAttempt = takeResultReached()
@@ -153,15 +146,7 @@ watch([shown, hasNothing, () => route.fullPath, () => auth.generation], reportWh
 </script>
 
 <template>
-  <RiskProfileQuestionScreen exit-label="홈으로">
-    <template #account>
-      <RouterLink
-        data-testid="header-account"
-        :to="headerAccount.to"
-        class="text-14 font-bold text-ink-label hover:text-brand"
-        >{{ headerAccount.label }}</RouterLink
-      >
-    </template>
+  <AppLayout>
     <RiskProfileResultView
       v-if="shown"
       :result="shown.result"
@@ -194,5 +179,5 @@ watch([shown, hasNothing, () => route.fullPath, () => auth.generation], reportWh
       <BaseSkeleton shape="block" class="h-10 w-2/3" />
       <BaseSkeleton shape="block" class="h-40" />
     </div>
-  </RiskProfileQuestionScreen>
+  </AppLayout>
 </template>

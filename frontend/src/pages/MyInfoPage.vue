@@ -32,10 +32,9 @@ function onWithdrawn() {
   toast.show('탈퇴가 완료됐어요. 그동안 함께해 주셔서 감사해요.')
   void router.replace('/')
 }
-const NAV = [{ to: '/community', label: '커뮤니티' }]
 </script>
 <template>
-  <AppLayout :nav="NAV" tone="page">
+  <AppLayout tone="page">
     <div class="mx-auto grid w-full max-w-xl gap-6">
       <div>
         <p class="text-13 font-bold text-ink-mute">나의 계정</p>

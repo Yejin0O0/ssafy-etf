@@ -107,15 +107,15 @@ async function fill(title: string, content: string) {
   await contentInput().setValue(content)
 }
 async function submit() {
-  await wrapper.get('form').trigger('submit')
+  await wrapper.get('main form').trigger('submit')
   await flushPromises()
 }
 async function pickTag(index: number) {
-  const input = wrapper.get('input[role="combobox"]')
+  const input = wrapper.get('main input[role="combobox"]')
   await input.trigger('focus')
   await input.setValue('테스트')
   await flushPromises()
-  await wrapper.findAll('[role="option"]')[index]!.trigger('mousedown')
+  await wrapper.findAll('main [role="option"]')[index]!.trigger('mousedown')
   await flushPromises()
 }
 
@@ -169,7 +169,7 @@ describe('PostEditPage 들어오기', () => {
 
     await router.push('/community/8/edit')
     await flushPromises()
-    expect(wrapper.find('form').exists()).toBe(false)
+    expect(wrapper.find('main form').exists()).toBe(false)
     resolve({ data: nextPost })
     await flushPromises()
 

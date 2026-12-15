@@ -12,7 +12,6 @@ import AppLayout from '@/shared/components/AppLayout.vue'
 const router = useRouter()
 const route = useRoute()
 const login = useKakaoLogin()
-const NAV = [{ to: '/community', label: '커뮤니티' }]
 
 // 응답 전에 다른 화면으로 갔으면 그 화면을 덮지 않는다
 let hasLeft = false
@@ -47,7 +46,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <AppLayout :nav="NAV" tone="page">
+  <AppLayout tone="page">
     <p role="status" class="text-center text-15 text-ink-label">로그인하고 있어요…</p>
   </AppLayout>
 </template>

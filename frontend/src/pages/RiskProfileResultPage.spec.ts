@@ -163,23 +163,15 @@ describe('투자 스타일 테스트 결과 (MVP-T05)', () => {
     expect(tags).toEqual(expected)
   })
 
-  it('비회원이면 헤더에 로그인 링크가 있고, 로그인 뒤 이 결과 화면으로 돌아온다', async () => {
+  // 결과 화면은 전역 헤더(MVP-H03)를 쓴다. 로그인 버튼·닉네임 메뉴는 전역 헤더가 맡는다 (appHeader.spec)
+  it('전역 헤더 하나만 그리고, 문항 화면의 자체 헤더(홈으로·로그인 자리)는 없다', async () => {
     saveGuestResult(GUEST_RESULT)
     await mountAt('/test/result')
 
-    const login = wrapper.get('[data-testid="header-account"]')
-    expect(login.text()).toBe('로그인')
-    expect(login.attributes('href')).toBe('/login?returnTo=%2Ftest%2Fresult')
-  })
-
-  it('로그인한 회원이면 헤더에 내 정보 링크가 있다', async () => {
-    loginAsMember()
-    serveMyResult(async () => MEMBER_RESULT)
-    await mountAt('/test/result?view=account')
-
-    const account = wrapper.get('[data-testid="header-account"]')
-    expect(account.text()).toBe('내 정보')
-    expect(account.attributes('href')).toBe('/me')
+    expect(wrapper.findAll('header')).toHaveLength(1)
+    expect(wrapper.find('nav[aria-label="주 메뉴"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('← 홈으로')
+    expect(exists('header-account')).toBe(false)
   })
 
   it('유형 그림과 번호 라벨(콘텐츠 3절 순서)이 나온다', async () => {

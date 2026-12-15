@@ -56,6 +56,15 @@ const text = (testId: string) => wrapper.get(`[data-testid="${testId}"]`).text()
 const tags = () => wrapper.findAll('[data-testid="shared-tag"]').map((t) => t.text())
 
 describe('공유 화면 (MVP-T09)', () => {
+  // 공유 결과 화면은 전역 헤더(MVP-H03)를 쓴다
+  it('전역 헤더 하나만 그리고, 문항 화면의 자체 헤더(홈으로)는 없다', async () => {
+    await openAt('/test/shared/S-M-I?period=lt1y&topic=ai&ref=share')
+
+    expect(wrapper.findAll('header')).toHaveLength(1)
+    expect(wrapper.find('nav[aria-label="주 메뉴"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('← 홈으로')
+  })
+
   it("말풍선 '나는 이런 투자자래!'와 유형 이름·태그 2개가 나온다", async () => {
     await openAt('/test/shared/S-M-I?period=lt1y&topic=ai&ref=share')
 

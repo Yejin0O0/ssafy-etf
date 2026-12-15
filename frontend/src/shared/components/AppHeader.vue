@@ -1,11 +1,12 @@
 <script setup lang="ts">
-withDefaults(
-  defineProps<{
-    nav: { to: string; label: string }[]
-    brand?: string
-  }>(),
-  { brand: 'ETF 시작 가이드' },
-)
+import { computed } from 'vue'
+import { useRoute } from 'vue-router'
+
+import { activeHeaderNav, HEADER_NAV } from './headerNav'
+
+const route = useRoute()
+/** 활성 메뉴는 경로로 정한다. RouterLink 기본 활성 표시는 `/etf/*`를 알지 못하므로 쓰지 않는다 */
+const active = computed(() => activeHeaderNav(route.path))
 </script>
 
 <template>
@@ -15,9 +16,10 @@ withDefaults(
     >
       <RouterLink
         to="/"
+        aria-label="ssafy ETF 홈"
         class="flex-none rounded-sm text-18 font-extrabold tracking-tighter text-ink focus-visible:outline-2 focus-visible:outline-focus"
       >
-        {{ brand }}
+        ssafy ETF
       </RouterLink>
 
       <div v-if="$slots.search" class="order-3 w-full desktop:order-none desktop:max-w-sm">
@@ -29,13 +31,18 @@ withDefaults(
         class="order-4 w-full overflow-x-auto desktop:order-none desktop:ml-auto desktop:w-auto"
       >
         <ul class="flex gap-5 desktop:gap-6">
-          <li v-for="item in nav" :key="item.to">
-            <RouterLink
-              :to="item.to"
-              class="text-14 font-semibold whitespace-nowrap text-ink-label hover:text-brand desktop:text-15"
-              active-class="text-ink! font-extrabold"
-            >
-              {{ item.label }}
+          <li v-for="item in HEADER_NAV" :key="item.to">
+            <RouterLink v-slot="{ href, navigate }" :to="item.to" custom>
+              <a
+                :href="href"
+                :aria-current="active === item.to ? 'page' : undefined"
+                :class="[
+                  'text-14 whitespace-nowrap hover:text-brand desktop:text-15',
+                  active === item.to ? 'font-extrabold text-ink' : 'font-semibold text-ink-label',
+                ]"
+                @click="navigate"
+                >{{ item.label }}</a
+              >
             </RouterLink>
           </li>
         </ul>
