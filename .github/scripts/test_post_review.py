@@ -57,6 +57,14 @@ class LoadReviewTest(unittest.TestCase):
         self.assertEqual(event, "APPROVE")
         self.assertEqual(len(comments), 1)
 
+    def test_addressing_yejin_is_rejected(self):
+        with self.assertRaises(SystemExit):
+            self.load({"event": "APPROVE", "body": "예진님, 수고 많으셨어요.", "comments": []})
+
+    def test_addressing_author_is_allowed(self):
+        event, _, _ = self.load({"event": "APPROVE", "body": "명남님, 수고 많으셨어요.", "comments": []})
+        self.assertEqual(event, "APPROVE")
+
     def test_empty_body_is_rejected(self):
         with self.assertRaises(SystemExit):
             self.load({"event": "APPROVE", "body": " ", "comments": []})
