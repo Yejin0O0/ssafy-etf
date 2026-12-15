@@ -40,6 +40,26 @@ public interface MemberMapper {
 	/** 영문 대소문자를 무시하고 본다 */
 	boolean existsByNickname(String nickname);
 
+	/** 영문 대소문자를 무시하고, {@code memberId} 회원 자신은 빼고 본다 (MVP-A11) */
+	boolean existsByNicknameOfOtherMember(
+		@Param("nickname")
+		String nickname,
+		@Param("memberId")
+		long memberId);
+
+	/**
+	 * 닉네임을 바꾼다 (MVP-A11). 다른 회원과 겹치면(대소문자 무시) {@code DuplicateKeyException}.
+	 *
+	 * @return 바꾼 행 수. 회원이 없으면 0
+	 */
+	int updateNickname(
+		@Param("memberId")
+		long memberId,
+		@Param("nickname")
+		String nickname,
+		@Param("updatedAt")
+		Instant updatedAt);
+
 	boolean existsLocalAccountByEmail(String email);
 
 	/** 탈퇴한 회원은 행이 없어 {@code false}다 */

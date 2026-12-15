@@ -2,6 +2,8 @@ package com.ssafy.etf.member;
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ssafy.etf.auth.AuthenticatedMember;
@@ -12,6 +14,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 
 @Tag(name = "member")
 @RestController
@@ -34,5 +37,23 @@ public class MemberController {
 		@AuthenticationPrincipal
 		AuthenticatedMember member) {
 		return MyInfoResponse.from(memberService.getMyInfo(member.memberId()));
+	}
+
+	@Operation(summary = "닉네임 변경", description = "규칙은 가입과 같다. 내 닉네임은 중복으로 보지 않아 영문 대소문자만 바꿀 수 있다")
+	@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
+	@ApiResponse(responseCode = "200", description = "변경 성공. 바뀐 내 정보")
+	@ApiResponse(responseCode = "400", description = "INVALID_INPUT(닉네임 없음, 규칙 위반)")
+	@ApiResponse(responseCode = "401", description = "UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID")
+	@ApiResponse(responseCode = "404", description = "MEMBER_NOT_FOUND")
+	@ApiResponse(responseCode = "409", description = "MEMBER_NICKNAME_DUPLICATED")
+	@PatchMapping("/api/v1/members/me")
+	public MyInfoResponse changeNickname(
+		@Parameter(hidden = true)
+		@AuthenticationPrincipal
+		AuthenticatedMember member,
+		@Valid
+		@RequestBody
+		NicknameChangeRequest request) {
+		return MyInfoResponse.from(memberService.changeNickname(member.memberId(), request.nickname()));
 	}
 }

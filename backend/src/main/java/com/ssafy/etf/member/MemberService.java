@@ -13,7 +13,7 @@ import com.ssafy.etf.global.exception.BusinessException;
 import com.ssafy.etf.global.exception.CommonErrorCode;
 
 /**
- * 회원 계정 저장과 조회 (MVP-A01·A05). 한 회원은 이메일 계정과 카카오 계정 중 하나만 가진다(ADR 0003).
+ * 회원 계정 저장, 조회와 닉네임 변경 (MVP-A01·A05·A11). 한 회원은 이메일 계정과 카카오 계정 중 하나만 가진다(ADR 0003).
  */
 @Service
 public class MemberService {
@@ -91,8 +91,33 @@ public class MemberService {
 
 	@Transactional(readOnly = true)
 	public MyInfo getMyInfo(long memberId) {
-		return memberMapper.findMyInfo(memberId)
-			.orElseThrow(() -> new BusinessException(MemberErrorCode.MEMBER_NOT_FOUND, "회원이 없습니다."));
+		return memberMapper.findMyInfo(memberId).orElseThrow(MemberService::memberNotFound);
+	}
+
+	/**
+	 * 닉네임을 바꾼다 (MVP-A11). 규칙은 가입과 같고, 내 닉네임은 중복으로 보지 않아 영문 대소문자만 바꿀 수 있다.
+	 *
+	 * @return 바뀐 내 정보
+	 */
+	@Transactional
+	public MyInfo changeNickname(long memberId, String nickname) {
+		Optional<NicknameUnavailableReason> violation = NicknameRule.check(nickname);
+		if (violation.isPresent()) {
+			throw invalidNickname(violation.get());
+		}
+		if (memberMapper.existsByNicknameOfOtherMember(nickname, memberId)) {
+			throw nicknameDuplicated();
+		}
+		int updated;
+		try {
+			updated = memberMapper.updateNickname(memberId, nickname, clock.instant());
+		} catch (DuplicateKeyException ex) {
+			throw nicknameDuplicated();
+		}
+		if (updated == 0) {
+			throw memberNotFound();
+		}
+		return getMyInfo(memberId);
 	}
 
 	private long insertMember(String nickname, String termsVersion, Instant now) {
@@ -101,7 +126,7 @@ public class MemberService {
 			throw nicknameDuplicated();
 		}
 		if (!availability.available()) {
-			throw new BusinessException(CommonErrorCode.INVALID_INPUT, "닉네임 규칙에 맞지 않습니다: " + availability.reason());
+			throw invalidNickname(availability.reason());
 		}
 		NewMemberRow row = new NewMemberRow(nickname, MemberRole.USER, termsVersion, now);
 		try {
@@ -114,6 +139,14 @@ public class MemberService {
 
 	private static BusinessException emailDuplicated() {
 		return new BusinessException(MemberErrorCode.MEMBER_EMAIL_DUPLICATED, "이미 가입한 이메일입니다.");
+	}
+
+	private static BusinessException memberNotFound() {
+		return new BusinessException(MemberErrorCode.MEMBER_NOT_FOUND, "회원이 없습니다.");
+	}
+
+	private static BusinessException invalidNickname(NicknameUnavailableReason reason) {
+		return new BusinessException(CommonErrorCode.INVALID_INPUT, "닉네임 규칙에 맞지 않습니다: " + reason);
 	}
 
 	private static BusinessException nicknameDuplicated() {

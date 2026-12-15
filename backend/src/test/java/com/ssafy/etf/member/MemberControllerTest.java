@@ -8,6 +8,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -103,6 +104,53 @@ class MemberControllerTest {
 		givenLoggedIn(1L, MemberRole.USER);
 		expectProblem(mockMvc.perform(post("/api/v1/admin/batch/run")
 			.header(HttpHeaders.AUTHORIZATION, "Bearer " + ACCESS)), 403, "FORBIDDEN");
+	}
+
+	@Test
+	@DisplayName("닉네임 변경: 바꾼 뒤의 내 정보를 200으로 준다")
+	void changesNickname() throws Exception {
+		givenLoggedIn(1L, MemberRole.USER);
+		given(memberService.changeNickname(1L, "새닉네임"))
+			.willReturn(new MyInfo(1L, "새닉네임", LoginType.EMAIL, "user@example.com", 3, 2));
+
+		mockMvc.perform(patch("/api/v1/members/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + ACCESS)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"nickname\":\"새닉네임\"}"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.memberId").value(1))
+			.andExpect(jsonPath("$.nickname").value("새닉네임"));
+	}
+
+	@Test
+	@DisplayName("닉네임 변경: 닉네임이 없으면 400 INVALID_INPUT")
+	void rejectsMissingNickname() throws Exception {
+		givenLoggedIn(1L, MemberRole.USER);
+
+		expectProblem(mockMvc.perform(patch("/api/v1/members/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + ACCESS)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{}")), 400, "INVALID_INPUT");
+		then(memberService).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("닉네임 변경: 다른 회원이 쓰는 닉네임이면 409 MEMBER_NICKNAME_DUPLICATED")
+	void reportsDuplicatedNickname() throws Exception {
+		givenLoggedIn(1L, MemberRole.USER);
+		given(memberService.changeNickname(1L, "etf"))
+			.willThrow(new BusinessException(MemberErrorCode.MEMBER_NICKNAME_DUPLICATED, "이미 쓰는 닉네임입니다."));
+
+		expectProblem(mockMvc.perform(patch("/api/v1/members/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + ACCESS)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"nickname\":\"etf\"}")), 409, "MEMBER_NICKNAME_DUPLICATED");
+	}
+
+	@Test
+	@DisplayName("닉네임 변경: 토큰이 없으면 401 UNAUTHORIZED")
+	void requiresLoginForNicknameChange() throws Exception {
+		expectProblem(mockMvc.perform(patch("/api/v1/members/me")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"nickname\":\"새닉네임\"}")), 401, "UNAUTHORIZED");
+		then(memberService).shouldHaveNoInteractions();
 	}
 
 	private void givenLoggedIn(long memberId, MemberRole role) {

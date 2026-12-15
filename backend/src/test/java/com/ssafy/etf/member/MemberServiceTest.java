@@ -176,6 +176,71 @@ class MemberServiceTest {
 				ex -> assertThat(ex.getErrorCode()).isEqualTo(MemberErrorCode.MEMBER_NOT_FOUND));
 	}
 
+	@Test
+	@DisplayName("닉네임 변경: 새 닉네임을 저장하고 바뀐 내 정보를 준다")
+	void changesNickname() {
+		given(memberMapper.updateNickname(1L, "새닉네임", NOW)).willReturn(1);
+		MyInfo changed = new MyInfo(1L, "새닉네임", LoginType.EMAIL, "user@example.com", 0, 0);
+		given(memberMapper.findMyInfo(1L)).willReturn(Optional.of(changed));
+
+		assertThat(memberService.changeNickname(1L, "새닉네임")).isEqualTo(changed);
+		then(memberMapper).should().updateNickname(1L, "새닉네임", NOW);
+	}
+
+	@Test
+	@DisplayName("닉네임 변경: 형식이 틀리면 INVALID_INPUT이고 저장하지 않는다")
+	void rejectsInvalidNicknameOnChange() {
+		for (String nickname : new String[] {"a", "열한글자닉네임입니다요", "etf!"}) {
+			assertThatThrownBy(() -> memberService.changeNickname(1L, nickname))
+				.isInstanceOfSatisfying(BusinessException.class,
+					ex -> assertThat(ex.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT));
+		}
+		then(memberMapper).should(never()).updateNickname(anyLong(), anyString(), any());
+	}
+
+	@Test
+	@DisplayName("닉네임 변경: 다른 회원이 Etf를 쓰면 etf로 바꿀 수 없다(MEMBER_NICKNAME_DUPLICATED)")
+	void rejectsNicknameOfOtherMemberOnChange() {
+		given(memberMapper.existsByNicknameOfOtherMember("etf", 1L)).willReturn(true);
+
+		assertThatThrownBy(() -> memberService.changeNickname(1L, "etf"))
+			.isInstanceOfSatisfying(BusinessException.class,
+				ex -> assertThat(ex.getErrorCode()).isEqualTo(MemberErrorCode.MEMBER_NICKNAME_DUPLICATED));
+		then(memberMapper).should(never()).updateNickname(anyLong(), anyString(), any());
+	}
+
+	@Test
+	@DisplayName("닉네임 변경: 내 닉네임 Etf는 중복으로 보지 않아 영문 대소문자만 바꿔 ETF로 저장한다")
+	void allowsCaseOnlyChangeOfOwnNickname() {
+		given(memberMapper.existsByNicknameOfOtherMember("ETF", 1L)).willReturn(false);
+		given(memberMapper.updateNickname(1L, "ETF", NOW)).willReturn(1);
+		given(memberMapper.findMyInfo(1L))
+			.willReturn(Optional.of(new MyInfo(1L, "ETF", LoginType.KAKAO, null, 0, 0)));
+
+		assertThat(memberService.changeNickname(1L, "ETF").nickname()).isEqualTo("ETF");
+	}
+
+	@Test
+	@DisplayName("닉네임 변경: 동시에 같은 닉네임으로 바꿔 DB 제약에 걸려도 MEMBER_NICKNAME_DUPLICATED")
+	void mapsNicknameUniqueViolationOnChange() {
+		willThrow(new DuplicateKeyException("uk_member_nickname")).given(memberMapper)
+			.updateNickname(1L, "투자자", NOW);
+
+		assertThatThrownBy(() -> memberService.changeNickname(1L, "투자자"))
+			.isInstanceOfSatisfying(BusinessException.class,
+				ex -> assertThat(ex.getErrorCode()).isEqualTo(MemberErrorCode.MEMBER_NICKNAME_DUPLICATED));
+	}
+
+	@Test
+	@DisplayName("닉네임 변경: 회원이 없으면(탈퇴) MEMBER_NOT_FOUND")
+	void failsNicknameChangeForMissingMember() {
+		given(memberMapper.updateNickname(1L, "투자자", NOW)).willReturn(0);
+
+		assertThatThrownBy(() -> memberService.changeNickname(1L, "투자자"))
+			.isInstanceOfSatisfying(BusinessException.class,
+				ex -> assertThat(ex.getErrorCode()).isEqualTo(MemberErrorCode.MEMBER_NOT_FOUND));
+	}
+
 	private void givenInsertedMemberId(long id) {
 		willAnswer(invocation -> {
 			invocation.<NewMemberRow>getArgument(0).setId(id);
