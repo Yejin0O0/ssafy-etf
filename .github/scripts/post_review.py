@@ -14,8 +14,8 @@ REVIEWER = "Yejin0O0"
 # AI 작성 표시는 서명·푸터 줄만 막는다. 리뷰 내용에서 제품 이름(Claude Code 등)을 말하는 것은 허용한다.
 BANNED = re.compile(r"^[\s_*>]*(?:🤖|generated (?:with|by)\b|co-authored-by:)", re.IGNORECASE | re.MULTILINE)
 GRADE = re.compile(r"^\s*P([123])\s*·")
-# 리뷰는 예진 계정으로 올라가므로 예진을 부르는 말이 있으면 작성자를 착각한 것이다.
-SELF_ADDRESS = re.compile(r"예진\s*님")
+# 리뷰는 예진 계정으로 올라가므로 예진을 부르는 말("예진님", @Yejin0O0 멘션)이 있으면 작성자를 착각한 것이다.
+SELF_ADDRESS = re.compile(r"예진\s*님|@Yejin0O0\b", re.IGNORECASE)
 
 
 def gh(*args, payload=None):
