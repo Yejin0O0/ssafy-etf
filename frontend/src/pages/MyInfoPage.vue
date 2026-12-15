@@ -1,7 +1,14 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { authPagePath, useAuthStore, useLogout, useMyInfo, WithdrawalPanel } from '@/features/auth'
+import {
+  authPagePath,
+  NicknameEditor,
+  useAuthStore,
+  useLogout,
+  useMyInfo,
+  WithdrawalPanel,
+} from '@/features/auth'
 import AppLayout from '@/shared/components/AppLayout.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
 import BaseErrorState from '@/shared/components/BaseErrorState.vue'
@@ -62,7 +69,7 @@ const NAV = [{ to: '/community', label: '커뮤니티' }]
           class="rounded-2xl border border-line bg-surface p-6 desktop:p-8"
           aria-label="회원 정보"
         >
-          <h2 class="text-20 font-extrabold text-ink">{{ info.data.value.nickname }}</h2>
+          <NicknameEditor :nickname="info.data.value.nickname" />
           <dl class="mt-6 grid gap-4 text-15">
             <div class="flex justify-between gap-4">
               <dt class="text-ink-mute">로그인 방식</dt>

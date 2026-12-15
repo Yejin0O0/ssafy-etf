@@ -11,6 +11,7 @@ export {
   takeReturnTo,
 } from './composables/returnTo'
 export { default as WithdrawalPanel } from './components/WithdrawalPanel.vue'
+export { default as NicknameEditor } from './components/NicknameEditor.vue'
 export { useMyInfo } from './api/useWithdrawal'
 export { useLogout } from './api/useLogout'
 export {

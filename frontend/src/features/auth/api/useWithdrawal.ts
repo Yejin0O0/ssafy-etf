@@ -12,7 +12,7 @@ import type { components } from '@/shared/api/schema'
 import { useAuthStore } from '../stores/useAuthStore'
 import { getAuthSessionRevision, withAuthSessionLock } from './authSession'
 
-const myInfoKey = (generation: number) => ['my-info', generation]
+export const myInfoKey = (generation: number) => ['my-info', generation]
 
 /** 재발급할 수 없게 끝난 로그인이다(인증 설계 오류 코드 표의 '로그아웃'). 다시 로그인해야 한다 */
 const isRefreshEnded = (error: unknown) =>
