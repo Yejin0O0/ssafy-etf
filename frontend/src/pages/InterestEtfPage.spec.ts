@@ -1,0 +1,186 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
+import { createMemoryHistory, createRouter, type Router } from 'vue-router'
+import { useAuthStore } from '@/features/auth'
+import { ApiError, DEFAULT_ERROR_MESSAGE, http, NetworkError } from '@/shared/api'
+import type { components } from '@/shared/api/schema'
+import { useToast } from '@/shared/composables/useToast'
+import InterestEtfPage from './InterestEtfPage.vue'
+
+type Item = components['schemas']['InterestEtfListItem']
+type List = components['schemas']['InterestEtfListResponse']
+
+function etf(ticker: string, name: string, extra: Partial<Item> = {}): Item {
+  return {
+    ticker,
+    name,
+    assetClass: 'STOCK',
+    region: 'DOMESTIC',
+    yieldMultiple: 1,
+    shortTermCash: false,
+    riskLevel: 3,
+    totalFee: 0.0015,
+    netAssets: 123_400_000_000,
+    closePrice: 10_235,
+    changeRate: 0.0012,
+    stale: false,
+    delisted: false,
+    addedAt: '2026-12-01T09:00:00+09:00',
+    missingReasons: {},
+    ...extra,
+  }
+}
+
+const FIRST = etf('000001', '테스트ETF 가')
+const SECOND = etf('000002', '테스트ETF 나')
+const DELISTED = etf('000003', '테스트ETF 폐지', { delisted: true })
+
+function list(items: Item[], baseDate: string | null = '2026-12-12'): { data: List } {
+  return { data: { items, baseDate } }
+}
+
+/** 응답 시점을 테스트가 정하는 요청 */
+function deferred() {
+  let resolve!: () => void
+  let reject!: (error: unknown) => void
+  const promise = new Promise<{ data: null }>((res, rej) => {
+    resolve = () => res({ data: null })
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+let wrapper: VueWrapper
+let queries: QueryClient
+let router: Router
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  useAuthStore().setAccessToken('access')
+  queries = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+})
+
+afterEach(() => {
+  wrapper?.unmount()
+  useToast().clear()
+  queries.clear()
+  vi.restoreAllMocks()
+})
+
+async function render() {
+  const Blank = { template: '<div />' }
+  router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/etf/:ticker', component: Blank },
+      { path: '/interest-etfs', component: InterestEtfPage },
+    ],
+  })
+  await router.push('/interest-etfs')
+  const App = { template: '<RouterView />' }
+  wrapper = mount(App, {
+    global: { plugins: [router, [VueQueryPlugin, { queryClient: queries }]] },
+  })
+  await flushPromises()
+}
+
+const ROWS = 'ul[aria-label="관심 ETF 목록"] li'
+
+function rowNames() {
+  return wrapper.findAll(`${ROWS} a`).map((a) => a.text())
+}
+
+function heartOf(name: string) {
+  return wrapper.get(`button[aria-label="${name} 관심 ETF 찜"]`)
+}
+
+describe('관심 ETF 페이지 (MVP-W03)', () => {
+  it('서버가 준 순서대로 행을 그리고, 맨 아래 상장폐지 ETF는 상장폐지로 보인다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue(list([FIRST, SECOND, DELISTED]))
+    await render()
+
+    expect(rowNames()).toEqual(['테스트ETF 가', '테스트ETF 나', '테스트ETF 폐지'])
+    expect(wrapper.findAll(ROWS).at(-1)!.text()).toContain('상장폐지')
+    expect(wrapper.findAll(ROWS).at(0)!.text()).not.toContain('상장폐지')
+  })
+
+  it('상장폐지 행을 누르면 그 ETF의 상세 화면으로 간다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue(list([FIRST, DELISTED]))
+    await render()
+
+    await wrapper.findAll(`${ROWS} a`).at(-1)!.trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.path).toBe('/etf/000003')
+  })
+
+  it('상단에 종가 기준일과 출처를 한 번 보여 주고, 오래된 기준일이어도 경고가 없다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue(list([FIRST], '2025-01-02'))
+    await render()
+
+    const text = wrapper.text()
+    expect(text).toContain('1월 2일 종가 기준')
+    expect(text.split('출처: 한국거래소 통계정보, 제로인(ETFro)')).toHaveLength(2)
+    expect(text).not.toContain('지연')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
+
+  it('종가 기준일이 없으면 날짜 없이 출처만 보여준다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue(list([FIRST], null))
+    await render()
+
+    expect(wrapper.text()).not.toContain('종가 기준')
+    expect(wrapper.text()).toContain('출처: 한국거래소 통계정보, 제로인(ETFro)')
+  })
+
+  it('관심 ETF가 없으면 "아직 관심 ETF가 없어요"만 보이고 버튼·링크가 없다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue(list([]))
+    await render()
+
+    expect(wrapper.text()).toContain('아직 관심 ETF가 없어요')
+    expect(wrapper.find('main button, main a').exists()).toBe(false)
+    expect(wrapper.find(ROWS).exists()).toBe(false)
+  })
+
+  it('목록 조회가 실패하면 오류 안내를 보여 주고, 다시 시도하면 다시 조회한다', async () => {
+    const get = vi
+      .spyOn(http, 'get')
+      .mockRejectedValueOnce(new ApiError(500, 'INTERNAL_ERROR', []))
+      .mockResolvedValue(list([FIRST]))
+    await render()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+
+    await wrapper.get('[role="alert"] button').trigger('click')
+    await flushPromises()
+
+    expect(get).toHaveBeenCalledTimes(2)
+    expect(rowNames()).toEqual(['테스트ETF 가'])
+  })
+})
+
+describe('다시 조회 (MVP-W03)', () => {
+  it('상세에 갔다가 뒤로가기로 돌아오면 이전 목록을 보여주지 않고 다시 조회한 목록을 그린다', async () => {
+    let answer!: (value: { data: List }) => void
+    const get = vi
+      .spyOn(http, 'get')
+      .mockResolvedValueOnce(list([FIRST, SECOND]))
+      .mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    await render()
+
+    await router.push('/etf/000001')
+    await flushPromises()
+    router.back()
+    await flushPromises()
+
+    // 다시 조회하는 동안 상세에서 지운 ETF가 옛 목록으로 잠깐 보이지 않는다
+    expect(get).toHaveBeenCalledTimes(2)
+    expect(rowNames()).toEqual([])
+
+    answer(list([SECOND]))
+    await flushPromises()
+
+    expect(rowNames()).toEqual(['테스트ETF 나'])
+  })
+})
