@@ -39,10 +39,12 @@ class EtfDetailControllerTest {
 			"테스트지수", "STOCK", "DOMESTIC", List.of(), null, LocalDate.parse("2020-01-02"), "LISTED", null,
 			new EtfDetailPrice(10000L, new BigDecimal("0.0123"), 500L, false, BASE_DATE, EtfDataSource.KRX, false),
 			new EtfDetailReturns(null, null, new BigDecimal("0.12"), null, BASE_DATE, EtfDataSource.ETFRO, true),
-			new EtfDetailHoldings(List.of(), null, EtfDataSource.ETFRO, false),
-			new EtfDetailDistributions("MONTHLY", List.of(new EtfDistributionPayment(LocalDate.parse("2026-11-28"),
-				null, new BigDecimal("12.5"))), BASE_DATE, EtfDataSource.ETFRO, false),
-			new EtfDetailRisk(4, "STANDARD", 156, BASE_DATE, new BigDecimal("2")),
+			new EtfDetailHoldings(List.of(), null, EtfDataSource.ETFRO, false, false),
+			new EtfDetailDistributions("MONTHLY", null,
+				List.of(new EtfDistributionPayment(LocalDate.parse("2026-11-28"),
+					null, new BigDecimal("12.5"))),
+				BASE_DATE, EtfDataSource.ETFRO, false),
+			new EtfDetailRisk(4, "STANDARD", 156, null, null, BASE_DATE, new BigDecimal("2")),
 			new EtfDetailFees(new BigDecimal("0.0045"), null, null, BASE_DATE, EtfDataSource.ETFRO, false),
 			Map.of()));
 

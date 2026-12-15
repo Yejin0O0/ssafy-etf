@@ -33,6 +33,9 @@ public class EtfDetailService {
 	/** 기대 기준일보다 이만큼 이상 늦으면 지연이다 (MVP-D07) */
 	private static final int DELAY_TRADING_DAYS = 1;
 
+	/** 운용사가 구성종목을 모두 공개했다는 공개 범위 값 (MVP-D03) */
+	private static final String ALL_DISCLOSED = "all";
+
 	/** 분배금 지급 내역으로 보여주는 최대 건수 (MVP-D06) */
 	private static final int DISTRIBUTION_LIMIT = 12;
 
@@ -92,15 +95,32 @@ public class EtfDetailService {
 	/** 상장폐지는 지난 구성종목을 현재 값처럼 보이지 않게 목록을 비운다 (MVP-D01) */
 	private EtfDetailHoldings holdings(EtfDetailRow row, Delay delay) {
 		if (row.delisted()) {
-			return new EtfDetailHoldings(List.of(), null, EtfDataSource.ETFRO, false);
+			return new EtfDetailHoldings(List.of(), null, EtfDataSource.ETFRO, false, false);
 		}
-		List<EtfDetailHolding> items = mapper.findHoldings(row.ticker())
-			.stream()
+		List<EtfDetailHoldingRow> rows = mapper.findHoldings(row.ticker());
+		List<EtfDetailHolding> items = rows.stream()
 			.map(holding -> new EtfDetailHolding(holding.holdingRank(), holdingName(holding),
 				EtfRowValues.ratio(holding.weight()), holding.cashOrDerivative()))
 			.toList();
 		return new EtfDetailHoldings(items, row.holdingsAsOf(), EtfDataSource.ETFRO,
-			delay.isLate(row.etfroLastSuccessDate()));
+			delay.isLate(row.etfroLastSuccessDate()), partiallyDisclosed(row, rows));
+	}
+
+	/**
+	 * 공개 범위가 'all'(대소문자 무시)이 아니거나 전체 종목 수가 받은 종목 수보다 크면 일부 공개다. 빈 공개 범위는 없는 것으로 본다.
+	 * 받은 종목 수는 현금·파생 행을 뺀다. ETFro {@code holdings.count} 밖의 순위 없는 행이 현금·파생 행으로 저장되기 때문이다 (MVP-D03, #250).
+	 * 구성종목을 받지 못했으면(행 없음) 영역 전체가 미확인이라 일부 공개로 보지 않는다.
+	 */
+	private static boolean partiallyDisclosed(EtfDetailRow row, List<EtfDetailHoldingRow> rows) {
+		if (rows.isEmpty()) {
+			return false;
+		}
+		String policy = row.holdingsDisclosurePolicy();
+		if (policy != null && !policy.isBlank() && !ALL_DISCLOSED.equalsIgnoreCase(policy)) {
+			return true;
+		}
+		long received = rows.stream().filter(holding -> !holding.cashOrDerivative()).count();
+		return row.holdingsCount() != null && row.holdingsCount() > received;
 	}
 
 	private static String holdingName(EtfDetailHoldingRow holding) {
@@ -112,8 +132,8 @@ public class EtfDetailService {
 		if (row.delisted()) {
 			return EtfDetailRisk.empty();
 		}
-		return new EtfDetailRisk(row.riskLevel(), row.riskMethod(), row.riskWeeksUsed(), row.riskCalcBaseDate(),
-			row.yieldMultiple());
+		return new EtfDetailRisk(row.riskLevel(), row.riskMethod(), row.riskWeeksUsed(), row.riskCalcPeriodStart(),
+			row.riskCalcPeriodEnd(), row.riskCalcBaseDate(), row.yieldMultiple());
 	}
 
 	/**
@@ -137,9 +157,9 @@ public class EtfDetailService {
 	 */
 	private EtfDetailDistributions distributions(EtfDetailRow row, Delay delay) {
 		if (row.delisted()) {
-			return new EtfDetailDistributions(null, List.of(), null, EtfDataSource.ETFRO, false);
+			return new EtfDetailDistributions(null, null, List.of(), null, EtfDataSource.ETFRO, false);
 		}
-		return new EtfDetailDistributions(row.distributionFrequency(),
+		return new EtfDetailDistributions(row.distributionFrequency(), EtfRowValues.ratio(row.distributionRate()),
 			mapper.findDistributions(row.ticker(), DISTRIBUTION_LIMIT), row.etfroAsOf(), EtfDataSource.ETFRO,
 			delay.isLate(row.etfroLastSuccessDate()));
 	}

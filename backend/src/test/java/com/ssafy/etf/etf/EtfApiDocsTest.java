@@ -86,7 +86,7 @@ class EtfApiDocsTest {
 		JsonNode schemas = JsonMapper.builder().build().readTree(body).at("/components/schemas");
 		assertThat(values(schemas.at("/EtfDetailResponse/required"))).contains("holdings");
 		assertThat(values(schemas.at("/EtfDetailHoldings/required")))
-			.containsExactlyInAnyOrder("items", "baseDate", "source", "delayed");
+			.containsExactlyInAnyOrder("items", "baseDate", "source", "delayed", "partiallyDisclosed");
 		assertThat(schemas.at("/EtfDetailHoldings/properties/items/items/$ref").asText())
 			.endsWith("/EtfDetailHolding");
 		assertThat(values(schemas.at("/EtfDetailHolding/required")))
@@ -114,6 +114,20 @@ class EtfApiDocsTest {
 		JsonNode schemas = JsonMapper.builder().build().readTree(body).at("/components/schemas");
 		assertThat(values(schemas.at("/EtfDetailRisk/properties/method/enum")))
 			.containsExactly("STANDARD", "SHORT_HISTORY", "ASSET_CLASS");
+	}
+
+	@Test
+	@DisplayName("상세의 일부 공개 여부는 항상 오고, 최근 12개월 분배율과 위험 계산 기간은 비어 올 수 있다고 명세에 나온다 (MVP-D03·D05·D06)")
+	void detailMissingFieldsSchema() throws Exception {
+		String body = mvc.perform(get("/v3/api-docs")).andReturn().getResponse().getContentAsString();
+		JsonNode schemas = JsonMapper.builder().build().readTree(body).at("/components/schemas");
+		assertThat(values(schemas.at("/EtfDetailHoldings/required"))).contains("partiallyDisclosed");
+		assertThat(values(schemas.at("/EtfDetailHoldings/properties/partiallyDisclosed/type"))).doesNotContain("null");
+		assertThat(values(schemas.at("/EtfDetailDistributions/required"))).contains("rate");
+		assertThat(values(schemas.at("/EtfDetailDistributions/properties/rate/type"))).contains("null");
+		assertThat(values(schemas.at("/EtfDetailRisk/required"))).contains("calcPeriodStart", "calcPeriodEnd");
+		assertThat(values(schemas.at("/EtfDetailRisk/properties/calcPeriodStart/type"))).contains("null");
+		assertThat(values(schemas.at("/EtfDetailRisk/properties/calcPeriodEnd/type"))).contains("null");
 	}
 
 	private static List<String> values(JsonNode array) {
