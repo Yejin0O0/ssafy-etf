@@ -4,7 +4,13 @@ import { createPinia, setActivePinia } from 'pinia'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 import { useAuthStore } from '@/features/auth'
-import { ApiError, DEFAULT_ERROR_MESSAGE, http, NetworkError } from '@/shared/api'
+import {
+  ApiError,
+  DEFAULT_ERROR_MESSAGE,
+  http,
+  MemberAuthLostError,
+  NetworkError,
+} from '@/shared/api'
 import type { components } from '@/shared/api/schema'
 import { useToast } from '@/shared/composables/useToast'
 import InterestEtfPage from './InterestEtfPage.vue'
@@ -245,6 +251,69 @@ describe('관심 ETF 삭제 (MVP-W02)', () => {
 
     expect(get).toHaveBeenCalledTimes(2)
     expect(rowNames()).toEqual(['테스트ETF 가'])
+  })
+})
+
+describe('관심 ETF 삭제의 경계 상황 (MVP-W02)', () => {
+  it('실패 뒤 다시 조회하는 동안 다른 행을 지우면 그 행은 다시 나타나지 않는다', async () => {
+    let answer!: (value: { data: List }) => void
+    vi.spyOn(http, 'get')
+      .mockResolvedValueOnce(list([FIRST, SECOND, DELISTED]))
+      .mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    const third = deferred()
+    vi.spyOn(http, 'delete')
+      .mockRejectedValueOnce(new ApiError(500, 'INTERNAL_ERROR', []))
+      .mockReturnValueOnce(third.promise)
+    await render()
+
+    await heartOf('테스트ETF 가').trigger('click')
+    await flushPromises()
+    await heartOf('테스트ETF 폐지').trigger('click')
+    // 다시 조회한 응답은 두 번째 삭제가 서버에 닿기 전 상태다
+    answer(list([FIRST, SECOND, DELISTED]))
+    await flushPromises()
+
+    expect(rowNames()).toEqual(['테스트ETF 가', '테스트ETF 나'])
+  })
+
+  it('보낼 때 로그인이 지워져 요청이 나가지 않았으면 다시 시도 안내와 재조회 없이 로그인 안내를 보여준다', async () => {
+    const get = vi.spyOn(http, 'get').mockResolvedValue(list([FIRST, SECOND]))
+    vi.spyOn(http, 'delete').mockImplementation(async () => {
+      useAuthStore().logout()
+      throw new MemberAuthLostError()
+    })
+    await render()
+
+    await heartOf('테스트ETF 가').trigger('click')
+    await flushPromises()
+
+    expect(get).toHaveBeenCalledTimes(1)
+    expect(useToast().toasts.value).toEqual([])
+    expect(wrapper.text()).toContain('로그인이 필요해요')
+    expect(wrapper.get('a[href^="/login"]').attributes('href')).toBe(
+      '/login?returnTo=%2Finterest-etfs',
+    )
+  })
+})
+
+describe('다시 들어올 때 (MVP-W03)', () => {
+  it('이전에 조회가 실패한 채 다시 들어오면 다시 조회하는 동안 오류가 아니라 불러오는 중으로 보인다', async () => {
+    vi.spyOn(http, 'get')
+      .mockResolvedValueOnce(list([FIRST]))
+      .mockRejectedValueOnce(new ApiError(500, 'INTERNAL_ERROR', []))
+      .mockImplementationOnce(() => new Promise(() => {}))
+    await render()
+    // 화면 밖에서 다시 읽다 실패해 캐시가 오류 상태가 된다
+    await queries.refetchQueries()
+    await flushPromises()
+
+    await router.push('/etf/000001')
+    await flushPromises()
+    router.back()
+    await flushPromises()
+
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(wrapper.find('[aria-busy="true"]').exists()).toBe(true)
   })
 })
 

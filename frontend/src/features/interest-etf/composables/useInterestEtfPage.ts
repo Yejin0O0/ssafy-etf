@@ -36,31 +36,65 @@ export function useInterestEtfPage() {
   /** 이 화면에 들어온 뒤 받은 목록. 그 전에 받은 캐시는 쓰지 않는다 */
   const data = computed(() => (query.isFetchedAfterMount.value ? query.data.value : undefined))
 
+  // 들어오기 전에 남은 실패 상태는 다시 조회하는 동안 오류로 보이지 않는다
+  const isError = computed(
+    () =>
+      data.value === undefined &&
+      query.isError.value &&
+      (query.isFetchedAfterMount.value || !query.isFetching.value),
+  )
+
   /** 이 화면에서 해제를 눌러 뺀 종목. 다시 조회해 서버 상태로 맞출 때까지 숨긴다 */
   const removed = ref(new Set<string>())
-  let sending = 0
-  let failed = false
+  /** 응답을 기다리는 해제. 다시 조회한 목록에 있어도 숨긴 채 둔다(서버에 닿기 전에 읽은 목록일 수 있다) */
+  const sending = new Set<string>()
+  /** 다시 조회를 기다리는 실패한 해제 */
+  const failed = new Set<string>()
+
+  function hide(tickers: Iterable<string>, hidden: boolean) {
+    const next = new Set(removed.value)
+    for (const ticker of tickers) {
+      if (hidden) next.add(ticker)
+      else next.delete(ticker)
+    }
+    removed.value = next
+  }
 
   async function remove(ticker: string) {
-    removed.value = new Set(removed.value).add(ticker)
-    sending += 1
+    const generation = auth.generation
+    const key = queryKey.value
+    hide([ticker], true)
+    sending.add(ticker)
+    let ok = true
     try {
-      await deleteInterestEtf(ticker, { memberAuthGeneration: auth.generation })
+      await deleteInterestEtf(ticker, { memberAuthGeneration: generation })
+    } catch {
+      ok = false
+    }
+    sending.delete(ticker)
+    // 그사이 로그아웃·계정 전환이 있었으면 결과를 쓰지 않는다. 로그인이 지워져 보내지 못했거나(MemberAuthLostError)
+    // 세대 변경으로 끊긴 요청도 여기서 멈추고, 화면은 로그인 안내로 바뀐다
+    if (generation !== auth.generation || !auth.isLoggedIn) return
+    if (ok) {
       // 상세 하트도 같은 목록을 보므로 지운 종목을 캐시에서도 뺀다
       queryClient.setQueryData<InterestEtfList>(
-        queryKey.value,
+        key,
         (old) => old && { ...old, items: old.items.filter((item) => item.ticker !== ticker) },
       )
-    } catch {
-      failed = true
-    } finally {
-      sending -= 1
+    } else {
+      failed.add(ticker)
     }
-    if (sending > 0 || !failed) return
-    failed = false
+    if (sending.size > 0 || failed.size === 0) return
+
+    const failedNow = [...failed]
+    failed.clear()
+    // 다시 조회를 시작할 때 끝나 있던 해제만 조회 결과로 맞춘다. 그 뒤에 누른 해제는 숨긴 채 둔다
+    const settled = [...removed.value].filter((t) => !sending.has(t))
     toast.show(DEFAULT_ERROR_MESSAGE)
     await query.refetch()
-    removed.value = new Set()
+    if (generation !== auth.generation) return
+    // 다시 조회가 실패하면 성공한 해제는 숨긴 채 두고, 실패한 해제만 되살린다
+    hide(query.isError.value ? failedNow : settled, false)
   }
 
   return {
@@ -69,8 +103,10 @@ export function useInterestEtfPage() {
     ),
     remove,
     baseDate: computed(() => data.value?.baseDate ?? null),
-    isPending: computed(() => data.value === undefined && !query.isError.value),
-    isError: computed(() => data.value === undefined && query.isError.value),
+    /** 화면에 있는 동안 로그인이 지워졌다. 비회원은 들어올 때 라우터가 로그인 화면으로 보낸다 */
+    needsLogin: computed(() => !auth.isLoggedIn),
+    isPending: computed(() => auth.isLoggedIn && data.value === undefined && !isError.value),
+    isError,
     retry: () => query.refetch(),
   }
 }

@@ -14,6 +14,8 @@ import type { InterestEtfItem } from '../types'
  */
 defineProps<{
   items: InterestEtfItem[]
+  /** 화면에 있는 동안 로그인이 지워졌으면 로그인 안내를 보여준다 */
+  loginPath?: string
   baseDate: string | null
   isPending: boolean
   isError: boolean
@@ -26,7 +28,14 @@ const SOURCE = '출처: 한국거래소 통계정보, 제로인(ETFro)'
 </script>
 
 <template>
-  <div v-if="isPending" aria-busy="true" class="grid gap-3">
+  <section v-if="loginPath" class="rounded-2xl border border-line bg-surface p-8">
+    <h2 class="text-20 font-extrabold text-ink">로그인이 필요해요.</h2>
+    <p class="mt-3 text-15 text-ink-body">관심 ETF를 보려면 먼저 로그인해 주세요.</p>
+    <RouterLink :to="loginPath" class="mt-6 inline-block text-15 font-bold text-brand"
+      >로그인하기 →</RouterLink
+    >
+  </section>
+  <div v-else-if="isPending" aria-busy="true" class="grid gap-3">
     <BaseSkeleton v-for="n in 5" :key="n" shape="text" :lines="2" />
   </div>
   <BaseErrorState v-else-if="isError" @retry="$emit('retry')" />
