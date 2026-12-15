@@ -74,7 +74,22 @@ async function setup({ loggedIn = true } = {}) {
     { global: { plugins: [pinia, [VueQueryPlugin, { queryClient }]] } },
   )
   await flushPromises()
-  return { toggle, auth, queryClient, wrapper, tickerRef }
+  /** 같은 앱에서 상세 화면을 새로 연다(뒤로가기 등으로 다시 마운트) */
+  async function remount(symbol = TICKER) {
+    let next!: ReturnType<typeof useInterestEtfToggle>
+    mount(
+      defineComponent({
+        setup() {
+          next = useInterestEtfToggle(() => symbol)
+          return () => null
+        },
+      }),
+      { global: { plugins: [pinia, [VueQueryPlugin, { queryClient }]] } },
+    )
+    await flushPromises()
+    return next
+  }
+  return { toggle, auth, queryClient, wrapper, tickerRef, remount }
 }
 
 /** 보낸 요청을 순서대로 'PUT'·'DELETE'로 */
@@ -343,6 +358,81 @@ describe('useInterestEtfToggle', () => {
 
       expect(toggle.isInterested.value).toBe(false)
       expect(sent()).toEqual(['PUT'])
+    })
+
+    it('A의 PUT이 진행 중일 때 A→B→A로 돌아오면 A는 마지막 선택대로 보이고, 다시 누른 해제는 PUT이 끝난 뒤에 보낸다', async () => {
+      const put = deferred()
+      vi.mocked(putInterestEtf).mockReturnValue(put.promise)
+      const { toggle, tickerRef } = await setup()
+
+      toggle.toggle()
+      await flushPromises()
+      tickerRef.value = OTHER
+      await flushPromises()
+      tickerRef.value = TICKER
+      await flushPromises()
+      expect(toggle.isInterested.value).toBe(true)
+
+      toggle.toggle()
+      await flushPromises()
+      expect(toggle.isInterested.value).toBe(false)
+      expect(sent()).toEqual(['PUT'])
+
+      put.resolve()
+      await flushPromises()
+      expect(sent()).toEqual(['PUT', 'DELETE'])
+      expect(toggle.isInterested.value).toBe(false)
+    })
+
+    it('A→B→A 뒤 해제→등록을 눌러도 A의 요청은 한 번에 하나씩 가서, 응답 순서가 뒤바뀌지 않고 마지막 선택으로 끝난다', async () => {
+      const first = deferred()
+      const second = deferred()
+      vi.mocked(putInterestEtf).mockReturnValueOnce(first.promise)
+      vi.mocked(deleteInterestEtf).mockReturnValueOnce(second.promise)
+      const { toggle, tickerRef } = await setup()
+
+      toggle.toggle()
+      await flushPromises()
+      tickerRef.value = OTHER
+      await flushPromises()
+      tickerRef.value = TICKER
+      await flushPromises()
+      toggle.toggle()
+      toggle.toggle()
+      toggle.toggle()
+      await flushPromises()
+      // 첫 PUT이 끝나기 전에는 아무것도 더 보내지 않는다
+      expect(sent()).toEqual(['PUT'])
+
+      first.resolve()
+      await flushPromises()
+      expect(sent()).toEqual(['PUT', 'DELETE'])
+      second.resolve()
+      await flushPromises()
+
+      expect(sent()).toEqual(['PUT', 'DELETE'])
+      expect(toggle.isInterested.value).toBe(false)
+    })
+
+    it('A의 PUT이 진행 중일 때 화면을 떠났다가 A 상세를 다시 열어도 마지막 선택대로 보이고, 누른 해제는 PUT이 끝난 뒤에 보낸다', async () => {
+      const put = deferred()
+      vi.mocked(putInterestEtf).mockReturnValue(put.promise)
+      const { toggle, wrapper, remount } = await setup()
+
+      toggle.toggle()
+      await flushPromises()
+      wrapper.unmount()
+      const reopened = await remount()
+      expect(reopened.isInterested.value).toBe(true)
+
+      reopened.toggle()
+      await flushPromises()
+      expect(sent()).toEqual(['PUT'])
+
+      put.resolve()
+      await flushPromises()
+      expect(sent()).toEqual(['PUT', 'DELETE'])
+      expect(reopened.isInterested.value).toBe(false)
     })
 
     it('다른 종목으로 옮긴 뒤 앞 요청이 실패하면 보고 있는 화면의 관심 목록을 다시 읽는다', async () => {
