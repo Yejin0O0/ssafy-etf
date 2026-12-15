@@ -22,6 +22,9 @@ public class MemberWithdrawalService {
 	 * @param password 이메일 계정의 현재 비밀번호. 카카오 계정은 보지 않는다
 	 */
 	public void withdraw(long memberId, String password) {
-		deletion.withdraw(memberId, password).ifPresent(kakaoUserId -> kakaoUnlink.unlink(memberId, kakaoUserId));
+		// 비밀번호 확인과 삭제는 로그인과 교착하지 않도록 다른 트랜잭션이다 (MemberDeletion.confirmPassword)
+		String confirmedPasswordHash = deletion.confirmPassword(memberId, password);
+		deletion.withdraw(memberId, confirmedPasswordHash)
+			.ifPresent(kakaoUserId -> kakaoUnlink.unlink(memberId, kakaoUserId));
 	}
 }
