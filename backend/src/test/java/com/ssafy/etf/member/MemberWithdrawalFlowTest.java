@@ -77,7 +77,7 @@ class MemberWithdrawalFlowTest {
 		jdbc.update("INSERT INTO post (member_id, title, content) VALUES (?, '보존할글', '본문')", id);
 		Long post = jdbc.queryForObject("SELECT id FROM post WHERE member_id = ?", Long.class, id);
 		jdbc.update("INSERT INTO comment (post_id, member_id, content) VALUES (?, ?, '보존할댓글')", post, id);
-		jdbc.update("INSERT INTO login_failure VALUES (?, 5, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))",
+		jdbc.update("INSERT INTO login_failure VALUES (?, 4, NULL, CURRENT_TIMESTAMP(6))",
 			"leave@example.com");
 		jdbc.update(
 			"INSERT INTO email_verification (email, code_hash, fail_count, sent_at, expires_at) "
@@ -195,7 +195,7 @@ class MemberWithdrawalFlowTest {
 	@DisplayName("회원 삭제 SQL이 실패하면 먼저 지운 로그인 잠금도 롤백된다")
 	void rollsBackDeletionWhenTransactionFails() {
 		long id = members.createEmailMember(new NewEmailMember("rollback@example.com", "secret123", "롤백회원", "v1"));
-		jdbc.update("INSERT INTO login_failure VALUES (?, 5, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))",
+		jdbc.update("INSERT INTO login_failure VALUES (?, 4, NULL, CURRENT_TIMESTAMP(6))",
 			"rollback@example.com");
 		jdbc.execute("CREATE TABLE withdrawal_delete_blocker (member_id BIGINT PRIMARY KEY, "
 			+ "FOREIGN KEY (member_id) REFERENCES member(id) ON DELETE RESTRICT)");
