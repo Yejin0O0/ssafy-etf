@@ -13,8 +13,14 @@ describe('Referrer-Policy (index.html)', () => {
     expect(meta?.getAttribute('content')).toBe('strict-origin')
   })
 
-  it('앱 스크립트보다 먼저 선언해 첫 요청부터 적용한다', () => {
-    expect(indexHtml.indexOf('name="referrer"')).toBeGreaterThan(-1)
+  // 정책은 선언된 뒤 시작한 요청에만 걸린다. 파비콘·스타일·스크립트 요청보다 먼저 둔다
+  it('리소스를 불러오는 요소(link·script 등)보다 먼저 선언해 첫 요청부터 적용한다', () => {
+    const head = new DOMParser().parseFromString(indexHtml, 'text/html').head
+    const elements = [...head.children]
+    const meta = elements.findIndex((el) => el.matches('meta[name="referrer"]'))
+    const firstLoader = elements.findIndex((el) => el.matches('link, script, style, base'))
+    expect(meta).toBeGreaterThan(-1)
+    expect(meta).toBeLessThan(firstLoader === -1 ? Infinity : firstLoader)
     expect(indexHtml.indexOf('name="referrer"')).toBeLessThan(
       indexHtml.indexOf('src="/src/main.ts"'),
     )
