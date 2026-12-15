@@ -1542,6 +1542,8 @@ export interface components {
              * @enum {string|null}
              */
             frequency: "MONTHLY" | "QUARTERLY" | "SEMI_ANNUAL" | "ANNUAL" | "NONE" | "UNDETERMINED" | null;
+            /** @description 최근 12개월 분배율(소수). 예: 0.0345 */
+            rate: number | null;
             payments: components["schemas"]["EtfDistributionPayment"][];
             /**
              * Format: date
@@ -1595,6 +1597,8 @@ export interface components {
             source: "KRX" | "ETFRO";
             /** @description ETFro 수집 지연 */
             delayed: boolean;
+            /** @description 운용사가 구성종목 일부만 공개 */
+            partiallyDisclosed: boolean;
         };
         EtfDetailPrice: {
             /**
@@ -1700,6 +1704,16 @@ export interface components {
              * @description 계산에 쓴 주간 수익률 개수
              */
             weeksUsed: number | null;
+            /**
+             * Format: date
+             * @description 계산에 쓴 가장 오래된 주간 종가 날짜
+             */
+            calcPeriodStart: string | null;
+            /**
+             * Format: date
+             * @description 계산에 쓴 가장 최근 주간 종가 날짜
+             */
+            calcPeriodEnd: string | null;
             /**
              * Format: date
              * @description 계산 기준일

@@ -71,8 +71,15 @@ const price = computed(() => (etf.value ? priceLabel(etf.value.price) : null))
 const periods = computed(() =>
   etf.value ? returnPeriods(etf.value.returns, etf.value.listedDate, etf.value.missingReasons) : [],
 )
-// 위험 수준이 없으면 게이지가 설명 없이 결측 표시만 하므로, 설명은 산출 방식만 보고 골라도 된다 (MVP-D05 보충)
-const riskText = computed(() => riskExplanation(etf.value?.risk?.method ?? null))
+// 위험 수준이 없으면 게이지가 설명 없이 결측 표시만 하므로, 설명은 산출 방식과 계산 기간만 보고 골라도 된다.
+// 대체 기준(SHORT_HISTORY)이면 계산 기간 날짜를 설명 뒤에 붙인다 (MVP-D05 보충)
+const riskText = computed(() => {
+  const risk = etf.value?.risk
+  return riskExplanation(risk?.method ?? null, {
+    start: risk?.calcPeriodStart ?? null,
+    end: risk?.calcPeriodEnd ?? null,
+  })
+})
 const leverageText = computed(() => leverageGuide(etf.value?.risk?.yieldMultiple ?? null))
 const returnsBaseDate = computed(() => formatBaseDate(etf.value?.returns.baseDate ?? null))
 

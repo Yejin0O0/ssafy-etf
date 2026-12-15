@@ -6,6 +6,7 @@ import EtfDistributionsSection from './EtfDistributionsSection.vue'
 
 const distributions: EtfDetailDistributions = {
   frequency: 'MONTHLY',
+  rate: 0.0345,
   payments: [
     { recordDate: '2026-11-27', payDate: '2026-12-01', amountPerShare: 1200 },
     { recordDate: '2026-10-30', payDate: '2026-11-03', amountPerShare: 12.5 },
@@ -98,11 +99,33 @@ describe('EtfDistributionsSection', () => {
     expect(wrapper.find('table').exists()).toBe(true)
   })
 
-  it('최근 12개월 분배율 자리는 -와 데이터 미확인 툴팁이다', () => {
+  it('최근 12개월 분배율은 퍼센트로 보여주고 0은 0.00%다 (MVP-D06)', () => {
     const cell = mountWith().find('[data-cell="yield"]')
     expect(cell.find('dt').text()).toBe('최근 12개월 분배율')
-    expect(cell.find('dd').text()).toContain('-')
-    expect(cell.find('dd').text()).toContain('데이터 미확인')
+    expect(cell.find('dd').text()).toBe('3.45%')
+    expect(mountWith({ rate: 0 }).find('[data-cell="yield"] dd').text()).toBe('0.00%')
+  })
+
+  it('최근 12개월 분배율이 없으면 -와 데이터 미확인 툴팁이다', () => {
+    const dd = mountWith({ rate: null }).find('[data-cell="yield"] dd')
+    expect(dd.text()).toContain('-')
+    expect(dd.text()).toContain('데이터 미확인')
+  })
+
+  it('이전 API 응답에 분배율 필드가 없어도 NaN이 아니라 -와 데이터 미확인 툴팁이다', () => {
+    const { rate: _rate, ...legacy } = distributions
+    const wrapper = mount(EtfDistributionsSection, {
+      props: { distributions: legacy as EtfDetailDistributions },
+    })
+    const dd = wrapper.find('[data-cell="yield"] dd')
+    expect(dd.text()).not.toContain('NaN')
+    expect(dd.text()).toContain('데이터 미확인')
+  })
+
+  it('주기가 판단 불가라서 주기 칸이 없어도 최근 12개월 분배율 칸은 보인다', () => {
+    const wrapper = mountWith({ frequency: 'UNDETERMINED' })
+    expect(wrapper.find('[data-cell="frequency"]').exists()).toBe(false)
+    expect(wrapper.find('[data-cell="yield"] dd').text()).toBe('3.45%')
   })
 
   it('제목 옆에 ETFro 기준일이 보이고, 지연이면 지연 배지가 붙는다', () => {

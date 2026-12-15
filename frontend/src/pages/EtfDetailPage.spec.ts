@@ -75,9 +75,11 @@ const baseEtf: EtfDetail = {
     baseDate: '2026-12-04',
     source: 'ETFRO',
     delayed: false,
+    partiallyDisclosed: false,
   },
   distributions: {
     frequency: 'MONTHLY',
+    rate: 0.0345,
     payments: [{ recordDate: '2026-11-27', payDate: '2026-12-01', amountPerShare: 1200 }],
     baseDate: '2026-12-10',
     source: 'ETFRO',
@@ -87,6 +89,8 @@ const baseEtf: EtfDetail = {
     riskLevel: 4,
     method: 'STANDARD',
     weeksUsed: 156,
+    calcPeriodStart: '2023-12-08',
+    calcPeriodEnd: '2026-12-04',
     calcBaseDate: '2026-12-10',
     yieldMultiple: 1,
   },
@@ -107,6 +111,8 @@ const noRisk: EtfDetail['risk'] = {
   riskLevel: null,
   method: null,
   weeksUsed: null,
+  calcPeriodStart: null,
+  calcPeriodEnd: null,
   calcBaseDate: null,
   yieldMultiple: null,
 }
@@ -286,6 +292,36 @@ describe('EtfDetailPage', () => {
         expect(risk(wrapper).text()).toContain('대체 기준')
       },
     )
+
+    it('대체 기준(SHORT_HISTORY) ETF는 게이지 설명에 계산 기간 날짜가 함께 보이고, STANDARD는 기간이 없다', () => {
+      const shortHistory = mountWith({
+        ...baseEtf,
+        risk: {
+          ...baseEtf.risk,
+          method: 'SHORT_HISTORY',
+          weeksUsed: 100,
+          calcPeriodStart: '2025-01-03',
+        },
+      })
+      expect(risk(shortHistory).text()).toContain(
+        '확보된 기간의 가격 변동을 바탕으로 계산했어요. (2025.01.03 ~ 2026.12.04)',
+      )
+      expect(risk(mountWith(baseEtf)).text()).not.toContain('2023.12.08')
+    })
+
+    it('위험 수준이 비면 대체 기준이어도 설명과 계산 기간이 없다', () => {
+      const wrapper = mountWith({
+        ...baseEtf,
+        risk: {
+          ...noRisk,
+          method: 'SHORT_HISTORY',
+          calcPeriodStart: '2025-01-03',
+          calcPeriodEnd: '2026-12-04',
+        },
+      })
+      expect(risk(wrapper).text()).not.toContain('바탕으로')
+      expect(risk(wrapper).text()).not.toContain('2025.01.03')
+    })
 
     it.each([
       [2, '지수 하루 수익률의 2배를 따라가요'],

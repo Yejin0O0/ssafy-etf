@@ -18,6 +18,7 @@ import type { EtfDetailHoldings } from '../types'
  * 상세 구성종목 영역 (MVP-D03·D07). ETFro가 공개한 구성종목을 상위 10개부터 보이고 [전체 보기]로 펼친다.
  * 현금·설정현금액·선물 행은 빼지 않고 순위대로 세며 종목 행과 다르게 보인다. 공개된 목록을 전체 종목이라고 부르지 않는다.
  * 행은 눌러도 동작이 없다. 구성종목을 받지 못했으면(빈 목록) 영역 전체가 미확인이다.
+ * 운용사가 일부만 공개했으면(BE 판정) 라벨 옆에 '운용사가 일부만 공개했어요'를 붙인다.
  */
 const props = defineProps<{ holdings: EtfDetailHoldings }>()
 
@@ -51,7 +52,15 @@ const baseDateText = computed(() =>
       </p>
 
       <template v-else>
-        <p class="text-13 text-ink-mute">공개된 구성종목 {{ items.length }}개</p>
+        <p class="flex flex-wrap items-center gap-1.5 text-13 text-ink-mute">
+          <span>공개된 구성종목 {{ items.length }}개</span>
+          <BaseBadge
+            v-if="holdings.partiallyDisclosed"
+            tone="neutral"
+            data-testid="holdings-partial"
+            >운용사가 일부만 공개했어요</BaseBadge
+          >
+        </p>
         <table class="w-full text-14">
           <thead class="text-12 text-ink-mute">
             <tr>
