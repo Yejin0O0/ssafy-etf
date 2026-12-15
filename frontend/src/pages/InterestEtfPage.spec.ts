@@ -296,6 +296,48 @@ describe('관심 ETF 삭제의 경계 상황 (MVP-W02)', () => {
   })
 })
 
+describe('같은 화면에서 계정을 바꿀 때 (MVP-A03)', () => {
+  it('계정 A에서 해제한 종목도 계정 B의 목록에 있으면 보인다', async () => {
+    vi.spyOn(http, 'get')
+      .mockResolvedValueOnce(list([FIRST, SECOND]))
+      .mockResolvedValue(list([FIRST]))
+    vi.spyOn(http, 'delete').mockResolvedValue({ data: null })
+    await render()
+    await heartOf('테스트ETF 가').trigger('click')
+    await flushPromises()
+
+    useAuthStore().setAccessToken('other-access')
+    await flushPromises()
+
+    expect(rowNames()).toEqual(['테스트ETF 가'])
+  })
+
+  it('계정 A의 해제 응답이 늦게 와도 계정 B에서 진행 중인 해제를 끝난 것으로 보지 않는다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue(list([FIRST, SECOND]))
+    const fromA = deferred()
+    const fromB = deferred()
+    const failing = deferred()
+    vi.spyOn(http, 'delete')
+      .mockReturnValueOnce(fromA.promise)
+      .mockReturnValueOnce(fromB.promise)
+      .mockReturnValueOnce(failing.promise)
+    await render()
+    await heartOf('테스트ETF 가').trigger('click')
+
+    useAuthStore().setAccessToken('other-access')
+    await flushPromises()
+    await heartOf('테스트ETF 가').trigger('click')
+    await heartOf('테스트ETF 나').trigger('click')
+    fromA.resolve()
+    await flushPromises()
+    failing.reject(new ApiError(500, 'INTERNAL_ERROR', []))
+    await flushPromises()
+
+    // 계정 B의 '테스트ETF 가' 해제가 아직 진행 중이라, 다시 조회해도 숨긴 채 둔다
+    expect(rowNames()).not.toContain('테스트ETF 가')
+  })
+})
+
 describe('다시 들어올 때 (MVP-W03)', () => {
   it('이전에 조회가 실패한 채 다시 들어오면 다시 조회하는 동안 오류가 아니라 불러오는 중으로 보인다', async () => {
     vi.spyOn(http, 'get')

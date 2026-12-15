@@ -44,26 +44,44 @@ export function useInterestEtfPage() {
       (query.isFetchedAfterMount.value || !query.isFetching.value),
   )
 
-  /** 이 화면에서 해제를 눌러 뺀 종목. 다시 조회해 서버 상태로 맞출 때까지 숨긴다 */
-  const removed = ref(new Set<string>())
-  /** 응답을 기다리는 해제. 다시 조회한 목록에 있어도 숨긴 채 둔다(서버에 닿기 전에 읽은 목록일 수 있다) */
-  const sending = new Set<string>()
-  /** 다시 조회를 기다리는 실패한 해제 */
-  const failed = new Set<string>()
+  // 해제 상태는 인증 세대(로그인한 계정)마다 따로 둔다. 같은 화면에서 계정을 바꿔도 이전 계정에서 숨긴 종목이
+  // 새 계정의 목록에서 빠지지 않고, 이전 계정의 늦은 응답이 새 계정의 진행 중 해제를 끝난 것으로 만들지 않는다
 
-  function hide(tickers: Iterable<string>, hidden: boolean) {
-    const next = new Set(removed.value)
+  /** 이 화면에서 해제를 눌러 뺀 종목. 다시 조회해 서버 상태로 맞출 때까지 숨긴다 */
+  const removed = ref({ generation: auth.generation, tickers: new Set<string>() })
+  /** 응답을 기다리는 해제(sending)와 다시 조회를 기다리는 실패한 해제(failed) */
+  let removals = {
+    generation: auth.generation,
+    sending: new Set<string>(),
+    failed: new Set<string>(),
+  }
+
+  function removalsOf(generation: number) {
+    if (removals.generation !== generation) {
+      removals = { generation, sending: new Set(), failed: new Set() }
+    }
+    return removals
+  }
+
+  function hiddenOf(generation: number) {
+    return removed.value.generation === generation ? removed.value.tickers : new Set<string>()
+  }
+
+  function hide(generation: number, tickers: Iterable<string>, hidden: boolean) {
+    const next = new Set(hiddenOf(generation))
     for (const ticker of tickers) {
       if (hidden) next.add(ticker)
       else next.delete(ticker)
     }
-    removed.value = next
+    removed.value = { generation, tickers: next }
   }
 
   async function remove(ticker: string) {
     const generation = auth.generation
     const key = queryKey.value
-    hide([ticker], true)
+    // 응답을 기다리는 해제는 다시 조회한 목록에 있어도 숨긴 채 둔다(서버에 닿기 전에 읽은 목록일 수 있다)
+    const { sending, failed } = removalsOf(generation)
+    hide(generation, [ticker], true)
     sending.add(ticker)
     let ok = true
     try {
@@ -89,17 +107,17 @@ export function useInterestEtfPage() {
     const failedNow = [...failed]
     failed.clear()
     // 다시 조회를 시작할 때 끝나 있던 해제만 조회 결과로 맞춘다. 그 뒤에 누른 해제는 숨긴 채 둔다
-    const settled = [...removed.value].filter((t) => !sending.has(t))
+    const settled = [...hiddenOf(generation)].filter((t) => !sending.has(t))
     toast.show(DEFAULT_ERROR_MESSAGE)
     await query.refetch()
     if (generation !== auth.generation) return
     // 다시 조회가 실패하면 성공한 해제는 숨긴 채 두고, 실패한 해제만 되살린다
-    hide(query.isError.value ? failedNow : settled, false)
+    hide(generation, query.isError.value ? failedNow : settled, false)
   }
 
   return {
     items: computed(() =>
-      (data.value?.items ?? []).filter((item) => !removed.value.has(item.ticker)),
+      (data.value?.items ?? []).filter((item) => !hiddenOf(auth.generation).has(item.ticker)),
     ),
     remove,
     baseDate: computed(() => data.value?.baseDate ?? null),
