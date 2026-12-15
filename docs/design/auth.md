@@ -189,6 +189,7 @@ FE·BE 공통 규칙은 [API 규약](../conventions/api.md) 의 '9. 인증·인�
 | --- | --- |
 | CSRF | Refresh 쿠키는 재발급·로그아웃에만 쓰이고 `SameSite=Strict`로 제한하며 별도 토큰 없음. 로그아웃은 `Sec-Fetch-Site: cross-site` 이면, 또는 `same-origin` 메타데이터가 없고 요청 출처와 다른 `Origin`이면 204만 주고 쿠키·묶음을 바꾸지 않음 |
 | CORS | 로컬은 Vite 프록시, 배포는 Nginx로 같은 출처에서 동작하므로 설정하지 않음 |
+| Referrer-Policy | `strict-origin` (`frontend/index.html` meta). API가 같은 출처라 브라우저 기본값이면 Referer에 전체 주소가 실려, 비밀번호 재설정 링크의 토큰이 로그인 복원·헤더 조회 요청과 서버·Nginx 접근 로그로 간다. 모든 요청에 출처만 보낸다 |
 | OAuth `state` 쿠키 | `SameSite=Lax` (카카오에서 돌아오는 요청에 전달되어야 함) |
 | 카카오 가입용 쿠키 | HttpOnly, 10분, 서명. 카카오 회원번호를 닉네임·동의 화면까지 들고 있음 |
 | 카카오 로그인용 쿠키 | HttpOnly, 1분, 서명. 콜백에서 로그인 마무리 요청까지 카카오 회원번호를 들고 있음 |
