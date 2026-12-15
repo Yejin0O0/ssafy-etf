@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import { useAuthStore } from '@/features/auth'
 import { DEFAULT_ERROR_MESSAGE } from '@/shared/api'
@@ -33,8 +33,23 @@ export function useInterestEtfPage() {
     refetchOnMount: 'always',
   })
 
+  // 이 화면에 들어온 뒤(또는 계정이 바뀐 뒤) 조회에 성공했는지는 캐시의 데이터 갱신 횟수로 가른다.
+  // isFetchedAfterMount는 조회가 실패해도 true가 되어, 다시 들어와 실패하면 캐시의 이전 목록이 보이기 때문이다
+  const baseline = ref(0)
+  watch(
+    queryKey,
+    (key) => {
+      baseline.value = queryClient.getQueryState(key)?.dataUpdateCount ?? 0
+    },
+    { immediate: true, flush: 'sync' },
+  )
+  const fetchedHere = computed(() => {
+    void query.dataUpdatedAt.value
+    return (queryClient.getQueryState(queryKey.value)?.dataUpdateCount ?? 0) > baseline.value
+  })
+
   /** 이 화면에 들어온 뒤 받은 목록. 그 전에 받은 캐시는 쓰지 않는다 */
-  const data = computed(() => (query.isFetchedAfterMount.value ? query.data.value : undefined))
+  const data = computed(() => (fetchedHere.value ? query.data.value : undefined))
 
   // 들어오기 전에 남은 실패 상태는 다시 조회하는 동안 오류로 보이지 않는다
   const isError = computed(
@@ -49,19 +64,47 @@ export function useInterestEtfPage() {
 
   /** 이 화면에서 해제를 눌러 뺀 종목. 다시 조회해 서버 상태로 맞출 때까지 숨긴다 */
   const removed = ref({ generation: auth.generation, tickers: new Set<string>() })
-  /** 응답을 기다리는 해제(sending)와 다시 조회를 기다리는 실패한 해제(failed) */
-  let removals = {
-    generation: auth.generation,
-    sending: new Set<string>(),
-    failed: new Set<string>(),
+  /**
+   * 응답을 기다리는 해제(sending), 다시 조회를 기다리는 실패한 해제(failed),
+   * 조회가 진행 중일 때 성공해 그 조회가 끝난 뒤 캐시에서 다시 빼야 하는 해제(confirmedDuringFetch)
+   */
+  let removals = newRemovals(auth.generation)
+
+  function newRemovals(generation: number) {
+    return {
+      generation,
+      sending: new Set<string>(),
+      failed: new Set<string>(),
+      confirmedDuringFetch: new Set<string>(),
+    }
   }
 
   function removalsOf(generation: number) {
-    if (removals.generation !== generation) {
-      removals = { generation, sending: new Set(), failed: new Set() }
-    }
+    if (removals.generation !== generation) removals = newRemovals(generation)
     return removals
   }
+
+  /** 서버가 해제를 확인한 종목을 캐시에서 빼고 숨김을 푼다. 이후 조회에 다시 있으면(다른 곳에서 다시 찜) 보인다 */
+  function confirmRemoved(generation: number, key: typeof queryKey.value, tickers: string[]) {
+    // 상세 하트도 같은 목록을 보므로 캐시에서도 뺀다
+    queryClient.setQueryData<InterestEtfList>(
+      key,
+      (old) => old && { ...old, items: old.items.filter((item) => !tickers.includes(item.ticker)) },
+    )
+    hide(generation, tickers, false)
+  }
+
+  // 진행 중이던 조회 응답은 그 사이 성공한 해제 전의 서버 상태일 수 있다. 조회가 끝나면 그 해제를 다시 반영한다
+  watch(
+    () => query.isFetching.value,
+    (fetching) => {
+      const { generation, confirmedDuringFetch } = removalsOf(auth.generation)
+      if (fetching || confirmedDuringFetch.size === 0) return
+      const tickers = [...confirmedDuringFetch]
+      confirmedDuringFetch.clear()
+      confirmRemoved(generation, queryKey.value, tickers)
+    },
+  )
 
   function hiddenOf(generation: number) {
     return removed.value.generation === generation ? removed.value.tickers : new Set<string>()
@@ -80,7 +123,7 @@ export function useInterestEtfPage() {
     const generation = auth.generation
     const key = queryKey.value
     // 응답을 기다리는 해제는 다시 조회한 목록에 있어도 숨긴 채 둔다(서버에 닿기 전에 읽은 목록일 수 있다)
-    const { sending, failed } = removalsOf(generation)
+    const { sending, failed, confirmedDuringFetch } = removalsOf(generation)
     hide(generation, [ticker], true)
     sending.add(ticker)
     let ok = true
@@ -93,12 +136,11 @@ export function useInterestEtfPage() {
     // 그사이 로그아웃·계정 전환이 있었으면 결과를 쓰지 않는다. 로그인이 지워져 보내지 못했거나(MemberAuthLostError)
     // 세대 변경으로 끊긴 요청도 여기서 멈추고, 화면은 로그인 안내로 바뀐다
     if (generation !== auth.generation || !auth.isLoggedIn) return
-    if (ok) {
-      // 상세 하트도 같은 목록을 보므로 지운 종목을 캐시에서도 뺀다
-      queryClient.setQueryData<InterestEtfList>(
-        key,
-        (old) => old && { ...old, items: old.items.filter((item) => item.ticker !== ticker) },
-      )
+    if (ok && query.isFetching.value) {
+      // 진행 중인 조회가 끝날 때까지 숨긴 채 두고, 끝나면 캐시에서 뺀다
+      confirmedDuringFetch.add(ticker)
+    } else if (ok) {
+      confirmRemoved(generation, key, [ticker])
     } else {
       failed.add(ticker)
     }
@@ -107,11 +149,13 @@ export function useInterestEtfPage() {
     const failedNow = [...failed]
     failed.clear()
     // 다시 조회를 시작할 때 끝나 있던 해제만 조회 결과로 맞춘다. 그 뒤에 누른 해제는 숨긴 채 둔다
-    const settled = [...hiddenOf(generation)].filter((t) => !sending.has(t))
+    const settled = [...hiddenOf(generation)].filter(
+      (t) => !sending.has(t) && !confirmedDuringFetch.has(t),
+    )
     toast.show(DEFAULT_ERROR_MESSAGE)
     await query.refetch()
     if (generation !== auth.generation) return
-    // 다시 조회가 실패하면 성공한 해제는 숨긴 채 두고, 실패한 해제만 되살린다
+    // 다시 조회가 실패하면 실패한 해제만 되살린다
     hide(generation, query.isError.value ? failedNow : settled, false)
   }
 
