@@ -376,9 +376,9 @@ JOIN (SELECT g.holding_group, n.holding_rank, n.holding_name, w.weight, n.holdin
                               ELSE 'KR_MARKET' END
 WHERE e.ticker LIKE 'D%';
 
--- 상위 10종목 스냅샷. 구성 기준일 하루치만 둔다
+-- 상위 10종목 스냅샷. 하루치만 둔다. 수집 코드처럼 ETFro 마지막 성공일에 쓴다(임베딩 입력이 이 날짜의 행을 읽는다, Issue #262)
 INSERT INTO etf_holding_top10_snapshot (ticker, base_date, holding_rank, name, code, weight)
-SELECT h.ticker, e.holdings_as_of, h.holding_rank, h.name, h.code, h.weight
+SELECT h.ticker, e.etfro_last_success_date, h.holding_rank, h.name, h.code, h.weight
 FROM etf_holding h
 JOIN etf e ON e.ticker = h.ticker
 WHERE h.ticker LIKE 'D%'

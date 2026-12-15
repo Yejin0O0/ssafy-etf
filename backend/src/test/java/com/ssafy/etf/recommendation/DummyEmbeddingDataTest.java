@@ -5,6 +5,7 @@ import static org.mockito.BDDMockito.*;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -93,6 +94,39 @@ class DummyEmbeddingDataTest {
 			assertThat(row.get("text_hash")).as(ticker).isEqualTo(EtfEmbeddingText.hash(expected.get(ticker)));
 			assertThat(row.get("model")).as(ticker).isEqualTo(MODEL);
 		}
+	}
+
+	@Test
+	@DisplayName("상장 더미 ETF는 임베딩 입력을 입력 누락 없이 스냅샷 이름으로 읽고, 그 텍스트가 저장된 더미 임베딩과 같다")
+	void listedDummyEtfsReadSnapshotNames() {
+		Map<String, List<String>> names = new LinkedHashMap<>();
+		Map<String, String> indexNames = new LinkedHashMap<>();
+		embeddingMapper.findSources().stream().filter(source -> source.ticker().startsWith("D")).forEach(source -> {
+			assertThat(source.delisted()).as(source.ticker() + " 상장폐지 더미 ETF는 임베딩이 있어 읽지 않는다").isFalse();
+			indexNames.put(source.ticker(),
+				source.indexNameKrx() == null || source.indexNameKrx().isBlank() ? source.indexNameEtfro()
+					: source.indexNameKrx());
+			List<String> list = names.computeIfAbsent(source.ticker(), key -> new ArrayList<>());
+			if (source.holdingName() != null) {
+				list.add(source.holdingName());
+			}
+		});
+		List<String> listed = jdbc.queryForList(
+			"SELECT ticker FROM etf WHERE ticker LIKE 'D%' AND listing_status = 'LISTED'", String.class);
+		Map<String, String> stored = new LinkedHashMap<>();
+		jdbc.query("SELECT ticker, input_text FROM etf_embedding WHERE ticker LIKE 'D%'",
+			rs -> {
+				stored.put(rs.getString("ticker"), rs.getString("input_text"));
+			});
+
+		assertThat(names.keySet()).containsExactlyInAnyOrderElementsOf(listed);
+		names.forEach((ticker, holdingNames) -> {
+			assertThat(holdingNames).as(ticker + " 입력 누락").isNotEmpty();
+			if (stored.containsKey(ticker)) {
+				assertThat(EtfEmbeddingText.compose(indexNames.get(ticker), holdingNames)).as(ticker)
+					.contains(stored.get(ticker));
+			}
+		});
 	}
 
 	@Test

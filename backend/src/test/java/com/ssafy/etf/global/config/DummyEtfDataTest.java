@@ -215,9 +215,9 @@ class DummyEtfDataTest {
 		assertThat(count("etf", DUMMY + " AND (holdings_as_of IS NULL OR etfro_as_of IS NULL"
 			+ " OR etfro_last_success_date IS NULL OR listed_date IS NULL)")).isZero();
 		assertThat(count("etf_fee", DUMMY + " AND as_of IS NULL")).isZero();
-		assertThat(count("etf_holding_top10_snapshot s",
-			"s.ticker LIKE 'D%' AND s.base_date <> (SELECT holdings_as_of FROM etf e WHERE e.ticker = s.ticker)"))
-			.isZero();
+		// 수집 코드처럼 스냅샷은 ETFro 마지막 성공일에 있다. 임베딩 입력이 이 날짜의 행을 읽는다(Issue #262)
+		assertThat(count("etf_holding_top10_snapshot s", "s.ticker LIKE 'D%' AND s.base_date <> "
+			+ "(SELECT etfro_last_success_date FROM etf e WHERE e.ticker = s.ticker)")).isZero();
 	}
 
 	@Test
