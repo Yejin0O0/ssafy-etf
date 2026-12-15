@@ -6,7 +6,8 @@
 
     <!-- AC2: 작성 시각 내림차순, 같으면 ID 내림차순 (API 규약 3절, MVP-C01)                    -->
     <!-- AC9a: deleted_at IS NULL 로 삭제된 글 제외                                            -->
-    <!-- AC9b: COUNT(CASE WHEN c.deleted_at IS NULL) 로 삭제된 댓글 댓글수 미포함              -->
+    <!-- AC9b: COUNT(DISTINCT CASE WHEN c.deleted_at IS NULL THEN c.id END) 로 삭제된 댓글 미포함 -->
+    <!--       DISTINCT는 일대다 JOIN이 늘어 댓글 행이 불어나도 같은 댓글을 한 번만 세게 한다 (#38)  -->
     <!-- character_type·etf_is_delisted JOIN은 risk_profile_result·etf 테이블 생성 후 복원 예정 -->
     <sql id="postListRows">
         SELECT p.id,
@@ -14,7 +15,7 @@
                m.nickname                                                      AS author_nickname,
                NULL                                                            AS character_type,
                p.created_at,
-               COUNT(CASE WHEN c.deleted_at IS NULL THEN c.id END)            AS comment_count,
+               COUNT(DISTINCT CASE WHEN c.deleted_at IS NULL THEN c.id END)   AS comment_count,
                p.etf_ticker,
                NULL                                                            AS etf_is_delisted
         FROM post p
@@ -75,6 +76,7 @@
 
     <!-- AC: 삭제된 글은 없는 것과 같이 처리 (POST_NOT_FOUND, MVP-C02)                      -->
     <!-- character_type JOIN은 risk_profile_result 테이블 생성 후 복원 예정                   -->
+    <!-- 댓글 수는 목록과 같이 DISTINCT로 센다. JOIN이 늘어도 댓글 행이 불어나지 않게 한다 (#38) -->
     <select id="findPostById" resultType="com.ssafy.etf.community.PostDetailRow">
         SELECT p.id,
                p.member_id,
@@ -84,7 +86,7 @@
                NULL                                                            AS character_type,
                p.created_at,
                p.updated_at,
-               COUNT(CASE WHEN c.deleted_at IS NULL THEN c.id END)            AS comment_count,
+               COUNT(DISTINCT CASE WHEN c.deleted_at IS NULL THEN c.id END)   AS comment_count,
                p.etf_ticker,
                CASE WHEN p.etf_ticker IS NULL THEN NULL
                     WHEN e.listing_status = 'DELISTED' THEN TRUE
