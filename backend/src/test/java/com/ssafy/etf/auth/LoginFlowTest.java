@@ -3,14 +3,19 @@ package com.ssafy.etf.auth;
 import static org.assertj.core.api.Assertions.*;
 
 import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import javax.sql.DataSource;
 
@@ -201,6 +206,82 @@ class LoginFlowTest {
 			executor.shutdownNow();
 			new JdbcTemplate(dataSource).update("DELETE FROM login_failure WHERE email = ?", email);
 		}
+	}
+
+	@Test
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	@DisplayName("다른 요청이 실패 기록 행을 잡은 동안 잠금이 풀리면, 기다리던 로그인은 맞는 비밀번호로 성공한다")
+	void judgesLockWithTimeAfterWaitingForRow() throws Exception {
+		String email = "wait-unlock@example.com";
+		long memberId = insertEmailMember("대기풀림", email, PASSWORD);
+		JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+		try {
+			jdbc.update("INSERT INTO login_failure VALUES (?, 5, ?, ?)", email,
+				Timestamp.from(clock.instant().plus(Duration.ofMinutes(1))), Timestamp.from(clock.instant()));
+
+			Object result = whileRowIsHeld(email, () -> loginService.login(email, PASSWORD),
+				() -> clock.advance(Duration.ofMinutes(2)));
+
+			assertThat(result).isInstanceOf(LoginTokens.class);
+		} finally {
+			jdbc.update("DELETE FROM login_failure WHERE email = ?", email);
+			jdbc.update("DELETE FROM member WHERE id = ?", memberId);
+		}
+	}
+
+	@Test
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	@DisplayName("기다리던 요청이 5번째 실패가 되면, 잠금은 행을 잡은 시각부터 10분이다")
+	void locksFromTimeAfterWaitingForRow() throws Exception {
+		String email = "wait-lock@example.com";
+		JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+		try {
+			jdbc.update("INSERT INTO login_failure VALUES (?, 4, NULL, ?)", email, Timestamp.from(clock.instant()));
+
+			Object result = whileRowIsHeld(email, () -> loginFails(email, "wrong-password1!").getErrorCode(),
+				() -> clock.advance(Duration.ofMinutes(2)));
+
+			assertThat(result).isEqualTo(AuthErrorCode.AUTH_LOGIN_FAILED);
+			Instant lockedUntil = jdbc.queryForObject("SELECT locked_until FROM login_failure WHERE email = ?",
+				Timestamp.class, email).toInstant();
+			assertThat(lockedUntil).isEqualTo(clock.instant().plus(Duration.ofMinutes(10)));
+		} finally {
+			jdbc.update("DELETE FROM login_failure WHERE email = ?", email);
+		}
+	}
+
+	/**
+	 * 다른 연결이 그 이메일의 실패 기록 행을 잡은 동안 {@code attempt}를 시작하고, 시도가 행 잠금 전에 시각을 처음 읽은 뒤
+	 * {@code whileWaiting}을 하고 행을 놓는다. 시도는 행을 놓기 전에는 잠금을 얻지 못하므로, 잠금 뒤에 읽는 시각은 언제나
+	 * {@code whileWaiting} 뒤의 시각이다. 그래서 시도가 실제로 잠금 대기에 들어갔는지와 관계없이 잠금 전후에 읽은 시각을 가려낸다.
+	 */
+	private Object whileRowIsHeld(String email, Callable<Object> attempt, Runnable whileWaiting) throws Exception {
+		CompletableFuture<Object> result;
+		try (Connection holder = dataSource.getConnection()) {
+			holder.setAutoCommit(false);
+			try (PreparedStatement lock = holder.prepareStatement(
+				"SELECT fail_count FROM login_failure WHERE email = ? FOR UPDATE")) {
+				lock.setString(1, email);
+				lock.executeQuery().close();
+			}
+			int readsBefore = clock.reads();
+			result = CompletableFuture.supplyAsync(() -> {
+				try {
+					return attempt.call();
+				} catch (Exception ex) {
+					throw new IllegalStateException(ex);
+				}
+			});
+			// 시도가 행 잠금 전에 시각을 읽을 때까지 기다린다(실패 기록 행을 만들 때 읽는다)
+			long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+			while (clock.reads() == readsBefore) {
+				assertThat(System.nanoTime()).as("시도가 시각을 읽지 않았다").isLessThan(deadline);
+				Thread.onSpinWait();
+			}
+			whileWaiting.run();
+			holder.commit();
+		}
+		return result.get(10, TimeUnit.SECONDS);
 	}
 
 	@Test
