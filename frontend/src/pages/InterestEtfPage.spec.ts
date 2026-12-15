@@ -325,6 +325,29 @@ describe('해제와 겹친 조회 (MVP-W02)', () => {
     expect(cachedTickers()).toEqual(['000001'])
   })
 
+  it('다시 조회가 끝나기 전에 화면을 떠나도, 그사이 성공한 해제는 상세 하트가 보는 캐시에서 빠진다', async () => {
+    let answer!: (value: { data: List }) => void
+    vi.spyOn(http, 'get')
+      .mockResolvedValueOnce(list([FIRST, SECOND]))
+      .mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    vi.spyOn(http, 'delete')
+      .mockRejectedValueOnce(new ApiError(500, 'INTERNAL_ERROR', []))
+      .mockResolvedValueOnce({ data: null })
+    await render()
+
+    await heartOf('테스트ETF 가').trigger('click')
+    await flushPromises()
+    await heartOf('테스트ETF 나').trigger('click')
+    await flushPromises()
+    // 다시 조회가 끝나기 전에 상세 화면으로 간다
+    await router.push('/etf/000001')
+    await flushPromises()
+    answer(list([FIRST, SECOND]))
+    await flushPromises()
+
+    expect(cachedTickers()).not.toContain('000002')
+  })
+
   it('해제한 종목을 다른 곳에서 다시 찜해 다음 조회에 있으면 다시 보인다', async () => {
     vi.spyOn(http, 'get')
       .mockResolvedValueOnce(list([FIRST, SECOND]))

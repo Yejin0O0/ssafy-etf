@@ -94,17 +94,30 @@ export function useInterestEtfPage() {
     hide(generation, tickers, false)
   }
 
-  // 진행 중이던 조회 응답은 그 사이 성공한 해제 전의 서버 상태일 수 있다. 조회가 끝나면 그 해제를 다시 반영한다
-  watch(
-    () => query.isFetching.value,
-    (fetching) => {
-      const { generation, confirmedDuringFetch } = removalsOf(auth.generation)
-      if (fetching || confirmedDuringFetch.size === 0) return
-      const tickers = [...confirmedDuringFetch]
-      confirmedDuringFetch.clear()
-      confirmRemoved(generation, queryKey.value, tickers)
-    },
-  )
+  /** 이 목록의 조회가 진행 중(연결을 기다리며 멈춘 때 포함)인지 */
+  function isListFetching(key: typeof queryKey.value) {
+    return (queryClient.getQueryState(key)?.fetchStatus ?? 'idle') !== 'idle'
+  }
+
+  /**
+   * 진행 중이던 조회 응답은 그 사이 성공한 해제 전의 서버 상태일 수 있다. 조회가 끝나면 그 해제를 캐시에서 다시 뺀다.
+   * 화면이 아니라 조회 캐시를 지켜보므로, 조회가 끝나기 전에 화면을 떠나도 상세 하트가 보는 캐시에 해제가 남는다
+   */
+  function confirmAfterFetch(generation: number, key: typeof queryKey.value) {
+    const cache = queryClient.getQueryCache()
+    const apply = () => {
+      if (isListFetching(key)) return false
+      unsubscribe()
+      if (removals.generation !== generation || removals.confirmedDuringFetch.size === 0)
+        return true
+      const tickers = [...removals.confirmedDuringFetch]
+      removals.confirmedDuringFetch.clear()
+      confirmRemoved(generation, key, tickers)
+      return true
+    }
+    const unsubscribe = cache.subscribe(() => void apply())
+    apply()
+  }
 
   function hiddenOf(generation: number) {
     return removed.value.generation === generation ? removed.value.tickers : new Set<string>()
@@ -136,9 +149,10 @@ export function useInterestEtfPage() {
     // 그사이 로그아웃·계정 전환이 있었으면 결과를 쓰지 않는다. 로그인이 지워져 보내지 못했거나(MemberAuthLostError)
     // 세대 변경으로 끊긴 요청도 여기서 멈추고, 화면은 로그인 안내로 바뀐다
     if (generation !== auth.generation || !auth.isLoggedIn) return
-    if (ok && query.isFetching.value) {
+    if (ok && isListFetching(key)) {
       // 진행 중인 조회가 끝날 때까지 숨긴 채 두고, 끝나면 캐시에서 뺀다
       confirmedDuringFetch.add(ticker)
+      confirmAfterFetch(generation, key)
     } else if (ok) {
       confirmRemoved(generation, key, [ticker])
     } else {
