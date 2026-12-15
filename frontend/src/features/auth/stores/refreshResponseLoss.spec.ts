@@ -134,7 +134,7 @@ describe('Refresh 교체 응답 유실', () => {
   it('잠금 없이 동시에 보낸 탭은 RETRY 뒤 앞선 응답의 쿠키로 복구된다', async () => {
     const first = openTab()
     const concurrent = openTab()
-    // 첫 탭의 응답이 오기 전에 두 번째 탭이 같은 R1을 이미 보냈다
+    // 두 번째 탭이 첫 탭의 쿠키가 오기 전에 R1을 보내 서버가 RETRY를 주는 상황을 호출 순서로 재현한다
     const defaultSend = vi.mocked(refreshAccessToken).getMockImplementation()!
     vi.mocked(refreshAccessToken)
       .mockImplementationOnce(defaultSend)

@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.*;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import javax.sql.DataSource;
 
@@ -16,8 +18,10 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.ssafy.etf.member.MemberMapper;
 import com.ssafy.etf.member.MemberRole;
@@ -47,6 +51,8 @@ class LoginTokenFlowTest {
 	private LoginTokenMapper loginTokenMapper;
 	@Autowired
 	private DataSource dataSource;
+	@Autowired
+	private PlatformTransactionManager transactionManager;
 
 	@Test
 	@DisplayName("재발급하면 새 토큰을 주고, 새 Access로 인증된다")
@@ -228,6 +234,50 @@ class LoginTokenFlowTest {
 			.satisfies(hasCode(AuthErrorCode.AUTH_REFRESH_INVALID));
 		assertThatThrownBy(() -> loginTokenService.refresh(login.refreshToken()))
 			.satisfies(hasCode(AuthErrorCode.AUTH_REFRESH_INVALID));
+		// 재사용으로 이미 끝난 묶음의 로그아웃도 예외 없이 끝난다
+		assertThatCode(() -> loginTokenService.logout(login.refreshToken(), null))
+			.doesNotThrowAnyException();
+	}
+
+	@Test
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	@DisplayName("쓰지 않은 같은 Refresh가 동시에 오면 뒤 요청은 행 잠금을 기다렸다가 RETRY를 받아 한 번만 회전한다")
+	void serializesConcurrentFirstUse() throws Exception {
+		long memberId = insertMember("동시재발급");
+		try {
+			LoginTokens login = loginTokenService.issue(memberId, MemberRole.USER);
+			TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+
+			CompletableFuture<Throwable> second = transaction.execute(status -> {
+				// 첫 요청이 행을 잠근 채로 있는 동안 두 번째 요청을 보낸다
+				assertThat(store.findForUpdate(SecretHash.of(login.refreshToken()))).isPresent();
+				CompletableFuture<Throwable> concurrent = CompletableFuture.supplyAsync(() -> {
+					try {
+						loginTokenService.refresh(login.refreshToken());
+						return null;
+					} catch (RuntimeException e) {
+						return e;
+					}
+				});
+				try {
+					TimeUnit.MILLISECONDS.sleep(300);
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+				}
+				// 행 잠금이 없으면 두 번째 요청도 이미 회전을 마쳤을 것이다
+				assertThat(concurrent).isNotCompleted();
+				assertThat(loginTokenService.refresh(login.refreshToken())).isNotNull();
+				return concurrent;
+			});
+
+			assertThat(second.get(10, TimeUnit.SECONDS)).satisfies(hasCode(AuthErrorCode.AUTH_REFRESH_RETRY));
+			// 처음 Refresh와 한 번 회전한 Refresh만 있다
+			assertThat(new JdbcTemplate(dataSource)
+				.queryForObject("SELECT COUNT(*) FROM refresh_token WHERE member_id = ?", Integer.class, memberId))
+				.isEqualTo(2);
+		} finally {
+			new JdbcTemplate(dataSource).update("DELETE FROM member WHERE id = ?", memberId);
+		}
 	}
 
 	@Test

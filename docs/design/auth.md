@@ -69,7 +69,7 @@ FE·BE 공통 규칙은 [API 규약](../conventions/api.md) 의 '9. 인증·인�
   - 다시 로그인한다: 서버가 회전했고 교체 쿠키가 저장되지 않은 경우. 쿠키에는 쓴 토큰만 남는다.
     - 10초 안: 다음 재발급은 `AUTH_REFRESH_RETRY`, 한 번 더 시도해도 같아 그 탭만 비로그인이 된다. family는 유지되므로 다른 탭은 가진 Access가 만료될 때까지 쓸 수 있다. 다른 탭에 로그아웃을 알리거나 복원을 막지 않는다(쿠키는 HttpOnly라 FE가 쓴 토큰인지 알 수 없고, 동시 요청 경합에서는 쿠키가 유효할 수 있다).
     - 10초 뒤: 재발급하는 첫 탭(Access 만료, 앱 시작 복원, 탭 동기화 알림 모두 포함)이 `AUTH_REFRESH_REUSED`를 받고 서버가 family를 끝낸다. 다른 탭의 Access도 다음 요청부터 `AUTH_TOKEN_INVALID`로 거부돼 모든 탭이 다시 로그인한다.
-  - 재발급 요청이 FE의 10초 시간 초과로 끝나면 세션 잠금도 그때 풀리므로, 다음 탭의 재발급은 대개 유예를 지나 `AUTH_REFRESH_REUSED`가 된다.
+  - 재발급 요청이 FE의 10초 시간 초과로 끝나면 세션 잠금도 그때 풀린다. 시간 초과가 유예 10초와 같아 다음 탭의 재발급은 경계에 걸려, 서버 처리 시점에 따라 `AUTH_REFRESH_RETRY`일 수도 `AUTH_REFRESH_REUSED`일 수도 있다.
   - 로그아웃·비밀번호 재설정·탈퇴의 family 종료와 재사용 탐지는 유실 뒤에도 그대로다.
 - 만료 행 정리: @Scheduled로 하루 한 번 `expires_at`이 지난 `refresh_token` 행을 삭제(사용한 행 포함)
 - 같은 정리 작업에서 `login_session`도 지운다. 종료된 family는 `revoked_at`부터 30분(기발급 Access 유효기간)이 지나면 그 family의 `refresh_token` 행과 함께 지운다. 활성 family는 남은 `refresh_token` 행이 없으면 지운다(마지막 Refresh가 만료됐으면 그 family의 Access도 이미 만료됐다). 지운 family의 옛 Refresh가 다시 오면 `AUTH_REFRESH_INVALID`로 거부한다
