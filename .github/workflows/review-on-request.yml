@@ -64,7 +64,9 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
+          # 허용 목록 밖의 도구는 거부한다(auto mode면 목록 밖 호출도 통과할 수 있다). PR 코드를 실행하지 않는다.
           claude_args: >-
+            --permission-mode default
             --allowedTools "Read,Glob,Grep,Write,Bash(git -C pr diff:*),Bash(git -C pr log:*),Bash(git -C pr show:*)"
           prompt: |
             너는 이 레포 팀원 예진의 코드 리뷰를 대신 쓴다. 리뷰 대상은 pr/ 폴더에 받은 PR #${{ github.event.pull_request.number }}

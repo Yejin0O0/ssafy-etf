@@ -112,6 +112,24 @@ class PublishTest(unittest.TestCase):
                 (0, "\n", ""),
             ])
 
+    def test_unclear_error_on_422_retry_also_checks_existing_review(self):
+        url, calls = self.run_publish([
+            (1, "", "gh: Validation Failed (HTTP 422)"),
+            (1, "", "gh: HTTP 502 Bad Gateway"),
+            (0, "https://example/review/3\n", ""),
+        ])
+        self.assertEqual(url, "https://example/review/3")
+        self.assertEqual(len(calls), 3)
+        self.assertNotIn("POST", calls[2][0])
+
+    def test_existing_review_lookup_reads_every_page(self):
+        url, calls = self.run_publish([
+            (1, "", "gh: HTTP 502 Bad Gateway"),
+            (0, "\nhttps://example/review/101\n", ""),
+        ])
+        self.assertEqual(url, "https://example/review/101")
+        self.assertIn("--paginate", calls[1][0])
+
 
 if __name__ == "__main__":
     unittest.main()

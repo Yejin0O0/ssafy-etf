@@ -1,6 +1,6 @@
 """AI가 쓴 리뷰 JSON을 검사하고 예진 계정으로 PR 리뷰를 게시한다.
 
-review-on-request.yml에서 실행한다. 환경 변수: REVIEW_FILE, PR_NUMBER, HEAD_SHA, REPO, GH_TOKEN.
+review-on-request.yml에서 실행한다. 환경 변수: REVIEW_FILE, PR_NUMBER, HEAD_SHA, BASE_REF, REPO, GH_TOKEN.
 """
 
 import datetime
@@ -70,12 +70,14 @@ def main():
     head = os.environ["HEAD_SHA"]
     event, body, comments = load_review(os.environ["REVIEW_FILE"])
 
-    code, out, err = gh(f"repos/{repo}/pulls/{pr}", "--jq", "[.head.sha, .state] | @tsv")
+    base = os.environ["BASE_REF"]
+    code, out, err = gh(f"repos/{repo}/pulls/{pr}", "--jq", "[.head.sha, .state, .base.ref] | @tsv")
     if code != 0:
         fail(f"PR을 조회하지 못했어요: {err}")
-    live_head, state = out.strip().split("\t")
-    if state != "open" or live_head != head:
-        print(f"PR 상태가 바뀌어 게시하지 않아요(state={state}, head={live_head[:7]}).")
+    live_head, state, live_base = out.strip().split("\t")
+    # 리뷰한 diff는 head와 base 둘 다로 정해진다. 둘 중 하나라도 바뀌었으면 올리지 않는다.
+    if state != "open" or live_head != head or live_base != base:
+        print(f"PR 상태가 바뀌어 게시하지 않아요(state={state}, head={live_head[:7]}, base={live_base}).")
         return
 
     payload = {
@@ -105,14 +107,15 @@ def publish(repo, pr, head, payload):
         code, out, err = gh("-X", "POST", url, "--input", "-", "--jq", ".html_url", payload=payload)
         if code == 0:
             return out.strip()
-        fail(f"리뷰를 게시하지 못했어요: {err}")
 
     # 결과가 불명확한 오류(응답 유실 등)는 다시 올리지 않고, 같은 커밋에 이미 올라갔는지만 확인한다.
+    # --paginate는 페이지마다 jq 결과를 한 줄씩 내므로 비어 있지 않은 마지막 줄을 쓴다.
     jq = f'[.[] | select(.user.login == "{REVIEWER}" and .commit_id == "{head}" and .submitted_at >= "{since}")] | last | .html_url // ""'
-    code, out, _ = gh(f"{url}?per_page=100", "--jq", jq)
-    if code == 0 and out.strip():
-        print(f"게시 응답은 실패였지만 리뷰가 이미 올라가 있어요: {out.strip()}")
-        return out.strip()
+    code, out, _ = gh("--paginate", f"{url}?per_page=100", "--jq", jq)
+    found = [line for line in out.splitlines() if line.strip()] if code == 0 else []
+    if found:
+        print(f"게시 응답은 실패였지만 리뷰가 이미 올라가 있어요: {found[-1]}")
+        return found[-1]
     fail(f"리뷰를 게시하지 못했어요: {err}")
 
 
