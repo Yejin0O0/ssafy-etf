@@ -248,23 +248,27 @@ class LoginTokenFlowTest {
 			LoginTokens login = loginTokenService.issue(memberId, MemberRole.USER);
 			TransactionTemplate transaction = new TransactionTemplate(transactionManager);
 
+			JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+			CompletableFuture<Long> secondConnection = new CompletableFuture<>();
+
 			CompletableFuture<Throwable> second = transaction.execute(status -> {
 				// 첫 요청이 행을 잠근 채로 있는 동안 두 번째 요청을 보낸다
 				assertThat(store.findForUpdate(SecretHash.of(login.refreshToken()))).isPresent();
 				CompletableFuture<Throwable> concurrent = CompletableFuture.supplyAsync(() -> {
 					try {
-						loginTokenService.refresh(login.refreshToken());
+						transaction.executeWithoutResult(inner -> {
+							secondConnection.complete(jdbc.queryForObject("SELECT CONNECTION_ID()", Long.class));
+							loginTokenService.refresh(login.refreshToken());
+						});
 						return null;
 					} catch (RuntimeException e) {
 						return e;
 					}
 				});
-				try {
-					TimeUnit.MILLISECONDS.sleep(300);
-				} catch (InterruptedException e) {
-					Thread.currentThread().interrupt();
-				}
-				// 행 잠금이 없으면 두 번째 요청도 이미 회전을 마쳤을 것이다
+				// 두 번째 요청이 실제로 잠금 조회에 들어가 기다리는 것을 DB에서 확인한 뒤에 첫 요청을 마친다.
+				// 행 잠금이 없으면 조회가 바로 끝나 기다리는 상태를 보지 못한다
+				long connectionId = secondConnection.orTimeout(5, TimeUnit.SECONDS).join();
+				assertThat(waitsForRowLock(jdbc, connectionId)).isTrue();
 				assertThat(concurrent).isNotCompleted();
 				assertThat(loginTokenService.refresh(login.refreshToken())).isNotNull();
 				return concurrent;
@@ -278,6 +282,26 @@ class LoginTokenFlowTest {
 		} finally {
 			new JdbcTemplate(dataSource).update("DELETE FROM member WHERE id = ?", memberId);
 		}
+	}
+
+	/** 그 연결이 잠금 조회(FOR UPDATE)를 실행한 채 머물러 있으면 {@code true}. 같은 계정의 연결은 PROCESS 권한 없이 보인다 */
+	private static boolean waitsForRowLock(JdbcTemplate jdbc, long connectionId) {
+		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+		while (System.nanoTime() < deadline) {
+			Integer running = jdbc.queryForObject(
+				"SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE ID = ? AND INFO LIKE '%FOR UPDATE%'",
+				Integer.class, connectionId);
+			if (running != null && running > 0) {
+				return true;
+			}
+			try {
+				TimeUnit.MILLISECONDS.sleep(20);
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+				return false;
+			}
+		}
+		return false;
 	}
 
 	@Test
