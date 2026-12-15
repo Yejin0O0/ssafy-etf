@@ -1,12 +1,12 @@
-import { useQuery, useQueryClient } from '@tanstack/vue-query'
-import { computed, ref, watch } from 'vue'
+import { useQueryClient } from '@tanstack/vue-query'
+import { computed, onScopeDispose, ref, toRaw, watch } from 'vue'
 
 import { useAuthStore } from '@/features/auth'
 import { DEFAULT_ERROR_MESSAGE } from '@/shared/api'
 import { useToast } from '@/shared/composables/useToast'
 import { deleteInterestEtf } from '../api/interestEtfApi'
-import { fetchInterestEtfListWithSeq } from '../api/useInterestEtfs'
-import { interestEtfKeys } from '../api/interestEtfKeys'
+import { listFetchSeq, listResponseSeq } from '../api/listFetchSeq'
+import { useInterestEtfs } from '../api/useInterestEtfs'
 import type { InterestEtfList } from '../types'
 
 /**
@@ -23,44 +23,30 @@ export function useInterestEtfPage() {
   const auth = useAuthStore()
   const queryClient = useQueryClient()
   const toast = useToast()
-  // 상세 하트와 같은 키를 써서, 이 화면에서 받은 목록을 상세의 처음 하트 상태에도 쓴다
-  const queryKey = computed(() =>
-    interestEtfKeys.list({ generation: auth.generation, isLoggedIn: auth.isLoggedIn }),
-  )
-  const query = useQuery({
-    queryKey,
-    // 상세 하트와 같은 조회 함수·설정을 써서, 이 화면에서 받은 목록도 하트가 서버 상태로 쓴다
-    queryFn: fetchInterestEtfListWithSeq,
-    structuralSharing: false,
-    enabled: computed(() => auth.isLoggedIn),
-    refetchOnMount: 'always',
+  // 상세 하트와 같은 조회(키·조회 함수·설정)를 써서, 이 화면에서 받은 목록을 상세의 처음 하트 상태에도 쓴다
+  const { query, queryKey } = useInterestEtfs({ refetchOnMount: 'always' })
+
+  // 이 화면에 들어온 뒤(또는 계정이 바뀐 뒤) 마지막 서버 조회의 결과. 캐시를 고친 쓰기(setQueryData)는 조회 결과가 아니다.
+  // isFetchedAfterMount·isError·받은 시각은 실패한 조회, 캐시 보정, 같은 밀리초의 응답을 가르지 못해 조회 사건으로 가른다
+  const lastFetch = ref<'none' | 'success' | 'error'>('none')
+  watch(queryKey, () => (lastFetch.value = 'none'), { flush: 'sync' })
+  const queryCache = queryClient.getQueryCache()
+  const stopWatchingFetch = queryCache.subscribe((event) => {
+    if (event.type !== 'updated') return
+    if (
+      event.query.queryHash !==
+      queryCache.find({ queryKey: queryKey.value, exact: true })?.queryHash
+    )
+      return
+    if (event.action.type === 'success' && !event.action.manual) lastFetch.value = 'success'
+    else if (event.action.type === 'error') lastFetch.value = 'error'
   })
+  onScopeDispose(stopWatchingFetch)
 
-  // 이 화면에 들어온 뒤(또는 계정이 바뀐 뒤) 조회에 성공했는지는 캐시의 데이터 갱신 횟수로 가른다.
-  // isFetchedAfterMount는 조회가 실패해도 true가 되어, 다시 들어와 실패하면 캐시의 이전 목록이 보이기 때문이다
-  const baseline = ref(0)
-  watch(
-    queryKey,
-    (key) => {
-      baseline.value = queryClient.getQueryState(key)?.dataUpdateCount ?? 0
-    },
-    { immediate: true, flush: 'sync' },
-  )
-  const fetchedHere = computed(() => {
-    void query.dataUpdatedAt.value
-    return (queryClient.getQueryState(queryKey.value)?.dataUpdateCount ?? 0) > baseline.value
-  })
-
-  /** 이 화면에 들어온 뒤 받은 목록. 그 전에 받은 캐시는 쓰지 않는다 */
-  const data = computed(() => (fetchedHere.value ? query.data.value : undefined))
-
+  /** 이 화면에 들어온 뒤 조회에 성공한 목록. 그 전에 받은 캐시나, 그 뒤 조회가 실패한 채 남은 캐시는 쓰지 않는다 */
+  const data = computed(() => (lastFetch.value === 'success' ? query.data.value : undefined))
   // 들어오기 전에 남은 실패 상태는 다시 조회하는 동안 오류로 보이지 않는다
-  const isError = computed(
-    () =>
-      data.value === undefined &&
-      query.isError.value &&
-      (query.isFetchedAfterMount.value || !query.isFetching.value),
-  )
+  const isError = computed(() => lastFetch.value === 'error')
 
   // 해제 상태는 인증 세대(로그인한 계정)마다 따로 둔다. 같은 화면에서 계정을 바꿔도 이전 계정에서 숨긴 종목이
   // 새 계정의 목록에서 빠지지 않고, 이전 계정의 늦은 응답이 새 계정의 진행 중 해제를 끝난 것으로 만들지 않는다
@@ -78,7 +64,8 @@ export function useInterestEtfPage() {
       generation,
       sending: new Set<string>(),
       failed: new Set<string>(),
-      confirmedDuringFetch: new Set<string>(),
+      /** 종목별로 해제가 성공했을 때까지 시작한 조회의 번호 */
+      confirmedDuringFetch: new Map<string, number>(),
     }
   }
 
@@ -113,9 +100,16 @@ export function useInterestEtfPage() {
       unsubscribe()
       if (removals.generation !== generation || removals.confirmedDuringFetch.size === 0)
         return true
+      // 해제가 성공한 뒤에 시작한 조회의 목록은 해제가 반영된 서버 상태다(그사이 다시 찜했으면 담겨 온다). 그대로 둔다
+      const cached = queryClient.getQueryData<InterestEtfList>(key)
+      const landedSeq = cached ? listResponseSeq(toRaw(cached)) : undefined
       const tickers = [...removals.confirmedDuringFetch]
+        .filter(([, seq]) => landedSeq === undefined || landedSeq <= seq)
+        .map(([ticker]) => ticker)
+      const confirmed = [...removals.confirmedDuringFetch.keys()]
       removals.confirmedDuringFetch.clear()
       confirmRemoved(generation, key, tickers)
+      hide(generation, confirmed, false)
       return true
     }
     const unsubscribe = cache.subscribe(() => void apply())
@@ -154,7 +148,7 @@ export function useInterestEtfPage() {
     if (generation !== auth.generation || !auth.isLoggedIn) return
     if (ok && isListFetching(key)) {
       // 진행 중인 조회가 끝날 때까지 숨긴 채 두고, 끝나면 캐시에서 뺀다
-      confirmedDuringFetch.add(ticker)
+      confirmedDuringFetch.set(ticker, listFetchSeq(queryClient))
       confirmAfterFetch(generation, key)
     } else if (ok) {
       confirmRemoved(generation, key, [ticker])
@@ -173,7 +167,7 @@ export function useInterestEtfPage() {
     await query.refetch()
     if (generation !== auth.generation) return
     // 다시 조회가 실패하면 실패한 해제만 되살린다
-    hide(generation, query.isError.value ? failedNow : settled, false)
+    hide(generation, lastFetch.value === 'error' ? failedNow : settled, false)
   }
 
   return {

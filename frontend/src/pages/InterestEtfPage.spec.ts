@@ -348,6 +348,29 @@ describe('해제와 겹친 조회 (MVP-W02)', () => {
     expect(cachedTickers()).not.toContain('000002')
   })
 
+  it('해제가 성공한 뒤 새로 시작한 조회가 그 종목을 담아 오면(다시 찜) 캐시에서 빼지 않는다', async () => {
+    let recover!: (value: { data: List }) => void
+    vi.spyOn(http, 'get')
+      .mockResolvedValueOnce(list([FIRST, SECOND]))
+      .mockImplementationOnce(() => new Promise((resolve) => (recover = resolve)))
+      .mockResolvedValue(list([FIRST, SECOND]))
+    vi.spyOn(http, 'delete')
+      .mockRejectedValueOnce(new ApiError(500, 'INTERNAL_ERROR', []))
+      .mockResolvedValueOnce({ data: null })
+    await render()
+
+    await heartOf('테스트ETF 가').trigger('click')
+    await flushPromises()
+    await heartOf('테스트ETF 나').trigger('click')
+    await flushPromises()
+    // '테스트ETF 나' 해제가 끝난 뒤 다른 곳에서 다시 찜했고, 새로 시작한 조회가 다시 조회를 대신한다
+    await queries.refetchQueries({ queryKey: ['interestEtf'] })
+    recover(list([FIRST, SECOND]))
+    await flushPromises()
+
+    expect(cachedTickers()).toContain('000002')
+  })
+
   it('해제한 종목을 다른 곳에서 다시 찜해 다음 조회에 있으면 다시 보인다', async () => {
     vi.spyOn(http, 'get')
       .mockResolvedValueOnce(list([FIRST, SECOND]))
@@ -428,6 +451,45 @@ describe('다시 들어올 때 (MVP-W03)', () => {
     await flushPromises()
 
     expect(rowNames()).toEqual(['테스트ETF 나'])
+  })
+
+  it('다시 들어와 받은 목록이 이전 캐시와 같은 밀리초에 와도 새 목록을 그린다', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000)
+    vi.spyOn(http, 'get')
+      .mockResolvedValueOnce(list([FIRST, SECOND]))
+      .mockResolvedValue(list([SECOND]))
+    await render()
+
+    await router.push('/etf/000001')
+    await flushPromises()
+    router.back()
+    await flushPromises()
+
+    expect(rowNames()).toEqual(['테스트ETF 나'])
+  })
+
+  it('다시 들어와 조회가 실패하면, 그사이 끝난 이전 화면의 해제가 캐시를 고쳐도 오류를 보여준다', async () => {
+    let fail!: (error: unknown) => void
+    vi.spyOn(http, 'get')
+      .mockResolvedValueOnce(list([FIRST, SECOND]))
+      .mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)))
+    const pending = deferred()
+    vi.spyOn(http, 'delete').mockReturnValueOnce(pending.promise)
+    await render()
+
+    await heartOf('테스트ETF 나').trigger('click')
+    await router.push('/etf/000001')
+    await flushPromises()
+    router.back()
+    await flushPromises()
+    // 이전 화면의 해제는 다시 들어온 화면의 조회 중에 끝나고, 그 조회는 실패한다
+    pending.resolve()
+    await flushPromises()
+    fail(new ApiError(500, 'INTERNAL_ERROR', []))
+    await flushPromises()
+
+    expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+    expect(rowNames()).toEqual([])
   })
 
   it('이전에 조회가 실패한 채 다시 들어오면 다시 조회하는 동안 오류가 아니라 불러오는 중으로 보인다', async () => {
