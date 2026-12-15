@@ -120,6 +120,54 @@ describe('PostDetailPage', () => {
     expect(w.find('button[data-testid="delete-button"]').exists()).toBe(false)
   })
 
+  describe('탈퇴한 회원의 글 (MVP-C02, MVP-A06)', () => {
+    it('닉네임 자리에 "탈퇴한 회원"을, 캐릭터 대신 빈 회색 원을 표시한다', () => {
+      const w = mountWith({ authorNickname: null })
+      expect(w.find('header').text()).toContain('탈퇴한 회원')
+      expect(w.find('header .bg-sunken').exists()).toBe(true)
+      expect(w.find('header img').exists()).toBe(false)
+    })
+
+    it('닉네임이 응답에서 빠져 와도 탈퇴한 회원으로 보고 수정·삭제 버튼을 표시하지 않는다', () => {
+      const w = mountWith({ authorNickname: undefined, isOwner: true })
+      expect(w.find('header').text()).toContain('탈퇴한 회원')
+      expect(w.find('header .bg-sunken').exists()).toBe(true)
+      expect(w.find('[data-testid="edit-button"]').exists()).toBe(false)
+    })
+
+    it('isOwner가 true로 와도 수정·삭제 버튼을 표시하지 않는다', () => {
+      const w = mountWith({ authorNickname: null, isOwner: true })
+      expect(w.find('[data-testid="edit-button"]').exists()).toBe(false)
+      expect(w.find('button[data-testid="delete-button"]').exists()).toBe(false)
+    })
+  })
+
+  describe('ETF 태그 (MVP-C02)', () => {
+    function tagLinks(w: ReturnType<typeof mountWith>) {
+      return w
+        .findAllComponents(RouterLinkStub)
+        .filter((link) => link.props('to') === '/etf/000000')
+    }
+
+    it('ETF 태그가 있으면 그 ETF 상세 링크를 표시하고 상장폐지 배지는 없다', () => {
+      const w = mountWith({ etfTicker: '000000', etfIsDelisted: false })
+      expect(tagLinks(w)).toHaveLength(1)
+      expect(tagLinks(w)[0]!.text()).toBe('000000')
+      expect(w.text()).not.toContain('상장폐지')
+    })
+
+    it('상장폐지 ETF 태그면 "상장폐지" 배지를 함께 표시하고 같은 상세 링크로 간다', () => {
+      const w = mountWith({ etfTicker: '000000', etfIsDelisted: true })
+      expect(w.find('header').text()).toContain('상장폐지')
+      expect(tagLinks(w)).toHaveLength(1)
+    })
+  })
+
+  it('개인 의견 고지를 정확히 한 번 표시한다 (MVP-C02)', () => {
+    const w = mountWith()
+    expect(w.text().split('작성자 개인 의견이에요. 최종 판단은 직접 해주세요.')).toHaveLength(2)
+  })
+
   it('updatedAt이 있으면 "(수정됨)"을 표시한다', () => {
     const w = mountWith({ updatedAt: '2026-01-02T09:00:00+09:00' })
     expect(w.text()).toContain('(수정됨)')
