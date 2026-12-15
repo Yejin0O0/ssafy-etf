@@ -174,6 +174,19 @@ class EtfEmbeddingServiceTest {
 	}
 
 	@Test
+	@DisplayName("③으로 멈춘 뒤 메모리로 다시 읽기가 실패해도 ③ 분류를 남긴다")
+	void keepsAuthFailureWhenReloadFails() {
+		givenSources(source("D00001", "더미 지수1", null, "더미전자"));
+		client.unauthorized = true;
+
+		EmbeddingOutcome outcome = service.generate(BASE_DATE);
+
+		assertThat(outcome.authFailure()).isNotNull();
+		verify(index).reload();
+		verify(index, never()).reloadOrThrow();
+	}
+
+	@Test
 	@DisplayName("재생성에 실패하면 기존 임베딩을 덮어쓰지 않고, 다음 배치에서 다시 시도한다")
 	void keepsOldEmbeddingAndRetriesNextBatchWhenRegenerationFails() {
 		givenSources(source("D00001", "더미 지수", null, "더미전자"));

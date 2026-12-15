@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -27,7 +28,9 @@ class KrxBackfillServiceTest {
 	private final KrxDailyPriceService priceService = mock(KrxDailyPriceService.class);
 	private final KrxDailyPriceMapper mapper = mock(KrxDailyPriceMapper.class);
 	private final TradingCalendarService calendarService = mock(TradingCalendarService.class);
-	private final KrxBackfillService service = new KrxBackfillService(priceService, mapper, calendarService);
+	private final BatchRunLogMapper runLogMapper = mock(BatchRunLogMapper.class);
+	private final KrxBackfillService service = new KrxBackfillService(priceService, mapper, calendarService,
+		runLogMapper);
 	private final BatchRunContext context = new BatchRunContext(mock(BatchRunLogService.class));
 
 	@BeforeEach
@@ -58,6 +61,24 @@ class KrxBackfillServiceTest {
 		InOrder inOrder = inOrder(priceService);
 		window.forEach(date -> inOrder.verify(priceService).collect(context, date, BatchJob.KRX_BACKFILL));
 		verify(priceService, never()).collect(any(), eq(TARGET), any());
+	}
+
+	@Test
+	@DisplayName("한 날짜가 ③ 인증·요청 오류로 끝나면 같은 키로 남은 날짜를 부르지 않는다")
+	void stopsAtAuthFailure() {
+		List<LocalDate> window = service.window(TARGET);
+		when(mapper.findSuccessDates(window.getFirst(), window.getLast())).thenReturn(List.of());
+		LocalDate second = window.get(1);
+		when(priceService.collect(context, second, BatchJob.KRX_BACKFILL)).thenReturn(BatchStatus.FAILED);
+		LocalDateTime now = LocalDateTime.of(2099, 3, 11, 8, 30);
+		when(runLogMapper.find(BatchJob.KRX_BACKFILL, second)).thenReturn(new BatchRunLog(BatchJob.KRX_BACKFILL,
+			second, BatchStatus.FAILED, null, null, null, BatchErrorType.AUTH_REQUEST, "인증 오류", 0, now, now, now));
+
+		List<LocalDate> attempted = service.fillMissing(context, TARGET);
+
+		assertThat(attempted).containsExactly(window.get(0), second);
+		assertThat(service.authFailed(second)).isTrue();
+		verify(priceService, never()).collect(context, window.get(2), BatchJob.KRX_BACKFILL);
 	}
 
 	@Test
