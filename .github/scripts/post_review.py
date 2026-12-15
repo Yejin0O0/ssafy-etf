@@ -17,6 +17,8 @@ GRADE = re.compile(r"^\s*P([123])\s*·")
 # 리뷰는 예진 계정으로 올라가므로 예진을 부르는 말("예진님", @Yejin0O0 멘션)이 있으면 작성자를 착각한 것이다.
 # GitHub 사용자 이름에는 -가 들어갈 수 있어, 뒤에 영문·숫자·_·-가 이어지면 다른 사용자로 본다(한글은 이어져도 예진 멘션).
 # 접미사 문자 집합은 대소문자 무시를 꺼서 켈빈 기호(U+212A) 같은 비ASCII 문자를 영문으로 보지 않는다.
+# 422 재시도 때 경로는 `{path}:{line}` 형태로 본문에 들어가므로, 줄바꿈·제어 문자·백틱이 든 경로는 받지 않는다.
+UNSAFE_PATH = re.compile(r"[\x00-\x1f\x7f`]")
 SELF_ADDRESS = re.compile(r"예진\s*님|@Yejin0O0(?!(?-i:[A-Za-z0-9_-]))", re.IGNORECASE)
 
 
@@ -52,6 +54,8 @@ def load_review(path):
         if not (isinstance(c, dict) and isinstance(c.get("path"), str)
                 and isinstance(c.get("line"), int) and isinstance(c.get("body"), str)):
             fail(f"인라인 댓글 형식이 맞지 않아요: {c}")
+        if not c["path"].strip() or UNSAFE_PATH.search(c["path"]):
+            fail(f"인라인 댓글 경로가 올바르지 않아요: {c['path']!r}")
 
     texts = [body] + [c["body"] for c in comments]
     if any(BANNED.search(t) for t in texts):
@@ -113,6 +117,9 @@ def publish(repo, pr, head, payload):
         print(f"줄 위치 오류로 인라인 댓글을 본문으로 옮겨 다시 올려요: {err.strip()}")
         moved = "\n".join(f"- `{c['path']}:{c['line']}` {c['body']}" for c in payload["comments"])
         payload = {**payload, "body": f"{payload['body']}\n\n**줄 댓글**\n{moved}", "comments": []}
+        # 옮긴 최종 본문도 게시 전 검사를 한 번 더 한다.
+        if BANNED.search(payload["body"]) or SELF_ADDRESS.search(payload["body"]):
+            fail("본문으로 옮긴 리뷰가 게시 전 검사에 걸려 게시하지 않아요.")
         code, out, err = gh("-X", "POST", url, "--input", "-", "--jq", ".html_url", payload=payload)
         if code == 0:
             return out.strip()
