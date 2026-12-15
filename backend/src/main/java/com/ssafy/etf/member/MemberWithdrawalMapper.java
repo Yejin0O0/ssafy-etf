@@ -7,6 +7,9 @@ import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface MemberWithdrawalMapper {
+	/** 잠그지 않고 읽는다. 탈퇴 비밀번호 확인이 쓴다 */
+	WithdrawalAccount findAccount(long memberId);
+
 	WithdrawalAccount findAccountForUpdate(long memberId);
 
 	Long findKakaoMemberIdForUpdate(
@@ -16,8 +19,6 @@ public interface MemberWithdrawalMapper {
 		Instant linkedBefore);
 
 	void deleteEmailVerification(String email);
-
-	void deleteLoginFailure(String email);
 
 	void deleteMember(long memberId);
 }

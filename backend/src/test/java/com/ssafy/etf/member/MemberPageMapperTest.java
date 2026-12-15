@@ -3,6 +3,8 @@ package com.ssafy.etf.member;
 import static org.assertj.core.api.Assertions.*;
 
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -10,6 +12,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import com.ssafy.etf.community.PostMapper;
+import com.ssafy.etf.riskprofile.RiskProfileResultMapper;
+import com.ssafy.etf.riskprofile.RiskProfileScore;
 import com.ssafy.etf.support.DbTest;
 
 @DbTest
@@ -23,6 +27,8 @@ class MemberPageMapperTest {
 	private FollowMapper followMapper;
 	@Autowired
 	private PostMapper postMapper;
+	@Autowired
+	private RiskProfileResultMapper riskProfileResultMapper;
 	@Autowired
 	private JdbcTemplate jdbc;
 
@@ -114,6 +120,32 @@ class MemberPageMapperTest {
 		assertThat(memberPageMapper.findFollowers(memberB, 0, 20)).extracting(FollowMemberRow::nickname)
 			.doesNotContain("팔로워0");
 		assertThat(followMapper.countFollowings(memberB)).isZero();
+	}
+
+	@Test
+	@DisplayName("회원 페이지와 팔로워·팔로잉 목록의 작성자 캐릭터는 회원의 투자 성향 유형이고 결과가 없으면 null이다")
+	void profileTypeFromCurrentResult() {
+		long tested = insertMember("결과있음");
+		long untested = insertMember("결과없음");
+		saveResult(tested, "D-M-G");
+		Instant base = Instant.parse("2026-12-08T00:00:00Z");
+		followMapper.insertFollow(tested, untested, base);
+		followMapper.insertFollow(untested, tested, base);
+
+		assertThat(memberPageMapper.findMember(tested)).get().extracting(MemberPageRow::profileType)
+			.isEqualTo("D-M-G");
+		assertThat(memberPageMapper.findMember(untested)).get().extracting(MemberPageRow::profileType).isNull();
+		assertThat(memberPageMapper.findFollowers(untested, 0, 20)).extracting(FollowMemberRow::profileType)
+			.containsExactly("D-M-G");
+		assertThat(memberPageMapper.findFollowings(untested, 0, 20)).extracting(FollowMemberRow::profileType)
+			.containsExactly("D-M-G");
+		assertThat(memberPageMapper.findFollowers(tested, 0, 20)).extracting(FollowMemberRow::profileType)
+			.containsExactly((String)null);
+	}
+
+	private void saveResult(long memberId, String profileType) {
+		RiskProfileScore score = new RiskProfileScore(profileType, "1년 안", "반도체", 4, List.of());
+		riskProfileResultMapper.upsertMemberResult(memberId, score, "{}", 1, LocalDateTime.of(2026, 12, 8, 0, 0));
 	}
 
 	private long insertMember(String nickname) {

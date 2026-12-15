@@ -37,6 +37,12 @@ describe('getErrorMessage', () => {
     )
   })
 
+  it('탈퇴 확인 잠금은 정해진 문구를 보여준다 (MVP-A06)', () => {
+    expect(getErrorMessage(new ApiError(429, 'MEMBER_WITHDRAWAL_LOCKED', []))).toBe(
+      '비밀번호를 여러 번 틀렸어요. 10분 뒤 다시 시도해 주세요',
+    )
+  })
+
   it('재발급 재시도를 소진하면 다시 로그인을 안내한다', () => {
     expect(getErrorMessage(new ApiError(401, 'AUTH_REFRESH_RETRY', []))).toBe(
       '로그인이 끝났어요. 다시 로그인해 주세요.',

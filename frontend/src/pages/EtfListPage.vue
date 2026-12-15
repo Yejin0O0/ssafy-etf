@@ -5,7 +5,6 @@ import {
   ETF_LIST_DEFAULT_SORT,
   EtfList,
   EtfListSortPicker,
-  EtfSearchBox,
   EtfSearchStatus,
   etfListDefaultSort,
   parseEtfListSort,
@@ -21,7 +20,6 @@ import {
   useHistoryRestoreReader,
 } from '@/shared/composables/useHistoryRestore'
 
-const NAV = [{ to: '/community', label: '커뮤니티' }]
 const route = useRoute()
 const router = useRouter()
 
@@ -76,8 +74,7 @@ function reload() {
 </script>
 
 <template>
-  <AppLayout :nav="NAV" tone="page">
-    <template #search><EtfSearchBox /></template>
+  <AppLayout tone="page">
     <h1 class="mb-4 text-24 font-black text-ink">ETF 목록</h1>
     <AiRecommendationCardSection
       :view="card.view.value"

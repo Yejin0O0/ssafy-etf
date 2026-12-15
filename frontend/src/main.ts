@@ -5,6 +5,7 @@ import { createPinia } from 'pinia'
 import { VueQueryPlugin } from '@tanstack/vue-query'
 
 import App from './App.vue'
+import { appHeader } from './appHeader'
 import router from './router'
 import { configureAuth, createQueryClient, syncQueriesWithAuth } from './shared/api'
 import { useAuthStore } from './features/auth'
@@ -35,5 +36,7 @@ syncQueriesWithAuth(queryClient, {
   isLoggedIn: () => authStore.isLoggedIn,
 })
 app.use(VueQueryPlugin, { queryClient })
+// 전역 헤더의 검색창·계정 영역을 AppLayout에 넘긴다 (shared는 features를 import하지 않는다)
+app.use(appHeader)
 
 app.mount('#app')

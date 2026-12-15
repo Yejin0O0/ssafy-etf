@@ -5,14 +5,9 @@ import peekRest from '@/assets/characters/peek-peek.webp'
 import peekWave from '@/assets/characters/peek-wave.webp'
 import AppLayout from '@/shared/components/AppLayout.vue'
 import BaseButton from '@/shared/components/BaseButton.vue'
-import { EtfIndexCarousel, EtfIndexSummary, EtfSearchBox, useHomeEtfIndex } from '@/features/etf'
+import { EtfIndexCarousel, EtfIndexSummary, useHomeEtfIndex } from '@/features/etf'
 
-// 홈 랜딩 (MVP-H01, ADR 0032). 로그인·비회원이 같은 화면을 본다. 전역 헤더는 MVP-H03 이슈에서 바꾼다
-const NAV = [
-  { to: '/etfs', label: 'ETF 목록' },
-  { to: '/community', label: '커뮤니티' },
-]
-
+// 홈 랜딩 (MVP-H01, ADR 0032). 로그인·비회원이 같은 화면을 본다. 헤더는 AppLayout의 전역 헤더(MVP-H03)
 const homeIndex = useHomeEtfIndex()
 const items = computed(() => homeIndex.data.value?.items)
 /** 지금 가운데 있는 캐러셀 카드. 히어로 요약이 같이 따라간다 (MVP-H02 보충) */
@@ -26,8 +21,7 @@ watch(
 </script>
 
 <template>
-  <AppLayout :nav="NAV" tone="page" fill>
-    <template #search><EtfSearchBox /></template>
+  <AppLayout tone="page" fill>
     <div
       data-testid="home-hero-row"
       class="my-auto grid grid-cols-1 gap-10 desktop:grid-cols-2 desktop:items-center desktop:gap-12"

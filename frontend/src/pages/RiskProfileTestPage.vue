@@ -32,7 +32,6 @@ import {
 // 투자 스타일 테스트 (MVP-T01~T04). 화면을 떠나면 시도를 버린다.
 // 예외로 로그인이 지워져 [로그인 후 진행]을 고른 시도는 탭에 남겼다가 돌아오면 이어간다 (#190).
 // 공유 화면에서 온 시작(?entry=share&ref=…)은 진입 경로 share로 제출한다 (MVP-T09·T10)
-const NAV = [{ to: '/community', label: '커뮤니티' }]
 const route = useRoute()
 const router = useRouter()
 const test = useRiskProfileTest(() => readSubmitEntry(route.query))
@@ -277,7 +276,7 @@ const { step, startError, items, index, current, isLast, answers, isComplete, su
 </script>
 
 <template>
-  <AppLayout v-if="step === 'start' || step === 'loading'" :nav="NAV" fill>
+  <AppLayout v-if="step === 'start' || step === 'loading'" fill>
     <RiskProfileTestStart
       :is-loading="step === 'loading' || isRestoring"
       :error-message="startError"

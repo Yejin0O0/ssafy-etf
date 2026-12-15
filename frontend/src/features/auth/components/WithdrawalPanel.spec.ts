@@ -137,6 +137,17 @@ describe('WithdrawalPanel', () => {
     expect(useAuthStore().isLoggedIn).toBe(true)
     expect(wrapper.emitted('withdrawn')).toBeUndefined()
   })
+  it('탈퇴 확인이 잠기면 잠금 안내를 입력 옆에 보여주고 탈퇴하지 않는다 (MVP-A06)', async () => {
+    vi.spyOn(http, 'delete').mockRejectedValue(new ApiError(429, 'MEMBER_WITHDRAWAL_LOCKED', []))
+    await open()
+    await submit()
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain(
+      '비밀번호를 여러 번 틀렸어요. 10분 뒤 다시 시도해 주세요',
+    )
+    expect(document.querySelector('input')?.value).toBe('')
+    expect(useAuthStore().isLoggedIn).toBe(true)
+    expect(wrapper.emitted('withdrawn')).toBeUndefined()
+  })
   it('처리 중 중복 제출과 창 닫기를 막는다', async () => {
     let finish!: (value: object) => void
     const request = vi.spyOn(http, 'delete').mockImplementation(

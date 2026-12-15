@@ -18,6 +18,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import com.ssafy.etf.global.exception.BusinessException;
 import com.ssafy.etf.global.exception.CommonErrorCode;
 import com.ssafy.etf.global.exception.FieldErrorResponse;
+import com.ssafy.etf.member.MemberErrorCode;
 import com.ssafy.etf.member.MemberRole;
 import com.ssafy.etf.member.MemberWithdrawalService;
 import com.ssafy.etf.support.ApiSliceTest;
@@ -73,6 +74,16 @@ class WithdrawalControllerTest {
 		withdraw("{\"password\":\"   \"}").andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("INVALID_INPUT"))
 			.andExpect(jsonPath("$.errors[0].field").value("password"));
+	}
+
+	@Test
+	@DisplayName("탈퇴 확인이 잠겨 있으면 429 MEMBER_WITHDRAWAL_LOCKED로 답한다")
+	void answersLockedWithdrawalAsTooManyRequests() throws Exception {
+		given(tokens.authenticate("access")).willReturn(new AuthenticatedMember(7L, MemberRole.USER, "family"));
+		willThrow(new BusinessException(MemberErrorCode.MEMBER_WITHDRAWAL_LOCKED, "비밀번호를 여러 번 틀려 잠겼습니다."))
+			.given(service).withdraw(7L, "secret123");
+		withdraw("{\"password\":\"secret123\"}").andExpect(status().isTooManyRequests())
+			.andExpect(jsonPath("$.code").value("MEMBER_WITHDRAWAL_LOCKED"));
 	}
 
 	@Test

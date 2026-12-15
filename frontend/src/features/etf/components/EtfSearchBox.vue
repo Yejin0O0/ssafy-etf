@@ -6,7 +6,7 @@ import { ETF_SEARCH_SUGGESTION_SIZE, useEtfSearchSuggestions } from '../api/useE
 import { etfLeverageBadge } from '../etfRowLabels'
 
 /**
- * 메인과 ETF 목록 화면이 함께 쓰는 ETF 검색창 (MVP-S01).
+ * 모든 화면의 전역 헤더에 있는 ETF 검색창 (MVP-S01, MVP-H03).
  * 입력은 드롭다운만 조회하고 일반 목록·AI 추천 카드는 바꾸지 않는다.
  * 검색 실행은 ETF 목록 화면 주소(`/etfs?q=…`)만 바꾼다. 목록을 좁히는 처리는 검색 중 목록(MVP-S02)이 한다.
  */
@@ -55,6 +55,7 @@ function search(q: string) {
 <template>
   <BaseSearchInput
     v-model="query"
+    label="ETF 이름이나 종목코드 검색"
     :suggestions="items"
     :has-more="hasMore"
     :is-loading="suggestions.isPending.value || isStale"

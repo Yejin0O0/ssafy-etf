@@ -68,6 +68,9 @@ describe('돌아갈 곳으로 받는 주소 (MVP-A03)', () => {
     '/LoGiN',
     '/SIGNUP/kakao',
     '/AUTH/callback?attemptId=1',
+    // 비밀번호 재설정 링크의 토큰을 다른 주소·기록에 옮기지 않는다
+    '/password/reset?token=test-token',
+    '/password/forgot',
   ])('서비스 밖 주소, 인증 화면, 문자열이 아닌 값은 버린다: %s', (value) => {
     expect(allowedReturnPath(value)).toBeNull()
   })

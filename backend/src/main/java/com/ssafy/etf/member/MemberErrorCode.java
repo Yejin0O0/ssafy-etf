@@ -14,7 +14,9 @@ public enum MemberErrorCode implements ErrorCode {
 	MEMBER_NOT_FOUND(HttpStatus.NOT_FOUND),
 	FOLLOW_SELF_NOT_ALLOWED(HttpStatus.BAD_REQUEST),
 	/** 탈퇴 확인 비밀번호가 맞지 않음. 데이터와 로그인 상태는 그대로다 (MVP-A06) */
-	MEMBER_WITHDRAWAL_PASSWORD_MISMATCH(HttpStatus.BAD_REQUEST);
+	MEMBER_WITHDRAWAL_PASSWORD_MISMATCH(HttpStatus.BAD_REQUEST),
+	/** 로그인·탈퇴 확인을 합쳐 5번 연속 틀려 10분 동안 탈퇴 확인이 잠김. 맞는 비밀번호도 거절한다 (MVP-A06) */
+	MEMBER_WITHDRAWAL_LOCKED(HttpStatus.TOO_MANY_REQUESTS);
 
 	private final HttpStatus status;
 

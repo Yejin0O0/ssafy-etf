@@ -45,7 +45,7 @@ function goToPage(page: number) {
 </script>
 
 <template>
-  <AppLayout :nav="[{ to: '/community', label: '커뮤니티' }]" tone="page">
+  <AppLayout tone="page">
     <BaseEmptyState v-if="notFound" title="찾을 수 없는 회원이에요" />
     <div v-else-if="isPending" aria-busy="true"><BaseSkeleton shape="text" :lines="3" /></div>
     <BaseErrorState v-else-if="isError" @retry="refetch()" />

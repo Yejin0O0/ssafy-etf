@@ -21,3 +21,4 @@ export {
 export { default as PasswordForgotForm } from './components/PasswordForgotForm.vue'
 export { default as PasswordResetForm } from './components/PasswordResetForm.vue'
 export { loginNoticeMessage, PASSWORD_RESET_DONE } from './composables/loginNotice'
+export { default as HeaderAccount } from './components/HeaderAccount.vue'

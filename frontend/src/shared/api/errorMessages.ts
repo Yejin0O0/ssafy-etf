@@ -20,6 +20,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   FOLLOW_SELF_NOT_ALLOWED: '자기 자신은 팔로우할 수 없어요',
   // 회원 탈퇴 (MVP-A06). 탈퇴 확인창이 비밀번호 입력 아래에 보여준다
   MEMBER_WITHDRAWAL_PASSWORD_MISMATCH: '비밀번호를 확인해 주세요.',
+  // 로그인 실패와 합쳐 5번 연속 틀려 10분 잠김. 맞는 비밀번호도 거절된다
+  MEMBER_WITHDRAWAL_LOCKED: '비밀번호를 여러 번 틀렸어요. 10분 뒤 다시 시도해 주세요',
   // 이메일 탈퇴 API를 카카오 계정이 부른 경우. 화면은 카카오 계정에 탈퇴 버튼을 숨긴다
   // 이메일 인증 (MVP-A01). 틀린 코드는 가입 화면이 ApiError.remainingAttempts로 남은 횟수를 덧붙인다.
   // 1분 안에 다시 보낸 TOO_MANY_REQUESTS는 retryAfterSeconds로 남은 시간을 보여준다

@@ -15,6 +15,13 @@ describe('BaseHeartButton (찜)', () => {
     ).toBe('true')
   })
 
+  it('목록처럼 하트가 여럿이면 label로 종목을 구분하는 이름을 준다', () => {
+    const button = mount(BaseHeartButton, {
+      props: { isPressed: true, label: '테스트ETF 관심 ETF 찜' },
+    }).get('button')
+    expect(button.attributes('aria-label')).toBe('테스트ETF 관심 ETF 찜')
+  })
+
   it('찜하면 하트를 like 색으로 채운다', () => {
     const on = mount(BaseHeartButton, { props: { isPressed: true } })
     expect(on.get('path').classes()).toEqual(expect.arrayContaining(['fill-like', 'stroke-like']))

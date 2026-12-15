@@ -4,8 +4,10 @@ const props = withDefaults(
     /** 찜한 상태 */
     isPressed: boolean
     disabled?: boolean
+    /** 화면 낭독기 이름. 목록처럼 하트가 여럿이면 종목명을 넣어 구분한다 */
+    label?: string
   }>(),
-  { disabled: false },
+  { disabled: false, label: '관심 ETF 찜' },
 )
 
 const emit = defineEmits<{ toggle: [next: boolean] }>()
@@ -14,7 +16,7 @@ const emit = defineEmits<{ toggle: [next: boolean] }>()
 <template>
   <button
     type="button"
-    aria-label="관심 ETF 찜"
+    :aria-label="label"
     :aria-pressed="isPressed"
     :disabled="disabled"
     class="grid size-10 flex-none place-items-center rounded-full border border-line bg-surface transition duration-200 ease-soft hover:border-brand-line focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus active:scale-90 motion-reduce:active:scale-100 disabled:cursor-not-allowed disabled:opacity-35"

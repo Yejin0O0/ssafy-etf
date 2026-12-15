@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.*;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -13,6 +14,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import com.ssafy.etf.member.MemberMapper;
 import com.ssafy.etf.member.MemberRole;
 import com.ssafy.etf.member.NewMemberRow;
+import com.ssafy.etf.riskprofile.RiskProfileResultMapper;
+import com.ssafy.etf.riskprofile.RiskProfileScore;
 import com.ssafy.etf.support.DbTest;
 
 /**
@@ -27,6 +30,8 @@ class CommentMapperTest {
 	private PostMapper postMapper;
 	@Autowired
 	private MemberMapper memberMapper;
+	@Autowired
+	private RiskProfileResultMapper riskProfileResultMapper;
 	@Autowired
 	private JdbcTemplate jdbc;
 
@@ -69,13 +74,34 @@ class CommentMapperTest {
 		long postId = insertPost(postAuthor);
 		insertComment(postId, withdrawn, "탈퇴 전 댓글", "2026-12-08 01:00:00");
 
+		saveResult(withdrawn, "D-T-G");
+
 		jdbc.update("DELETE FROM member WHERE id = ?", withdrawn);
 
 		assertThat(commentMapper.findComments(postId)).singleElement().satisfies(row -> {
 			assertThat(row.getContent()).isEqualTo("탈퇴 전 댓글");
 			assertThat(row.getMemberId()).isNull();
 			assertThat(row.getAuthorNickname()).isNull();
+			assertThat(row.getCharacterType()).isNull();
 		});
+	}
+
+	@Test
+	@DisplayName("댓글 작성자 캐릭터는 회원의 투자 성향 유형이고 결과가 없는 회원은 null이다")
+	void commentCharacterType() {
+		long tested = insertMember("결과있음");
+		long untested = insertMember("결과없음");
+		saveResult(tested, "S-T-I");
+		long postId = insertPost(tested);
+		long testedComment = insertComment(postId, tested, "결과 있는 댓글", "2026-12-08 01:00:00");
+		long untestedComment = insertComment(postId, untested, "결과 없는 댓글", "2026-12-08 02:00:00");
+
+		assertThat(commentMapper.findComments(postId)).extracting(CommentRow::getCharacterType)
+			.containsExactly("S-T-I", null);
+		assertThat(commentMapper.findComment(testedComment)).get().extracting(CommentRow::getCharacterType)
+			.isEqualTo("S-T-I");
+		assertThat(commentMapper.findComment(untestedComment)).get().extracting(CommentRow::getCharacterType)
+			.isNull();
 	}
 
 	@Test
@@ -122,6 +148,11 @@ class CommentMapperTest {
 
 		assertThat(commentMapper.findComments(postId)).extracting(CommentRow::getId).containsExactly(mine);
 		assertThat(postMapper.existsPost(postId)).isTrue();
+	}
+
+	private void saveResult(long memberId, String profileType) {
+		RiskProfileScore score = new RiskProfileScore(profileType, "1년 안", "반도체", 4, List.of());
+		riskProfileResultMapper.upsertMemberResult(memberId, score, "{}", 1, LocalDateTime.of(2026, 12, 8, 0, 0));
 	}
 
 	private long insertComment(long postId, long memberId, String content, String createdAt) {

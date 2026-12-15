@@ -23,8 +23,6 @@ onUnmounted(() => {
 const attemptId = typeof route.query.attemptId === 'string' ? route.query.attemptId : ''
 const pending = usePendingKakaoSignup(attemptId)
 
-const NAV = [{ to: '/community', label: '커뮤니티' }]
-
 const isExpired = (error: unknown) =>
   error instanceof ApiError && error.code === 'AUTH_KAKAO_SIGNUP_EXPIRED'
 
@@ -56,7 +54,7 @@ function close() {
 </script>
 
 <template>
-  <AppLayout :nav="NAV" tone="page">
+  <AppLayout tone="page">
     <div class="mx-auto grid w-full max-w-md gap-6">
       <div class="flex items-center justify-between gap-4">
         <h1 class="text-24 font-black tracking-tighter text-ink desktop:text-30">
