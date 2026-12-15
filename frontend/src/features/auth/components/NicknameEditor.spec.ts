@@ -77,7 +77,11 @@ describe('NicknameEditor', () => {
     await button('저장').trigger('click')
     await flushPromises()
 
-    expect(patch).toHaveBeenCalledWith('/api/v1/members/me', { nickname: '새닉네임' })
+    expect(patch).toHaveBeenCalledWith(
+      '/api/v1/members/me',
+      { nickname: '새닉네임' },
+      expect.anything(),
+    )
     expect(wrapper.find('input').exists()).toBe(false)
     expect(queries.getQueryData(['my-info', useAuthStore().generation])).toMatchObject({
       nickname: '새닉네임',
@@ -149,6 +153,34 @@ describe('NicknameEditor', () => {
 
     expect((wrapper.find('input').element as HTMLInputElement).value).toBe('새닉네임')
     expect(wrapper.text()).toContain('이미 쓰는 닉네임이에요')
+  })
+
+  it('편집 중 다른 계정으로 바뀌면 이전 회원의 편집을 닫는다', async () => {
+    useAuthStore().setAccessToken('access')
+    render()
+    await startEditing()
+    useAuthStore().logout()
+    await flushPromises()
+
+    expect(wrapper.find('input').exists()).toBe(false)
+  })
+
+  it('편집을 시작한 회원의 인증 세대로 변경을 보낸다', async () => {
+    mockAvailability(true)
+    const patch = vi.spyOn(http, 'patch').mockResolvedValue({ data: { nickname: '새닉네임' } })
+    render()
+    await startEditing()
+    await type('새닉네임')
+    await button('저장').trigger('click')
+    await flushPromises()
+
+    expect(patch).toHaveBeenCalledWith(
+      '/api/v1/members/me',
+      { nickname: '새닉네임' },
+      {
+        memberAuthGeneration: useAuthStore().generation,
+      },
+    )
   })
 
   it('저장에 실패하면 입력을 유지하고 다시 저장할 수 있다', async () => {
