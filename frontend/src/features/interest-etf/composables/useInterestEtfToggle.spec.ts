@@ -329,6 +329,27 @@ describe('useInterestEtfToggle', () => {
       expect(toggle.isInterested.value).toBe(true)
     })
 
+    it('해제가 성공한 뒤 이어 보낸 등록이 거절되고 다시 읽기도 실패하면, 해제 전 목록이 아니라 성공한 해제대로 빈 하트다', async () => {
+      vi.mocked(fetchInterestEtfs).mockResolvedValue(list(item(TICKER)))
+      const del = deferred()
+      vi.mocked(deleteInterestEtf).mockReturnValue(del.promise)
+      vi.mocked(putInterestEtf).mockRejectedValue(
+        new ApiError(409, 'INTEREST_ETF_LIMIT_EXCEEDED', []),
+      )
+      const { toggle } = await setup()
+      expect(toggle.isInterested.value).toBe(true)
+
+      toggle.toggle()
+      await flushPromises()
+      toggle.toggle()
+      vi.mocked(fetchInterestEtfs).mockRejectedValue(new NetworkError('offline'))
+      del.resolve()
+      await flushPromises()
+
+      expect(sent()).toEqual(['DELETE', 'PUT'])
+      expect(toggle.isInterested.value).toBe(false)
+    })
+
     it('실패하면 기다리던 다음 상태는 보내지 않는다', async () => {
       const put = deferred()
       vi.mocked(putInterestEtf).mockReturnValue(put.promise)

@@ -198,7 +198,8 @@ export function useInterestEtfToggle(ticker: MaybeRefOrGetter<string>) {
     /** 확정 못 한 요청의 실패를 정리한다. 기다리던 희망 상태는 버리고 화면은 서버 상태를 따른다 */
     async function handleFailure(error: unknown) {
       state.desired = null
-      state.sent = null
+      // 앞서 성공한 요청의 결과(sent)는 남긴다. 다시 읽은 목록이 오면 그것으로 바뀌고,
+      // 다시 읽기도 실패하면 해제·등록 전 캐시보다 마지막으로 서버가 확인해 준 상태가 맞다
       if (error instanceof MemberAuthLostError) {
         if (isShowing()) needsLogin.value = true
         return
