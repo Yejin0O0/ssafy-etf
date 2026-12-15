@@ -4,7 +4,8 @@ import { computed, ref, watch } from 'vue'
 import { useAuthStore } from '@/features/auth'
 import { DEFAULT_ERROR_MESSAGE } from '@/shared/api'
 import { useToast } from '@/shared/composables/useToast'
-import { deleteInterestEtf, fetchInterestEtfs } from '../api/interestEtfApi'
+import { deleteInterestEtf } from '../api/interestEtfApi'
+import { fetchInterestEtfListWithSeq } from '../api/useInterestEtfs'
 import { interestEtfKeys } from '../api/interestEtfKeys'
 import type { InterestEtfList } from '../types'
 
@@ -28,7 +29,9 @@ export function useInterestEtfPage() {
   )
   const query = useQuery({
     queryKey,
-    queryFn: ({ signal }) => fetchInterestEtfs(signal),
+    // 상세 하트와 같은 조회 함수·설정을 써서, 이 화면에서 받은 목록도 하트가 서버 상태로 쓴다
+    queryFn: fetchInterestEtfListWithSeq,
+    structuralSharing: false,
     enabled: computed(() => auth.isLoggedIn),
     refetchOnMount: 'always',
   })
