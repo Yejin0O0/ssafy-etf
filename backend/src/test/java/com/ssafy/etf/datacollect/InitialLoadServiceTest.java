@@ -35,7 +35,8 @@ class InitialLoadServiceTest {
 	private final BatchRunContext context = new BatchRunContext(logService);
 	private final BatchRunLogMapper runLogMapper = mock(BatchRunLogMapper.class);
 	private final InitialLoadService service = new InitialLoadService(
-		new KrxBackfillService(priceService, mapper, calendarService), mapper, runLogMapper, calendarService);
+		new KrxBackfillService(priceService, mapper, calendarService, runLogMapper), mapper, runLogMapper,
+		calendarService);
 
 	private final BatchAttempt parent = new BatchAttempt(BatchJob.INITIAL_LOAD, START,
 		LocalDateTime.of(2099, 3, 12, 9, 0));

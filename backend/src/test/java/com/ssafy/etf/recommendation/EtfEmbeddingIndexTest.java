@@ -53,6 +53,21 @@ class EtfEmbeddingIndexTest {
 	}
 
 	@Test
+	@DisplayName("임베딩 작업 뒤의 다시 읽기는 DB 오류를 던지고 이전 벡터를 그대로 둔다")
+	void reloadOrThrowPropagatesLoadFailure() {
+		EtfEmbeddingMapper mapper = mock(EtfEmbeddingMapper.class);
+		when(mapper.findVectors(MODEL))
+			.thenReturn(List.of(row("OK0001", EtfEmbeddingVector.toBytes(new float[] {1f, 0f}))))
+			.thenThrow(new DataAccessResourceFailureException("DB 연결 실패"));
+		EtfEmbeddingIndex index = new EtfEmbeddingIndex(mapper, MODEL, 2);
+		index.reload();
+
+		assertThatThrownBy(index::reloadOrThrow).isInstanceOf(DataAccessResourceFailureException.class);
+
+		assertThat(index.snapshot().find("OK0001")).isPresent();
+	}
+
+	@Test
 	@DisplayName("임베딩 조회가 DB 오류로 실패하면 예외를 던지지 않고 이전 벡터를 그대로 둔다")
 	void keepsPreviousVectorsWhenLoadFails() {
 		EtfEmbeddingMapper mapper = mock(EtfEmbeddingMapper.class);

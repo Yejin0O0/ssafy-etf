@@ -1,6 +1,7 @@
 package com.ssafy.etf.datacollect;
 
 import java.time.LocalDate;
+import java.util.List;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -56,7 +57,12 @@ public class DailyCollectionService {
 	 * @param target 목표 거래일 T
 	 */
 	public void run(BatchRunContext context, LocalDate target) {
-		backfillService.fillMissing(context, target);
+		List<LocalDate> backfilled = backfillService.fillMissing(context, target);
+		if (!backfilled.isEmpty() && backfillService.authFailed(backfilled.getLast())) {
+			// 같은 키로 목표 거래일을 부르지 않는다(재시도 표 ③). 키를 고친 뒤 수동 갱신한다
+			log.warn("누락분 채우기가 KRX ③ 인증·요청 오류로 끝나 일상 수집을 멈춘다: target={}", target);
+			return;
+		}
 		LocalDate latestKrx = detectionMapper.findLatestDailyBaseDate();
 		LocalDate published = publishMapper.findPublishedBaseDate();
 		if ((latestKrx != null && target.isBefore(latestKrx)) || (published != null && target.isBefore(published))) {

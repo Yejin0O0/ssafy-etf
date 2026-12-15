@@ -181,6 +181,31 @@ it('카카오 회원도 확인 버튼으로 탈퇴하고 메인 화면으로 간
   expect(useAuthStore().isLoggedIn).toBe(false)
   expect(router.currentRoute.value.path).toBe('/')
 })
+it('닉네임을 바꾸면 내 정보의 닉네임이 새 닉네임으로 보인다', async () => {
+  useAuthStore().setAccessToken('access')
+  vi.spyOn(http, 'get').mockImplementation(async (url) =>
+    String(url).includes('nicknames/availability')
+      ? { data: { available: true } }
+      : { data: EMAIL_MEMBER },
+  )
+  vi.spyOn(http, 'patch').mockResolvedValue({ data: { ...EMAIL_MEMBER, nickname: '새닉네임' } })
+  await render()
+
+  await wrapper
+    .findAll('button')
+    .find((b) => b.text() === '닉네임 수정')!
+    .trigger('click')
+  await wrapper.find('input[name="nickname"]').setValue('새닉네임')
+  // 입력이 멈추고 사용 가능 여부 확인이 끝나 저장할 수 있게 될 때까지 기다린다
+  const save = () => wrapper.findAll('button').find((b) => b.text() === '저장')!
+  await vi.waitFor(() => expect(save().attributes('disabled')).toBeUndefined(), { timeout: 2000 })
+  await wrapper.find('form[aria-label="닉네임 수정"]').trigger('submit')
+  await flushPromises()
+
+  expect(wrapper.find('input[name="nickname"]').exists()).toBe(false)
+  expect(wrapper.find('section[aria-label="회원 정보"] h2').text()).toBe('새닉네임')
+})
+
 it('조회 실패 시 재시도를 제공한다', async () => {
   useAuthStore().setAccessToken('access')
   vi.spyOn(http, 'get').mockRejectedValue(new ApiError(503, 'UNKNOWN', []))

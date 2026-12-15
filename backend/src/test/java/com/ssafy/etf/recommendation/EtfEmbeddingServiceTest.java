@@ -18,8 +18,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.dao.DataAccessResourceFailureException;
 
 import com.ssafy.etf.datacollect.BatchErrorType;
+import com.ssafy.etf.datacollect.EmbeddingOutcome;
 
 /** ETF 임베딩 생성 배치 (MVP-L09, ADR 0024). 임베딩 API와 Mapper는 대역으로 바꾼다. */
 class EtfEmbeddingServiceTest {
@@ -30,6 +32,7 @@ class EtfEmbeddingServiceTest {
 
 	private EtfEmbeddingMapper mapper;
 	private EtfEmbeddingIndex index;
+	private EtfEmbeddingFailureRecorder failureRecorder;
 	private FakeEmbeddingClient client;
 	private EtfEmbeddingService service;
 
@@ -38,7 +41,8 @@ class EtfEmbeddingServiceTest {
 		mapper = mock(EtfEmbeddingMapper.class);
 		client = new FakeEmbeddingClient();
 		index = mock(EtfEmbeddingIndex.class);
-		service = new EtfEmbeddingService(mapper, client, CLOCK, index);
+		failureRecorder = mock(EtfEmbeddingFailureRecorder.class);
+		service = new EtfEmbeddingService(mapper, client, CLOCK, index, failureRecorder);
 	}
 
 	@Test
@@ -67,7 +71,18 @@ class EtfEmbeddingServiceTest {
 
 		var order = inOrder(mapper, index);
 		order.verify(mapper).upsert(any());
-		order.verify(index).reload();
+		order.verify(index).reloadOrThrow();
+	}
+
+	@Test
+	@DisplayName("벡터를 저장한 뒤 메모리로 다시 읽지 못하면 작업을 실패로 넘겨 다음 실행이 다시 읽게 한다")
+	void propagatesIndexReloadFailure() {
+		givenSources(source("D00001", "더미 반도체 지수", null, "더미전자"));
+		doThrow(new DataAccessResourceFailureException("DB 연결 실패")).when(index).reloadOrThrow();
+
+		assertThatThrownBy(() -> service.generate(BASE_DATE)).isInstanceOf(DataAccessResourceFailureException.class);
+
+		verify(mapper).upsert(any());
 	}
 
 	@Test
@@ -145,6 +160,33 @@ class EtfEmbeddingServiceTest {
 	}
 
 	@Test
+	@DisplayName("임베딩 API가 인증·요청 오류(③)면 남은 ETF를 부르지 않고 멈추며, 종목 실패로 남기지 않는다")
+	void stopsBatchOnAuthFailure() {
+		givenSources(source("D00001", "더미 지수1", null, "더미전자"), source("D00002", "더미 지수2", null, "더미화학"));
+		client.unauthorized = true;
+
+		EmbeddingOutcome outcome = service.generate(BASE_DATE);
+
+		assertThat(outcome.authFailure()).contains("status=401");
+		assertThat(client.texts).hasSize(1);
+		verifyNoInteractions(failureRecorder);
+		verify(mapper, never()).upsert(any());
+	}
+
+	@Test
+	@DisplayName("③으로 멈춘 뒤 메모리로 다시 읽기가 실패해도 ③ 분류를 남긴다")
+	void keepsAuthFailureWhenReloadFails() {
+		givenSources(source("D00001", "더미 지수1", null, "더미전자"));
+		client.unauthorized = true;
+
+		EmbeddingOutcome outcome = service.generate(BASE_DATE);
+
+		assertThat(outcome.authFailure()).isNotNull();
+		verify(index).reload();
+		verify(index, never()).reloadOrThrow();
+	}
+
+	@Test
 	@DisplayName("재생성에 실패하면 기존 임베딩을 덮어쓰지 않고, 다음 배치에서 다시 시도한다")
 	void keepsOldEmbeddingAndRetriesNextBatchWhenRegenerationFails() {
 		givenSources(source("D00001", "더미 지수", null, "더미전자"));
@@ -184,7 +226,7 @@ class EtfEmbeddingServiceTest {
 
 		assertThat(client.texts).isEmpty();
 		verify(mapper, never()).upsert(any());
-		verify(mapper).replaceRetryableFailedItem(eq(BASE_DATE), eq("T00001"), eq(BatchErrorType.NOT_REFLECTED),
+		verify(failureRecorder).recordRetryable(eq(BASE_DATE), eq("T00001"), eq(BatchErrorType.NOT_REFLECTED),
 			contains("입력 누락"), eq(NOW));
 		assertThat(result.missingInput()).containsExactly("T00001");
 	}
@@ -244,8 +286,8 @@ class EtfEmbeddingServiceTest {
 		EtfEmbeddingBatchResult result = service.generateAll(BASE_DATE);
 
 		assertThat(client.texts).isEmpty();
-		verify(mapper).recordGenerationImpossible(eq(BASE_DATE), eq("T00001"), contains("생성 불가"), eq(NOW));
-		verify(mapper, never()).replaceRetryableFailedItem(any(), eq("T00001"), any(), any(), any());
+		verify(failureRecorder).recordGenerationImpossible(eq(BASE_DATE), eq("T00001"), contains("생성 불가"), eq(NOW));
+		verify(failureRecorder, never()).recordRetryable(any(), eq("T00001"), any(), any(), any());
 		assertThat(result.generationImpossible()).containsExactly("T00001");
 		assertThat(result.missingInput()).containsExactly("T00002");
 		assertThat(result.failed()).isEmpty();
@@ -262,7 +304,7 @@ class EtfEmbeddingServiceTest {
 		EtfEmbeddingBatchResult result = service.generateAll(BASE_DATE);
 
 		for (String ticker : List.of("T00001", "T00002")) {
-			verify(mapper).replaceRetryableFailedItem(eq(BASE_DATE), eq(ticker), eq(BatchErrorType.TRANSIENT_CALL),
+			verify(failureRecorder).recordRetryable(eq(BASE_DATE), eq(ticker), eq(BatchErrorType.TRANSIENT_CALL),
 				contains("status=500"), eq(NOW));
 		}
 		verify(mapper, never()).deleteFailedItems(any());
@@ -278,8 +320,20 @@ class EtfEmbeddingServiceTest {
 
 		service.generateAll(BASE_DATE);
 
-		verify(mapper).replaceRetryableFailedItem(eq(BASE_DATE), eq("T00001"), eq(BatchErrorType.TRANSIENT_CALL),
+		verify(failureRecorder).recordRetryable(eq(BASE_DATE), eq("T00001"), eq(BatchErrorType.TRANSIENT_CALL),
 			eq("가".repeat(1000)), eq(NOW));
+	}
+
+	@Test
+	@DisplayName("임베딩 작업에는 만들거나 그대로 쓴 종목, 다시 처리할 종목(①·②), 생성 불가 종목(④)의 수를 돌려준다")
+	void generateCountsForEmbeddingJob() {
+		givenSources(source("D00001", "더미 지수", null, "더미전자"), source("D00002", "더미 지수2", null, "더미화학"),
+			source("D00003", "더미 지수3", null, "더미중공업"), source("D00004", "더미 지수4", null, null),
+			delistedSource("D00005", "더미 지수5", null, null));
+		givenStates(new EtfEmbeddingState("D00002", EtfEmbeddingText.hash("더미 지수2\n더미화학"), MODEL));
+		client.failOn.add("더미 지수3\n더미중공업");
+
+		assertThat(service.generate(BASE_DATE)).isEqualTo(new EmbeddingOutcome(2, 2, 1));
 	}
 
 	private void givenSources(EtfEmbeddingSource... sources) {
@@ -311,10 +365,14 @@ class EtfEmbeddingServiceTest {
 		private final List<String> texts = new ArrayList<>();
 		private final Set<String> failOn = new HashSet<>();
 		private String failureMessage = "임베딩 API 오류 응답 status=500";
+		private boolean unauthorized;
 
 		@Override
 		public float[] embed(String text) {
 			texts.add(text);
+			if (unauthorized) {
+				throw new EmbeddingAuthException("임베딩 API 오류 응답 status=401");
+			}
 			if (failOn.contains(text)) {
 				throw new EmbeddingFailedException(failureMessage);
 			}

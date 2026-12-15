@@ -121,7 +121,22 @@ class DummyProfileConfigTest {
 			.startsWith("jdbc:mysql://localhost:3306/etf?");
 		assertThat(binder.bind("spring.flyway.locations", Bindable.listOf(String.class)).get())
 			.doesNotContain(DUMMY_DATA_LOCATION);
-		assertThat(binder.bind("etf.batch.enabled", Boolean.class).isBound()).isFalse();
+	}
+
+	@Test
+	@DisplayName("local 프로필은 배치 자동 실행을 기본으로 끄고 ETF_BATCH_ENABLED로 켠다(Issue #268)")
+	void localProfileDisablesBatchByDefault() throws IOException {
+		assertThat(binder(Map.of(), "application.yml", "application-local.yml").bind("etf.batch.enabled",
+			Boolean.class).get()).isFalse();
+		assertThat(binder(Map.of("ETF_BATCH_ENABLED", "true"), "application.yml", "application-local.yml")
+			.bind("etf.batch.enabled", Boolean.class).get()).isTrue();
+	}
+
+	@Test
+	@DisplayName("prod 프로필은 배치 자동 실행 설정을 두지 않아 켜진다")
+	void prodProfileLeavesBatchEnabled() throws IOException {
+		assertThat(binder(Map.of(), "application.yml", "application-prod.yml").bind("etf.batch.enabled",
+			Boolean.class).isBound()).isFalse();
 	}
 
 	@Test

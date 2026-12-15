@@ -96,6 +96,55 @@ class MemberMapperTest {
 			.contains(new MyInfo(me, "내정보회원", LoginType.EMAIL, "me@example.com", 2, 1));
 	}
 
+	@Test
+	@DisplayName("닉네임을 바꾸면 내 정보가 새 닉네임을 준다")
+	void updatesNickname() {
+		long me = insertMember("예전닉네임");
+		memberMapper.insertLocalAccount(me, "me@example.com", "hash", NOW);
+
+		assertThat(memberMapper.updateNickname(me, "새닉네임", NOW)).isEqualTo(1);
+
+		assertThat(memberMapper.findMyInfo(me))
+			.hasValueSatisfying(info -> assertThat(info.nickname()).isEqualTo("새닉네임"));
+	}
+
+	@Test
+	@DisplayName("없는 회원의 닉네임을 바꾸면 바뀐 행이 없다")
+	void updatesNoRowForMissingMember() {
+		assertThat(memberMapper.updateNickname(-1L, "새닉네임", NOW)).isZero();
+	}
+
+	@Test
+	@DisplayName("내 닉네임 Etf는 영문 대소문자만 바꿔 ETF로 저장된다")
+	void allowsCaseOnlyNicknameChange() {
+		long me = insertMember("Etf");
+
+		assertThat(memberMapper.existsByNicknameOfOtherMember("ETF", me)).isFalse();
+		assertThat(memberMapper.updateNickname(me, "ETF", NOW)).isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("다른 회원의 닉네임 Etf로는 대소문자가 달라도 바꿀 수 없다")
+	void rejectsNicknameOfOtherMember() {
+		insertMember("Etf");
+		long me = insertMember("투자자1");
+
+		assertThat(memberMapper.existsByNicknameOfOtherMember("etf", me)).isTrue();
+		assertThatThrownBy(() -> memberMapper.updateNickname(me, "etf", NOW))
+			.isInstanceOf(DuplicateKeyException.class);
+	}
+
+	@Test
+	@DisplayName("닉네임을 바꾸면 바꾸기 전 닉네임은 바로 다른 회원이 쓸 수 있다")
+	void releasesPreviousNickname() {
+		long me = insertMember("예전닉네임");
+		memberMapper.updateNickname(me, "새닉네임", NOW);
+
+		assertThat(memberMapper.existsByNickname("예전닉네임")).isFalse();
+		long other = insertMember("예전닉네임");
+		assertThat(other).isNotEqualTo(me);
+	}
+
 	private long insertMember(String nickname) {
 		NewMemberRow row = new NewMemberRow(nickname, MemberRole.USER, "2026-12-01", NOW);
 		memberMapper.insertMember(row);

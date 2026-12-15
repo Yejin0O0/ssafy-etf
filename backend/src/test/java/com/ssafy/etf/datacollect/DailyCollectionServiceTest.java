@@ -46,6 +46,18 @@ class DailyCollectionServiceTest {
 	}
 
 	@Test
+	@DisplayName("누락분 채우기가 KRX ③ 인증·요청 오류로 끝나면 같은 키로 목표 거래일을 부르지 않는다")
+	void stopsWhenBackfillHitsAuthFailure() {
+		LocalDate missing = TARGET.minusDays(1);
+		given(backfillService.fillMissing(context, TARGET)).willReturn(List.of(missing));
+		given(backfillService.authFailed(missing)).willReturn(true);
+
+		service.run(context, TARGET);
+
+		verifyNoInteractions(krxService, etfroService, riskCalcService, publishService);
+	}
+
+	@Test
 	@DisplayName("누락분 채우기 → KRX → ETFro → 위험 수준 계산 → 공개 순서로 목표 거래일을 처리한다")
 	void runsStepsInOrder() {
 		service.run(context, TARGET);

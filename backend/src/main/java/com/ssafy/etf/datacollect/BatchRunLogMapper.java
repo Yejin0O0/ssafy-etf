@@ -59,4 +59,14 @@ public interface BatchRunLogMapper {
 		BatchJob job,
 		@Param("baseDate")
 		LocalDate baseDate);
+
+	/**
+	 * 기간 안에 ③ 인증·요청 오류로 {@code FAILED}인 KRX 수집({@code KRX_DAILY}·{@code KRX_BACKFILL}) 이력이 있는지 본다. 자동 실행은 이 이력이 남은
+	 * 동안 KRX 작업을 시작하지 않는다(data-pipeline.md 재시도, Issue #268)
+	 */
+	boolean existsKrxAuthFailureBetween(
+		@Param("from")
+		LocalDate from,
+		@Param("to")
+		LocalDate to);
 }

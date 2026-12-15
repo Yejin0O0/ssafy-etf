@@ -3,6 +3,7 @@ import { computed } from 'vue'
 
 import { useAuthStore } from '@/features/auth'
 import { fetchInterestEtfs } from './interestEtfApi'
+import { noteListFetchStart, noteListResponse } from './listFetchSeq'
 import { interestEtfKeys } from './interestEtfKeys'
 
 /**
@@ -16,7 +17,14 @@ export function useInterestEtfs() {
   )
   const query = useQuery({
     queryKey,
-    queryFn: ({ signal }) => fetchInterestEtfs(signal),
+    queryFn: async ({ signal, client }) => {
+      const seq = noteListFetchStart(client)
+      const list = await fetchInterestEtfs(signal)
+      noteListResponse(list, seq)
+      return list
+    },
+    // 응답마다 새 목록 객체로 둔다. 하트가 받은 응답을 시각(같은 밀리초일 수 있다)이 아니라 객체와 시작 번호로 알아보게 한다
+    structuralSharing: false,
     enabled: computed(() => auth.isLoggedIn),
   })
   return { query, queryKey }
