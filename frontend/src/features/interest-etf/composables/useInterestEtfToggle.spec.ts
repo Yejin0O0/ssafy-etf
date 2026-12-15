@@ -212,6 +212,24 @@ describe('useInterestEtfToggle', () => {
       expect(reopened.isInterested.value).toBe(false)
     })
 
+    it('다시 열 때 받은 목록이 앞 목록과 같은 밀리초에 와도 목록에 없으면 빈 하트다', async () => {
+      const now = vi.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000)
+      try {
+        const { toggle, wrapper, remount } = await setup()
+        toggle.toggle()
+        await flushPromises()
+        wrapper.unmount()
+
+        vi.mocked(fetchInterestEtfs).mockResolvedValue(list())
+        const reopened = await remount()
+
+        expect(fetchInterestEtfs).toHaveBeenCalledTimes(2)
+        expect(reopened.isInterested.value).toBe(false)
+      } finally {
+        now.mockRestore()
+      }
+    })
+
     it('같은 화면에서 다른 종목을 보고 돌아와도 등록한 상태가 남는다', async () => {
       const { toggle, tickerRef } = await setup()
 

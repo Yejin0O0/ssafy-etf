@@ -1,11 +1,20 @@
 import { QueryClient, useQueryClient } from '@tanstack/vue-query'
-import { computed, onScopeDispose, reactive, ref, type MaybeRefOrGetter, toValue, watch } from 'vue'
+import {
+  computed,
+  onScopeDispose,
+  reactive,
+  ref,
+  type MaybeRefOrGetter,
+  toRaw,
+  toValue,
+  watch,
+} from 'vue'
 
 import { useAuthStore } from '@/features/auth'
 import { getErrorMessage, isRequestCanceled, MemberAuthLostError } from '@/shared/api'
 import { useToast } from '@/shared/composables/useToast'
 import { deleteInterestEtf, putInterestEtf } from '../api/interestEtfApi'
-import { listFetchSeq } from '../api/listFetchSeq'
+import { listFetchSeq, listResponseSeq } from '../api/listFetchSeq'
 import { useInterestEtfs } from '../api/useInterestEtfs'
 
 /** 한 종목의 관심 등록 상태. 같은 회원 안에서 다른 종목을 보고 오거나 화면을 다시 열어도 이어진다 */
@@ -71,12 +80,16 @@ export function useInterestEtfToggle(ticker: MaybeRefOrGetter<string>) {
   /** 화면이 로그인 안내를 띄워야 하는지 */
   const needsLogin = ref(false)
 
-  // 요청 성공 뒤에 시작한 조회의 목록을 받으면 그것이 서버 상태다. 요청 전·중에 시작한 조회의 늦은 응답은 하트를 덮지 않는다
+  // 요청 성공 뒤에 시작한 조회의 목록을 받으면 그것이 서버 상태다. 요청 전·중에 시작한 조회의 늦은 응답은 하트를 덮지 않는다.
+  // 받은 시각은 앞 응답과 같은 밀리초일 수 있어, 새 목록 객체가 들어온 것과 그 응답의 시작 번호로 판단한다
   watch(
-    () => query.dataUpdatedAt.value,
-    () => {
+    () => query.data.value,
+    (data) => {
+      // 화면에 오는 목록은 반응형 감싸기라 원래 객체로 찾는다
+      const seq = data ? listResponseSeq(toRaw(data)) : undefined
+      if (seq === undefined) return
       for (const state of member.value.tickers.values()) {
-        if (state.sent && listFetchSeq(queryClient) > state.sent.seq) state.sent = null
+        if (state.sent && seq > state.sent.seq) state.sent = null
       }
     },
   )

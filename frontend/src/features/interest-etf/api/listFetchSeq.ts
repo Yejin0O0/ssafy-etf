@@ -7,10 +7,26 @@ import type { QueryClient } from '@tanstack/vue-query'
  */
 const seqs = new WeakMap<QueryClient, number>()
 
-export function noteListFetchStart(client: QueryClient) {
-  seqs.set(client, listFetchSeq(client) + 1)
+/** 받은 목록 응답마다 그 요청을 시작한 번호. 캐시에 들어간 목록이 언제 시작한 조회의 것인지 알 수 있다 */
+const responseSeqs = new WeakMap<object, number>()
+
+/** 요청 시작을 세고, 이 요청의 번호를 돌려준다 */
+export function noteListFetchStart(client: QueryClient): number {
+  const seq = listFetchSeq(client) + 1
+  seqs.set(client, seq)
+  return seq
 }
 
 export function listFetchSeq(client: QueryClient): number {
   return seqs.get(client) ?? 0
+}
+
+/** 받은 목록에 그 요청의 시작 번호를 붙인다 */
+export function noteListResponse(list: object, seq: number) {
+  responseSeqs.set(list, seq)
+}
+
+/** 이 목록을 받은 요청의 시작 번호. 조회 응답이 아닌 목록(화면이 고쳐 넣은 캐시 등)이면 undefined다 */
+export function listResponseSeq(list: object): number | undefined {
+  return responseSeqs.get(list)
 }
