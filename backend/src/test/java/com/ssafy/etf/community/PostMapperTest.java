@@ -86,6 +86,33 @@ class PostMapperTest {
 		});
 	}
 
+	@Test
+	@DisplayName("글 목록의 ETF 태그는 상장폐지면 true, 상장이면 false, 태그가 없으면 null이다 (글 상세와 같다)")
+	void listEtfIsDelisted() {
+		long author = insertMember("태그작성자");
+		insertEtf("111110", "DELISTED");
+		insertEtf("222220", "LISTED");
+		long delisted = insertPost(author, "111110");
+		long listed = insertPost(author, "222220");
+		long untagged = insertPost(author, null);
+
+		List<PostRow> rows = postMapper.findPosts(0, 10);
+
+		assertThat(rows).filteredOn(row -> row.getId() == delisted).singleElement()
+			.extracting(PostRow::getEtfIsDelisted).isEqualTo(true);
+		assertThat(rows).filteredOn(row -> row.getId() == listed).singleElement()
+			.extracting(PostRow::getEtfIsDelisted).isEqualTo(false);
+		assertThat(rows).filteredOn(row -> row.getId() == untagged).singleElement()
+			.extracting(PostRow::getEtfIsDelisted).isNull();
+		assertThat(postMapper.findPostById(delisted)).get().extracting(PostDetailRow::getEtfIsDelisted)
+			.isEqualTo(true);
+	}
+
+	private void insertEtf(String ticker, String listingStatus) {
+		jdbc.update("INSERT INTO etf (ticker, name, listing_status, created_at, updated_at) "
+			+ "VALUES (?, ?, ?, NOW(6), NOW(6))", ticker, "테스트 ETF " + ticker, listingStatus);
+	}
+
 	private String characterTypeInList(long postId) {
 		return postMapper.findPosts(0, 10).stream().filter(row -> row.getId() == postId).findFirst().orElseThrow()
 			.getCharacterType();
