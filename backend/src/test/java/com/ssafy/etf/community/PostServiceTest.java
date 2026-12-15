@@ -114,6 +114,23 @@ class PostServiceTest {
 	}
 
 	@Test
+	@DisplayName("작성자가 탈퇴한 글은 로그인 회원이 봐도 isOwner가 false다 (MVP-C02, MVP-A06)")
+	void withdrawnAuthorPostIsNotOwned() {
+		PostDetailRow row = new PostDetailRow();
+		row.setId(1L);
+		row.setMemberId(null);
+		row.setTitle("제목");
+		row.setContent("본문");
+		row.setCreatedAt(LocalDateTime.of(2026, 12, 13, 0, 0));
+		given(postMapper.findPostById(1L)).willReturn(Optional.of(row));
+
+		PostDetailItem item = postService.getPostDetail(1L, 42L);
+
+		assertThat(item.isOwner()).isFalse();
+		assertThat(item.authorNickname()).isNull();
+	}
+
+	@Test
 	@DisplayName("요청한 size로 Mapper를 호출한다")
 	void passesSizeToMapper() {
 		given(postMapper.findPosts(0, 10)).willReturn(List.of());
