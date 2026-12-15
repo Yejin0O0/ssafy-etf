@@ -22,8 +22,10 @@ export function useNicknameChange() {
       )
       return data
     },
-    onSuccess: (data, { generation }) => {
+    onSuccess: async (data, { generation }) => {
       const key = myInfoKey(generation)
+      // 저장 전에 시작한 내 정보 조회가 늦게 끝나 예전 닉네임으로 덮지 않게 먼저 취소한다
+      await queries.cancelQueries({ queryKey: key, exact: true })
       queries.setQueryData(key, data)
       void queries.invalidateQueries({ predicate: (query) => query.queryKey[0] !== key[0] })
     },

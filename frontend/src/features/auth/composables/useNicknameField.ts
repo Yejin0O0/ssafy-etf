@@ -5,6 +5,7 @@ import { ApiError, getErrorMessage } from '@/shared/api'
 import { useNicknameAvailability } from '../api/useNicknameAvailability'
 
 export const NICKNAME_RULE_MESSAGE = '2~10자 한글·영문·숫자로 써 주세요'
+const ALLOWED_CHARACTERS = /^[가-힣A-Za-z0-9]+$/
 
 /**
  * 이메일·카카오 가입과 닉네임 변경이 함께 쓰는 닉네임 입력 상태 (MVP-A01·A11).
@@ -13,9 +14,12 @@ export const NICKNAME_RULE_MESSAGE = '2~10자 한글·영문·숫자로 써 주�
 export function useNicknameField(nickname: Ref<string>, current?: Ref<string>) {
   /** 가입·변경 요청에서 서버가 돌려준 오류. 입력을 고치면 지운다 */
   const serverError = ref('')
+  // 허용 문자(BE NicknameRule과 같다) 안에서만 본다. 켈빈 기호(U+212A)처럼 소문자로 바꾸면 k가 되는 문자를 거른다
   const isOwn = computed(
     () =>
-      !!current && !!nickname.value && nickname.value.toLowerCase() === current.value.toLowerCase(),
+      !!current &&
+      ALLOWED_CHARACTERS.test(nickname.value) &&
+      nickname.value.toLowerCase() === current.value.toLowerCase(),
   )
   const check = useNicknameAvailability(nickname, isOwn)
 

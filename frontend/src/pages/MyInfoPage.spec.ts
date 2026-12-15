@@ -196,9 +196,9 @@ it('닉네임을 바꾸면 내 정보의 닉네임이 새 닉네임으로 보인
     .find((b) => b.text() === '닉네임 수정')!
     .trigger('click')
   await wrapper.find('input[name="nickname"]').setValue('새닉네임')
-  // 입력이 멈추고 300ms 뒤에 사용 가능 여부를 확인한다
-  await new Promise((resolve) => setTimeout(resolve, 350))
-  await flushPromises()
+  // 입력이 멈추고 사용 가능 여부 확인이 끝나 저장할 수 있게 될 때까지 기다린다
+  const save = () => wrapper.findAll('button').find((b) => b.text() === '저장')!
+  await vi.waitFor(() => expect(save().attributes('disabled')).toBeUndefined(), { timeout: 2000 })
   await wrapper.find('form[aria-label="닉네임 수정"]').trigger('submit')
   await flushPromises()
 

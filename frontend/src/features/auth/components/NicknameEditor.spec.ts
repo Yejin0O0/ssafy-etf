@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
-import { ApiError, http } from '@/shared/api'
+import { ApiError, createAuthCanceledError, http } from '@/shared/api'
 import { useToast } from '@/shared/composables/useToast'
 import { useAuthStore } from '../stores/useAuthStore'
 import { NICKNAME_CHECK_DELAY_MS } from '../api/useNicknameAvailability'
@@ -97,6 +97,63 @@ describe('NicknameEditor', () => {
 
     expect(get).not.toHaveBeenCalled()
     expect(button('저장').attributes('disabled')).toBeUndefined()
+  })
+
+  it('켈빈 기호(U+212A)처럼 소문자로 바꾸면 내 닉네임과 같아져도 허용 문자가 아니면 중복 확인을 거친다', async () => {
+    const get = mockAvailability(false, 'INVALID_FORMAT')
+    render('Ka')
+    await startEditing()
+    await type('\u212Aa')
+
+    expect(get).toHaveBeenCalled()
+    expect(button('저장').attributes('disabled')).toBeDefined()
+  })
+
+  it('저장하는 동안에는 입력을 바꿀 수 없다', async () => {
+    mockAvailability(true)
+    vi.spyOn(http, 'patch').mockReturnValue(new Promise(() => {}))
+    render()
+    await startEditing()
+    await type('새닉네임')
+    await button('저장').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('input').attributes('disabled')).toBeDefined()
+  })
+
+  it('저장 전에 시작한 내 정보 조회가 늦게 끝나도 저장한 닉네임을 덮지 않는다', async () => {
+    const key = ['my-info', useAuthStore().generation]
+    queries.setQueryData(key, { nickname: 'Etf' })
+    let finishStaleFetch: (value: unknown) => void = () => {}
+    void queries.fetchQuery({
+      queryKey: key,
+      queryFn: () => new Promise((resolve) => (finishStaleFetch = resolve)),
+    })
+    mockAvailability(true)
+    vi.spyOn(http, 'patch').mockResolvedValue({ data: { nickname: '새닉네임' } })
+    render()
+    await startEditing()
+    await type('새닉네임')
+    await button('저장').trigger('click')
+    await flushPromises()
+    finishStaleFetch({ nickname: 'Etf' })
+    await flushPromises()
+
+    expect(queries.getQueryData(key)).toMatchObject({ nickname: '새닉네임' })
+  })
+
+  it('저장 중 로그인 상태가 바뀌어 요청이 취소되면 토스트로 알린다', async () => {
+    mockAvailability(true)
+    vi.spyOn(http, 'patch').mockRejectedValue(createAuthCanceledError())
+    render()
+    await startEditing()
+    await type('새닉네임')
+    await button('저장').trigger('click')
+    await flushPromises()
+
+    expect(useToast().toasts.value.map((t) => t.message)).toContain(
+      '로그인 상태가 바뀌었어요. 내 정보를 다시 확인해 주세요.',
+    )
   })
 
   it('다른 회원이 쓰는 닉네임이면 안내를 보여주고 저장할 수 없다', async () => {

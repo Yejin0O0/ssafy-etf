@@ -68,8 +68,9 @@ async function save() {
     toast.show('닉네임을 바꿨어요')
     stopEditing()
   } catch (cause) {
+    // 계정이 바뀌면 편집이 닫히므로(위 watch) 폼 밖의 토스트로 안내한다
     if (isRequestCanceled(cause) || cause instanceof MemberAuthLostError) {
-      failure.value = '로그인 상태가 바뀌었어요. 내 정보를 다시 확인해 주세요.'
+      toast.show('로그인 상태가 바뀌었어요. 내 정보를 다시 확인해 주세요.')
       return
     }
     if (cause instanceof ApiError && cause.code === 'MEMBER_NICKNAME_DUPLICATED')
@@ -94,6 +95,7 @@ async function save() {
         name="nickname"
         autocomplete="nickname"
         maxlength="10"
+        :disabled="change.isPending.value"
         :error="field.error.value"
         :hint="
           field.isAvailable.value && draft !== nickname
