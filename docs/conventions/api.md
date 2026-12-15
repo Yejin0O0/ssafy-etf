@@ -297,7 +297,7 @@ FE가 재발급할지, 로그아웃할지 구분할 수 있도록 401을 나눠 
 | `MEMBER_KAKAO_ACCOUNT_DUPLICATED` | 409 | 같은 카카오 회원번호로 동시에 가입을 두 번 요청함(MVP-A01). 앞 요청이 이미 가입을 마쳤다 |
 | `MEMBER_NOT_FOUND` | 404 | 인증은 통과했지만 회원이 없음(처리 중 탈퇴 등). 내 정보(MVP-A05). 회원 페이지·팔로워·팔로잉 목록·팔로우의 대상 회원이 없거나 탈퇴함(MVP-C17~C19). 팔로우 요청 중 대상이 탈퇴해 저장이 실패해도 같은 코드다 |
 | `FOLLOW_SELF_NOT_ALLOWED` | 400 | 자기 자신을 팔로우하거나 언팔로우함(MVP-C18) |
-| `MEMBER_WITHDRAWAL_PASSWORD_MISMATCH` | 400 | 이메일 회원 탈퇴의 확인 비밀번호가 맞지 않음(MVP-A06). 데이터와 로그인 상태는 그대로다. 비밀번호 누락·길이 초과는 `INVALID_INPUT`이다. 로그인 실패와 합쳐 센다(MVP-A02) |
+| `MEMBER_WITHDRAWAL_PASSWORD_MISMATCH` | 400 | 이메일 회원 탈퇴의 확인 비밀번호가 맞지 않음(MVP-A06). 데이터와 로그인 상태는 그대로다. 비밀번호 누락·길이 초과는 `INVALID_INPUT`이다. 로그인 실패와 합쳐 센다(MVP-A02). 비밀번호를 확인한 뒤 삭제 전에 비밀번호가 바뀐 경우(재설정 등)도 이 코드다 |
 | `MEMBER_WITHDRAWAL_LOCKED` | 429 | 같은 이메일로 로그인·탈퇴 확인을 합쳐 5번 연속 실패해 10분 동안 탈퇴 확인이 잠김(MVP-A06). 맞는 비밀번호도 거절하고 데이터와 로그인 상태는 그대로다. 로그인 잠금(`AUTH_LOGIN_LOCKED`)과 같은 잠금이지만 탈퇴 화면 문구가 달라 코드를 나눈다. FE는 '비밀번호를 여러 번 틀렸어요. 10분 뒤 다시 시도해 주세요'를 보여준다 |
 | `AUTH_VERIFICATION_CODE_MISMATCH` | 400 | 이메일 인증 코드가 틀림(MVP-A01). 본문 `remainingAttempts`에 남은 횟수를 담는다 |
 | `AUTH_VERIFICATION_CODE_EXPIRED` | 410 | 이메일 인증 코드가 만료됐거나, 5번 틀렸거나, 새 코드를 보내 무효거나, 이미 확인함(MVP-A01) |

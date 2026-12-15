@@ -6,9 +6,15 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+
+import javax.sql.DataSource;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -61,6 +67,8 @@ class MemberWithdrawalFlowTest {
 	private LoginService login;
 	@Autowired
 	private JdbcTemplate jdbc;
+	@Autowired
+	private DataSource dataSource;
 	@MockitoBean
 	private KakaoUnlinkClient kakaoUnlink;
 
@@ -192,7 +200,7 @@ class MemberWithdrawalFlowTest {
 
 	@Test
 	@Transactional(propagation = Propagation.NOT_SUPPORTED)
-	@DisplayName("회원 삭제 SQL이 실패하면 먼저 지운 로그인 잠금도 롤백된다")
+	@DisplayName("회원 삭제 SQL이 실패하면 삭제는 모두 롤백되고, 맞힌 비밀번호로 지운 실패 기록은 지워진 채다")
 	void rollsBackDeletionWhenTransactionFails() {
 		long id = members.createEmailMember(new NewEmailMember("rollback@example.com", "secret123", "롤백회원", "v1"));
 		jdbc.update("INSERT INTO login_failure VALUES (?, 4, NULL, CURRENT_TIMESTAMP(6))",
@@ -203,8 +211,9 @@ class MemberWithdrawalFlowTest {
 		try {
 			assertThatThrownBy(() -> withdrawal.withdraw(id, "secret123"))
 				.isInstanceOf(org.springframework.dao.DataAccessException.class);
+			// 비밀번호 확인은 삭제와 다른 트랜잭션이라, 맞힌 비밀번호로 지운 실패 기록은 삭제가 실패해도 지워진 채다
 			assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM login_failure WHERE email = 'rollback@example.com'",
-				Integer.class)).isEqualTo(1);
+				Integer.class)).isZero();
 			assertThat(members.getMyInfo(id).email()).isEqualTo("rollback@example.com");
 		} finally {
 			jdbc.execute("DROP TABLE withdrawal_delete_blocker");
@@ -317,6 +326,48 @@ class MemberWithdrawalFlowTest {
 		} finally {
 			withdrawal.withdraw(id, "secret123");
 		}
+	}
+
+	@Test
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	@DisplayName("같은 계정의 로그인이 실패 기록을 잡고 회원 행을 기다려도 탈퇴와 교착하지 않는다")
+	void doesNotDeadlockWithConcurrentLogin() throws Exception {
+		long id = members.createEmailMember(new NewEmailMember("race@example.com", "secret123", "동시요청", "v1"));
+		jdbc.update("INSERT INTO login_failure VALUES ('race@example.com', 1, NULL, CURRENT_TIMESTAMP(6))");
+		CompletableFuture<Void> withdrawn;
+		// 로그인 순서를 흉내 낸다: 실패 기록 행을 잠근 뒤, 로그인 묶음을 만들 때처럼(FK) 회원 행을 공유 잠금으로 읽는다
+		try (Connection login = dataSource.getConnection()) {
+			login.setAutoCommit(false);
+			try (PreparedStatement timeout = login.prepareStatement("SET SESSION innodb_lock_wait_timeout = 5");
+				PreparedStatement failure = login.prepareStatement(
+					"SELECT fail_count FROM login_failure WHERE email = 'race@example.com' FOR UPDATE")) {
+				timeout.execute();
+				failure.executeQuery().close();
+			}
+			withdrawn = CompletableFuture.runAsync(() -> withdrawal.withdraw(id, "secret123"));
+			// 탈퇴가 실패 기록 행을 기다리기 시작할 때까지 둔다. 늦게 도달해도 테스트가 틀리게 실패하지는 않는다
+			Thread.sleep(500);
+			try (PreparedStatement member = login.prepareStatement("SELECT id FROM member WHERE id = ? FOR SHARE")) {
+				member.setLong(1, id);
+				member.executeQuery().close();
+			}
+			login.commit();
+		}
+		withdrawn.get(10, TimeUnit.SECONDS);
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM member WHERE id = ?", Integer.class, id)).isZero();
+	}
+
+	@Test
+	@DisplayName("비밀번호를 확인한 뒤 삭제 전에 비밀번호가 바뀌면 MEMBER_WITHDRAWAL_PASSWORD_MISMATCH이고 삭제하지 않는다")
+	void rejectsWhenPasswordChangedAfterConfirmation() {
+		long id = members.createEmailMember(new NewEmailMember("changed@example.com", "secret123", "바뀐비번", "v1"));
+		String confirmed = deletion.confirmPassword(id, "secret123");
+		jdbc.update("UPDATE local_account SET password_hash = 'changed-hash' WHERE member_id = ?", id);
+
+		BusinessException ex = catchThrowableOfType(BusinessException.class, () -> deletion.withdraw(id, confirmed));
+
+		assertThat(ex.getErrorCode()).isEqualTo(MemberErrorCode.MEMBER_WITHDRAWAL_PASSWORD_MISMATCH);
+		assertThat(members.getMyInfo(id).email()).isEqualTo("changed@example.com");
 	}
 
 	private Object withdrawFails(long id, String password) {
