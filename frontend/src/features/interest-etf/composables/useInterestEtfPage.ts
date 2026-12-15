@@ -76,11 +76,15 @@ export function useInterestEtfPage() {
 
   /** 서버가 해제를 확인한 종목을 캐시에서 빼고 숨김을 푼다. 이후 조회에 다시 있으면(다른 곳에서 다시 찜) 보인다 */
   function confirmRemoved(generation: number, key: typeof queryKey.value, tickers: string[]) {
-    // 상세 하트도 같은 목록을 보므로 캐시에서도 뺀다
-    queryClient.setQueryData<InterestEtfList>(
-      key,
-      (old) => old && { ...old, items: old.items.filter((item) => !tickers.includes(item.ticker)) },
-    )
+    // 상세 하트도 같은 목록을 보므로 캐시에서도 뺀다. 뺄 종목이 없으면 쓰지 않는다:
+    // 고쳐 쓴 목록은 새 객체라 조회 응답의 시작 번호가 없어, 상세 하트가 서버 상태로 알아보지 못한다
+    const old = queryClient.getQueryData<InterestEtfList>(key)
+    if (old?.items.some((item) => tickers.includes(item.ticker))) {
+      queryClient.setQueryData<InterestEtfList>(key, {
+        ...old,
+        items: old.items.filter((item) => !tickers.includes(item.ticker)),
+      })
+    }
     hide(generation, tickers, false)
   }
 

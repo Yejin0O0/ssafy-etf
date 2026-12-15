@@ -350,10 +350,11 @@ describe('해제와 겹친 조회 (MVP-W02)', () => {
 
   it('해제가 성공한 뒤 새로 시작한 조회가 그 종목을 담아 오면(다시 찜) 캐시에서 빼지 않는다', async () => {
     let recover!: (value: { data: List }) => void
+    const refetched = list([FIRST, SECOND])
     vi.spyOn(http, 'get')
       .mockResolvedValueOnce(list([FIRST, SECOND]))
       .mockImplementationOnce(() => new Promise((resolve) => (recover = resolve)))
-      .mockResolvedValue(list([FIRST, SECOND]))
+      .mockResolvedValue(refetched)
     vi.spyOn(http, 'delete')
       .mockRejectedValueOnce(new ApiError(500, 'INTERNAL_ERROR', []))
       .mockResolvedValueOnce({ data: null })
@@ -369,6 +370,11 @@ describe('해제와 겹친 조회 (MVP-W02)', () => {
     await flushPromises()
 
     expect(cachedTickers()).toContain('000002')
+    // 뺄 종목이 없으면 캐시를 고쳐 쓰지 않는다. 받은 응답 객체가 그대로 남아야 상세 하트가 조회 응답으로 알아본다
+    const cached = queries
+      .getQueriesData<List>({ queryKey: ['interestEtf'] })
+      .map(([, data]) => data)
+    expect(cached).toContain(refetched.data)
   })
 
   it('해제한 종목을 다른 곳에서 다시 찜해 다음 조회에 있으면 다시 보인다', async () => {
