@@ -60,6 +60,15 @@ const router = createRouter({
       beforeEnter: (to) => (useAuthStore().isLoggedIn ? true : authPagePath('/login', to.fullPath)),
     },
     {
+      // 관심 ETF 페이지. 회원 전용이고, 비회원은 로그인 뒤 이 주소로 돌아온다 (MVP-W03, 화면 주소 표).
+      // 진입점은 아직 없어 주소로만 들어온다 (MVP-W04)
+      path: '/interest-etfs',
+      name: 'interest-etfs',
+      meta: { waitForAuth: true, requiresAuth: true },
+      component: () => import('@/pages/InterestEtfPage.vue'),
+      beforeEnter: (to) => (useAuthStore().isLoggedIn ? true : authPagePath('/login', to.fullPath)),
+    },
+    {
       path: '/login',
       name: 'login',
       meta: { waitForAuth: true },

@@ -60,6 +60,7 @@ describe('내 정보 라우트', () => {
     ['/community/7/edit', true],
     ['/community/7', false],
     ['/etfs', false],
+    ['/interest-etfs', true],
   ])('로그인 화면 닫기가 판단하는 회원 화면: %s → %s', (path, memberOnly) => {
     expect(isMemberOnly(router.resolve(path))).toBe(memberOnly)
   })
@@ -67,6 +68,19 @@ describe('내 정보 라우트', () => {
     useAuthStore().setAccessToken('access')
     await router.push('/me')
     expect(router.currentRoute.value.name).toBe('my-info')
+  })
+})
+
+describe('관심 ETF 라우트 (MVP-W03)', () => {
+  it('비회원이 /interest-etfs에 오면 이 주소를 돌아갈 곳으로 두고 로그인 화면으로 보낸다', async () => {
+    await router.push('/interest-etfs')
+    expect(router.currentRoute.value.path).toBe('/login')
+    expect(router.currentRoute.value.query.returnTo).toBe('/interest-etfs')
+  })
+  it('회원은 /interest-etfs에 들어온다', async () => {
+    useAuthStore().setAccessToken('access')
+    await router.push('/interest-etfs')
+    expect(router.currentRoute.value.name).toBe('interest-etfs')
   })
 })
 
