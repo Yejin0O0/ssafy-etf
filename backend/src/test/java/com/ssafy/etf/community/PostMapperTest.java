@@ -19,7 +19,8 @@ import com.ssafy.etf.riskprofile.RiskProfileScore;
 import com.ssafy.etf.support.DbTest;
 
 /**
- * 게시글 목록·상세의 작성자 캐릭터와 ETF 태그 상장폐지 표시를 실제 테이블로 확인한다 (MVP-C01·C02·C10, Issue #18).
+ * 게시글 목록·상세의 작성자 캐릭터, ETF 태그 상장폐지 표시, 댓글 수를 실제 테이블로 확인한다
+ * (MVP-C01·C02·C10, Issue #18·#37·#38).
  */
 @DbTest
 class PostMapperTest {
@@ -106,6 +107,25 @@ class PostMapperTest {
 			.extracting(PostRow::getEtfIsDelisted).isNull();
 		assertThat(postMapper.findPostById(delisted)).get().extracting(PostDetailRow::getEtfIsDelisted)
 			.isEqualTo(true);
+	}
+
+	@Test
+	@DisplayName("댓글 3개 중 1개를 삭제한 글은 목록의 댓글 수가 2다")
+	void listCountsOnlyLiveComments() {
+		long author = insertMember("작성자");
+		long postId = insertPost(author, null);
+		insertComment(postId, author);
+		insertComment(postId, author);
+		long deleted = insertComment(postId, author);
+		jdbc.update("UPDATE comment SET deleted_at = NOW(6) WHERE id = ?", deleted);
+
+		assertThat(postMapper.findPosts(0, 10)).filteredOn(row -> row.getId() == postId).singleElement()
+			.extracting(PostRow::getCommentCount).isEqualTo(2);
+	}
+
+	private long insertComment(long postId, long memberId) {
+		jdbc.update("INSERT INTO comment(post_id, member_id, content) VALUES (?, ?, '댓글')", postId, memberId);
+		return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
 	}
 
 	private void insertEtf(String ticker, String listingStatus) {
