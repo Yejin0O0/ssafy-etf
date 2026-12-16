@@ -29,6 +29,7 @@ function render(overrides: Partial<EtfDetailHoldings> = {}) {
         baseDate: '2026-12-04',
         source: 'ETFRO',
         delayed: false,
+        partiallyDisclosed: false,
         ...overrides,
       },
     },
@@ -137,7 +138,27 @@ describe('EtfHoldingsSection (MVP-D03)', () => {
     expect(wrapper.html()).toBe(before)
   })
 
+  it('일부 공개면 공개된 구성종목 N개와 함께 운용사가 일부만 공개했어요가 보인다', () => {
+    const notice = render({ partiallyDisclosed: true }).get('[data-testid="holdings-partial"]')
+    expect(notice.text()).toBe('운용사가 일부만 공개했어요')
+    expect(render({ partiallyDisclosed: true }).text()).toContain('공개된 구성종목 12개')
+  })
+
+  it('일부 공개가 아니면 안내 없이 공개된 구성종목 N개만 보인다', () => {
+    const wrapper = render({ partiallyDisclosed: false })
+    expect(wrapper.find('[data-testid="holdings-partial"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('일부만 공개')
+    expect(wrapper.text()).toContain('공개된 구성종목 12개')
+  })
+
+  it('구성종목을 받지 못했으면 일부 공개여도 안내 없이 미확인만 보인다', () => {
+    const wrapper = render({ items: [], partiallyDisclosed: true })
+    expect(wrapper.find('[data-testid="holdings-partial"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="holdings-missing"]').text()).toContain('데이터 미확인')
+  })
+
   it('화면 어디에도 전체 종목이라는 말이 없다', async () => {
+    expect(render({ partiallyDisclosed: true }).text()).not.toContain('전체 종목')
     const wrapper = render()
     expect(wrapper.text()).not.toContain('전체 종목')
     await wrapper.get('[data-testid="holdings-expand"]').trigger('click')

@@ -312,6 +312,55 @@ class EtfDetailFlowTest {
 		assertThat(service.get("D32005").distributions().frequency()).isNull();
 	}
 
+	@Test
+	@DisplayName("공개 etf의 전체 종목 수·공개 범위와 현금·파생을 뺀 etf_holding 행 수로 일부 공개를 가리고, 준비 테이블 값은 읽지 않는다 (MVP-D03)")
+	void partiallyDisclosedFromPublishedTables() {
+		etf("D33001");
+		etf("D33002");
+		// 종목 10행과 현금·파생 2행: 전체 11개면 일부 공개, 전체 10개면 아니다
+		jdbc.update("UPDATE etf SET holdings_count = 11, holdings_disclosure_policy = 'all' WHERE ticker = 'D33001'");
+		jdbc.update("UPDATE etf SET holdings_count = 10, holdings_disclosure_policy = 'ALL' WHERE ticker = 'D33002'");
+		for (String ticker : List.of("D33001", "D33002")) {
+			for (int rank = 1; rank <= 12; rank++) {
+				holding(ticker, rank, null, "Name" + rank, BigDecimal.ONE, rank > 10);
+			}
+		}
+		jdbc.update(
+			"INSERT INTO etf_staging (ticker, name, listing_status, holdings_count, holdings_disclosure_policy, "
+				+ "created_at, updated_at) VALUES ('D33002', '공개전이름', 'LISTED', 99, 'top10', ?, ?)",
+			NOW, NOW);
+
+		assertThat(service.get("D33001").holdings().partiallyDisclosed()).isTrue();
+		assertThat(service.get("D33002").holdings().partiallyDisclosed()).isFalse();
+	}
+
+	@Test
+	@DisplayName("공개 etf.distribution_rate(퍼센트)를 최근 12개월 분배율(비율)로 읽고, 준비 테이블 값은 읽지 않는다 (MVP-D06)")
+	void readsDistributionRate() {
+		etf("D33003");
+		etf("D33004");
+		jdbc.update("UPDATE etf SET distribution_rate = 3.45 WHERE ticker = 'D33003'");
+		jdbc.update("INSERT INTO etf_staging (ticker, name, listing_status, distribution_rate, created_at, updated_at) "
+			+ "VALUES ('D33004', '공개전이름', 'LISTED', 9.99, ?, ?)", NOW, NOW);
+
+		assertThat(service.get("D33003").distributions().rate()).isEqualByComparingTo("0.0345");
+		assertThat(service.get("D33004").distributions().rate()).isNull();
+	}
+
+	@Test
+	@DisplayName("공개 etf_risk_level의 계산 기간 시작·끝 날짜를 읽는다 (MVP-D05 보충)")
+	void readsRiskCalcPeriod() {
+		etf("D33005");
+		jdbc.update("INSERT INTO etf_risk_level (ticker, risk_level, volatility, calc_base_date, method, weeks_used, "
+			+ "calc_period_start, calc_period_end) VALUES ('D33005', 3, 0.2100, '2026-12-10', 'SHORT_HISTORY', 100, "
+			+ "'2025-01-03', '2026-12-04')");
+
+		EtfDetailRisk risk = service.get("D33005").risk();
+
+		assertThat(risk.calcPeriodStart()).isEqualTo(LocalDate.parse("2025-01-03"));
+		assertThat(risk.calcPeriodEnd()).isEqualTo(LocalDate.parse("2026-12-04"));
+	}
+
 	private void distribution(String ticker, LocalDate recordDate, LocalDate payDate, double amount) {
 		jdbc.update("INSERT INTO etf_distribution (ticker, record_date, pay_date, amount_per_share, updated_at) "
 			+ "VALUES (?, ?, ?, ?, ?)", ticker, recordDate, payDate, amount, NOW);

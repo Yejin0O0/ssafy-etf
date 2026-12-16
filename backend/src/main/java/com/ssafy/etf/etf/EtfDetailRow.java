@@ -16,8 +16,12 @@ import java.time.LocalDate;
  * @param etfroAsOf ETFro 기준일
  * @param etfroLastSuccessDate ETFro 마지막 성공 수집일
  * @param holdingsAsOf 구성종목 기준일
+ * @param holdingsCount 운용사가 밝힌 전체 구성종목 수. 미확인이면 {@code null}
+ * @param holdingsDisclosurePolicy 구성 공개 범위 원문(대소문자 그대로). 미확인이면 {@code null}
  * @param distributionFrequency 분배 주기 코드. 정보 미확인이면 {@code null}
+ * @param distributionRate 최근 12개월 분배율(퍼센트). 미확인이면 {@code null}
  * @param riskLevel 위험 수준. {@code etf_risk_level} 행이 없으면 이 줄의 위험 값은 모두 null
+ * @param riskCalcPeriodStart 위험 수준 계산에 쓴 가장 오래된 주간 종가 날짜. riskCalcPeriodEnd는 가장 최근 날짜다
  * @param riskMissingReason 위험 수준을 비운 사유 원문
  * @param yieldMultiple 추종 배수
  * @param totalFee 총보수(퍼센트). ter·tradingCost도 같다. 보수 행이 없으면 넷 다 {@code null}이다
@@ -28,8 +32,9 @@ record EtfDetailRow(String ticker, String name, String issuer, String indexNameK
 	String listingStatus, LocalDate delistedOn, Long closePrice, BigDecimal changeRate, Long netAssets,
 	LocalDate priceBaseDate, Boolean stale, BigDecimal return1m, BigDecimal return3m, BigDecimal return1y,
 	BigDecimal return2y, LocalDate etfroAsOf, LocalDate etfroLastSuccessDate, LocalDate holdingsAsOf,
-	String distributionFrequency,
-	Integer riskLevel, String riskMethod, Integer riskWeeksUsed, LocalDate riskCalcBaseDate, String riskMissingReason,
+	Integer holdingsCount, String holdingsDisclosurePolicy, String distributionFrequency, BigDecimal distributionRate,
+	Integer riskLevel, String riskMethod, Integer riskWeeksUsed, LocalDate riskCalcPeriodStart,
+	LocalDate riskCalcPeriodEnd, LocalDate riskCalcBaseDate, String riskMissingReason,
 	BigDecimal yieldMultiple, BigDecimal totalFee, BigDecimal ter, BigDecimal tradingCost, LocalDate feeAsOf) {
 
 	static final String DELISTED = "DELISTED";

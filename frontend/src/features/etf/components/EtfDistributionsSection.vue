@@ -3,13 +3,14 @@ import { computed } from 'vue'
 
 import BaseBadge from '@/shared/components/BaseBadge.vue'
 import BaseTooltip from '@/shared/components/BaseTooltip.vue'
-import { MISSING, MISSING_HINT, formatBaseDate } from '@/shared/format'
+import { MISSING, MISSING_HINT, formatBaseDate, formatPercent } from '@/shared/format'
 
 import { distributionFrequencyLabel, formatDistributionAmount } from '../distributionLabels'
 import type { EtfDetailDistributions } from '../types'
 
 /**
- * ETF 상세 분배금 영역 (MVP-D06·D07). 지급 주기, 최근 12개월 분배율 자리, 지급 내역 표를 보여준다.
+ * ETF 상세 분배금 영역 (MVP-D06·D07). 지급 주기, 최근 12개월 분배율, 지급 내역 표를 보여준다.
+ * 분배율이 없으면(null, 이전 API 응답이라 필드가 없을 때 포함) 사유를 모르는 미확인이라 '-'와 데이터 미확인 툴팁이다.
  * 지급 내역은 BE가 지급기준일 최신순으로 보내므로 받은 순서대로 그린다. 상장폐지 ETF는 부모가 이 영역을 그리지 않는다.
  */
 const props = defineProps<{ distributions: EtfDetailDistributions }>()
@@ -38,11 +39,13 @@ const isNone = computed(() => props.distributions.frequency === 'NONE')
           <dt class="text-12 text-ink-mute">지급 주기</dt>
           <dd class="text-14 font-semibold text-ink">{{ frequencyText }}</dd>
         </div>
-        <!-- 최근 12개월 분배율 칼럼이 생기기 전에는 미확인이다 (etf-detail/08에서 채운다) -->
         <div data-cell="yield">
           <dt class="text-12 text-ink-mute">최근 12개월 분배율</dt>
           <dd class="text-14 font-semibold text-ink tabular-nums">
-            <BaseTooltip :text="MISSING_HINT">{{ MISSING }}</BaseTooltip>
+            <BaseTooltip v-if="distributions.rate == null" :text="MISSING_HINT">{{
+              MISSING
+            }}</BaseTooltip>
+            <template v-else>{{ formatPercent(distributions.rate) }}</template>
           </dd>
         </div>
       </dl>

@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -480,6 +481,128 @@ class EtfDetailServiceTest {
 		assertThat(detail.missingReasons()).doesNotContainKey(EtfMissingKeys.RISK_LEVEL);
 	}
 
+	@Test
+	@DisplayName("공개 범위가 'all'이 아니면 일부 공개다 (MVP-D03)")
+	void nonAllPolicyIsPartiallyDisclosed() {
+		given(mapper.findByTicker(TICKER)).willReturn(row().disclosure(null, "top10").build());
+		given(mapper.findHoldings(TICKER)).willReturn(stocks(10, 0));
+
+		assertThat(service.get(TICKER).holdings().partiallyDisclosed()).isTrue();
+	}
+
+	@Test
+	@DisplayName("공개 범위는 대소문자를 무시하고 'all'과 비교해 'ALL'·'All'도 전체 공개로 본다 (MVP-D03)")
+	void allPolicyIgnoresCase() {
+		given(mapper.findByTicker("000001")).willReturn(row().ticker("000001").disclosure(null, "all").build());
+		given(mapper.findByTicker("000002")).willReturn(row().ticker("000002").disclosure(null, "ALL").build());
+		given(mapper.findByTicker("000003")).willReturn(row().ticker("000003").disclosure(null, "All").build());
+		given(mapper.findHoldings(anyString())).willReturn(stocks(10, 0));
+
+		assertThat(service.get("000001").holdings().partiallyDisclosed()).isFalse();
+		assertThat(service.get("000002").holdings().partiallyDisclosed()).isFalse();
+		assertThat(service.get("000003").holdings().partiallyDisclosed()).isFalse();
+	}
+
+	@Test
+	@DisplayName("전체 종목 수가 받은 종목 수보다 크면 공개 범위가 'all'이어도 일부 공개이고, 같거나 작으면 아니다 (MVP-D03)")
+	void holdingsCountAboveReceivedIsPartiallyDisclosed() {
+		given(mapper.findByTicker("000001")).willReturn(row().ticker("000001").disclosure(11, "all").build());
+		given(mapper.findByTicker("000002")).willReturn(row().ticker("000002").disclosure(10, "all").build());
+		given(mapper.findByTicker("000003")).willReturn(row().ticker("000003").disclosure(11, null).build());
+		given(mapper.findByTicker("000004")).willReturn(row().ticker("000004").disclosure(9, null).build());
+		given(mapper.findHoldings(anyString())).willReturn(stocks(10, 0));
+
+		assertThat(service.get("000001").holdings().partiallyDisclosed()).isTrue();
+		assertThat(service.get("000002").holdings().partiallyDisclosed()).isFalse();
+		assertThat(service.get("000003").holdings().partiallyDisclosed()).isTrue();
+		assertThat(service.get("000004").holdings().partiallyDisclosed()).isFalse();
+	}
+
+	@Test
+	@DisplayName("받은 종목 수는 현금·파생 행을 빼고 센다: 종목 10행과 현금·파생 2행이면 전체 11개는 일부 공개다 (MVP-D03)")
+	void receivedCountExcludesCashOrDerivative() {
+		given(mapper.findByTicker(TICKER)).willReturn(row().disclosure(11, "all").build());
+		given(mapper.findHoldings(TICKER)).willReturn(stocks(10, 2));
+
+		assertThat(service.get(TICKER).holdings().partiallyDisclosed()).isTrue();
+	}
+
+	@Test
+	@DisplayName("공개 범위와 전체 종목 수가 둘 다 없거나 공개 범위가 빈 문자열이면 일부 공개가 아니다 (MVP-D03)")
+	void noDisclosureInfoIsNotPartiallyDisclosed() {
+		given(mapper.findByTicker("000001")).willReturn(row().ticker("000001").disclosure(null, null).build());
+		given(mapper.findByTicker("000002")).willReturn(row().ticker("000002").disclosure(null, "").build());
+		given(mapper.findHoldings(anyString())).willReturn(stocks(10, 0));
+
+		assertThat(service.get("000001").holdings().partiallyDisclosed()).isFalse();
+		assertThat(service.get("000002").holdings().partiallyDisclosed()).isFalse();
+	}
+
+	@Test
+	@DisplayName("구성종목을 받지 못했으면(행 없음) 공개 범위가 일부여도 미확인이라 일부 공개가 아니다 (MVP-D03)")
+	void noHoldingsIsNotPartiallyDisclosed() {
+		given(mapper.findByTicker(TICKER)).willReturn(row().disclosure(10, "top10").build());
+		given(mapper.findHoldings(TICKER)).willReturn(List.of());
+
+		assertThat(service.get(TICKER).holdings().partiallyDisclosed()).isFalse();
+	}
+
+	@Test
+	@DisplayName("상장폐지 ETF는 공개 범위가 일부여도 일부 공개가 아니다 (MVP-D01)")
+	void delistedIsNotPartiallyDisclosed() {
+		given(mapper.findByTicker(TICKER)).willReturn(row().listingStatus("DELISTED").disclosure(30, "top10").build());
+
+		assertThat(service.get(TICKER).holdings().partiallyDisclosed()).isFalse();
+	}
+
+	@Test
+	@DisplayName("최근 12개월 분배율은 퍼센트를 비율로 바꾸고, 0은 0, 없으면 null이다 (MVP-D06)")
+	void distributionRateIsRatio() {
+		given(mapper.findByTicker("000001"))
+			.willReturn(row().ticker("000001").distributionRate(new BigDecimal("3.45")).build());
+		given(mapper.findByTicker("000002"))
+			.willReturn(row().ticker("000002").distributionRate(BigDecimal.ZERO).build());
+		given(mapper.findByTicker("000003")).willReturn(row().ticker("000003").distributionRate(null).build());
+
+		assertThat(service.get("000001").distributions().rate()).isEqualByComparingTo("0.0345");
+		assertThat(service.get("000002").distributions().rate()).isEqualByComparingTo("0");
+		assertThat(service.get("000003").distributions().rate()).isNull();
+		assertThat(service.get("000003").missingReasons()).doesNotContainKey("distributions.rate");
+	}
+
+	@Test
+	@DisplayName("상장폐지 ETF는 최근 12개월 분배율이 null이다 (MVP-D01)")
+	void delistedHasNoDistributionRate() {
+		given(mapper.findByTicker(TICKER))
+			.willReturn(row().listingStatus("DELISTED").distributionRate(new BigDecimal("3.45")).build());
+
+		assertThat(service.get(TICKER).distributions().rate()).isNull();
+	}
+
+	@Test
+	@DisplayName("위험 영역에 계산 기간 시작·끝 날짜를 그대로 담고, 상장폐지 ETF는 비운다 (MVP-D05 보충)")
+	void riskCarriesCalcPeriod() {
+		given(mapper.findByTicker("000001")).willReturn(row().ticker("000001")
+			.risk(3, "SHORT_HISTORY", 100, "2026-12-10", null).calcPeriod("2025-01-03", "2026-12-04").build());
+		given(mapper.findByTicker("000002")).willReturn(row().ticker("000002").listingStatus("DELISTED")
+			.risk(3, "SHORT_HISTORY", 100, "2026-12-10", null).calcPeriod("2025-01-03", "2026-12-04").build());
+
+		EtfDetailRisk listed = service.get("000001").risk();
+		EtfDetailRisk delisted = service.get("000002").risk();
+
+		assertThat(listed.calcPeriodStart()).isEqualTo(LocalDate.parse("2025-01-03"));
+		assertThat(listed.calcPeriodEnd()).isEqualTo(LocalDate.parse("2026-12-04"));
+		assertThat(delisted.calcPeriodStart()).isNull();
+		assertThat(delisted.calcPeriodEnd()).isNull();
+	}
+
+	/** 순위순 종목 행 뒤에 현금·파생 행을 붙인다 */
+	private static List<EtfDetailHoldingRow> stocks(int stockCount, int cashCount) {
+		return IntStream.rangeClosed(1, stockCount + cashCount)
+			.mapToObj(rank -> new EtfDetailHoldingRow(rank, null, "종목" + rank, BigDecimal.ONE, rank > stockCount))
+			.toList();
+	}
+
 	private static RowBuilder row() {
 		return new RowBuilder();
 	}
@@ -528,6 +651,28 @@ class EtfDetailServiceTest {
 		private LocalDate riskCalcBaseDate;
 		private String riskMissingReason;
 		private BigDecimal yieldMultiple;
+		private LocalDate calcPeriodStart;
+		private LocalDate calcPeriodEnd;
+		private Integer holdingsCount;
+		private String holdingsDisclosurePolicy;
+		private BigDecimal distributionRate;
+
+		RowBuilder calcPeriod(String start, String end) {
+			calcPeriodStart = LocalDate.parse(start);
+			calcPeriodEnd = LocalDate.parse(end);
+			return this;
+		}
+
+		RowBuilder disclosure(Integer count, String policy) {
+			holdingsCount = count;
+			holdingsDisclosurePolicy = policy;
+			return this;
+		}
+
+		RowBuilder distributionRate(BigDecimal value) {
+			distributionRate = value;
+			return this;
+		}
 
 		RowBuilder risk(Integer level, String method, Integer weeksUsed, String calcBaseDate, String missingReason) {
 			riskLevel = level;
@@ -624,8 +769,9 @@ class EtfDetailServiceTest {
 			return new EtfDetailRow(ticker, "테스트ETF", "테스트운용", indexNameKrx, indexNameEtfro, "STOCK", region,
 				themes, currencyHedged, listedDate, listingStatus, delistedOn, priceBaseDate == null ? null : 10000L,
 				new BigDecimal("1.23"), 500_000_000L, priceBaseDate, stale, return1m, new BigDecimal("3"), return1y,
-				null, etfroAsOf, etfroLastSuccessDate, holdingsAsOf, distributionFrequency, riskLevel, riskMethod,
-				riskWeeksUsed, riskCalcBaseDate, riskMissingReason, yieldMultiple, totalFee, ter, tradingCost, feeAsOf);
+				null, etfroAsOf, etfroLastSuccessDate, holdingsAsOf, holdingsCount, holdingsDisclosurePolicy,
+				distributionFrequency, distributionRate, riskLevel, riskMethod, riskWeeksUsed, calcPeriodStart,
+				calcPeriodEnd, riskCalcBaseDate, riskMissingReason, yieldMultiple, totalFee, ter, tradingCost, feeAsOf);
 		}
 	}
 }
