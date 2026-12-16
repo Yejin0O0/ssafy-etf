@@ -1,10 +1,10 @@
 # 0024. ETF 임베딩 : SSAFY GMS의 text-embedding-3-small + MySQL 저장 + 메모리 계산
 
-- 상태: Accepted
+- 상태: Accepted (요청 중 호출 금지는 자연어 검색만 0036이 예외로 둔다)
 - 날짜: 2026-12-04
 - 영역: Architecture
 - 담당:
-- 관련: MVP-L04, MVP-L09, ADR 0006, ADR 0007
+- 관련: MVP-L04, MVP-L09, ADR 0006, ADR 0007, ADR 0036
 
 ## 맥락
 
