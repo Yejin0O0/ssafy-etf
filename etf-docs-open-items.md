@@ -102,6 +102,7 @@
 | A33 | ETF BOT 투자 목적별 시작하기(BOT-06)와 노션 확장 기능 5번의 겹침: 어느 쪽에 둘지, 안내문을 같이 쓸지 | BOT-06 | [etf-bot.md](docs/requirements/etf-bot.md) BOT-06 | 팀 | 챗봇 화면 구현 전 | ⬜ |
 | A34 | ETF BOT 질문 수 한도 숫자(요청자마다, 기간). 요청별 토큰 로그를 실측한 뒤 크레딧(팀 30,000)에 맞춰 정한다 | BOT-01 | [etf-bot.md](docs/requirements/etf-bot.md) BOT-01, [ADR 0037](docs/adr/0037-bot-llm-spring-ai-sse.md) | 예진 | 시연 전 | ⬜ |
 | A35 | GMS 키 만료 시각(2026-12-24, 시연 당일)의 정확한 시각과 만료 뒤 처리. 만료되면 LLM 답과 새 임베딩을 만들 수 없다 | BOT-01~BOT-05, MVP-L09 | [ADR 0037](docs/adr/0037-bot-llm-spring-ai-sse.md) 결과, [ADR 0024](docs/adr/0024-embedding-mysql-in-memory-gms.md) | 예진 | 시연 준비 전 | ⬜ |
+| A36 | 'A랑 비슷한 ETF'(BOT-04)를 위한 추천 API의 기준 ETF 종목코드 파라미터: 이름, 회원·비회원 처리, 기준 ETF 자신·관심 ETF 제외, 기준 ETF·임베딩이 없을 때 응답. 같은 카드 안전 필터를 거친다. 추천 API는 명남 영역이라 합의가 필요하다 | BOT-04, REC-03 | [etf-bot.md](docs/requirements/etf-bot.md) BOT-04, [ADR 0039](docs/adr/0039-similarity-rerank-model-logistic-regression.md) 결과 | 예진·명남 | BOT-04 구현 전 | ⬜ |
 
 ### 2-2. 데이터 수집을 구현할 때 확인할 것
 
