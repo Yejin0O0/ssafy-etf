@@ -1,6 +1,6 @@
 # 0037. ETF BOT의 LLM 호출은 Spring AI와 SSE 스트리밍으로 하고 GMS gpt-4o-mini를 쓴다
 
-- 상태: Accepted
+- 상태: Proposed
 - 날짜: 2026-12-16
 - 영역: Architecture
 - 담당: 예진

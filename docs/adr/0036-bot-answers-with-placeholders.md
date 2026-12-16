@@ -1,6 +1,6 @@
 # 0036. ETF BOT의 LLM은 숫자를 보지 않고 자리표시자로 쓰며 서버가 값을 채운다
 
-- 상태: Accepted
+- 상태: Proposed
 - 날짜: 2026-12-16
 - 영역: Architecture
 - 담당: 예진
