@@ -48,3 +48,7 @@
 | [0033](0033-index-category-separate-from-themes.md) | 홈 INDEX는 `themes` 사전과 분리한다 | Accepted | 데이터 | 2026-12-08 |
 | [0034](0034-home-etf-index-api.md) | 홈 캐러셀은 전용 BE API `GET /api/v1/home/etf-index`로 제공한다 | Accepted | Architecture | 2026-12-08 |
 | [0035](0035-overseas-listed-etf-out-of-scope.md) | 해외 상장 ETF는 서비스 범위에 넣지 않는다 | Accepted | 제품 | 2026-12-14 |
+| [0036](0036-bot-answers-with-placeholders.md) | ETF BOT의 LLM은 숫자를 보지 않고 자리표시자로 쓰며 서버가 값을 채운다 | Proposed | Architecture | 2026-12-16 |
+| [0037](0037-bot-llm-spring-ai-sse.md) | ETF BOT의 LLM 호출은 Spring AI와 SSE 스트리밍으로 하고 GMS gpt-4o-mini를 쓴다 | Proposed | Architecture | 2026-12-16 |
+| [0038](0038-bot-blocks-forbidden-questions-before-llm.md) | ETF BOT은 금지 질문을 LLM 전에 임베딩 유사도로 막고, 답을 걸러 고정 안내를 붙인다 | Proposed | 제품 | 2026-12-16 |
+| [0039](0039-similarity-rerank-model-logistic-regression.md) | 유사도 재정렬 모델은 팀 라벨로 로지스틱 회귀를 학습하고, 가중치 JSON을 Spring이 읽어 설정으로 전환한다 | Proposed | Architecture | 2026-12-16 |
