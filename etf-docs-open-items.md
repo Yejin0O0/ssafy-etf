@@ -97,6 +97,11 @@
 | A28 | 상장일을 모르는 ETF의 짧은 시세 이력 판정: 156주가 모두 있는 경우와 일부만 있는 경우의 처리, 다른 근거로 신규 상장을 확인할 수 있는 조건(신규 상장이면 자산 분류 대체, 이력 누락이면 미확인). 정함: 156주가 다 있으면 그대로 계산, 일부만 있으면 KRX 시세 첫 등장일이 초기 적재 시작일보다 뒤일 때 신규 상장으로 본다. 상장일 칸은 채우지 않는다 | MVP-D05·L06 | [risk-level.md](docs/design/risk-level.md) 1-1·1-4, [field-mapping.md](docs/data/field-mapping.md) 상장일 | BE | 위험 수준 계산 구현 전 | ✅ |
 | A29 | PR 병합 대상 브랜치: CONTRIBUTING·CLAUDE.md·PR 템플릿은 `develop`을 기본 브랜치이자 PR 대상으로 적는다. 실제로는 PR #2·#4·#6이 `main`에 Squash 병합됐고 `develop`은 첫 커밋 `68ff101`에 머물러 있다. 2026-12-07 결정: 문서 작업을 마칠 때까지는 `main`에서 계속 작업하고, 마치면 `develop`으로 바꾼다. 그때 `develop`을 `main`에 맞추고 GitHub 기본 브랜치를 `develop`으로 바꾼다. 그때까지 문서의 `develop` 표기는 그대로 둔다 | 공통 | [CONTRIBUTING.md](CONTRIBUTING.md) 브랜치 전략, [CLAUDE.md](CLAUDE.md) 개발 흐름 6, [PR 템플릿](.github/pull_request_template.md) | 팀 | 문서 작업을 마칠 때 | 🔶 결정함, 브랜치 전환 남음 |
 | A30 | 초기 적재(3년 시세 이력)의 실행 시점. 정함: 따로 담당을 두지 않는다. 시연 노트북(예비 포함)은 시연 3일 전까지 적재·첫 공개, 로컬은 각자 자기 KRX 키로 적재한다. 덤프는 쓰지 않는다(ADR 0029). 휴장일 자료 확보는 C13이다 | MVP-D05·L06 | [data-pipeline.md](docs/design/data-pipeline.md) 초기 적재, [local-db.md](docs/conventions/local-db.md) 6절 | BE | 데이터 수집 구현 전 | ✅ |
+| A31 | 추천 모델의 라벨 기준: 관심 ETF와 후보 ETF가 '함께 볼 만한가'를 무엇으로 정할지. 실제 데이터로 기준별 결과 차이를 실험한 뒤 정한다. 라벨 기준을 그대로 입력 피처로 넣지 않는다 | REC-01·REC-02 | [recommendation-model.md](docs/requirements/recommendation-model.md) REC-01, [ADR 0039](docs/adr/0039-similarity-rerank-model-logistic-regression.md) | 예진 | 라벨링 시작 전 | ⬜ |
+| A32 | ETF BOT의 상대 판단 라벨('싼 편이야' 등 서버가 계산한 라벨)을 LLM에 보낼지. 원 데이터로 계산한 값이라 데이터 이용 조건을 확인해야 한다. 보내지 않으면 서버가 문장 끝에 붙이는 고정 문구로만 쓴다 | BOT-03 | [etf-bot.md](docs/requirements/etf-bot.md) BOT-03, [ADR 0036](docs/adr/0036-bot-answers-with-placeholders.md) | 예진 | 챗봇 API 구현 전 | ⬜ |
+| A33 | ETF BOT 투자 목적별 시작하기(BOT-06)와 노션 확장 기능 5번의 겹침: 어느 쪽에 둘지, 안내문을 같이 쓸지 | BOT-06 | [etf-bot.md](docs/requirements/etf-bot.md) BOT-06 | 팀 | 챗봇 화면 구현 전 | ⬜ |
+| A34 | ETF BOT 질문 수 한도 숫자(요청자마다, 기간). 요청별 토큰 로그를 실측한 뒤 크레딧(팀 30,000)에 맞춰 정한다 | BOT-01 | [etf-bot.md](docs/requirements/etf-bot.md) BOT-01, [ADR 0037](docs/adr/0037-bot-llm-spring-ai-sse.md) | 예진 | 시연 전 | ⬜ |
+| A35 | GMS 키 만료 시각(2026-12-24, 시연 당일)의 정확한 시각과 만료 뒤 처리. 만료되면 LLM 답과 새 임베딩을 만들 수 없다 | BOT-01~BOT-05, MVP-L09 | [ADR 0037](docs/adr/0037-bot-llm-spring-ai-sse.md) 결과, [ADR 0024](docs/adr/0024-embedding-mysql-in-memory-gms.md) | 예진 | 시연 준비 전 | ⬜ |
 
 ### 2-2. 데이터 수집을 구현할 때 확인할 것
 

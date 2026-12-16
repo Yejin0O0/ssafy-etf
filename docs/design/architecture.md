@@ -20,7 +20,7 @@ flowchart LR
   BATCH -->|임베딩 생성| GMS["SSAFY GMS<br/>임베딩 모델"]
   BATCH -.->|대조용| PUB["공공데이터포털"]
   API -->|OAuth 로그인| KAKAO["카카오 로그인"]
-  API -.->|미정| LLM["AI · LLM (미정)"]
+  API -->|ETF BOT 답변·SSE| LLM["SSAFY GMS<br/>gpt-4o-mini"]
   API -.->|추후 도입| REDIS[("Redis<br/>Refresh 토큰 · 캐시")]
 ```
 
@@ -40,7 +40,7 @@ flowchart LR
 | 웹 서버 | Nginx (배포 환경만). Vue 정적 파일 서빙, /api 프록시, HTTPS | 확정 |
 | 인증 | JWT (Access 메모리 + Refresh HttpOnly 쿠키, Refresh는 DB 저장) + 카카오 로그인 (Spring Security OAuth2 Client) | 확정 |
 | Redis | Refresh 토큰 저장·캐시 용도 | 추후 도입 |
-| AI(LLM) | 모델, 호출 위치 | 미정(Next, [미결 목록](../../etf-docs-open-items.md#2-미결-목록) 2-4) |
+| AI(LLM) | ETF BOT: SSAFY GMS `gpt-4o-mini`, Spring AI OpenAI 모듈 + SSE ([ADR 0037](../adr/0037-bot-llm-spring-ai-sse.md)). 추천 이유 문장(MVP-L07)은 미정(Next, [미결 목록](../../etf-docs-open-items.md#2-미결-목록) 2-4) | ETF BOT 확정 |
 | 임베딩 | SSAFY GMS 경유 `text-embedding-3-small`. MySQL 저장 + 메모리에서 유사도 계산, 벡터 DB 없음 ([ADR 0024](../adr/0024-embedding-mysql-in-memory-gms.md)) | 확정 |
 | 외부 데이터 공급자 | KRX Open API, ETFro, 공공데이터포털 (확장: 한국투자증권) | 비공개 시연에 한해 허용 |
 
