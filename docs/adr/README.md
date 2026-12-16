@@ -36,7 +36,7 @@
 | [0021](0021-risk-level-direction.md) | 위험 수준 방향 : 금투협과 같은 방향(1 = 가장 위험), 한도는 '위험 한도'로 부르고 비교는 함수로만 | Accepted | Architecture | 2026-12-02 |
 | [0022](0022-general-list-no-exclusion.md) | 일반 목록은 어떤 ETF도 빼거나 묶거나 내리지 않는다 | Accepted | 제품 | 2026-12-02 |
 | [0023](0023-ai-card-excludes-stale-data.md) | AI 추천 카드는 5거래일 이상 오래된 데이터의 ETF를 뺀다 | Superseded by 0028 | 제품 | 2026-12-03 |
-| [0024](0024-embedding-mysql-in-memory-gms.md) | ETF 임베딩 : SSAFY GMS의 text-embedding-3-small + MySQL 저장 + 메모리 계산 | Accepted | Architecture | 2026-12-04 |
+| [0024](0024-embedding-mysql-in-memory-gms.md) | ETF 임베딩 : SSAFY GMS의 text-embedding-3-small + MySQL 저장 + 메모리 계산 | Accepted (요청 중 호출 금지는 자연어 검색만 0036이 예외로 둔다) | Architecture | 2026-12-04 |
 | [0025](0025-tailwind-css-v4.md) | FE 스타일링 : Tailwind CSS v4 + 디자인 토큰 | Accepted | FE | 2026-12-06 |
 | [0026](0026-storybook-ui-catalog.md) | FE UI 확인 : Storybook으로 토큰과 공통 컴포넌트를 보여준다 | Proposed | FE | 2026-12-06 |
 | [0027](0027-missing-reasons-map.md) | 결측 사유는 BE가 판정해 응답의 `missingReasons`로 보낸다 | Accepted | Architecture | 2026-12-07 |
@@ -48,3 +48,4 @@
 | [0033](0033-index-category-separate-from-themes.md) | 홈 INDEX는 `themes` 사전과 분리한다 | Accepted | 데이터 | 2026-12-08 |
 | [0034](0034-home-etf-index-api.md) | 홈 캐러셀은 전용 BE API `GET /api/v1/home/etf-index`로 제공한다 | Accepted | Architecture | 2026-12-08 |
 | [0035](0035-overseas-listed-etf-out-of-scope.md) | 해외 상장 ETF는 서비스 범위에 넣지 않는다 | Accepted | 제품 | 2026-12-14 |
+| [0036](0036-natural-language-search-gms-in-memory.md) | 자연어 검색은 요청 중 GMS로 해석하고 메모리에서 계산한다 | Accepted | Architecture | 2026-12-17 |
