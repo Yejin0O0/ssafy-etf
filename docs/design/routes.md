@@ -19,7 +19,7 @@
 | 테스트 결과 | `/test/result` (`?view=account`) | FE | 공개. 회원은 계정 결과, 비회원은 같은 탭에 보관한 결과를 읽는다. `view=account`면 회원의 계정 결과를 보여 준다(탭에 저장하지 않은 비회원 결과가 있어도, 새로고침해도 유지). 쿼리 없이 온 회원은 같은 탭에 저장하지 않은 비회원 결과가 있으면 그 결과를 먼저 보여 준다(MVP-T12 보충 5). 회원의 제출 직후는 `view=account&submitted=1`로 이동하고 같은 로그인 세대의 제출 응답을 메모리에서 한 번 보여 준다(MVP-T04). 새로고침으로 응답이 없으면 최신 계정 결과를 조회한다. `/etfs` 유형 표시·[내 결과 보기]는 `view=account`만 붙인다 | 결과 저장 선택(MVP-T12 보충)을 마친 뒤 같은 화면. 계정 결과를 읽거나 보는 중 로그인이 지워지면 로그인 화면으로 보내고, 로그인 뒤 `/test/result?view=account`로 돌아온다(`submitted`는 넘기지 않는다, MVP-T06 보충) | MVP-T05·T06 |
 | 공유 링크 | `/share/{code}` | **BE** | 공개 | - (유형별 OG 메타 HTML을 내려준 뒤 공유 화면으로 넘긴다) | MVP-T08·T09 |
 | 공유 화면 | `/test/shared/{code}` (`?period=…&topic=…&ref=…`) | FE | 공개 | - | MVP-T09 |
-| 관심 ETF | `/interest-etfs` | FE | 회원 | 이 페이지 | MVP-W03 |
+| 관심 ETF | `/interest-etfs` | FE | 회원 | 이 페이지 | MVP-W03·W04 |
 | 내 정보 | `/me` | FE | 회원 | 이 페이지 | MVP-A05 |
 | 커뮤니티 목록 | `/community` (`?page=N`) | FE | 공개 | 같은 페이지 | MVP-C01 |
 | 커뮤니티 팔로잉 탭 | `/community?tab=following` (`&page=N`) | FE | 회원. 비회원에게는 탭이 보이지 않는다 | 같은 탭·같은 페이지 | MVP-C20 |

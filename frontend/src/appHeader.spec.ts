@@ -126,6 +126,13 @@ describe('전역 헤더 검색창·계정 영역 (MVP-H03)', () => {
   })
 
   describe('비로그인', () => {
+    it('비회원 헤더에는 닉네임 메뉴와 관심 ETF 항목이 없고 로그인 버튼만 있다', async () => {
+      await render()
+      expect(loginButton()).toBeDefined()
+      expect(w!.find('header button[aria-haspopup="menu"]').exists()).toBe(false)
+      expect(w!.get('header').text()).not.toContain('관심 ETF')
+    })
+
     it('로그인 버튼은 지금 화면을 돌아갈 곳으로 담아 로그인 화면으로 간다', async () => {
       await render({ path: '/community?page=2' })
       expect(loginButton()!.attributes('href')).toBe(
@@ -173,15 +180,27 @@ describe('전역 헤더 검색창·계정 영역 (MVP-H03)', () => {
   })
 
   describe('로그인', () => {
-    it('로그인 버튼 대신 닉네임 메뉴를 보여주고, 메뉴에 내 정보와 로그아웃이 있다', async () => {
+    it('로그인 버튼 대신 닉네임 메뉴를 보여주고, 메뉴에 내 정보·관심 ETF·로그아웃이 순서대로 있다', async () => {
       await render({ loggedIn: true })
       expect(loginButton()).toBeUndefined()
       const trigger = w!.get('header button[aria-haspopup="menu"]')
       expect(trigger.text()).toContain('테스트회원')
       await trigger.trigger('click')
       const items = w!.findAll('[role="menuitem"]')
-      expect(items.map((i) => i.text())).toEqual(['내 정보', '로그아웃'])
+      expect(items.map((i) => i.text())).toEqual(['내 정보', '관심 ETF', '로그아웃'])
       expect(items[0]!.attributes('href')).toBe('/me')
+      expect(items[1]!.attributes('href')).toBe('/interest-etfs')
+    })
+
+    it('닉네임 메뉴에서 관심 ETF를 누르면 관심 ETF 페이지로 가고 메뉴가 닫힌다', async () => {
+      await render({ loggedIn: true })
+      await w!.get('header button[aria-haspopup="menu"]').trigger('click')
+      const item = w!.findAll('[role="menuitem"]').find((i) => i.text() === '관심 ETF')
+      expect(item).toBeDefined()
+      await item!.trigger('click')
+      await flushPromises()
+      expect(router.currentRoute.value.path).toBe('/interest-etfs')
+      expect(w!.find('[role="menu"]').exists()).toBe(false)
     })
 
     it('로그아웃을 누르면 로그아웃을 요청한다', async () => {
@@ -199,6 +218,8 @@ describe('전역 헤더 검색창·계정 영역 (MVP-H03)', () => {
         await render({ loggedIn: true, me })
         expect(loginButton()).toBeUndefined()
         expect(w!.get('header a[aria-label="내 정보"]').attributes('href')).toBe('/me')
+        // 닉네임 메뉴가 없는 동안은 관심 ETF 진입점도 없다 (MVP-W04)
+        expect(w!.get('header').text()).not.toContain('관심 ETF')
       },
     )
 
