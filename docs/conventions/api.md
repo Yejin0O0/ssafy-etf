@@ -291,6 +291,7 @@ FE가 재발급할지, 로그아웃할지 구분할 수 있도록 401을 나눠 
 | --- | --- | --- |
 | `ETF_NOT_FOUND` | 404 | 해당 종목코드의 ETF가 없음 |
 | `ETF_LIST_BASE_DATE_CHANGED` | 409 | 목록 다음 페이지 요청의 `baseDate`가 서버 기준일과 다름(새 종가 반영됨, MVP-L01·L08·S02) |
+| `ETF_SEARCH_INTERPRETATION_CHANGED` | 409 | 자연어 검색 다음 페이지·조건 빼기·정렬 변경 요청의 `interpretationKey`가 서버의 해석 결과나 임베딩 인덱스 버전과 다름(MVP-L10) |
 | `ETF_DELISTED` | 409 | 상장폐지 ETF에 평가를 남기거나 취소함(MVP-D08). `NONE`도 거절하고 기존 평가 행은 그대로 둔다 |
 | `MEMBER_EMAIL_DUPLICATED` | 409 | 이미 가입된 이메일 |
 | `MEMBER_NICKNAME_DUPLICATED` | 409 | 이미 쓰는 닉네임(영문 대소문자 무시, MVP-A01) |
