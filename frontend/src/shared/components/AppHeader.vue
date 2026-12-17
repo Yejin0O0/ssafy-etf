@@ -22,13 +22,17 @@ const active = computed(() => activeHeaderNav(route.path))
         ssafy ETF
       </RouterLink>
 
-      <div v-if="$slots.search" class="order-3 w-full desktop:order-none desktop:max-w-sm">
+      <!-- 데스크톱에서 폭이 모자라면 검색칸이 줄어든다. 메뉴 4개는 줄이지 않아 잘리지 않는다(#334) -->
+      <div
+        v-if="$slots.search"
+        class="order-3 w-full desktop:order-none desktop:min-w-0 desktop:flex-1 desktop:max-w-sm"
+      >
         <slot name="search" />
       </div>
 
       <nav
         aria-label="주 메뉴"
-        class="order-4 w-full overflow-x-auto desktop:order-none desktop:ml-auto desktop:w-auto"
+        class="order-4 w-full overflow-x-auto desktop:order-none desktop:ml-auto desktop:w-auto desktop:shrink-0"
       >
         <ul class="flex gap-4 desktop:gap-6">
           <li v-for="item in HEADER_NAV" :key="item.to">

@@ -14,7 +14,7 @@ const meta = {
     docs: {
       description: {
         component:
-          '전역 헤더 껍데기 (MVP-H03·CMP-01). 로고(랜딩 `/`으로)와 고정 메뉴 4개(ETF 둘러보기·ETF 비교·투자 스타일 테스트·커뮤니티)를 그리고, 현재 경로에 맞는 메뉴에 aria-current="page"를 붙인다(`/etf/*`는 ETF 둘러보기, `/compare*`는 ETF 비교). 검색칸은 search 슬롯, 로그인 버튼·닉네임 메뉴는 account 슬롯이며 화면에서는 AppLayout이 채운다. 900px 이하에서는 검색칸과 메뉴가 아래 줄로 내려간다.',
+          '전역 헤더 껍데기 (MVP-H03·CMP-01). 로고(랜딩 `/`으로)와 고정 메뉴 4개(ETF 둘러보기·ETF 비교·투자 스타일 테스트·커뮤니티)를 그리고, 현재 경로에 맞는 메뉴에 aria-current="page"를 붙인다(`/etf/*`는 ETF 둘러보기, `/compare*`는 ETF 비교). 검색칸은 search 슬롯, 로그인 버튼·닉네임 메뉴는 account 슬롯이며 화면에서는 AppLayout이 채운다. 900px 이하에서는 검색칸과 메뉴가 아래 줄로 내려간다. 데스크톱에서 한 줄이 모자라면 검색칸이 줄어들고 메뉴 4개는 줄어들지 않는다.',
       },
     },
   },
