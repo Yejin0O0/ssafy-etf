@@ -94,9 +94,9 @@ public class GmsEmbeddingClient implements EmbeddingClient {
 	}
 
 	/**
-	 * API 키를 실어 보내도 되는 주소인지 본다. 문제가 없으면 null. 메시지에 주소를 넣지 않는다.
+	 * API 키를 실어 보내도 되는 주소인지 본다. 문제가 없으면 null. 메시지에 주소를 넣지 않는다. 자연어 검색의 GMS LLM 호출도 쓴다(ADR 0036).
 	 */
-	private static String checkAddress(String uri) {
+	public static String checkAddress(String uri) {
 		URI parsed;
 		try {
 			parsed = new URI(uri);

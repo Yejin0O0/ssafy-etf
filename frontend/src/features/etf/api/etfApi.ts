@@ -23,6 +23,19 @@ export async function fetchEtfList(
   return (await http.get(apiPath('get', '/api/v1/etfs'), { params, signal })).data
 }
 
+/**
+ * 검색 드롭다운 후보 (MVP-S01). 종목 검색만 하고 자연어 검색(GMS)을 하지 않는 전용 API다(MVP-L10, ADR 0036).
+ * 서버가 관련도순 최대 5개를 준다
+ */
+export async function fetchEtfSearchSuggestions(
+  q: string,
+  signal?: AbortSignal,
+): Promise<EtfListResponse> {
+  return (
+    await http.get(apiPath('get', '/api/v1/etfs/search-suggestions'), { params: { q }, signal })
+  ).data
+}
+
 /** 오늘의 INDEX 세트 6장 (MVP-H02, ADR 0034) */
 export async function fetchHomeEtfIndex(signal?: AbortSignal): Promise<HomeEtfIndexResponse> {
   return (await http.get(apiPath('get', '/api/v1/home/etf-index'), { signal })).data

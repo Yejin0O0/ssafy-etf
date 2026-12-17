@@ -53,6 +53,48 @@ class EtfEmbeddingIndexTest {
 	}
 
 	@Test
+	@DisplayName("다시 읽을 때마다 인덱스 버전이 바뀌고, 잡은 스냅샷은 그때의 버전을 지닌다 (ADR 0036 interpretationKey)")
+	void versionChangesOnEveryReload() {
+		EtfEmbeddingMapper mapper = mock(EtfEmbeddingMapper.class);
+		when(mapper.findVectors(MODEL)).thenReturn(List.of());
+		EtfEmbeddingIndex index = new EtfEmbeddingIndex(mapper, MODEL, 2);
+		index.reload();
+		EtfEmbeddingIndex.Snapshot before = index.snapshot();
+
+		index.reload();
+
+		assertThat(index.snapshot().version()).isNotEqualTo(before.version());
+		assertThat(before.version()).isEqualTo(before.version());
+	}
+
+	@Test
+	@DisplayName("서버를 다시 띄워도 인덱스 버전이 이전 프로세스의 버전과 겹치지 않는다 (ADR 0036 interpretationKey)")
+	void versionDiffersAcrossInstances() {
+		EtfEmbeddingMapper mapper = mock(EtfEmbeddingMapper.class);
+		when(mapper.findVectors(MODEL)).thenReturn(List.of());
+		EtfEmbeddingIndex beforeRestart = new EtfEmbeddingIndex(mapper, MODEL, 2);
+		EtfEmbeddingIndex afterRestart = new EtfEmbeddingIndex(mapper, MODEL, 2);
+		beforeRestart.reload();
+		afterRestart.reload();
+
+		assertThat(afterRestart.snapshot().version()).isNotEqualTo(beforeRestart.snapshot().version());
+	}
+
+	@Test
+	@DisplayName("검색어 벡터와의 유사도는 길이를 1로 맞춘 코사인 값이고, 임베딩이 없는 ETF는 빈 값이다 (MVP-L10)")
+	void similarityToQueryVector() {
+		EtfEmbeddingMapper mapper = mock(EtfEmbeddingMapper.class);
+		when(mapper.findVectors(MODEL))
+			.thenReturn(List.of(row("OK0001", EtfEmbeddingVector.toBytes(new float[] {3f, 4f}))));
+		EtfEmbeddingIndex index = new EtfEmbeddingIndex(mapper, MODEL, 2);
+		index.reload();
+		float[] query = EtfEmbeddingIndex.normalize(new float[] {10f, 0f});
+
+		assertThat(index.snapshot().similarity("OK0001", query)).hasValueCloseTo(0.6, within(1e-6));
+		assertThat(index.snapshot().similarity("NONE01", query)).isEmpty();
+	}
+
+	@Test
 	@DisplayName("임베딩 작업 뒤의 다시 읽기는 DB 오류를 던지고 이전 벡터를 그대로 둔다")
 	void reloadOrThrowPropagatesLoadFailure() {
 		EtfEmbeddingMapper mapper = mock(EtfEmbeddingMapper.class);

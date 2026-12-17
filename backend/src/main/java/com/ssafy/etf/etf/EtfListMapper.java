@@ -25,6 +25,15 @@ public interface EtfListMapper {
 
 	long countListed();
 
+	/**
+	 * 검색 결과 중 지금 상장 ETF 수. 검색은 목록 트랜잭션 밖에서 하므로 그사이 상장폐지된 ETF를 뺀다
+	 *
+	 * @param matches 비어 있으면 안 된다
+	 */
+	long countListedIn(
+		@Param("matches")
+		List<EtfSearchMatch> matches);
+
 	/** 이 종목코드의 상장 ETF가 있으면 true. 그 행을 트랜잭션이 끝날 때까지 공유 잠금한다 */
 	boolean lockListed(String ticker);
 
@@ -32,4 +41,10 @@ public interface EtfListMapper {
 	List<EtfSearchTarget> findListedSearchTargets();
 
 	LocalDate findPublishedBaseDate();
+
+	/** 자연어 검색으로 좁힐 상장 ETF 전체의 분류·정렬 값 (MVP-L10) */
+	List<SemanticSearchTargetRow> findSemanticSearchTargets();
+
+	/** 상장 ETF의 운용사 이름. 자연어 검색의 운용사 조건 허용값이다 */
+	List<String> findListedIssuers();
 }

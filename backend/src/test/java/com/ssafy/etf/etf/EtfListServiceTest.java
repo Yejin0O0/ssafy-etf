@@ -91,6 +91,16 @@ class EtfListServiceTest {
 	}
 
 	@Test
+	@DisplayName("검색 전 기준일 확인은 서버 기준일과 다르면 ETF_LIST_BASE_DATE_CHANGED를 던지고, 같으면 통과한다")
+	void checkBaseDateBeforeSearch() {
+		assertThatThrownBy(() -> service.checkBaseDate(LocalDate.parse("2026-12-04")))
+			.isInstanceOf(BusinessException.class)
+			.extracting(ex -> ((BusinessException)ex).getErrorCode())
+			.isEqualTo(EtfErrorCode.ETF_LIST_BASE_DATE_CHANGED);
+		assertThatCode(() -> service.checkBaseDate(BASE_DATE)).doesNotThrowAnyException();
+	}
+
+	@Test
 	@DisplayName("공개 기준일이 아직 없는데 기준일을 보내면 기준일 바뀜이다")
 	void rejectsBaseDateBeforePublish() {
 		given(mapper.findPublishedBaseDate()).willReturn(null);
@@ -132,13 +142,13 @@ class EtfListServiceTest {
 	@Test
 	@DisplayName("검색어가 있으면 맞은 ETF로만 좁혀 읽고, totalCount는 맞은 개수, 항목마다 matchType을 담는다")
 	void narrowsToMatchesWithKeyword() {
-		given(mapper.findListedSearchTargets())
-			.willReturn(List.of(target("D00001", "반도체"), target("D00002", "KODEX 200"), target("D00003", "ACE 반도체")));
+		given(mapper.countListedIn(any())).willReturn(2L);
 		given(mapper.findPage(eq(EtfListSort.RELEVANCE), eq(0L), eq(20), any()))
 			.willReturn(List.of(row("D00001"), row("D00003")));
+		EtfSearchResult search = new EtfSearchResult(List.of(new EtfSearchMatch("D00001", SearchMatchType.EXACT),
+			new EtfSearchMatch("D00003", SearchMatchType.CONTAINS)), null);
 
-		EtfListResponse response = service.list(SearchKeyword.from("반도체").orElseThrow(), EtfListSort.RELEVANCE, 0,
-			20, null);
+		EtfListResponse response = service.list(search, EtfListSort.RELEVANCE, 0, 20, null);
 
 		then(mapper).should(never()).countListed();
 		then(mapper).should()
@@ -148,15 +158,65 @@ class EtfListServiceTest {
 		assertThat(response.page().totalCount()).isEqualTo(2L);
 		assertThat(response.items()).extracting(EtfListItem::matchType)
 			.containsExactly(SearchMatchType.EXACT, SearchMatchType.CONTAINS);
+		assertThat(response.searchInterpretation()).isNull();
+	}
+
+	@Test
+	@DisplayName("자연어 검색으로 좁히면 행의 matchType이 SEMANTIC이고 응답에 해석을 담는다. 다른 정렬로 바꿔도 같은 집합으로 읽는다")
+	void semanticSearchNarrowsAndReturnsInterpretation() {
+		List<EtfSearchMatch> matches = List.of(new EtfSearchMatch("D00003", SearchMatchType.SEMANTIC, 0),
+			new EtfSearchMatch("D00001", SearchMatchType.SEMANTIC, 1));
+		SearchInterpretationResponse interpretation = new SearchInterpretationResponse(SearchIntent.ETF_SEARCH,
+			List.of(new SearchCondition(SearchConditionKey.THEME, "반도체")), false, "k1");
+		given(mapper.findPage(any(), eq(0L), eq(20), eq(matches))).willReturn(List.of(row("D00003"), row("D00001")));
+		given(mapper.countListedIn(matches)).willReturn(2L);
+
+		EtfListResponse relevance = service.list(new EtfSearchResult(matches, interpretation), EtfListSort.RELEVANCE, 0,
+			20, null);
+		service.list(new EtfSearchResult(matches, interpretation), EtfListSort.TOTAL_FEE_ASC, 0, 20, null);
+
+		assertThat(relevance.items()).extracting(EtfListItem::matchType).containsOnly(SearchMatchType.SEMANTIC);
+		assertThat(relevance.page().totalCount()).isEqualTo(2L);
+		assertThat(relevance.searchInterpretation()).isEqualTo(interpretation);
+		then(mapper).should().findPage(EtfListSort.TOTAL_FEE_ASC, 0L, 20, matches);
+	}
+
+	@Test
+	@DisplayName("searchIntent가 OTHER면 검색어가 없을 때와 같은 전체 목록이고 matchType은 null, 응답에 OTHER를 담는다")
+	void otherIntentReturnsFullList() {
+		SearchInterpretationResponse interpretation = new SearchInterpretationResponse(SearchIntent.OTHER, List.of(),
+			false, "k2");
+		given(mapper.countListed()).willReturn(1L);
+		given(mapper.findPage(EtfListSort.NET_ASSETS_DESC, 0L, 20, null)).willReturn(List.of(row("D00001")));
+
+		EtfListResponse response = service.list(new EtfSearchResult(null, interpretation), EtfListSort.RELEVANCE, 0,
+			20, null);
+
+		assertThat(response.items()).extracting(EtfListItem::matchType).containsExactly((SearchMatchType)null);
+		assertThat(response.page().totalCount()).isEqualTo(1L);
+		assertThat(response.searchInterpretation().searchIntent()).isEqualTo(SearchIntent.OTHER);
+	}
+
+	@Test
+	@DisplayName("검색 뒤 목록 트랜잭션 전에 상장폐지된 ETF는 totalCount에서 빼고 지금 상장 ETF 수로 다음 페이지를 정한다")
+	void countsMatchesStillListedInTransaction() {
+		List<EtfSearchMatch> matches = List.of(new EtfSearchMatch("D00001", SearchMatchType.CONTAINS),
+			new EtfSearchMatch("D00002", SearchMatchType.CONTAINS),
+			new EtfSearchMatch("D00003", SearchMatchType.CONTAINS));
+		given(mapper.countListedIn(matches)).willReturn(2L);
+		given(mapper.findPage(EtfListSort.RELEVANCE, 0L, 2, matches)).willReturn(List.of(row("D00001"), row("D00003")));
+
+		EtfListResponse response = service.list(new EtfSearchResult(matches, null), EtfListSort.RELEVANCE, 0, 2, null);
+
+		assertThat(response.page().totalCount()).isEqualTo(2L);
+		assertThat(response.page().hasNext()).isFalse();
 	}
 
 	@Test
 	@DisplayName("검색어에 맞는 ETF가 없으면 목록 SQL을 부르지 않고 빈 items다")
 	void skipsPageQueryWhenNothingMatches() {
-		given(mapper.findListedSearchTargets()).willReturn(List.of(target("D00001", "KODEX 200")));
-
-		EtfListResponse response = service.list(SearchKeyword.from("반도체").orElseThrow(), EtfListSort.RELEVANCE, 0,
-			20, null);
+		EtfListResponse response = service.list(new EtfSearchResult(List.of(), null), EtfListSort.RELEVANCE, 0, 20,
+			null);
 
 		then(mapper).should(never()).findPage(any(), anyLong(), anyInt(), any());
 		assertThat(response.items()).isEmpty();
@@ -185,13 +245,6 @@ class EtfListServiceTest {
 		assertThat(service.list(null, EtfListSort.TRADE_VALUE_DESC, 0, 20, null).items())
 			.extracting(EtfListItem::tradeValue)
 			.containsExactly(188_500_000_000L, null);
-	}
-
-	private static EtfSearchTarget target(String ticker, String name) {
-		EtfSearchTarget target = new EtfSearchTarget();
-		target.setTicker(ticker);
-		target.setName(name);
-		return target;
 	}
 
 	private static EtfListRow row(String ticker) {

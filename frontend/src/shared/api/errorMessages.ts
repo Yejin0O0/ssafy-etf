@@ -51,6 +51,9 @@ const ERROR_MESSAGES: Record<string, string> = {
   // ETF 목록 다음 페이지의 기준일이 바뀜 (MVP-L02, ADR 0013 보완). 여기는 본문만 둔다.
   // '새로 보기' 버튼은 목록 화면이 이 문구 옆에 함께 띄우고, 보이는 목록은 그대로 둔다
   ETF_LIST_BASE_DATE_CHANGED: '새 종가가 나왔어요',
+  // 자연어 검색의 해석이나 임베딩 인덱스가 바뀜 (MVP-L10, ADR 0036). 여기는 본문만 둔다.
+  // '새로 보기' 버튼은 목록 화면이 함께 띄우고, 보이는 목록은 그대로 둔다
+  ETF_SEARCH_INTERPRETATION_CHANGED: '검색 결과가 바뀌었어요',
   // 관심 ETF (MVP-W01)
   INTEREST_ETF_LIMIT_EXCEEDED: '관심 ETF는 30개까지 담을 수 있어요',
   // 투자 스타일 테스트 제출 (MVP-T04 보충). 화면은 [다시 하기]를 함께 보여준다

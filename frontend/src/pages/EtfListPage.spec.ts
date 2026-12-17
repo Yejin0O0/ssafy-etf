@@ -273,8 +273,10 @@ describe('ETF 목록 화면', () => {
       await searchBox().trigger('focus')
       await searchBox().setValue('채권')
       await flushPromises()
-      const sizes = get.mock.calls.map((c) => (c[1] as { params: { size: number } }).params.size)
-      expect(sizes).toEqual([20, 5])
+      expect(get.mock.calls.map((c) => c[0])).toEqual([
+        '/api/v1/etfs',
+        '/api/v1/etfs/search-suggestions',
+      ])
       expect(rows()).toHaveLength(1)
     })
 

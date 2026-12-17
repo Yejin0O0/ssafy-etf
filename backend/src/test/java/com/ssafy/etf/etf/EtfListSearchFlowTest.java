@@ -37,6 +37,8 @@ class EtfListSearchFlowTest {
 	private EtfListService service;
 	@Autowired
 	private DataSource dataSource;
+	@Autowired
+	private EtfListMapper mapper;
 
 	private JdbcTemplate jdbc;
 
@@ -124,6 +126,48 @@ class EtfListSearchFlowTest {
 		assertThat(tickers("반도체", sort)).containsExactlyElementsOf(expected);
 	}
 
+	@ParameterizedTest
+	@EnumSource(EtfListSort.class)
+	@DisplayName("자연어 검색으로 좁힌 ETF는 관련도순이면 정해진 순위로, 다른 정렬이면 같은 집합이 그 정렬로 나온다 (MVP-L10)")
+	void semanticMatchesKeepSetAcrossSorts(EtfListSort sort) {
+		priced("S20001", "가", "0.30", "1.0", 100L, 300L);
+		priced("S20002", "나", "0.10", "3.0", 300L, 100L);
+		priced("S20003", "다", "0.20", "2.0", 200L, 200L);
+		priced("S20004", "라", "0.01", "9.0", 900L, 900L);
+		EtfSearchResult search = new EtfSearchResult(List.of(new EtfSearchMatch("S20003", SearchMatchType.SEMANTIC, 0),
+			new EtfSearchMatch("S20001", SearchMatchType.SEMANTIC, 1),
+			new EtfSearchMatch("S20002", SearchMatchType.SEMANTIC, 2)), null);
+
+		List<String> tickers = service.list(search, sort, 0, 20, null).items().stream().map(EtfListItem::ticker)
+			.toList();
+
+		List<String> expected = switch (sort) {
+			case RELEVANCE -> List.of("S20003", "S20001", "S20002");
+			case NET_ASSETS_DESC -> List.of("S20001", "S20003", "S20002");
+			case TOTAL_FEE_ASC, CHANGE_RATE_DESC, TRADE_VALUE_DESC -> List.of("S20002", "S20003", "S20001");
+		};
+		assertThat(tickers).containsExactlyElementsOf(expected);
+	}
+
+	@Test
+	@DisplayName("자연어 검색 대상은 상장 ETF의 분류·정렬 값을 읽고, 운용사 허용값은 상장 ETF의 운용사만이다 (MVP-L10)")
+	void readsSemanticSearchTargetsAndIssuers() {
+		priced("S21001", "가", "0.30", "1.0", 100L, 300L);
+		jdbc.update("UPDATE etf SET asset_class = 'STOCK', region = 'US', themes = '[\"반도체\"]', yield_multiple = 2, "
+			+ "currency_hedged = true, issuer = '가나자산운용', distribution_rate = 1.5 WHERE ticker = 'S21001'");
+		jdbc.update("INSERT INTO etf_risk_level (ticker, risk_level, calc_base_date) "
+			+ "VALUES ('S21001', 2, '2026-12-07')");
+		listed("S21002", "나", null);
+		jdbc.update("INSERT INTO etf (ticker, name, issuer, listing_status, created_at, updated_at) "
+			+ "VALUES ('S21003', '다', '폐지자산운용', 'DELISTED', ?, ?)", NOW, NOW);
+
+		assertThat(mapper.findSemanticSearchTargets()).containsExactlyInAnyOrder(
+			new SemanticSearchTargetRow("S21001", "STOCK", "US", "[\"반도체\"]", 2, new BigDecimal("2.00"), true,
+				"가나자산운용", new BigDecimal("0.300000"), new BigDecimal("1.500000"), 300L),
+			new SemanticSearchTargetRow("S21002", null, null, null, null, null, null, null, null, null, null));
+		assertThat(mapper.findListedIssuers()).containsExactly("가나자산운용");
+	}
+
 	@Test
 	@DisplayName("검색어 없이 관련도순을 주면 순자산총액순으로 나온다")
 	void relevanceWithoutKeywordIsNetAssets() {
@@ -168,8 +212,8 @@ class EtfListSearchFlowTest {
 		listed("S19001", "A", 100L);
 		listed("S19002", "B", 300L);
 
-		EtfListResponse response = service.list(SearchKeyword.from(" 　").orElse(null), EtfListSort.NET_ASSETS_DESC,
-			0, 20, null);
+		assertThat(SearchKeyword.from(" 　")).isEmpty();
+		EtfListResponse response = service.list(null, EtfListSort.NET_ASSETS_DESC, 0, 20, null);
 
 		assertThat(response.items()).extracting(EtfListItem::ticker).containsExactly("S19002", "S19001");
 		assertThat(response.page().totalCount()).isEqualTo(2L);
@@ -237,8 +281,10 @@ class EtfListSearchFlowTest {
 		assertThat(tickers("S12002", EtfListSort.RELEVANCE)).isEmpty();
 	}
 
-	private static SearchKeyword keyword(String query) {
-		return SearchKeyword.from(query).orElseThrow();
+	/** 종목 검색 결과. 자연어 검색(GMS)은 이 테스트에서 부르지 않는다 */
+	private EtfSearchResult keyword(String query) {
+		SearchKeyword keyword = SearchKeyword.from(query).orElseThrow();
+		return new EtfSearchResult(EtfSearchService.matchNames(mapper.findListedSearchTargets(), keyword), null);
 	}
 
 	private List<String> tickers(String query, EtfListSort sort) {

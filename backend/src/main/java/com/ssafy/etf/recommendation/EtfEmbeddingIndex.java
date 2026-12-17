@@ -1,9 +1,12 @@
 package com.ssafy.etf.recommendation;
 
+import java.security.SecureRandom;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalDouble;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,10 +28,18 @@ import org.springframework.stereotype.Component;
 public class EtfEmbeddingIndex {
 	private static final Logger log = LoggerFactory.getLogger(EtfEmbeddingIndex.class);
 
+	/** 인덱스 버전의 시작값을 고른다 */
+	private static final SecureRandom VERSION_SEED = new SecureRandom();
+
 	private final EtfEmbeddingMapper mapper;
 	private final String model;
 	private final int dimensions;
-	private volatile Snapshot current = new Snapshot(Map.of());
+	/**
+	 * 다시 읽을 때마다 1씩 늘어난다. 자연어 검색의 interpretationKey에 들어간다(ADR 0036). 서버를 다시 띄우면 이전 프로세스의 버전과
+	 * 겹치지 않도록 임의의 값에서 시작한다
+	 */
+	private final AtomicLong versions = new AtomicLong(VERSION_SEED.nextLong());
+	private volatile Snapshot current = new Snapshot(Map.of(), 0);
 
 	public EtfEmbeddingIndex(EtfEmbeddingMapper mapper,
 		@Value("${etf.embedding.model:text-embedding-3-small}")
@@ -66,23 +77,44 @@ public class EtfEmbeddingIndex {
 				skipped++;
 			}
 		}
-		current = new Snapshot(Map.copyOf(loaded));
+		current = new Snapshot(Map.copyOf(loaded), versions.incrementAndGet());
 		log.info("임베딩을 메모리에 올렸다. model={}, count={}, skipped={}", model, loaded.size(), skipped);
 	}
 
 	/** 지금 묶음. 한 계산 안의 모든 조회는 같은 스냅샷으로 한다 */
-	Snapshot snapshot() {
+	public Snapshot snapshot() {
 		return current;
 	}
 
-	/** 어느 한 시점에 메모리에 올린 임베딩 묶음 */
-	record Snapshot(Map<String, float[]> vectors) {
+	/**
+	 * 어느 한 시점에 메모리에 올린 임베딩 묶음
+	 *
+	 * @param version 이 묶음을 올린 차례. 다시 읽으면 바뀐다
+	 */
+	public record Snapshot(Map<String, float[]> vectors, long version) {
 
 		/**
 		 * 길이를 1로 맞춘 벡터. 없으면 빈 값이다(0으로 대체하지 않는다). 메모리의 배열을 그대로 돌려주므로 읽기만 한다.
 		 */
 		Optional<float[]> find(String ticker) {
 			return Optional.ofNullable(vectors.get(ticker));
+		}
+
+		/**
+		 * 길이를 1로 맞춘 검색어 벡터와 이 ETF 임베딩의 코사인 유사도 (MVP-L10). 임베딩이 없으면 빈 값이다.
+		 *
+		 * @param unitQuery {@link #normalize(float[])}로 길이를 1로 맞춘 벡터
+		 */
+		public OptionalDouble similarity(String ticker, float[] unitQuery) {
+			float[] unit = vectors.get(ticker);
+			if (unit == null || unit.length != unitQuery.length) {
+				return OptionalDouble.empty();
+			}
+			double dot = 0;
+			for (int i = 0; i < unit.length; i++) {
+				dot += (double)unit[i] * unitQuery[i];
+			}
+			return OptionalDouble.of(dot);
 		}
 	}
 
@@ -103,7 +135,7 @@ public class EtfEmbeddingIndex {
 	}
 
 	/** 길이를 1로 맞춘 새 배열. 코사인 유사도를 내적으로 구하려고 미리 맞춘다 */
-	static float[] normalize(float[] vector) {
+	public static float[] normalize(float[] vector) {
 		double sum = 0;
 		for (float value : vector) {
 			sum += (double)value * value;

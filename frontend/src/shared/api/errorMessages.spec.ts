@@ -28,6 +28,12 @@ describe('getErrorMessage', () => {
     )
   })
 
+  it('자연어 검색의 해석이 바뀌면 검색 결과가 바뀌었다고 안내한다 (MVP-L10)', () => {
+    expect(getErrorMessage(new ApiError(409, 'ETF_SEARCH_INTERPRETATION_CHANGED', []))).toBe(
+      '검색 결과가 바뀌었어요',
+    )
+  })
+
   it('로그인 실패와 로그인 잠금은 정해진 문구를 보여준다 (MVP-A02)', () => {
     expect(getErrorMessage(new ApiError(401, 'AUTH_LOGIN_FAILED', []))).toBe(
       '이메일 또는 비밀번호가 맞지 않아요',

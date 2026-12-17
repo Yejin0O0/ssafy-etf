@@ -78,11 +78,12 @@ const searchCalls = (get: { mock: { calls: unknown[][] } }) =>
   get.mock.calls.map((call) => (call[1] as { params: Record<string, unknown> }).params)
 
 describe('EtfSearchBox (MVP-S01)', () => {
-  it('입력하면 기다리지 않고 관련도순 5개를 바로 요청한다', async () => {
+  it('입력하면 기다리지 않고 종목 검색 전용 후보 API로 바로 요청한다 (자연어 검색은 하지 않는다)', async () => {
     const get = vi.spyOn(http, 'get').mockResolvedValue(result(FIVE))
     await render()
     await type('미국')
-    expect(searchCalls(get)).toEqual([{ q: '미국', sort: 'relevance', page: 0, size: 5 }])
+    expect(get.mock.calls.map((call) => call[0])).toEqual(['/api/v1/etfs/search-suggestions'])
+    expect(searchCalls(get)).toEqual([{ q: '미국' }])
     expect(wrapper.findAll('[role="option"]')).toHaveLength(5)
   })
 

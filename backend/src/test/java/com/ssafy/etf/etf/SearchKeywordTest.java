@@ -107,4 +107,30 @@ class SearchKeywordTest {
 		assertThat(SearchKeyword.from("_").orElseThrow().match("KODEX 200", "069500")).isEmpty();
 		assertThat(SearchKeyword.from("%").orElseThrow().match("KODEX 200", "069500")).isEmpty();
 	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"ETF", "etf", " ＥＴＦ ", "ETF ETF"})
+	@DisplayName("etf를 지우고 나면 비는 검색어는 검색어가 없는 것과 같다 (MVP-L10 보충)")
+	void etfOnlyIsNoKeyword(String raw) {
+		assertThat(SearchKeyword.from(raw)).isEmpty();
+	}
+
+	@Test
+	@DisplayName("검색어와 종목명에서 etf를 모두 지우고 비교한다")
+	void removesEtfFromKeywordAndName() {
+		SearchKeyword keyword = SearchKeyword.from("KODEX 200 ETF").orElseThrow();
+
+		assertThat(keyword.value()).isEqualTo("kodex200");
+		assertThat(keyword.match("KODEX 200", "069500")).contains(SearchMatchType.EXACT);
+		assertThat(SearchKeyword.from("반도체 ETF").orElseThrow().value()).isEqualTo("반도체");
+		assertThat(SearchKeyword.from("kodex200").orElseThrow().match("KODEX 200 ETF", "069500"))
+			.contains(SearchMatchType.EXACT);
+	}
+
+	@Test
+	@DisplayName("자연어 검색에 보낼 원문은 앞뒤 공백만 뺀 입력 그대로다")
+	void keepsOriginalText() {
+		assertThat(SearchKeyword.from("  배당 많이 주는 반도체 ETF ").orElseThrow().original())
+			.isEqualTo("배당 많이 주는 반도체 ETF");
+	}
 }

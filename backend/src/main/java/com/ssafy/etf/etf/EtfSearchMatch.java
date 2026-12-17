@@ -7,10 +7,18 @@ public class EtfSearchMatch {
 
 	private final String ticker;
 	private final SearchMatchType matchType;
+	private final int rank;
 
+	/** 종목 검색 결과. 관련도 단계는 맞은 방식 순서다 */
 	public EtfSearchMatch(String ticker, SearchMatchType matchType) {
+		this(ticker, matchType, matchType.ordinal());
+	}
+
+	/** 자연어 검색 결과처럼 관련도 순위를 직접 정한 결과 */
+	public EtfSearchMatch(String ticker, SearchMatchType matchType, int rank) {
 		this.ticker = ticker;
 		this.matchType = matchType;
+		this.rank = rank;
 	}
 
 	public String getTicker() {
@@ -21,8 +29,8 @@ public class EtfSearchMatch {
 		return matchType;
 	}
 
-	/** 관련도 단계. 완전 일치 0 → 앞부분 일치 1 → 포함 2 ({@link SearchMatchType} 선언 순서) */
+	/** 관련도 순위. 작을수록 앞이다. 종목 검색은 완전 일치 0 → 앞부분 일치 1 → 포함 2, 자연어 검색은 관련도순 자리다 */
 	public int getRank() {
-		return matchType.ordinal();
+		return rank;
 	}
 }
