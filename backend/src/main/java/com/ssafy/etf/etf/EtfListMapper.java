@@ -32,4 +32,10 @@ public interface EtfListMapper {
 	List<EtfSearchTarget> findListedSearchTargets();
 
 	LocalDate findPublishedBaseDate();
+
+	/** 자연어 검색으로 좁힐 상장 ETF 전체의 분류·정렬 값 (MVP-L10) */
+	List<SemanticSearchTargetRow> findSemanticSearchTargets();
+
+	/** 상장 ETF의 운용사 이름. 자연어 검색의 운용사 조건 허용값이다 */
+	List<String> findListedIssuers();
 }

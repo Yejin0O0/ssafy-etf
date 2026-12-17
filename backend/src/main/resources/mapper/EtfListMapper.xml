@@ -51,6 +51,21 @@
 		SELECT ticker, name FROM etf WHERE listing_status = 'LISTED'
 	</select>
 
+	<!-- 자연어 검색으로 좁힐 값(MVP-L10). 좁히기와 정렬은 서버 메모리에서 한다(ADR 0036). 칼럼 순서는 SemanticSearchTargetRow와 같다 -->
+	<select id="findSemanticSearchTargets" resultType="com.ssafy.etf.etf.SemanticSearchTargetRow">
+		SELECT e.ticker, e.asset_class, e.region, e.themes, r.risk_level, e.yield_multiple, e.currency_hedged,
+		       e.issuer, f.total_fee, e.distribution_rate, p.net_assets
+		FROM etf e
+		LEFT JOIN etf_current_price p ON p.ticker = e.ticker
+		LEFT JOIN etf_fee f ON f.ticker = e.ticker
+		LEFT JOIN etf_risk_level r ON r.ticker = e.ticker
+		WHERE e.listing_status = 'LISTED'
+	</select>
+
+	<select id="findListedIssuers" resultType="string">
+		SELECT DISTINCT issuer FROM etf WHERE listing_status = 'LISTED' AND issuer IS NOT NULL ORDER BY issuer
+	</select>
+
 	<select id="countListed" resultType="long">
 		SELECT COUNT(*) FROM etf WHERE listing_status = 'LISTED'
 	</select>
