@@ -13,6 +13,7 @@ import {
   useEtfList,
   type EtfListSort,
   type SearchConditionKey,
+  type SearchInterpretation,
 } from '@/features/etf'
 import { AiRecommendationCardSection, useAiRecommendationCard } from '@/features/recommendation'
 import AppLayout from '@/shared/components/AppLayout.vue'
@@ -64,7 +65,7 @@ const historyEntryKey = useCurrentHistoryEntryKey()
 // 같은 검색어의 후속 요청(칩 ✕·정렬 변경)에 실을 이전 응답의 해석 키 (MVP-L10 보충: 좁히기와 정렬).
 // 새 검색·검색 해제·'새로 보기'에는 보내지 않는다. 칩 ✕는 새 기록을 쌓지만 같은 검색어의 후속 요청이라 키를 이어 간다.
 // 목록과 카드가 새 기록의 조회를 시작하기 전에 지워야 해서 sync로 둔다
-const followUp = shallowRef<{ q: string; key: string } | null>(null)
+const followUp = shallowRef<{ q: string; interpretation: SearchInterpretation } | null>(null)
 let isDropping = false
 watch(
   historyEntryKey,
@@ -75,7 +76,7 @@ watch(
 )
 const followUpKey = () => {
   const current = followUp.value
-  return current && current.q === q.value ? current.key : undefined
+  return current && current.q === q.value ? current.interpretation.interpretationKey : undefined
 }
 
 const list = useEtfList(sort, {
@@ -89,8 +90,7 @@ const list = useEtfList(sort, {
 watch(
   list.searchInterpretation,
   (interpretation) => {
-    if (interpretation && q.value)
-      followUp.value = { q: q.value, key: interpretation.interpretationKey }
+    if (interpretation && q.value) followUp.value = { q: q.value, interpretation }
   },
   { immediate: true },
 )
@@ -120,6 +120,13 @@ async function dropCondition(key: SearchConditionKey) {
 const interpretationChanged = computed(
   () => list.interpretationChanged.value || card.interpretationChanged.value,
 )
+// 해석이 바뀌어 첫 페이지를 받지 못한 동안에도 상단은 직전 해석(뜻으로 찾은 결과·칩)을 그대로 보여 준다
+const shownInterpretation = computed(() => {
+  if (list.searchInterpretation.value) return list.searchInterpretation.value
+  const last = followUp.value
+  if (!list.interpretationChanged.value || !last || last.q !== q.value) return null
+  return last.interpretation
+})
 
 // '검색 결과가 바뀌었어요 · 새로 보기'. 키 없이 같은 검색어로 처음부터 다시 검색한다.
 // 뺀 조건이 있으면 빼고 검색처럼 기록을 쌓고, 없으면 이 기록에서 목록과 추천을 다시 조회한다 (MVP-L10)
@@ -154,7 +161,7 @@ function reload() {
       v-if="q"
       :q="q"
       :total-count="list.totalCount.value"
-      :interpretation="list.searchInterpretation.value"
+      :interpretation="shownInterpretation"
       :dropped-count="drop.length"
       @clear="clearSearch"
       @drop="dropCondition"

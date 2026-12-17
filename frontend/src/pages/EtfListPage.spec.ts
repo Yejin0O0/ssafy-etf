@@ -796,6 +796,7 @@ describe('ETF 목록 화면', () => {
       await flushPromises()
       expect(changedNotice().text()).toContain('검색 결과가 바뀌었어요')
       expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+      expect(searchSummary().text()).toContain(`'${q}' 뜻으로 찾은 결과`)
       refreshCard.mockClear()
       await changedNotice().get('button').trigger('click')
       await flushPromises()
