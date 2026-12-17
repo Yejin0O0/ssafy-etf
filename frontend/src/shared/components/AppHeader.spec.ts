@@ -113,6 +113,17 @@ describe('AppHeader (전역 헤더, MVP-H03·CMP-01)', () => {
     ])
   })
 
+  // jsdom은 폭을 재지 못하므로 배치 클래스로 확인한다. 실제 폭별 측정은 #334 PR에 남겼다
+  it('데스크톱에서 메뉴는 줄어들지 않고, 검색칸이 남는 폭에 맞춰 줄어든다', async () => {
+    await mountAt('/')
+    const nav = w!.get('nav[aria-label="주 메뉴"]')
+    expect(nav.classes()).toContain('desktop:shrink-0')
+    const search = w!.get('input[type="search"]').element.parentElement!
+    expect(search.className.split(' ')).toEqual(
+      expect.arrayContaining(['desktop:min-w-0', 'desktop:flex-1', 'desktop:max-w-sm']),
+    )
+  })
+
   it('색·글꼴은 디자인 토큰 클래스만 쓰고 임의 값([…])을 쓰지 않는다', async () => {
     await mountAt('/etfs')
     expect(w!.html()).not.toMatch(/class="[^"]*\[/)
