@@ -38,3 +38,8 @@ export type EtfDetailHolding = components['schemas']['EtfDetailHolding']
 export type EtfDetailDistributions = components['schemas']['EtfDetailDistributions']
 export type EtfDistributionPayment = components['schemas']['EtfDistributionPayment']
 export type EtfDetailRisk = components['schemas']['EtfDetailRisk']
+/** 자연어 검색의 해석 (MVP-L10). 종목 검색이거나 검색어가 없으면 응답에 없다 */
+export type SearchInterpretation = components['schemas']['SearchInterpretationResponse']
+/** 해석 조건 하나. 칩 ✕로 뺄 때는 종류(`key`)를 URL `drop`으로 보낸다 */
+export type SearchCondition = components['schemas']['SearchCondition']
+export type SearchConditionKey = SearchCondition['key']
