@@ -854,6 +854,20 @@ describe('ETF 목록 화면', () => {
       expect(rows()).toHaveLength(20)
     })
 
+    it('칩 ✕가 409인 채로 정렬을 바꿔 또 409여도 마지막으로 보인 목록과 칩을 그대로 둔다', async () => {
+      const { reinterpret } = server()
+      await render(at)
+      reinterpret()
+      await dropButton('반도체').trigger('click')
+      await flushPromises()
+      await sortChip('수수료 싼 순').trigger('click')
+      await flushPromises()
+      expect(changedNotice().text()).toContain('검색 결과가 바뀌었어요')
+      expect(rows()).toHaveLength(20)
+      expect(searchSummary().text()).toContain(`'${q}' 뜻으로 찾은 결과 40개`)
+      expect(chips()).toEqual(['반도체 ✕', '분배율 높은 순 ✕'])
+    })
+
     it("새 종가 '새로 보기'는 새 조회라 해석 키를 보내지 않는다", async () => {
       const { get, reinterpret, publish } = server()
       await render(at)

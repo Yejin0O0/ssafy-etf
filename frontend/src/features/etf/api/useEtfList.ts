@@ -61,12 +61,17 @@ export function useEtfList(
   const historyKey = shallowRef(toValue(historyEntryKey))
   // 정렬·검색어를 바꾸면 그 키로 전에 불러 둔 페이지를 버린다. 쿼리가 새 키를 보기 전에 지워야 해서 sync로 둔다.
   // 검색은 새 기록을 쌓으므로 새 키의 조회에는 지금 기록의 식별자를 남긴다
-  // 바뀌기 전 키에서 보이던 페이지. 칩 ✕·정렬 변경의 첫 페이지가 해석 바뀜(409)이면 이 화면을 그대로 둔다 (MVP-L10)
-  const previous = shallowRef<InfiniteData<EtfListResponse, PageParam>>()
+  // 마지막으로 보인 성공 페이지와 그 검색어. 칩 ✕·정렬 변경의 첫 페이지가 해석 바뀜(409)이면 이 화면을 그대로 둔다 (MVP-L10).
+  // 바뀌기 전 키가 받은 것이 없으면(앞선 409) 그 전 화면을 그대로 두어, 409가 이어져도 마지막 화면이 남는다
+  const previous = shallowRef<{
+    q: string | undefined
+    data: InfiniteData<EtfListResponse, PageParam>
+  }>()
   watch(
     queryKey,
     (key, oldKey) => {
-      previous.value = queryClient.getQueryData(oldKey)
+      const shown = queryClient.getQueryData<InfiniteData<EtfListResponse, PageParam>>(oldKey)
+      if (shown) previous.value = { q: oldKey[2].q ?? undefined, data: shown }
       const entryKey = toValue(historyEntryKey)
       // 검색 기록 사이를 뒤로·앞으로가기로 오가면 그 기록에서 불러 둔 페이지를 그대로 쓴다
       const cached = queryClient.getQueryCache().find({ queryKey: key, exact: true })
@@ -134,10 +139,12 @@ export function useEtfList(
       query.error.value.code === 'ETF_SEARCH_INTERPRETATION_CHANGED',
   )
   // 보여 줄 페이지. 칩 ✕·정렬 변경의 첫 페이지가 해석 바뀜으로 오지 않으면 바뀌기 전 화면(목록·해석)을 한 덩어리로 둔다
-  const pages = computed(
-    () =>
-      query.data.value?.pages ?? (interpretationChanged.value ? previous.value?.pages : undefined),
-  )
+  const pages = computed(() => {
+    if (query.data.value) return query.data.value.pages
+    const shown = previous.value
+    if (!interpretationChanged.value || !shown || shown.q !== search.value) return undefined
+    return shown.data.pages
+  })
   const items = computed(() => mergeEtfListPages(pages.value ?? []))
   const baseDate = computed(() => pages.value?.[0]?.baseDate ?? null)
   /** 조건에 맞는 ETF 전체 개수. 검색 중 목록 상단의 'N개'에 쓴다 (MVP-S02) */
