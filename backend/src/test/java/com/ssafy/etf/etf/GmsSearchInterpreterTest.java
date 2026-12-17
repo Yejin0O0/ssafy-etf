@@ -50,9 +50,11 @@ class GmsSearchInterpreterTest {
 			}
 		});
 		server.start();
-		reply = completion("{\\\"searchIntent\\\":\\\"ETF_SEARCH\\\",\\\"assetClass\\\":null,\\\"region\\\":\\\"JAPAN\\\","
-			+ "\\\"theme\\\":\\\"반도체\\\",\\\"riskLevel\\\":null,\\\"yieldMultiple\\\":null,\\\"currencyHedged\\\":null,"
-			+ "\\\"issuer\\\":null,\\\"lowTotalFee\\\":false,\\\"highDistributionRate\\\":true,\\\"remainingText\\\":\\\"\\\"}");
+		reply = completion("{\\\"searchIntent\\\":\\\"ETF_SEARCH\\\",\\\"assetClass\\\":null,"
+			+ "\\\"region\\\":\\\"JAPAN\\\",\\\"theme\\\":\\\"반도체\\\",\\\"riskLevel\\\":null,"
+			+ "\\\"yieldMultiple\\\":null,\\\"currencyHedged\\\":null,\\\"issuer\\\":null,"
+			+ "\\\"lowTotalFee\\\":false,\\\"highDistributionRate\\\":true,"
+			+ "\\\"remainingText\\\":\\\"\\\"}");
 	}
 
 	@AfterEach
@@ -113,8 +115,10 @@ class GmsSearchInterpreterTest {
 		GmsSearchInterpreter noUrl = new GmsSearchInterpreter(new EtfEmbeddingProperties("", "m", 3, API_KEY),
 			new EtfSearchProperties("gpt-4.1-mini", 0.3), Duration.ofSeconds(5));
 
-		assertThatThrownBy(() -> noKey.interpret(QUERY, List.of())).isInstanceOf(SearchInterpretationFailedException.class);
-		assertThatThrownBy(() -> noUrl.interpret(QUERY, List.of())).isInstanceOf(SearchInterpretationFailedException.class);
+		assertThatThrownBy(() -> noKey.interpret(QUERY, List.of()))
+			.isInstanceOf(SearchInterpretationFailedException.class);
+		assertThatThrownBy(() -> noUrl.interpret(QUERY, List.of()))
+			.isInstanceOf(SearchInterpretationFailedException.class);
 		assertThat(bodies).isEmpty();
 	}
 

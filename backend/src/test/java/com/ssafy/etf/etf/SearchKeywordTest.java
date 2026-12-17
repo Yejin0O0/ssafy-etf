@@ -107,6 +107,7 @@ class SearchKeywordTest {
 		assertThat(SearchKeyword.from("_").orElseThrow().match("KODEX 200", "069500")).isEmpty();
 		assertThat(SearchKeyword.from("%").orElseThrow().match("KODEX 200", "069500")).isEmpty();
 	}
+
 	@ParameterizedTest
 	@ValueSource(strings = {"ETF", "etf", " ＥＴＦ ", "ETF ETF"})
 	@DisplayName("etf를 지우고 나면 비는 검색어는 검색어가 없는 것과 같다 (MVP-L10 보충)")

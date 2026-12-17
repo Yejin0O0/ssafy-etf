@@ -155,7 +155,8 @@ class EtfListSearchFlowTest {
 		priced("S21001", "가", "0.30", "1.0", 100L, 300L);
 		jdbc.update("UPDATE etf SET asset_class = 'STOCK', region = 'US', themes = '[\"반도체\"]', yield_multiple = 2, "
 			+ "currency_hedged = true, issuer = '가나자산운용', distribution_rate = 1.5 WHERE ticker = 'S21001'");
-		jdbc.update("INSERT INTO etf_risk_level (ticker, risk_level, calc_base_date) VALUES ('S21001', 2, '2026-12-07')");
+		jdbc.update("INSERT INTO etf_risk_level (ticker, risk_level, calc_base_date) "
+			+ "VALUES ('S21001', 2, '2026-12-07')");
 		listed("S21002", "나", null);
 		jdbc.update("INSERT INTO etf (ticker, name, issuer, listing_status, created_at, updated_at) "
 			+ "VALUES ('S21003', '다', '폐지자산운용', 'DELISTED', ?, ?)", NOW, NOW);

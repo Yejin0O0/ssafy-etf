@@ -41,8 +41,10 @@ class SemanticSearchRankingTest {
 		List<SemanticSearchTarget> targets = List.of(
 			target("B00001").assetClass("BOND").riskLevel(5).yieldMultiple("1").hedged(true).issuer("삼성자산운용").build(),
 			target("B00002").assetClass("BOND").riskLevel(4).yieldMultiple("1").hedged(true).issuer("삼성자산운용").build(),
-			target("B00003").assetClass("BOND").riskLevel(null).yieldMultiple("1").hedged(true).issuer("삼성자산운용").build(),
-			target("B00004").assetClass("STOCK").riskLevel(6).yieldMultiple("2").hedged(false).issuer("미래에셋자산운용").build(),
+			target("B00003").assetClass("BOND").riskLevel(null).yieldMultiple("1").hedged(true)
+				.issuer("삼성자산운용").build(),
+			target("B00004").assetClass("STOCK").riskLevel(6).yieldMultiple("2").hedged(false)
+				.issuer("미래에셋자산운용").build(),
 			target("B00005").assetClass("STOCK").riskLevel(6).yieldMultiple("-1").hedged(null).issuer(null).build());
 
 		assertThat(rank(targets, condition(SearchConditionKey.ASSET_CLASS, "BOND")))
@@ -87,7 +89,8 @@ class SemanticSearchRankingTest {
 			target("D00003").totalFee("0.1").distributionRate("4.0").build());
 
 		List<String> tickers = SemanticSearchRanking.rank(targets,
-			List.of(condition(SearchConditionKey.TOTAL_FEE, null), condition(SearchConditionKey.DISTRIBUTION_RATE, null)),
+			List.of(condition(SearchConditionKey.TOTAL_FEE, null),
+				condition(SearchConditionKey.DISTRIBUTION_RATE, null)),
 			null, THRESHOLD);
 
 		assertThat(tickers).containsExactly("D00003", "D00002", "D00001");
@@ -186,8 +189,8 @@ class SemanticSearchRankingTest {
 		}
 
 		SemanticSearchTarget build() {
-			return new SemanticSearchTarget(ticker, assetClass, region, themes, riskLevel, yieldMultiple, hedged, issuer,
-				totalFee, distributionRate, netAssets);
+			return new SemanticSearchTarget(ticker, assetClass, region, themes, riskLevel, yieldMultiple, hedged,
+				issuer, totalFee, distributionRate, netAssets);
 		}
 	}
 }

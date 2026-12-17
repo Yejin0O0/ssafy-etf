@@ -26,8 +26,6 @@ import com.ssafy.etf.etf.SearchConditionKey;
 import com.ssafy.etf.etf.SearchKeyword;
 import com.ssafy.etf.global.exception.BusinessException;
 import com.ssafy.etf.global.exception.CommonErrorCode;
-import com.ssafy.etf.global.exception.BusinessException;
-import com.ssafy.etf.global.exception.CommonErrorCode;
 import com.ssafy.etf.member.MemberRole;
 import com.ssafy.etf.support.ApiSliceTest;
 
