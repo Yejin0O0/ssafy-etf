@@ -18,6 +18,7 @@ import com.ssafy.etf.global.exception.CommonErrorCode;
 import com.ssafy.etf.global.exception.FieldErrorResponse;
 import com.ssafy.etf.global.pagination.PageInfo;
 import com.ssafy.etf.member.MemberErrorCode;
+import com.ssafy.etf.member.MemberPageMapper;
 
 @Service
 public class PostService {
@@ -27,11 +28,14 @@ public class PostService {
 	private static final String ETF_NOT_SELECTABLE = "ETF_NOT_SELECTABLE";
 
 	private final PostMapper postMapper;
+	private final MemberPageMapper memberPageMapper;
 	private final EtfSelection etfSelection;
 	private final Clock clock;
 
-	public PostService(PostMapper postMapper, EtfSelection etfSelection, Clock clock) {
+	public PostService(PostMapper postMapper, MemberPageMapper memberPageMapper, EtfSelection etfSelection,
+		Clock clock) {
 		this.postMapper = postMapper;
+		this.memberPageMapper = memberPageMapper;
 		this.etfSelection = etfSelection;
 		this.clock = clock;
 	}
@@ -48,8 +52,13 @@ public class PostService {
 	public PostDetailItem getPostDetail(long postId, Long memberId) {
 		PostDetailRow row = postMapper.findPostById(postId)
 			.orElseThrow(() -> new PostNotFoundException(postId));
-		boolean isOwner = memberId != null && memberId.equals(row.getMemberId());
-		return toDetailItem(row, isOwner);
+		Long authorId = row.getMemberId();
+		boolean isOwner = memberId != null && memberId.equals(authorId);
+		// 팔로우 버튼을 둘 수 없는 글(비회원·본인 글·탈퇴한 작성자)은 팔로우를 조회하지 않는다 (MVP-C18)
+		Boolean authorFollowing = memberId == null || authorId == null || isOwner
+			? null
+			: memberPageMapper.isFollowing(memberId, authorId);
+		return toDetailItem(row, isOwner, authorFollowing);
 	}
 
 	public PostListResponse getMemberPosts(long memberId, int page, int size) {
@@ -156,7 +165,7 @@ public class PostService {
 			row.getEtfIsDelisted());
 	}
 
-	private PostDetailItem toDetailItem(PostDetailRow row, boolean isOwner) {
+	private PostDetailItem toDetailItem(PostDetailRow row, boolean isOwner, Boolean authorFollowing) {
 		return new PostDetailItem(
 			row.getId(),
 			row.getTitle(),
@@ -169,6 +178,7 @@ public class PostService {
 			isOwner,
 			row.getCommentCount(),
 			row.getEtfTicker(),
-			row.getEtfIsDelisted());
+			row.getEtfIsDelisted(),
+			authorFollowing);
 	}
 }

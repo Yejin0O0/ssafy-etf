@@ -13,6 +13,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param updatedAt      수정 시각. 수정한 적 없으면 null
  * @param etfTicker      ETF 태그 종목코드. 없으면 null
  * @param etfIsDelisted  ETF 태그가 상장폐지면 true. etfTicker가 null이면 null
+ * @param authorFollowing 보는 회원이 작성자를 팔로우 중인지 (MVP-C18). 비회원·본인 글·탈퇴한 작성자면 null
  */
 public record PostDetailItem(
 	@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long id,
@@ -26,5 +27,7 @@ public record PostDetailItem(
 	@Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean isOwner,
 	@Schema(requiredMode = Schema.RequiredMode.REQUIRED) int commentCount,
 	@Schema(nullable = true) String etfTicker,
-	@Schema(nullable = true) Boolean etfIsDelisted) {
+	@Schema(nullable = true) Boolean etfIsDelisted,
+	@Schema(nullable = true, description = "보는 회원이 작성자를 팔로우 중인지. 비회원·본인 글·탈퇴한 작성자면 null")
+	Boolean authorFollowing) {
 }
