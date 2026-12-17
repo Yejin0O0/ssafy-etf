@@ -75,3 +75,11 @@ describe('PostListItem 회원 페이지 진입점', () => {
     expect(w.findAll('.relative').map((el) => el.element.tagName)).toEqual(['LI'])
   })
 })
+
+describe('PostListItem 팔로우 버튼 (MVP-C18)', () => {
+  it('목록 행에는 작성자 팔로우 버튼을 두지 않는다', () => {
+    const w = mount(PostListItem, opts({}))
+    expect(w.findAll('button').some((b) => ['팔로우', '팔로잉'].includes(b.text()))).toBe(false)
+    expect(w.text()).not.toMatch(/팔로우|팔로잉/)
+  })
+})

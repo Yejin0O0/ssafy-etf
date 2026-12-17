@@ -38,6 +38,7 @@ import com.ssafy.etf.global.exception.CommonErrorCode;
 import com.ssafy.etf.global.exception.FieldErrorResponse;
 import com.ssafy.etf.global.pagination.PageInfo;
 import com.ssafy.etf.member.MemberErrorCode;
+import com.ssafy.etf.member.MemberPageMapper;
 
 @ExtendWith(MockitoExtension.class)
 class PostServiceTest {
@@ -50,11 +51,14 @@ class PostServiceTest {
 	@Mock
 	private EtfSelection etfSelection;
 
+	@Mock
+	private MemberPageMapper memberPageMapper;
+
 	private PostService postService;
 
 	@BeforeEach
 	void setUp() {
-		postService = new PostService(postMapper, etfSelection, Clock.fixed(NOW, ZoneOffset.UTC));
+		postService = new PostService(postMapper, memberPageMapper, etfSelection, Clock.fixed(NOW, ZoneOffset.UTC));
 	}
 
 	@Test
@@ -131,6 +135,61 @@ class PostServiceTest {
 		assertThat(item.isOwner()).isFalse();
 		assertThat(item.authorMemberId()).isNull();
 		assertThat(item.authorNickname()).isNull();
+	}
+
+	@Test
+	@DisplayName("비회원이 글 상세를 보면 authorFollowing이 null이고 팔로우를 조회하지 않는다 (MVP-C18)")
+	void guestGetsNullAuthorFollowing() {
+		givenDetailOf(1L, 7L);
+
+		PostDetailItem item = postService.getPostDetail(1L, null);
+
+		assertThat(item.authorFollowing()).isNull();
+		verify(memberPageMapper, never()).isFollowing(anyLong(), anyLong());
+	}
+
+	@Test
+	@DisplayName("본인 글이면 authorFollowing이 null이고 팔로우를 조회하지 않는다 (MVP-C18)")
+	void ownerGetsNullAuthorFollowing() {
+		givenDetailOf(1L, 42L);
+
+		PostDetailItem item = postService.getPostDetail(1L, 42L);
+
+		assertThat(item.authorFollowing()).isNull();
+		verify(memberPageMapper, never()).isFollowing(anyLong(), anyLong());
+	}
+
+	@Test
+	@DisplayName("탈퇴한 작성자의 글이면 authorFollowing이 null이고 팔로우를 조회하지 않는다 (MVP-C18, MVP-A06)")
+	void withdrawnAuthorGetsNullAuthorFollowing() {
+		givenDetailOf(1L, null);
+
+		PostDetailItem item = postService.getPostDetail(1L, 42L);
+
+		assertThat(item.authorFollowing()).isNull();
+		verify(memberPageMapper, never()).isFollowing(anyLong(), anyLong());
+	}
+
+	@Test
+	@DisplayName("회원이 다른 회원의 글을 보면 authorFollowing이 그 작성자를 팔로우 중인지다 (MVP-C18)")
+	void memberGetsAuthorFollowing() {
+		givenDetailOf(1L, 7L);
+		given(memberPageMapper.isFollowing(42L, 7L)).willReturn(true);
+		givenDetailOf(2L, 8L);
+		given(memberPageMapper.isFollowing(42L, 8L)).willReturn(false);
+
+		assertThat(postService.getPostDetail(1L, 42L).authorFollowing()).isTrue();
+		assertThat(postService.getPostDetail(2L, 42L).authorFollowing()).isFalse();
+	}
+
+	private void givenDetailOf(long postId, Long authorId) {
+		PostDetailRow row = new PostDetailRow();
+		row.setId(postId);
+		row.setMemberId(authorId);
+		row.setTitle("제목");
+		row.setContent("본문");
+		row.setCreatedAt(LocalDateTime.of(2026, 12, 13, 0, 0));
+		given(postMapper.findPostById(postId)).willReturn(Optional.of(row));
 	}
 
 	@Test

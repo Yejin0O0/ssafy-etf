@@ -1,5 +1,6 @@
 package com.ssafy.etf.community;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
@@ -91,7 +92,7 @@ class PostControllerTest {
 		PostDetailItem item = new PostDetailItem(
 			1L, "제목", "내용", 3L, "닉네임", null,
 			OffsetDateTime.parse("2026-01-01T09:00:00+09:00"),
-			null, false, 3, null, null);
+			null, false, 3, null, null, null);
 		given(postService.getPostDetail(1L, null)).willReturn(item);
 
 		mockMvc.perform(get("/api/v1/posts/1"))
@@ -102,7 +103,8 @@ class PostControllerTest {
 			.andExpect(jsonPath("$.authorMemberId").value(3))
 			.andExpect(jsonPath("$.authorNickname").value("닉네임"))
 			.andExpect(jsonPath("$.commentCount").value(3))
-			.andExpect(jsonPath("$.isOwner").value(false));
+			.andExpect(jsonPath("$.isOwner").value(false))
+			.andExpect(jsonPath("$.authorFollowing").value(nullValue()));
 	}
 
 	@Test
@@ -111,7 +113,7 @@ class PostControllerTest {
 		PostDetailItem item = new PostDetailItem(
 			1L, "제목", "내용", 3L, "닉네임", null,
 			OffsetDateTime.parse("2026-01-01T09:00:00+09:00"),
-			null, true, 0, null, null);
+			null, true, 0, null, null, null);
 		given(loginTokenService.authenticate(ACCESS))
 			.willReturn(new AuthenticatedMember(42L, MemberRole.USER, FAMILY_ID));
 		given(postService.getPostDetail(1L, 42L)).willReturn(item);
@@ -119,6 +121,22 @@ class PostControllerTest {
 		mockMvc.perform(get("/api/v1/posts/1").header(HttpHeaders.AUTHORIZATION, "Bearer " + ACCESS))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.isOwner").value(true));
+	}
+
+	@Test
+	@DisplayName("다른 회원의 글을 보면 응답에 작성자 팔로우 여부 authorFollowing이 담긴다 (MVP-C18)")
+	void memberGetsAuthorFollowing() throws Exception {
+		PostDetailItem item = new PostDetailItem(
+			1L, "제목", "내용", 3L, "닉네임", null,
+			OffsetDateTime.parse("2026-01-01T09:00:00+09:00"),
+			null, false, 0, null, null, true);
+		given(loginTokenService.authenticate(ACCESS))
+			.willReturn(new AuthenticatedMember(42L, MemberRole.USER, FAMILY_ID));
+		given(postService.getPostDetail(1L, 42L)).willReturn(item);
+
+		mockMvc.perform(get("/api/v1/posts/1").header(HttpHeaders.AUTHORIZATION, "Bearer " + ACCESS))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.authorFollowing").value(true));
 	}
 
 	@Test
@@ -196,7 +214,7 @@ class PostControllerTest {
 	private static final PostDetailItem CREATED = new PostDetailItem(
 		7L, "제목", "본문", 3L, "닉네임", null,
 		OffsetDateTime.parse("2026-01-01T09:00:00+09:00"),
-		null, true, 0, null, null);
+		null, true, 0, null, null, null);
 
 	private void loginAsMember() {
 		given(loginTokenService.authenticate(ACCESS))
@@ -312,7 +330,7 @@ class PostControllerTest {
 	private static final PostDetailItem UPDATED = new PostDetailItem(
 		7L, "새 제목", "새 본문", 3L, "닉네임", null,
 		OffsetDateTime.parse("2026-01-01T09:00:00+09:00"),
-		OffsetDateTime.parse("2026-01-02T09:00:00+09:00"), true, 0, null, null);
+		OffsetDateTime.parse("2026-01-02T09:00:00+09:00"), true, 0, null, null, null);
 
 	private org.springframework.test.web.servlet.ResultActions updatePost(String json) throws Exception {
 		return mockMvc.perform(patch("/api/v1/posts/7")

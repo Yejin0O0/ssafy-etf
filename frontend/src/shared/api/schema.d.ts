@@ -1117,6 +1117,7 @@ export interface components {
             commentCount: number;
             etfTicker?: string | null;
             etfIsDelisted?: boolean | null;
+            authorFollowing?: boolean | null;
         };
         CommentCreateRequest: {
             content: string;
