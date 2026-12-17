@@ -88,6 +88,23 @@ class PostMapperTest {
 	}
 
 	@Test
+	@DisplayName("글 목록 행에 작성자 회원 ID가 담기고 탈퇴하면 null이다 (MVP-C10)")
+	void listAuthorMemberId() {
+		long author = insertMember("목록작성자");
+		long withdrawn = insertMember("탈퇴예정");
+		long postId = insertPost(author, null);
+		long withdrawnPost = insertPost(withdrawn, null);
+		jdbc.update("DELETE FROM member WHERE id = ?", withdrawn);
+
+		List<PostRow> rows = postMapper.findPosts(0, 10);
+
+		assertThat(rows).filteredOn(row -> row.getId() == postId).singleElement()
+			.extracting(PostRow::getMemberId).isEqualTo(author);
+		assertThat(rows).filteredOn(row -> row.getId() == withdrawnPost).singleElement()
+			.extracting(PostRow::getMemberId).isNull();
+	}
+
+	@Test
 	@DisplayName("글 목록의 ETF 태그는 상장폐지면 true, 상장이면 false, 태그가 없으면 null이다 (글 상세와 같다)")
 	void listEtfIsDelisted() {
 		long author = insertMember("태그작성자");

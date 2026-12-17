@@ -52,18 +52,20 @@ class CommentControllerTest {
 	@DisplayName("비회원도 댓글 목록을 items로 감싸 페이지 정보 없이 받는다")
 	void guestGetsCommentItems() throws Exception {
 		given(commentService.getComments(1L, null)).willReturn(new CommentListResponse(List.of(
-			new CommentItem(5L, "첫 댓글", "닉네임", "S-M-I", CREATED_AT, null, false),
-			new CommentItem(6L, "탈퇴 회원 댓글", null, null, CREATED_AT, CREATED_AT, false))));
+			new CommentItem(5L, "첫 댓글", 3L, "닉네임", "S-M-I", CREATED_AT, null, false),
+			new CommentItem(6L, "탈퇴 회원 댓글", null, null, null, CREATED_AT, CREATED_AT, false))));
 
 		mockMvc.perform(get("/api/v1/posts/1/comments"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.items.length()").value(2))
 			.andExpect(jsonPath("$.items[0].id").value(5))
 			.andExpect(jsonPath("$.items[0].content").value("첫 댓글"))
+			.andExpect(jsonPath("$.items[0].authorMemberId").value(3))
 			.andExpect(jsonPath("$.items[0].authorNickname").value("닉네임"))
 			.andExpect(jsonPath("$.items[0].characterType").value("S-M-I"))
 			.andExpect(jsonPath("$.items[0].createdAt").value("2026-12-08T09:00:00+09:00"))
 			.andExpect(jsonPath("$.items[0].isOwner").value(false))
+			.andExpect(jsonPath("$.items[1].authorMemberId").doesNotExist())
 			.andExpect(jsonPath("$.items[1].authorNickname").doesNotExist())
 			.andExpect(jsonPath("$.page").doesNotExist());
 	}
@@ -74,7 +76,7 @@ class CommentControllerTest {
 		given(loginTokenService.authenticate(ACCESS))
 			.willReturn(new AuthenticatedMember(42L, MemberRole.USER, FAMILY_ID));
 		given(commentService.getComments(1L, 42L)).willReturn(new CommentListResponse(List.of(
-			new CommentItem(5L, "내 댓글", "나", null, CREATED_AT, null, true))));
+			new CommentItem(5L, "내 댓글", 42L, "나", null, CREATED_AT, null, true))));
 
 		mockMvc.perform(get("/api/v1/posts/1/comments").header(HttpHeaders.AUTHORIZATION, "Bearer " + ACCESS))
 			.andExpect(status().isOk())
@@ -120,7 +122,7 @@ class CommentControllerTest {
 			.content(json));
 	}
 
-	private static final CommentItem CREATED = new CommentItem(9L, "댓글", "나", null, CREATED_AT, null, true);
+	private static final CommentItem CREATED = new CommentItem(9L, "댓글", 42L, "나", null, CREATED_AT, null, true);
 
 	@Test
 	@DisplayName("토큰 없이 댓글을 쓰면 401 UNAUTHORIZED이고 서비스를 부르지 않는다")
@@ -269,7 +271,8 @@ class CommentControllerTest {
 		given(loginTokenService.authenticate(ACCESS)).willReturn(new AuthenticatedMember(42L, role, FAMILY_ID));
 	}
 
-	private static final CommentItem EDITED = new CommentItem(9L, "고친 댓글", "나", null, CREATED_AT, CREATED_AT, true);
+	private static final CommentItem EDITED = new CommentItem(9L, "고친 댓글", 42L, "나", null, CREATED_AT, CREATED_AT,
+		true);
 
 	private org.springframework.test.web.servlet.ResultActions updateComment(String json) throws Exception {
 		return mockMvc.perform(patch("/api/v1/posts/1/comments/9")

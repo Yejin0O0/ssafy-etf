@@ -147,6 +147,7 @@ public class PostService {
 		return new PostSummaryItem(
 			row.getId(),
 			row.getTitle(),
+			row.getMemberId(),
 			row.getAuthorNickname(),
 			row.getCharacterType(),
 			row.getCreatedAt().atOffset(ZoneOffset.UTC).withOffsetSameInstant(KST),
@@ -160,6 +161,7 @@ public class PostService {
 			row.getId(),
 			row.getTitle(),
 			row.getContent(),
+			row.getMemberId(),
 			row.getAuthorNickname(),
 			row.getCharacterType(),
 			row.getCreatedAt().atOffset(ZoneOffset.UTC).withOffsetSameInstant(KST),

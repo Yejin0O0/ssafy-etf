@@ -8,6 +8,7 @@ import java.time.LocalDateTime;
 public class PostRow {
 
 	private long id;
+	private Long memberId;
 	private String title;
 	private String authorNickname;
 	private String characterType;
@@ -22,6 +23,14 @@ public class PostRow {
 
 	public void setId(long id) {
 		this.id = id;
+	}
+
+	public Long getMemberId() {
+		return memberId;
+	}
+
+	public void setMemberId(Long memberId) {
+		this.memberId = memberId;
 	}
 
 	public String getTitle() {
