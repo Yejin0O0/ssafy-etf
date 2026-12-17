@@ -14,6 +14,7 @@
 	</select>
 
 	<!-- 지수명은 연속 공백을 하나로 줄이고 앞뒤 공백을 지운 뒤 글자까지 같아야 한다. 순자산총액이 없으면 뒤, 마지막은 종목코드 순.
+	     겹침 목록에서 같은 지수 ETF를 모두 빼야 해서 개수로 자르지 않는다(자르기는 서비스).
 	     칼럼 순서는 SameIndexCandidateRow 생성자 순서와 같다 -->
 	<select id="findSameIndex" resultType="com.ssafy.etf.etf.SameIndexCandidateRow">
 		SELECT c.ticker, c.name,
@@ -30,7 +31,6 @@
 		          '[[:space:]]+', ' ')) AS BINARY)
 		    = CAST(TRIM(REGEXP_REPLACE(#{indexName}, '[[:space:]]+', ' ')) AS BINARY)
 		ORDER BY p.net_assets IS NULL, p.net_assets DESC, c.ticker
-		LIMIT #{limit}
 	</select>
 
 	<!-- code가 빈 행은 현금·파생 행이라(field-mapping.md) 함께 뺀다. 칼럼 순서는 CompareTopHoldingRow 생성자 순서와 같다 -->

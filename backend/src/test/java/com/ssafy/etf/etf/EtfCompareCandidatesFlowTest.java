@@ -228,6 +228,23 @@ class EtfCompareCandidatesFlowTest {
 	}
 
 	@Test
+	@DisplayName("같은 지수 ETF가 3개를 넘어 목록에서 잘린 ETF도 주요 종목 겹침 ETF에 나오지 않는다")
+	void sameIndexBeyondLimitExcludedFromHoldingOverlap() {
+		etf("C31410", KRX_INDEX, null, 1000L, null);
+		holdings("C31410", "ZE11", "ZE12", "ZE13");
+		for (String ticker : new String[] {"C31411", "C31412", "C31413", "C31414"}) {
+			etf(ticker, KRX_INDEX, null, 100L, null);
+			holdings(ticker, "ZE11", "ZE12", "ZE13");
+		}
+
+		EtfCompareCandidatesResponse result = service.get("C31410");
+
+		assertThat(result.sameIndex()).extracting(SameIndexCandidate::ticker)
+			.containsExactly("C31411", "C31412", "C31413");
+		assertThat(result.holdingOverlap()).isEmpty();
+	}
+
+	@Test
 	@DisplayName("자기 자신, 상장폐지 ETF, 추종 배수가 다르거나 미확인인 ETF는 두 목록 어디에도 없다")
 	void excludesSelfDelistedAndOtherYieldMultiple() {
 		etf("C31500", KRX_INDEX, null, 1000L, null);

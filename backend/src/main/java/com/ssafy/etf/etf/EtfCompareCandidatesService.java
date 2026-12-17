@@ -54,23 +54,25 @@ public class EtfCompareCandidatesService {
 		List<SameIndexCandidate> sameIndex = sameIndex(base);
 		Set<String> sameIndexTickers = new HashSet<>();
 		sameIndex.forEach(candidate -> sameIndexTickers.add(candidate.ticker()));
-		return new EtfCompareCandidatesResponse(sameIndex, holdingOverlap(base, sameIndexTickers));
+		// 화면에 보이는 3개만이 아니라 같은 지수 ETF 전부를 겹침 목록에서 뺀다
+		return new EtfCompareCandidatesResponse(sameIndex.stream().limit(LIMIT).toList(),
+			holdingOverlap(base, sameIndexTickers));
 	}
 
-	/** KRX 지수명끼리, KRX 지수명이 없으면 ETFro 지수명끼리 비교한다. 두 출처를 섞지 않는다 */
+	/** 같은 지수 ETF 전부를 순서대로. KRX 지수명끼리, KRX 지수명이 없으면 ETFro 지수명끼리 비교한다. 두 출처를 섞지 않는다 */
 	private List<SameIndexCandidate> sameIndex(CompareBaseRow base) {
 		boolean krx = hasText(base.indexNameKrx());
 		String indexName = krx ? base.indexNameKrx() : base.indexNameEtfro();
 		if (!hasText(indexName)) {
 			return List.of();
 		}
-		return mapper.findSameIndex(base.ticker(), base.yieldMultiple(), krx, indexName, LIMIT).stream()
+		return mapper.findSameIndex(base.ticker(), base.yieldMultiple(), krx, indexName).stream()
 			.map(row -> new SameIndexCandidate(row.ticker(), row.name(), row.indexName(),
 				EtfRowValues.ratio(row.totalFee()), row.netAssets(), row.yieldMultiple()))
 			.toList();
 	}
 
-	/** 같은 지수 ETF 목록에 든 ETF는 뺀다. 기준 ETF의 주요 종목이 3개 미만이면 목록을 만들지 않는다 */
+	/** 같은 지수 ETF는 모두 뺀다. 기준 ETF의 주요 종목이 3개 미만이면 목록을 만들지 않는다 */
 	private List<HoldingOverlapCandidate> holdingOverlap(CompareBaseRow base, Set<String> sameIndexTickers) {
 		Map<String, String> baseHoldings = new LinkedHashMap<>();
 		for (CompareTopHoldingRow holding : mapper.findTopHoldings(base.ticker(), TOP_HOLDINGS)) {

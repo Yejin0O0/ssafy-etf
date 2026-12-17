@@ -14,7 +14,7 @@ interface CompareCandidatesMapper {
 	CompareBaseRow findBase(String ticker);
 
 	/**
-	 * 지수명이 공백 정리 뒤 글자까지 같은 상장 ETF를 순자산총액 큰 순으로 최대 {@code limit}개. 자기 자신과 추종 배수가 다른 ETF는 뺀다.
+	 * 지수명이 공백 정리 뒤 글자까지 같은 상장 ETF 전부를 순자산총액 큰 순으로. 자기 자신과 추종 배수가 다른 ETF는 뺀다.
 	 *
 	 * @param krx {@code true}면 KRX 지수명끼리, 아니면 ETFro 지수명끼리 비교한다
 	 */
@@ -26,9 +26,7 @@ interface CompareCandidatesMapper {
 		@Param("krx")
 		boolean krx,
 		@Param("indexName")
-		String indexName,
-		@Param("limit")
-		int limit);
+		String indexName);
 
 	/** 현금·파생 행을 뺀 순위 순 상위 {@code limit}개 종목 */
 	List<CompareTopHoldingRow> findTopHoldings(
