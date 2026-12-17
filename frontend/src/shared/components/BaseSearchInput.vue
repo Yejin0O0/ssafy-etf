@@ -108,11 +108,22 @@ watch(isRotating, (on) => {
       EXAMPLE_INTERVAL_MS,
     )
 })
+// 화면이 떠 있는 동안 설정을 바꿔도 따른다
+let motionQuery: MediaQueryList | undefined
+const onMotionChange = (e: { matches: boolean }) => (reducedMotion.value = e.matches)
 onMounted(() => {
-  reducedMotion.value =
-    typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+  if (typeof matchMedia !== 'function') {
+    reducedMotion.value = false
+    return
+  }
+  motionQuery = matchMedia('(prefers-reduced-motion: reduce)')
+  reducedMotion.value = motionQuery.matches
+  motionQuery.addEventListener?.('change', onMotionChange)
 })
-onBeforeUnmount(stopRotating)
+onBeforeUnmount(() => {
+  stopRotating()
+  motionQuery?.removeEventListener?.('change', onMotionChange)
+})
 
 watch([query, () => props.suggestions], () => (active.value = -1))
 
@@ -136,6 +147,8 @@ function pick(item: SearchSuggestion) {
 function pickExample(example: string) {
   isOpen.value = false
   query.value = example
+  // 같은 검색어로 이미 검색 중이면 주소가 바뀌지 않으므로, 조회할 검색어도 칸의 글자와 맞춘다
+  emit('term', example)
   emit('submit', example)
 }
 

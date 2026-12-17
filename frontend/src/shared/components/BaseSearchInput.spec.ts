@@ -274,6 +274,29 @@ describe('BaseSearchInput 검색창 예시 (MVP-L10)', () => {
     expect(w.emitted('select')).toBeUndefined()
   })
 
+  // 같은 검색어로 이미 검색 중이면 주소가 바뀌지 않으므로, 조회할 검색어도 칸의 글자와 맞춰 둔다
+  it('예시를 누르면 칸과 조회할 검색어를 그 문장으로 바꾼다', async () => {
+    const w = withExamples()
+    await w.get('input').trigger('focus')
+    await w.findAll('[role="option"]')[1]!.trigger('mousedown')
+    expect(w.emitted('update:modelValue')?.at(-1)).toEqual(['테스트 예시 둘'])
+    expect(w.emitted('term')?.at(-1)).toEqual(['테스트 예시 둘'])
+  })
+
+  it('움직임 줄이기 설정을 켜면 돌리던 예시를 멈춘다', async () => {
+    const listeners: ((e: { matches: boolean }) => void)[] = []
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener: (_: string, fn: (e: { matches: boolean }) => void) => listeners.push(fn),
+      removeEventListener: () => {},
+    }))
+    const w = withExamples()
+    listeners.forEach((fn) => fn({ matches: true }))
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(placeholder(w)).toBe('예: 테스트 예시 하나')
+  })
+
   it('↓로 예시를 고르고 Enter를 누르면 그 문장으로 submit을 보낸다', async () => {
     const w = withExamples()
     const input = w.get('input')
