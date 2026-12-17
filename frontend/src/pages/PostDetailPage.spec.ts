@@ -14,11 +14,21 @@ const { mockRouter, mockToast } = vi.hoisted(() => ({
 
 // 아래 둘은 useRoute·useDeletePost를 부를 때 읽으므로 hoisted 밖에 둔다.
 // 경로는 반응형이라 같은 상세 화면에서 다른 글로 바뀌는 경우(뒤로 가기 등)를 재현한다
-const mockRoute = reactive({ params: { postId: '42' } })
+const mockRoute = reactive({ params: { postId: '42' }, fullPath: '/community/42' })
 const mockDelete = {
   mutate: vi.fn<(postId: number, callbacks: DeleteCallbacks) => void>(),
   isPending: ref(false),
 }
+
+// 팔로우 요청 동작은 useFollowMember.spec이 본다. 여기서는 버튼 표시와 연결만 본다
+const mockAuth = reactive({ isLoggedIn: true })
+const mockFollow = {
+  follow: { isPending: ref(false), isError: ref(false), reset: vi.fn<() => void>() },
+  toggleFollow: vi.fn<(memberId: number, following: boolean) => void>(),
+}
+
+vi.mock('@/features/auth', () => ({ useAuthStore: () => mockAuth }))
+vi.mock('@/features/member', () => ({ useFollowMember: () => mockFollow }))
 
 vi.mock('@/features/community', async () => {
   // 작성자 표시는 실제 컴포넌트로 그려 회원 페이지 링크를 확인한다
@@ -26,6 +36,7 @@ vi.mock('@/features/community', async () => {
     await vi.importActual<typeof import('@/features/community')>('@/features/community')
   return {
     PostAuthor: actual.PostAuthor,
+    communityKeys: actual.communityKeys,
     usePostDetail: vi.fn<typeof import('@/features/community').usePostDetail>(),
     useDeletePost: () => mockDelete,
     CommentList: {
@@ -65,6 +76,7 @@ const basePost: PostDetailItem = {
   commentCount: 3,
   etfTicker: null,
   etfIsDelisted: null,
+  authorFollowing: false,
 }
 
 // 마운트마다 새로 만든다. 앞 테스트의 화면이 같은 값을 지켜보지 않게 한다
@@ -97,6 +109,9 @@ describe('PostDetailPage', () => {
   beforeEach(() => {
     mockRoute.params.postId = '42'
     mockDelete.isPending.value = false
+    mockAuth.isLoggedIn = true
+    mockFollow.follow.isPending.value = false
+    mockFollow.follow.isError.value = false
     vi.clearAllMocks()
   })
 
@@ -147,6 +162,70 @@ describe('PostDetailPage', () => {
 
     it("탈퇴한 회원의 '탈퇴한 회원'과 빈 회색 원은 링크가 아니다", () => {
       expect(authorLinks(mountWith({ authorMemberId: null, authorNickname: null }))).toHaveLength(0)
+    })
+  })
+
+  describe('작성자 팔로우 버튼 (MVP-C02, MVP-C18)', () => {
+    const followButton = (w: ReturnType<typeof mountWith>) =>
+      w.find('[data-testid="follow-button"]')
+
+    it('다른 회원의 글이면 작성자 영역에 지금 팔로우 상태대로 버튼을 보인다', () => {
+      expect(followButton(mountWith({ authorFollowing: false })).text()).toBe('팔로우')
+      expect(followButton(mountWith({ authorFollowing: true })).text()).toBe('팔로잉')
+      expect(mountWith().find('header [data-testid="follow-button"]').exists()).toBe(true)
+    })
+
+    it('댓글 쓰기 버튼과 겹치지 않게 보조 버튼 모양으로 둔다', () => {
+      const w = mountWith({ authorFollowing: false })
+      expect(followButton(w).classes().join(' ')).not.toContain('bg-ink')
+    })
+
+    it('누르면 확인창 없이 그 작성자의 팔로우 상태를 바꾸도록 요청한다', async () => {
+      const w = mountWith({ authorFollowing: true })
+      await followButton(w).trigger('click')
+      expect(mockFollow.toggleFollow).toHaveBeenCalledWith(7, true)
+      expect(w.find('[role="dialog"]').exists()).toBe(false)
+    })
+
+    it('요청 중에는 버튼이 비활성화되고, 실패하면 버튼을 그대로 두고 안내한다', async () => {
+      const w = mountWith({ authorFollowing: false })
+      mockFollow.follow.isPending.value = true
+      await flushPromises()
+      expect(followButton(w).attributes('disabled')).toBeDefined()
+      mockFollow.follow.isPending.value = false
+      mockFollow.follow.isError.value = true
+      await flushPromises()
+      expect(followButton(w).text()).toBe('팔로우')
+      expect(w.text()).toContain('잠시 후 다시 시도해 주세요')
+    })
+
+    it('본인 글에는 버튼이 없다', () => {
+      expect(followButton(mountWith({ isOwner: true, authorFollowing: null })).exists()).toBe(false)
+    })
+
+    it('탈퇴한 작성자의 글에는 버튼이 없다', () => {
+      const w = mountWith({ authorMemberId: null, authorNickname: null, authorFollowing: null })
+      expect(followButton(w).exists()).toBe(false)
+      mockAuth.isLoggedIn = false
+      const guest = mountWith({ authorMemberId: null, authorNickname: null, authorFollowing: null })
+      expect(followButton(guest).exists()).toBe(false)
+    })
+
+    it('비회원이 누르면 로그인 안내 후 같은 글 상세로 돌아오게 하고 팔로우는 요청하지 않는다 (MVP-A03)', async () => {
+      mockAuth.isLoggedIn = false
+      const w = mountWith({ authorFollowing: null })
+      await followButton(w).trigger('click')
+      const dialog = w.find('[role="dialog"]')
+      expect(dialog.text()).toContain('로그인이 필요해요')
+      await dialog
+        .findAll('button')
+        .find((b) => b.text() === '로그인')!
+        .trigger('click')
+      expect(mockRouter.push).toHaveBeenCalledWith({
+        path: '/login',
+        query: { returnTo: '/community/42' },
+      })
+      expect(mockFollow.toggleFollow).not.toHaveBeenCalled()
     })
   })
 

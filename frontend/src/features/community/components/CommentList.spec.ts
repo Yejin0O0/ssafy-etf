@@ -175,6 +175,11 @@ describe('CommentList', () => {
     expect(others!.find('[data-testid="comment-delete-button"]').exists()).toBe(false)
   })
 
+  it('다른 회원의 댓글에도 작성자 팔로우 버튼을 두지 않는다 (MVP-C18)', () => {
+    const { wrapper } = mountWith([comment({ id: 1, isOwner: false })])
+    expect(items(wrapper)[0]!.text()).not.toMatch(/팔로우|팔로잉/)
+  })
+
   it('탈퇴 회원 댓글은 "탈퇴한 회원"과 빈 회색 원으로 남고 수정·삭제 버튼이 없다', () => {
     const { wrapper } = mountWith([
       comment({
