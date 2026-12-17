@@ -13,6 +13,13 @@ describe('sameIndexReason (CMP-03 보충: 같은 지수 ETF)', () => {
     )
   })
 
+  it('지수명 끝소리에 받침이 없으면 조사를 를로 쓴다', () => {
+    expect(sameIndexReason({ indexName: '테스트 반도체', totalFee: 0.0045 })).toBe(
+      '같은 테스트 반도체를 따라요 · 총보수 0.45%',
+    )
+    expect(sameIndexReason({ indexName: 'TESTI', totalFee: null })).toBe('같은 TESTI를 따라요')
+  })
+
   it('총보수가 없으면 앞 문장만 쓴다', () => {
     expect(sameIndexReason({ indexName: '테스트지수 200', totalFee: null })).toBe(
       '같은 테스트지수 200을 따라요',

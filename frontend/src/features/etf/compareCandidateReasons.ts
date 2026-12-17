@@ -1,13 +1,16 @@
-import { formatFeeRate } from '@/shared/format'
+import { formatFeeRate, objectParticle } from '@/shared/format'
 
 import type { HoldingOverlapCandidate, SameIndexCandidate } from './types'
 
-/** 같은 지수 ETF 행의 이유 문구. 총보수가 없으면 앞 문장만 쓴다 (CMP-03 보충: 같은 지수 ETF) */
+/**
+ * 같은 지수 ETF 행의 이유 문구. 조사 '을/를'은 지수명 끝소리에 맞추고, 총보수가 없으면 앞 문장만 쓴다
+ * (CMP-03 보충: 같은 지수 ETF)
+ */
 export function sameIndexReason({
   indexName,
   totalFee,
 }: Pick<SameIndexCandidate, 'indexName' | 'totalFee'>): string {
-  const lead = `같은 ${indexName}을 따라요`
+  const lead = `같은 ${indexName}${objectParticle(indexName)} 따라요`
   return totalFee === null ? lead : `${lead} · 총보수 ${formatFeeRate(totalFee)}`
 }
 
