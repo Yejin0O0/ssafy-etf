@@ -268,6 +268,18 @@ describe('ComparePage (CMP-01·02)', () => {
   })
 
   describe('기준일', () => {
+    it('늦게 수집된 영역은 그 ETF 값 옆에 지연을 붙인다 (MVP-D07)', async () => {
+      setDetails(A, compareFixture('00000B', { fees: { ...B.fees, delayed: true } }))
+      const w = mountAt({ codes: '00000A,00000B' })
+      await flushPromises()
+      expect(
+        w
+          .findAll('[data-row="totalFee"] [data-cell]')
+          .map((c) => c.find('[data-delayed]').exists()),
+      ).toEqual([false, true])
+      expect(w.findAll('[data-delayed]')).toHaveLength(1)
+    })
+
     it('상단에 M월 D일 종가 기준과 출처를 한 번 보인다', async () => {
       const w = mountAt({ codes: '00000A,00000B' })
       await flushPromises()

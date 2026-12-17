@@ -146,6 +146,18 @@ const BASE_DATE: Partial<Record<RowKey, (etf: EtfDetail) => string | null>> = {
   holdings: (etf) => etf.holdings.baseDate,
 }
 
+/**
+ * 영역별 '지연' (MVP-D07). 서버가 영역마다 판단해 내려준다.
+ * 가격은 종가 미갱신이면 '지연' 대신 '종가 미갱신'만 보인다(MVP-D02)
+ */
+const DELAYED: Partial<Record<RowKey, (etf: EtfDetail) => boolean>> = {
+  price: (etf) => etf.price.delayed && !etf.price.stale,
+  totalFee: (etf) => etf.fees.delayed,
+  returns: (etf) => etf.returns.delayed,
+  distributions: (etf) => etf.distributions.delayed,
+  holdings: (etf) => etf.holdings.delayed,
+}
+
 /** CMP-02 순서 */
 const ROWS: { key: RowKey; label: string }[] = [
   { key: 'head', label: '' },
@@ -162,8 +174,13 @@ const ROWS: { key: RowKey; label: string }[] = [
 
 const rows = computed(() =>
   ROWS.map((row) => {
+    const isDelayed = DELAYED[row.key]
+    // 상장폐지 열은 가격 말고는 '-'라 지연을 붙이지 않는다
+    const delayed = views.value.map(
+      (v) => !!v.etf && !!isDelayed && !(v.delisted && row.key !== 'price') && isDelayed(v.etf),
+    )
     const pick = BASE_DATE[row.key]
-    if (!pick) return { ...row, shared: null, perColumn: views.value.map(() => null) }
+    if (!pick) return { ...row, delayed, shared: null, perColumn: views.value.map(() => null) }
     // 날짜를 견줄 열: 조회가 끝났고, 상장폐지라 '-'로 둔 영역이 아닌 열 (종가는 상장폐지도 마지막 날짜를 보인다)
     const live = views.value.filter((v) => v.etf && (row.key === 'price' || !v.delisted))
     const dates = compareBaseDates(live.map((v) => pick(v.etf!)))
@@ -171,7 +188,7 @@ const rows = computed(() =>
       const at = live.indexOf(v)
       return at < 0 ? null : (dates.perColumn[at] ?? null)
     })
-    return { ...row, shared: dates.shared, perColumn }
+    return { ...row, delayed, shared: dates.shared, perColumn }
   }),
 )
 
@@ -210,8 +227,8 @@ const DASH = MISSING
         <div
           data-row-label
           :class="[
-            'mb-2 flex flex-wrap items-baseline gap-x-1.5 text-12 text-ink-mute desktop:mb-0 desktop:w-40 desktop:flex-none desktop:flex-col desktop:items-start',
-            row.label === '' ? 'hidden desktop:flex' : '',
+            'mb-2 flex-wrap items-baseline gap-x-1.5 text-12 text-ink-mute desktop:mb-0 desktop:flex desktop:w-40 desktop:flex-none desktop:flex-col desktop:items-start',
+            row.label === '' ? 'hidden' : 'flex',
           ]"
         >
           <span v-if="row.label" class="font-semibold text-ink-label">{{ row.label }}</span>
@@ -422,13 +439,16 @@ const DASH = MISSING
               >
             </template>
 
-            <!-- 두 열의 기준일이 다르면 각 값 옆에 둔다 (CMP-02 보충) -->
+            <!-- 두 열의 기준일이 다르면 각 값 옆에 둔다 (CMP-02 보충). 지연은 그 ETF 값 옆에 붙인다 (MVP-D07) -->
             <span
-              v-if="row.perColumn[view.index]"
-              data-base-date
-              class="mt-1 block text-12 text-ink-mute"
-              >{{ row.perColumn[view.index] }}</span
+              v-if="row.perColumn[view.index] || row.delayed[view.index]"
+              class="mt-1 flex flex-wrap items-center gap-1.5 text-12 text-ink-mute"
             >
+              <span v-if="row.perColumn[view.index]" data-base-date>{{
+                row.perColumn[view.index]
+              }}</span>
+              <BaseBadge v-if="row.delayed[view.index]" data-delayed>지연</BaseBadge>
+            </span>
           </div>
 
           <!-- 1개면 절반 너비 열 하나만 두고 남은 자리에 안내한다 -->
