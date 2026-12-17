@@ -10,3 +10,4 @@ export { MISSING, MISSING_HINT, type MissingReasonCode, missingReasonText } from
 export { findSearchMatch, isBlankSearch } from './searchMatch'
 export { normalizeUserText, userTextLength } from './userText'
 export { RISK_LEVEL_LABELS } from './riskLevelLabel'
+export { objectParticle } from './objectParticle'

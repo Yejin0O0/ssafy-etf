@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { computed, ref, type Ref } from 'vue'
+import { computed, ref, toValue, type Ref } from 'vue'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 
 import { ApiError } from '@/shared/api'
-import type { EtfDetail } from '@/features/etf'
+import type { EtfCompareCandidates, EtfDetail } from '@/features/etf'
 import EtfDetailPage from './EtfDetailPage.vue'
 
 const { mockRouter, mockToast } = vi.hoisted(() => ({
@@ -13,7 +13,11 @@ const { mockRouter, mockToast } = vi.hoisted(() => ({
 
 vi.mock('@/features/etf', async () => {
   const actual = await vi.importActual<typeof import('@/features/etf')>('@/features/etf')
-  return { ...actual, useEtfDetail: vi.fn<typeof actual.useEtfDetail>() }
+  return {
+    ...actual,
+    useEtfDetail: vi.fn<typeof actual.useEtfDetail>(),
+    useEtfCompareCandidates: vi.fn<typeof actual.useEtfCompareCandidates>(),
+  }
 })
 
 vi.mock('vue-router', async () => {
@@ -27,7 +31,7 @@ vi.mock('vue-router', async () => {
 
 vi.mock('@/shared/composables/useToast', () => ({ useToast: () => mockToast }))
 
-import { useEtfDetail } from '@/features/etf'
+import { EtfCompareCandidatesSection, useEtfCompareCandidates, useEtfDetail } from '@/features/etf'
 
 const baseEtf: EtfDetail = {
   ticker: '000000',
@@ -128,14 +132,44 @@ const delistedReturns: EtfDetail['returns'] = {
   delayed: false,
 }
 
+const candidates: EtfCompareCandidates = {
+  sameIndex: [
+    {
+      ticker: '111111',
+      name: '테스트ETF 같은지수',
+      indexName: '테스트지수 200',
+      totalFee: 0.0005,
+      netAssets: 100_000_000_000,
+      yieldMultiple: 1,
+    },
+  ],
+  holdingOverlap: [
+    {
+      ticker: '222222',
+      name: '테스트ETF 겹침',
+      overlapCount: 4,
+      overlapNames: ['테스트종목A', '테스트종목B'],
+      totalFee: 0.0009,
+      netAssets: 50_000_000_000,
+    },
+  ],
+}
+
 function mountWith(
   etf:
     | (Omit<EtfDetail, 'risk' | 'fees'> & Partial<Pick<EtfDetail, 'risk' | 'fees'>>)
     | Ref<EtfDetail>
     | null,
-  { error = null as Error | null } = {},
+  {
+    error = null as Error | null,
+    candidatesError = false,
+  }: { error?: Error | null; candidatesError?: boolean } = {},
 ) {
   const currentError = ref(error)
+  vi.mocked(useEtfCompareCandidates).mockReturnValue({
+    data: ref(candidatesError ? undefined : candidates),
+    isError: ref(candidatesError),
+  } as unknown as ReturnType<typeof useEtfCompareCandidates>)
   vi.mocked(useEtfDetail).mockReturnValue({
     data: ref(etf ?? undefined),
     isPending: ref(false),
@@ -617,6 +651,65 @@ describe('EtfDetailPage', () => {
 
   it('화면 텍스트 어디에도 전체 종목이라는 말이 없다 (MVP-D03)', () => {
     expect(mountWith(baseEtf).text()).not.toContain('전체 종목')
+  })
+
+  describe('비교 후보 ETF 영역 (CMP-03)', () => {
+    it('상장 ETF면 이 ETF 코드로 비교 후보를 조회해 구성종목 영역 아래 분배금 영역 위에 보여준다', () => {
+      const wrapper = mountWith(baseEtf)
+      const area = wrapper.find('[data-area="compare-candidates"]')
+      expect(area.exists()).toBe(true)
+      expect(area.text()).toContain('이 ETF와 비교해 볼 만한 ETF')
+      expect(area.text()).toContain('같은 테스트지수 200을 따라요 · 총보수 0.05%')
+      expect(area.text()).toContain('상위 10개 중 4개가 같아요 · 테스트종목A, 테스트종목B 외')
+      const [ticker, enabled] = vi.mocked(useEtfCompareCandidates).mock.calls[0]!
+      expect(toValue(ticker)).toBe('000000')
+      expect(toValue(enabled)).toBe(true)
+      const html = wrapper.html()
+      expect(html.indexOf('data-area="holdings"')).toBeLessThan(
+        html.indexOf('data-area="compare-candidates"'),
+      )
+      expect(html.indexOf('data-area="compare-candidates"')).toBeLessThan(
+        html.indexOf('data-area="distributions"'),
+      )
+    })
+
+    it('[비교하기]는 이 ETF를 첫 번째로 둔 비교 화면으로 간다', () => {
+      const links = mountWith(baseEtf)
+        .findComponent(EtfCompareCandidatesSection)
+        .findAllComponents(RouterLinkStub)
+        .map((link) => link.props('to'))
+      expect(links).toContain('/compare?codes=000000,111111')
+      expect(links).toContain('/compare?codes=000000,222222')
+    })
+
+    it('비교 후보 조회가 실패하면 영역만 없고 다른 영역은 그대로다', () => {
+      const wrapper = mountWith(baseEtf, { candidatesError: true })
+      expect(wrapper.find('[data-area="compare-candidates"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="error-state"]').exists()).toBe(false)
+      expect(wrapper.find('[data-area="holdings"]').exists()).toBe(true)
+      expect(wrapper.find('[data-area="info"]').exists()).toBe(true)
+    })
+
+    it('상장폐지 ETF는 영역이 없고 비교 후보를 조회하지 않는다 (CMP-03)', () => {
+      const wrapper = mountWith({
+        ...baseEtf,
+        listingStatus: 'DELISTED',
+        delistedOn: '2026-06-30',
+      })
+      expect(wrapper.find('[data-area="compare-candidates"]').exists()).toBe(false)
+      const [, enabled] = vi.mocked(useEtfCompareCandidates).mock.calls[0]!
+      expect(toValue(enabled)).toBe(false)
+    })
+
+    it('상세 응답을 받기 전에는 비교 후보를 조회하지 않는다', () => {
+      mountWith(null)
+      const [, enabled] = vi.mocked(useEtfCompareCandidates).mock.calls[0]!
+      expect(toValue(enabled)).toBe(false)
+    })
+
+    it('상세 화면 어디에도 비교에 담기 버튼이 없다 (CMP-01)', () => {
+      expect(mountWith(baseEtf).text()).not.toContain('비교에 담기')
+    })
   })
 
   describe('비용 영역 (MVP-D04)', () => {
