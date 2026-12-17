@@ -28,6 +28,5 @@ public record PostDetailItem(
 	@Schema(requiredMode = Schema.RequiredMode.REQUIRED) int commentCount,
 	@Schema(nullable = true) String etfTicker,
 	@Schema(nullable = true) Boolean etfIsDelisted,
-	@Schema(nullable = true, description = "보는 회원이 작성자를 팔로우 중인지. 비회원·본인 글·탈퇴한 작성자면 null")
-	Boolean authorFollowing) {
+	@Schema(nullable = true) Boolean authorFollowing) {
 }

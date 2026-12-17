@@ -7,6 +7,7 @@ import {
 } from '@tanstack/vue-query'
 import { watch } from 'vue'
 import { useAuthStore } from '@/features/auth'
+import { communityKeys } from '@/features/community'
 import { changeFollow } from './memberApi'
 
 type FollowResult = Awaited<ReturnType<typeof changeFollow>>
@@ -16,7 +17,12 @@ type FollowInput = { memberId: number; following: boolean; key: QueryKey; genera
 function showsMember(query: Query, memberId: number) {
   const [scope, id, part] = query.queryKey
   if (scope === 'member') return id === memberId && part === 'info'
-  if (scope === 'community' && id === 'detail' && query.queryKey.length === 3) {
+  // 글 상세만 본다. 댓글 등 상세 아래 조회는 작성자 팔로우와 관계없다
+  const details = communityKeys.details()
+  const isDetail =
+    query.queryKey.length === details.length + 1 &&
+    details.every((segment, index) => query.queryKey[index] === segment)
+  if (isDetail) {
     return (
       (query.state.data as { authorMemberId?: number | null } | undefined)?.authorMemberId ===
       memberId

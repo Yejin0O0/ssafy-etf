@@ -159,7 +159,7 @@ function confirmDelete() {
           {{ post.title }}
         </h1>
 
-        <div class="mt-2 flex items-center gap-2 text-12 text-ink-mute">
+        <div class="mt-2 flex flex-wrap items-center gap-2 text-12 text-ink-mute">
           <PostAuthor
             :member-id="post.authorMemberId"
             :nickname="post.authorNickname"
@@ -172,7 +172,7 @@ function confirmDelete() {
           <BaseButton
             v-if="canFollowAuthor"
             data-testid="follow-button"
-            class="ml-auto"
+            class="ml-auto shrink-0"
             variant="secondary"
             size="sm"
             :disabled="isFollowPending"

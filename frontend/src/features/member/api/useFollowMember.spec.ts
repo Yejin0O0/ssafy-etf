@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { defineComponent } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from '@/features/auth'
+import { communityKeys } from '@/features/community'
 import { changeFollow } from './memberApi'
 import { useFollowMember } from './useFollowMember'
 
@@ -13,7 +14,7 @@ type FollowResult = Awaited<ReturnType<typeof changeFollow>>
 type Detail = { id: number; authorMemberId: number | null; authorFollowing: boolean | null }
 
 // 글 상세처럼 팔로우 상태를 담은 조회 하나를 버튼이 보여 준다
-const detailKey = ['community', 'detail', 42] as const
+const detailKey = communityKeys.detail(42)
 
 function deferred() {
   let resolve!: (value: FollowResult) => void
@@ -165,8 +166,10 @@ describe('useFollowMember (MVP-C18)', () => {
     const { api, wrapper, queryClient } = setup()
     const memberInfo = ['member', 7, 'info', 1]
     const otherMemberInfo = ['member', 8, 'info', 1]
-    const otherPostOfAuthor = ['community', 'detail', 43]
-    const postOfOtherAuthor = ['community', 'detail', 44]
+    const otherPostOfAuthor = communityKeys.detail(43)
+    const postOfOtherAuthor = communityKeys.detail(44)
+    const commentsOfAuthorPost = communityKeys.comments(43)
+    queryClient.setQueryData(commentsOfAuthorPost, { items: [] })
     queryClient.setQueryData(memberInfo, { memberId: 7, following: false, followerCount: 11 })
     queryClient.setQueryData(otherMemberInfo, { memberId: 8, following: false })
     queryClient.setQueryData(otherPostOfAuthor, {
@@ -187,6 +190,7 @@ describe('useFollowMember (MVP-C18)', () => {
     expect(stale(otherPostOfAuthor)).toBe(true)
     expect(stale(otherMemberInfo)).toBe(false)
     expect(stale(postOfOtherAuthor)).toBe(false)
+    expect(stale(commentsOfAuthorPost)).toBe(false)
     // 버튼이 보여 주는 조회는 응답으로 이미 맞췄다
     expect(stale(detailKey)).toBe(false)
     wrapper.unmount()
