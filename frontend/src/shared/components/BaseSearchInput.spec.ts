@@ -113,6 +113,15 @@ describe('BaseSearchInput (검색칸, MVP-S01)', () => {
     expect(w.find('[role="listbox"]').exists()).toBe(false)
   })
 
+  it('Esc로 닫은 뒤 포커스가 남은 입력칸을 누르면 드롭다운을 다시 연다', async () => {
+    const w = setup()
+    await w.get('input').trigger('focus')
+    await w.get('input').trigger('keydown', { key: 'Escape' })
+    await w.get('input').trigger('click')
+    expect(w.get('input').attributes('aria-expanded')).toBe('true')
+    expect(w.findAll('[role="option"]')).toHaveLength(5)
+  })
+
   it('검색어가 비어 있거나 공백뿐이면 드롭다운을 열지 않는다', async () => {
     for (const modelValue of ['', '  ']) {
       const w = setup({ modelValue })
@@ -283,7 +292,7 @@ describe('BaseSearchInput 검색창 예시 (MVP-L10)', () => {
     expect(w.emitted('term')?.at(-1)).toEqual(['테스트 예시 둘'])
   })
 
-  it('움직임 줄이기 설정을 켜면 돌리던 예시를 멈춘다', async () => {
+  it('움직임 줄이기 설정을 켜면 돌리던 예시를 멈추고 첫 예시로 되돌린다', async () => {
     const listeners: ((e: { matches: boolean }) => void)[] = []
     vi.stubGlobal('matchMedia', (query: string) => ({
       matches: false,
@@ -292,8 +301,12 @@ describe('BaseSearchInput 검색창 예시 (MVP-L10)', () => {
       removeEventListener: () => {},
     }))
     const w = withExamples()
-    listeners.forEach((fn) => fn({ matches: true }))
     await vi.advanceTimersByTimeAsync(4000)
+    expect(placeholder(w)).toBe('예: 테스트 예시 둘')
+    listeners.forEach((fn) => fn({ matches: true }))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(placeholder(w)).toBe('예: 테스트 예시 하나')
+    await vi.advanceTimersByTimeAsync(8000)
     expect(placeholder(w)).toBe('예: 테스트 예시 하나')
   })
 

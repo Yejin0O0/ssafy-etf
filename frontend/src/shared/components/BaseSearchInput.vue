@@ -110,7 +110,11 @@ watch(isRotating, (on) => {
 })
 // 화면이 떠 있는 동안 설정을 바꿔도 따른다
 let motionQuery: MediaQueryList | undefined
-const onMotionChange = (e: { matches: boolean }) => (reducedMotion.value = e.matches)
+// 켜지면 첫 예시로 고정한다 (MVP-L10 보충: 검색창 예시)
+function onMotionChange(e: { matches: boolean }) {
+  reducedMotion.value = e.matches
+  if (e.matches) exampleIndex.value = 0
+}
 onMounted(() => {
   if (typeof matchMedia !== 'function') {
     reducedMotion.value = false
@@ -232,6 +236,7 @@ function onKeydown(e: KeyboardEvent) {
         :placeholder="shownPlaceholder"
         class="min-w-0 flex-1 bg-transparent text-16 font-semibold text-ink outline-none placeholder:font-medium placeholder:text-ink-faint [&::-webkit-search-cancel-button]:hidden"
         @focus="onFocus"
+        @click="isOpen = true"
         @input="onInput"
         @compositionstart="composing = true"
         @compositionend="onCompositionEnd"
