@@ -1,0 +1,194 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
+import { createPinia, setActivePinia } from 'pinia'
+import { defineComponent } from 'vue'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { useAuthStore } from '@/features/auth'
+import { changeFollow } from './memberApi'
+import { useFollowMember } from './useFollowMember'
+
+vi.mock('./memberApi', () => ({ changeFollow: vi.fn<typeof changeFollow>() }))
+
+type FollowResult = Awaited<ReturnType<typeof changeFollow>>
+type Detail = { id: number; authorMemberId: number | null; authorFollowing: boolean | null }
+
+// 글 상세처럼 팔로우 상태를 담은 조회 하나를 버튼이 보여 준다
+const detailKey = ['community', 'detail', 42] as const
+
+function deferred() {
+  let resolve!: (value: FollowResult) => void
+  let reject!: (error: unknown) => void
+  const promise = new Promise<FollowResult>((done, fail) => {
+    resolve = done
+    reject = fail
+  })
+  return { promise, resolve, reject }
+}
+
+function setup({ loggedIn = true } = {}) {
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  if (loggedIn) useAuthStore().setAccessToken('test-access')
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+  queryClient.setQueryData<Detail>(detailKey, { id: 42, authorMemberId: 7, authorFollowing: false })
+  let api!: ReturnType<typeof useFollowMember<Detail>>
+  const wrapper = mount(
+    defineComponent({
+      setup() {
+        api = useFollowMember<Detail>({
+          queryKey: () => detailKey,
+          apply: (old, result) => ({ ...old, authorFollowing: result.following }),
+        })
+        return () => null
+      },
+    }),
+    { global: { plugins: [pinia, [VueQueryPlugin, { queryClient }]] } },
+  )
+  const detail = () => queryClient.getQueryData<Detail>(detailKey)
+  return { api, wrapper, queryClient, detail }
+}
+
+describe('useFollowMember (MVP-C18)', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+  })
+
+  it('응답 전에는 상태를 바꾸지 않고, 성공하면 서버가 돌려준 상태로 바꾼다', async () => {
+    const request = deferred()
+    vi.mocked(changeFollow).mockReturnValue(request.promise)
+    const { api, wrapper, detail } = setup()
+
+    api.toggleFollow(7, false)
+    await flushPromises()
+    expect(changeFollow).toHaveBeenCalledWith(7, true)
+    expect(api.follow.isPending.value).toBe(true)
+    expect(detail()?.authorFollowing).toBe(false)
+
+    request.resolve({ following: true, followerCount: 12 })
+    await flushPromises()
+    expect(detail()?.authorFollowing).toBe(true)
+    expect(api.follow.isPending.value).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('팔로잉 상태에서 누르면 언팔로우를 요청한다', async () => {
+    vi.mocked(changeFollow).mockResolvedValue({ following: false, followerCount: 2 })
+    const { api, wrapper, detail, queryClient } = setup()
+    queryClient.setQueryData<Detail>(detailKey, {
+      id: 42,
+      authorMemberId: 7,
+      authorFollowing: true,
+    })
+
+    api.toggleFollow(7, true)
+    await flushPromises()
+    expect(changeFollow).toHaveBeenCalledWith(7, false)
+    expect(detail()?.authorFollowing).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('실패하면 상태를 그대로 두고 실패로 알린다', async () => {
+    vi.mocked(changeFollow).mockRejectedValue(new Error('test failure'))
+    const { api, wrapper, detail } = setup()
+
+    api.toggleFollow(7, false)
+    await flushPromises()
+    expect(detail()?.authorFollowing).toBe(false)
+    expect(api.follow.isError.value).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('요청 중에는 다시 눌러도 요청을 더 보내지 않는다', async () => {
+    vi.mocked(changeFollow).mockReturnValue(deferred().promise)
+    const { api, wrapper } = setup()
+
+    api.toggleFollow(7, false)
+    api.toggleFollow(7, false)
+    await flushPromises()
+    expect(changeFollow).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
+  it('비회원이면 팔로우를 요청하지 않는다', async () => {
+    const { api, wrapper } = setup({ loggedIn: false })
+
+    api.toggleFollow(7, false)
+    await flushPromises()
+    expect(changeFollow).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('요청 중에 시작된 재조회가 늦게 도착해도 성공 결과를 덮지 않는다', async () => {
+    const request = deferred()
+    vi.mocked(changeFollow).mockReturnValue(request.promise)
+    const { api, wrapper, queryClient, detail } = setup()
+    api.toggleFollow(7, false)
+    await flushPromises()
+
+    let resolveStale!: (value: Detail) => void
+    void queryClient.fetchQuery({
+      queryKey: detailKey,
+      queryFn: () =>
+        new Promise<Detail>((done) => {
+          resolveStale = done
+        }),
+    })
+    await flushPromises()
+    request.resolve({ following: true, followerCount: 12 })
+    await flushPromises()
+    resolveStale?.({ id: 42, authorMemberId: 7, authorFollowing: false })
+    await flushPromises()
+    expect(detail()?.authorFollowing).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('요청 중에 다른 계정으로 바뀌면 앞 계정의 결과를 새 계정 상태에 섞지 않는다', async () => {
+    const request = deferred()
+    vi.mocked(changeFollow).mockReturnValue(request.promise)
+    const { api, wrapper, detail } = setup()
+    api.toggleFollow(7, false)
+    await flushPromises()
+
+    useAuthStore().setAccessToken('another-member-access')
+    await flushPromises()
+    request.resolve({ following: true, followerCount: 12 })
+    await flushPromises()
+    expect(detail()?.authorFollowing).toBe(false)
+    expect(api.follow.isPending.value).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('성공하면 그 회원을 보여 주는 회원 페이지와 그 작성자의 다른 글 상세를 다시 읽게 하고, 다른 회원 것은 두지 않는다', async () => {
+    vi.mocked(changeFollow).mockResolvedValue({ following: true, followerCount: 12 })
+    const { api, wrapper, queryClient } = setup()
+    const memberInfo = ['member', 7, 'info', 1]
+    const otherMemberInfo = ['member', 8, 'info', 1]
+    const otherPostOfAuthor = ['community', 'detail', 43]
+    const postOfOtherAuthor = ['community', 'detail', 44]
+    queryClient.setQueryData(memberInfo, { memberId: 7, following: false, followerCount: 11 })
+    queryClient.setQueryData(otherMemberInfo, { memberId: 8, following: false })
+    queryClient.setQueryData(otherPostOfAuthor, {
+      id: 43,
+      authorMemberId: 7,
+      authorFollowing: false,
+    })
+    queryClient.setQueryData(postOfOtherAuthor, {
+      id: 44,
+      authorMemberId: 8,
+      authorFollowing: false,
+    })
+
+    api.toggleFollow(7, false)
+    await flushPromises()
+    const stale = (key: readonly unknown[]) => queryClient.getQueryState(key)?.isInvalidated
+    expect(stale(memberInfo)).toBe(true)
+    expect(stale(otherPostOfAuthor)).toBe(true)
+    expect(stale(otherMemberInfo)).toBe(false)
+    expect(stale(postOfOtherAuthor)).toBe(false)
+    // 버튼이 보여 주는 조회는 응답으로 이미 맞췄다
+    expect(stale(detailKey)).toBe(false)
+    wrapper.unmount()
+  })
+})
