@@ -31,7 +31,7 @@ vi.mock('vue-router', async () => {
 
 vi.mock('@/shared/composables/useToast', () => ({ useToast: () => mockToast }))
 
-import { useEtfCompareCandidates, useEtfDetail } from '@/features/etf'
+import { EtfCompareCandidatesSection, useEtfCompareCandidates, useEtfDetail } from '@/features/etf'
 
 const baseEtf: EtfDetail = {
   ticker: '000000',
@@ -675,7 +675,7 @@ describe('EtfDetailPage', () => {
 
     it('[비교하기]는 이 ETF를 첫 번째로 둔 비교 화면으로 간다', () => {
       const links = mountWith(baseEtf)
-        .get('[data-area="compare-candidates"]')
+        .findComponent(EtfCompareCandidatesSection)
         .findAllComponents(RouterLinkStub)
         .map((link) => link.props('to'))
       expect(links).toContain('/compare?codes=000000,111111')
