@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onUnmounted, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/shared/api'
@@ -13,6 +13,7 @@ import {
   CompareTable,
   addCompareCode,
   parseCompareCodes,
+  pickCompareCodes,
   removeCompareCode,
   type CompareColumn,
 } from '@/features/compare'
@@ -28,8 +29,14 @@ const toast = useToast()
 
 const DROPPED_MESSAGE = '찾을 수 없는 ETF는 뺐어요'
 
-const codes = computed(() => parseCompareCodes(route.query.codes).codes)
-// 최대 2개라 열 자리마다 상세 조회를 하나씩 둔다. 앞 열을 빼면 뒤 ETF가 앞 자리로 와도 같은 캐시를 쓴다
+const parsed = computed(() => parseCompareCodes(route.query.codes))
+/** 상세 조회가 404라 없다고 확인된 코드. 주소가 바깥에서 새로 들어오면 비운다 */
+const missingCodes = ref<string[]>([])
+const isMissing = (code: string) => missingCodes.value.includes(code)
+// 형식 오류·중복·없는 코드를 모두 버린 뒤 앞의 2개다. 앞 열이 없는 코드면 다음 코드가 그 자리로 온다
+const codes = computed(() => pickCompareCodes(parsed.value.codes, missingCodes.value))
+// 최대 2개라 열 자리마다 상세 조회를 하나씩 둔다. 앞 열을 빼면 뒤 ETF가 앞 자리로 와도 같은 캐시를 쓴다.
+// 그래서 조회는 보이는 2개만 하고, 3번째 코드부터는 앞 열이 없는 코드일 때만 차례로 조회한다
 const queries = [
   useEtfDetail(() => codes.value[0] ?? ''),
   useEtfDetail(() => codes.value[1] ?? ''),
@@ -56,8 +63,7 @@ function replaceCodes(next: readonly string[]) {
   router.replace({ query: { ...route.query, codes: replacedCodes } })
 }
 
-// 토스트는 주소가 바깥에서 들어올 때마다 처음 버릴 때 한 번만 띄운다.
-// 형식 오류를 버린 뒤 없는 코드(404)를 또 버려도 같은 주소의 정리라 한 번이다
+// 토스트는 주소가 바깥에서 들어올 때마다 처음 버릴 때 한 번만 띄운다
 let notified = false
 function notifyDropped() {
   if (notified) return
@@ -65,32 +71,58 @@ function notifyDropped() {
   toast.show(DROPPED_MESSAGE)
 }
 
-// 주소 정리: 형식 오류·중복은 버리고 토스트, 3개 이상은 앞의 2개만 남긴다 (CMP-01 보충)
+// 주소가 바깥에서 새로 들어오면 그 주소의 정리를 처음부터 한다.
+// sync라 새 주소에서 담긴 ETF를 고르기 전에 지난 주소에서 찾은 없는 코드를 비운다
 watch(
   () => route.query.codes,
   (raw) => {
-    if (raw !== replacedCodes) notified = false
-    const parsed = parseCompareCodes(raw)
-    const cleaned = parsed.codes.length ? parsed.codes.join(',') : undefined
-    if (raw === cleaned) return
-    if (parsed.dropped) notifyDropped()
-    replaceCodes(parsed.codes)
+    if (raw === replacedCodes) return
+    notified = false
+    missingCodes.value = []
   },
-  { immediate: true },
+  { flush: 'sync' },
 )
 
 const isNotFound = (i: number) => {
   const error = queries[i]?.error.value
   return error instanceof ApiError && error.code === 'ETF_NOT_FOUND'
 }
-// 없는 코드는 상세 조회가 404여야 알 수 있다. 그 코드를 빼고 주소를 정리한다
-const notFoundCodes = computed(() => codes.value.filter((_, i) => isNotFound(i)))
+/** 있는 ETF로 확인됐다. 404가 아닌 오류는 없는 코드인지 알 수 없어 열을 두고 다시 시도하게 한다 */
+const isConfirmed = (i: number) =>
+  queries[i]?.data.value !== undefined || (queries[i]?.isError.value === true && !isNotFound(i))
+
+// 없는 코드는 상세 조회가 404여야 알 수 있다. 그 코드를 빼면 다음 코드가 그 자리로 와서 조회된다
 watch(
-  notFoundCodes,
+  () => codes.value.filter((_, i) => isNotFound(i)),
   (missing) => {
     if (missing.length === 0 || isLeaving) return
-    notifyDropped()
-    replaceCodes(codes.value.filter((code) => !missing.includes(code)))
+    missingCodes.value = [...missingCodes.value, ...missing]
+  },
+  { immediate: true },
+)
+
+/**
+ * 주소를 정리할 codes. 아직 정할 수 없으면 null이다.
+ * 주소에 뒤 코드가 남았으면 보이는 열이 모두 있는 ETF로 확인될 때까지 기다린다. 미리 2개로 자르면 그 뒤 없는 코드를 뺄 때 다음 코드를 잃는다.
+ */
+const settledCodes = computed<string[] | null>(() => {
+  const shown = codes.value
+  if (shown.some((_, i) => isNotFound(i))) return null
+  const hasNext = parsed.value.codes.some((code) => !shown.includes(code) && !isMissing(code))
+  if (hasNext && !shown.every((_, i) => isConfirmed(i))) return null
+  return shown
+})
+
+// 주소 정리: 형식 오류·중복·없는 코드를 버린 뒤 앞의 2개로 한 번에 replace한다 (CMP-01 보충).
+// 버린 것이 있으면 토스트를 띄우고, 3개 이상이라 뒤만 자른 것은 띄우지 않는다
+watch(
+  [() => route.query.codes, settledCodes],
+  ([raw, next]) => {
+    if (next === null || isLeaving) return
+    const cleaned = next.length ? next.join(',') : undefined
+    if (raw === cleaned) return
+    if (parsed.value.dropped || parsed.value.codes.some(isMissing)) notifyDropped()
+    replaceCodes(next)
   },
   { immediate: true },
 )

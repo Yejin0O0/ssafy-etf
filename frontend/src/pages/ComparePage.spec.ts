@@ -37,19 +37,36 @@ vi.mock('@/shared/composables/useToast', () => ({ useToast: () => mockToast }))
 
 /** 종목코드별 상세 조회 결과. 없으면 ETF_NOT_FOUND다 */
 const details = reactive<Record<string, EtfDetail>>({})
+/** 아직 응답이 오지 않은 종목코드 */
+const pending = reactive(new Set<string>())
+/** 상세 조회가 서버 오류(500)인 종목코드 */
+const serverErrors = reactive(new Set<string>())
+/** 화면이 상세 조회를 부른 종목코드 */
+const requested = new Set<string>()
 
 vi.mock('@/features/etf', async () => {
   const actual = await vi.importActual<typeof import('@/features/etf')>('@/features/etf')
   return {
     ...actual,
     useEtfDetail: (ticker: MaybeRefOrGetter<string>) => {
-      const found = computed(() => details[toValue(ticker)])
-      const missing = computed(() => toValue(ticker) !== '' && found.value === undefined)
+      const isPending = computed(() => pending.has(toValue(ticker)))
+      const found = computed(() => {
+        const code = toValue(ticker)
+        if (code !== '') requested.add(code)
+        return isPending.value ? undefined : details[code]
+      })
+      const missing = computed(
+        () => toValue(ticker) !== '' && !isPending.value && found.value === undefined,
+      )
+      const failed = computed(() => serverErrors.has(toValue(ticker)))
       return {
-        data: found,
-        isPending: computed(() => false),
-        isError: missing,
-        error: computed(() => (missing.value ? new ApiError(404, 'ETF_NOT_FOUND', []) : null)),
+        data: computed(() => (failed.value ? undefined : found.value)),
+        isPending,
+        isError: computed(() => failed.value || missing.value),
+        error: computed(() => {
+          if (failed.value) return new ApiError(500, 'INTERNAL_SERVER_ERROR', [])
+          return missing.value ? new ApiError(404, 'ETF_NOT_FOUND', []) : null
+        }),
         refetch: vi.fn<() => void>(),
       }
     },
@@ -62,6 +79,9 @@ enableAutoUnmount(afterEach)
 function setDetails(...etfs: EtfDetail[]) {
   for (const key of Object.keys(details)) delete details[key]
   for (const etf of etfs) details[etf.ticker] = etf
+  pending.clear()
+  serverErrors.clear()
+  requested.clear()
 }
 
 function mountAt(query: Query) {
@@ -89,6 +109,7 @@ function mountAt(query: Query) {
 
 const A = compareFixture('00000A', { name: '테스트ETF 가' })
 const B = compareFixture('00000B', { name: '테스트ETF 나' })
+const C = compareFixture('00000C', { name: '테스트ETF 다' })
 
 const columnNames = (w: ReturnType<typeof mountAt>) =>
   w.findAll('[data-column-head]').map((c) => c.attributes('data-column-head'))
@@ -142,6 +163,60 @@ describe('ComparePage (CMP-01·02)', () => {
       expect(mockRouter.replace).toHaveBeenCalledWith({ query: { codes: '00000A,00000B' } })
       expect(mockToast.show).not.toHaveBeenCalled()
       expect(columnNames(w)).toEqual(['00000A', '00000B'])
+    })
+
+    it('형식 오류·없는 코드(404)·중복을 모두 버린 뒤 남은 것 중 앞의 2개를 쓴다. 토스트는 한 번이다', async () => {
+      setDetails(A, B, C)
+      const w = mountAt({ codes: 'bad,00000Z,00000A,00000A,00000B,00000C' })
+      await flushPromises()
+      expect(columnNames(w)).toEqual(['00000A', '00000B'])
+      expect(route.query.codes).toBe('00000A,00000B')
+      expect(mockRouter.replace).toHaveBeenCalledTimes(1)
+      expect(mockToast.show).toHaveBeenCalledTimes(1)
+    })
+
+    it('앞 열이 없는 코드일 때만 다음 코드를 조회한다', async () => {
+      setDetails(A, B, C)
+      mountAt({ codes: '00000Z,00000A,00000B,00000C' })
+      await flushPromises()
+      expect([...requested].sort()).toEqual(['00000A', '00000B', '00000Z'])
+    })
+
+    it('주소에 뒤 코드가 남았는데 앞 열 조회가 끝나지 않았으면 주소를 미리 자르지 않는다', async () => {
+      setDetails(A, C)
+      pending.add('00000B')
+      const w = mountAt({ codes: '00000A,00000B,00000C' })
+      await flushPromises()
+      expect(mockRouter.replace).not.toHaveBeenCalled()
+
+      pending.delete('00000B')
+      await flushPromises()
+      expect(columnNames(w)).toEqual(['00000A', '00000C'])
+      expect(route.query.codes).toBe('00000A,00000C')
+      expect(mockRouter.replace).toHaveBeenCalledTimes(1)
+      expect(mockToast.show).toHaveBeenCalledTimes(1)
+    })
+
+    it('주소에 뒤 코드가 남았어도 앞 열이 서버 오류(404 아님)면 없는 코드로 보지 않고 열을 두고 주소를 정리한다', async () => {
+      setDetails(A, B, C)
+      serverErrors.add('00000B')
+      const w = mountAt({ codes: '00000A,00000B,00000C' })
+      await flushPromises()
+      expect(columnNames(w)).toEqual(['00000A', '00000B'])
+      expect(route.query.codes).toBe('00000A,00000B')
+      expect(mockToast.show).not.toHaveBeenCalled()
+    })
+
+    it('주소가 바깥에서 새로 들어오면 지난 주소에서 찾은 없는 코드를 잊고 다시 조회한다', async () => {
+      setDetails(A, B)
+      mountAt({ codes: '00000A,00000Z' })
+      await flushPromises()
+      expect(route.query.codes).toBe('00000A')
+
+      details['00000Z'] = compareFixture('00000Z', { name: '테스트ETF 라' })
+      route.query = { codes: '00000B,00000Z' }
+      await flushPromises()
+      expect(route.query.codes).toBe('00000B,00000Z')
     })
 
     it('화면을 정리한 뒤 주소가 바깥에서 다시 잘못된 값으로 바뀌면 토스트를 다시 띄운다', async () => {
