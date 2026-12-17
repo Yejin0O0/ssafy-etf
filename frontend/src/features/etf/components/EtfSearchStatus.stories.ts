@@ -25,13 +25,20 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 /** 종목 검색. 칩 없이 "'OO' 검색 결과 N개" (MVP-S02) */
-export const 종목검색: Story = { args: { q: '채권', totalCount: 37 } }
+export const SymbolSearch: Story = {
+  name: '종목 검색',
+  args: { q: '채권', totalCount: 37 },
+}
 
 /** 자연어 검색. "'OO' 뜻으로 찾은 결과 N개"와 해석 조건 칩 */
-export const 자연어검색: Story = { args: { interpretation: interpretation() } }
+export const NaturalLanguage: Story = {
+  name: '자연어 검색',
+  args: { interpretation: interpretation() },
+}
 
 /** 칩 일부를 뺀 뒤 */
-export const 조건일부뺌: Story = {
+export const SomeDropped: Story = {
+  name: '조건 일부 뺌',
   args: {
     interpretation: interpretation({ conditions: [{ key: 'distributionRate', value: null }] }),
     droppedCount: 3,
@@ -39,12 +46,14 @@ export const 조건일부뺌: Story = {
 }
 
 /** 칩을 모두 뺐고 남은 의미가 없다. 목록을 좁히지 않는다 */
-export const 조건모두뺌: Story = {
+export const AllDropped: Story = {
+  name: '조건 모두 뺌',
   args: { interpretation: interpretation({ conditions: [] }), droppedCount: 4, totalCount: 1191 },
 }
 
 /** ETF를 찾는 검색이 아니다(searchIntent OTHER). 안내와 검색창 예시 */
-export const ETF검색아님: Story = {
+export const NotEtfSearch: Story = {
+  name: 'ETF 검색 아님',
   args: {
     q: 'ETF가 뭐야?',
     interpretation: interpretation({ searchIntent: 'OTHER', conditions: [] }),
