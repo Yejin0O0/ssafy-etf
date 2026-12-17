@@ -36,4 +36,12 @@ describe('PostAuthor 작성자 표시', () => {
     expect(w.find('[data-testid="withdrawn-avatar"]').exists()).toBe(true)
     expect(w.find('img').exists()).toBe(false)
   })
+
+  it('회원 ID가 빠진 응답이면 닉네임과 캐릭터를 링크 없이 보여준다', () => {
+    const w = mountAuthor({ memberId: undefined, nickname: '닉네임', characterType: null })
+    expect(w.find('a').exists()).toBe(false)
+    expect(w.text()).toContain('닉네임')
+    expect(w.text()).not.toContain('탈퇴한 회원')
+    expect(w.find('img').exists()).toBe(true)
+  })
 })

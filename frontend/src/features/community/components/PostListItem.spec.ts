@@ -68,4 +68,10 @@ describe('PostListItem 회원 페이지 진입점', () => {
     expect(links(w)).toEqual(['/community/1'])
     expect(w.text()).toContain('탈퇴한 회원')
   })
+
+  it('탈퇴한 회원 표시는 행을 덮는 글 링크 위로 올라오지 않아 눌러도 글 상세로 간다', () => {
+    const w = mount(PostListItem, opts({ authorMemberId: null, authorNickname: null }))
+    // 위로 올라오는(relative) 것은 행(li) 자체뿐이다
+    expect(w.findAll('.relative').map((el) => el.element.tagName)).toEqual(['LI'])
+  })
 })

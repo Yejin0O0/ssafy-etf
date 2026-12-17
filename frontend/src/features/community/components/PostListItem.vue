@@ -28,7 +28,6 @@ defineProps<{ post: PostSummaryItem }>()
 
     <div class="flex items-center gap-2 text-12 text-ink-mute">
       <PostAuthor
-        class="relative"
         :member-id="post.authorMemberId"
         :nickname="post.authorNickname"
         :character-type="post.characterType"
