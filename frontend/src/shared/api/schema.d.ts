@@ -1816,7 +1816,7 @@ export interface components {
              */
             overlapCount: number;
             /**
-             * @description 겹친 종목 중 기준 ETF 순위 순 앞 2개 종목명(한글명 우선)
+             * @description 겹친 종목 중 기준 ETF 순위 순 앞 2개 종목명(한글명 우선). 이름이 없는 종목은 건너뛰어 0~2개다
              * @example [
              *       "삼성전자",
              *       "SK하이닉스"

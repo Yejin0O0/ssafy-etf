@@ -13,7 +13,7 @@ public record HoldingOverlapCandidate(
 	@Schema(requiredMode = Schema.RequiredMode.REQUIRED,
 		description = "현금·파생을 뺀 상위 10개 중 같은 종목 수(3~10)", example = "6") int overlapCount,
 	@Schema(requiredMode = Schema.RequiredMode.REQUIRED,
-		description = "겹친 종목 중 기준 ETF 순위 순 앞 2개 종목명(한글명 우선)",
+		description = "겹친 종목 중 기준 ETF 순위 순 앞 2개 종목명(한글명 우선). 이름이 없는 종목은 건너뛰어 0~2개다",
 		example = "[\"삼성전자\", \"SK하이닉스\"]") List<String> overlapNames,
 	@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true,
 		description = "총보수(소수)", example = "0.0015") BigDecimal totalFee,

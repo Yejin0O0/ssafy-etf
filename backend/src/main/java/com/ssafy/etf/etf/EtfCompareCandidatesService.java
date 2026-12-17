@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import org.springframework.stereotype.Service;
@@ -102,6 +103,8 @@ public class EtfCompareCandidatesService {
 		List<String> names = baseHoldings.entrySet().stream()
 			.filter(holding -> codes.contains(holding.getKey()))
 			.map(Map.Entry::getValue)
+			// 이유 문구에 이름을 써야 하므로 이름이 없는 종목은 건너뛴다. 겹친 개수에는 센다
+			.filter(Objects::nonNull)
 			.limit(OVERLAP_NAMES)
 			.toList();
 		HoldingOverlapRow first = rows.get(0);

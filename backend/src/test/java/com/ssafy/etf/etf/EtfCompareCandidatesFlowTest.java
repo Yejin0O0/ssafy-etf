@@ -212,6 +212,23 @@ class EtfCompareCandidatesFlowTest {
 	}
 
 	@Test
+	@DisplayName("겹친 종목명은 이름이 없는 종목을 건너뛰고 다음 순위 종목명을 쓴다. 겹친 개수에는 그대로 센다")
+	void overlapNamesSkipNamelessHolding() {
+		etf("C31310", null, null, 1000L, null);
+		jdbc.update("INSERT INTO etf_holding (ticker, holding_rank, name, name_ko, code, is_cash_or_derivative) "
+			+ "VALUES ('C31310', 1, NULL, NULL, 'ZD11', false), "
+			+ "('C31310', 2, '종목ZD12', NULL, 'ZD12', false), "
+			+ "('C31310', 3, '종목ZD13', NULL, 'ZD13', false)");
+		etf("C31311", null, null, 100L, null);
+		holdings("C31311", "ZD11", "ZD12", "ZD13");
+
+		HoldingOverlapCandidate candidate = service.get("C31310").holdingOverlap().get(0);
+
+		assertThat(candidate.overlapCount()).isEqualTo(3);
+		assertThat(candidate.overlapNames()).containsExactly("종목ZD12", "종목ZD13");
+	}
+
+	@Test
 	@DisplayName("같은 지수 ETF에 든 ETF는 주요 종목 겹침 ETF에 다시 나오지 않는다")
 	void sameIndexExcludedFromHoldingOverlap() {
 		etf("C31400", KRX_INDEX, null, 1000L, null);
