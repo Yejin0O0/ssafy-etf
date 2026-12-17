@@ -24,12 +24,20 @@ const props = defineProps<{
   baseDateChanged: boolean
   /** 다음 페이지를 받지 못했다 */
   loadMoreFailed: boolean
+  /** 같은 검색어의 후속 요청 사이 자연어 검색의 해석이 바뀌었다 (MVP-L10). 보이는 목록이 없어도 안내한다 */
+  interpretationChanged?: boolean
   /** 거래대금순이면 행에 거래대금 열을 보여준다 (MVP-L01 보충) */
   sort?: EtfListSort
   /** 검색 중 목록이면 빈 목록을 결과 없음으로 안내한다 (MVP-S02) */
   searching?: boolean
 }>()
-const emit = defineEmits<{ retry: []; loadMore: []; retryLoadMore: []; reload: [] }>()
+const emit = defineEmits<{
+  retry: []
+  loadMore: []
+  retryLoadMore: []
+  reload: []
+  reloadSearch: []
+}>()
 
 /** 목록 상단 출처. 같은 화면의 목록·검색 결과·AI 추천 카드에 한 번만 표시한다 (MVP-L01) */
 const SOURCE = '출처: 한국거래소 통계정보, 제로인(ETFro)'
@@ -47,7 +55,8 @@ watch([reached, () => props.canLoadMore], ([isReached, canLoad]) => {
   <div v-if="isPending" aria-busy="true" class="grid gap-3 py-4">
     <BaseSkeleton v-for="n in 5" :key="n" shape="text" :lines="2" />
   </div>
-  <BaseErrorState v-else-if="isError" @retry="$emit('retry')" />
+  <BaseErrorState v-else-if="isError && !interpretationChanged" @retry="$emit('retry')" />
+  <template v-else-if="items.length === 0 && interpretationChanged" />
   <BaseEmptyState
     v-else-if="items.length === 0 && searching"
     title="검색 결과가 없어요"
@@ -98,4 +107,13 @@ watch([reached, () => props.canLoadMore], ([isReached, canLoad]) => {
     </div>
     <div v-if="hasNextPage" ref="listEnd" aria-hidden="true" class="h-px" />
   </section>
+  <div
+    v-if="interpretationChanged && !isPending"
+    role="status"
+    aria-label="검색 결과 바뀜 안내"
+    class="mt-3 flex items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3"
+  >
+    <span class="text-14 font-semibold text-ink">검색 결과가 바뀌었어요</span>
+    <BaseButton variant="secondary" size="sm" @click="$emit('reloadSearch')">새로 보기</BaseButton>
+  </div>
 </template>

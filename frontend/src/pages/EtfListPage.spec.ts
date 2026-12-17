@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { QueryClient, VueQueryPlugin, focusManager, onlineManager } from '@tanstack/vue-query'
+import { toValue, type MaybeRefOrGetter } from 'vue'
 import { createMemoryHistory, createRouter, createWebHistory } from 'vue-router'
 import { ApiError, http } from '@/shared/api'
 import { trackHistoryRestore } from '@/shared/composables/useHistoryRestore'
@@ -10,18 +11,31 @@ import { appHeader } from '@/appHeader'
 
 // 목록 요청만 세도록 AI 추천 카드는 대역으로 둔다. 카드의 추천 갱신 규칙은 useAiRecommendationCard.spec.ts가 본다
 const refreshCard = vi.hoisted(() => vi.fn<() => Promise<unknown>>(() => Promise.resolve()))
+/** 화면이 카드에 넘긴 검색 조건. 카드가 같은 q·drop·interpretationKey로 좁히는지 본다 (MVP-L10) */
+const cardOptions = vi.hoisted(() => ({
+  current: undefined as
+    | {
+        drop?: MaybeRefOrGetter<readonly string[]>
+        interpretationKey?: () => string | undefined
+      }
+    | undefined,
+}))
 vi.mock('@/features/recommendation', async () => {
   const { ref } = await import('vue')
   return {
     AiRecommendationCardSection: { render: () => null },
-    useAiRecommendationCard: () => ({
-      view: ref(null),
-      resultPath: ref('/test/result'),
-      isPending: ref(false),
-      isError: ref(false),
-      retry: () => {},
-      refresh: refreshCard,
-    }),
+    useAiRecommendationCard: (options: typeof cardOptions.current) => {
+      cardOptions.current = options
+      return {
+        view: ref(null),
+        resultPath: ref('/test/result'),
+        isPending: ref(false),
+        isError: ref(false),
+        interpretationChanged: ref(false),
+        retry: () => {},
+        refresh: refreshCard,
+      }
+    },
   }
 })
 
@@ -560,6 +574,282 @@ describe('ETF 목록 화면', () => {
       await render(`/etfs?q=${encodeURIComponent('채권')}`)
       expect(wrapper.text()).toContain('다시 시도')
       expect(wrapper.text()).not.toContain('검색 결과가 없어요')
+    })
+  })
+
+  describe('자연어 검색 (MVP-L10)', () => {
+    const q = '배당 많이 주는 반도체'
+    const at = `/etfs?q=${encodeURIComponent(q)}`
+    const listCalls = (get: { mock: { calls: unknown[][] } }) =>
+      get.mock.calls
+        .map((c) => (c[1] as { params: Record<string, unknown> }).params)
+        .filter((params) => params.size === 20)
+    const chips = () =>
+      wrapper.findAll('[aria-label="해석 조건"] li').map((li) => li.text().replace(/\s+/g, ' '))
+    const dropButton = (label: string) => wrapper.get(`button[aria-label="${label} 조건 빼기"]`)
+    const changedNotice = () => wrapper.find('[role="status"][aria-label="검색 결과 바뀜 안내"]')
+    const interpretationChanged = new ApiError(409, 'ETF_SEARCH_INTERPRETATION_CHANGED', [])
+    const ALL = [
+      { key: 'theme', value: '반도체' },
+      { key: 'distributionRate', value: null },
+    ] as const
+
+    /**
+     * 자연어 검색을 하는 서버. 키를 보냈는데 지금 해석의 키와 다르면 409다.
+     * reinterpret로 해석(키)을 바꾼다. 두 페이지(40개)를 돌려준다
+     */
+    function server({
+      intent = 'ETF_SEARCH',
+      hasRemainingMeaning = false,
+      failWith,
+    }: {
+      intent?: 'ETF_SEARCH' | 'OTHER'
+      hasRemainingMeaning?: boolean
+      failWith?: ApiError
+    } = {}) {
+      let key = 'key-1'
+      const get = vi.spyOn(http, 'get').mockImplementation(async (url, config) => {
+        const params = config?.params as {
+          page: number
+          q?: string
+          drop?: string
+          interpretationKey?: string
+        }
+        if (url !== '/api/v1/etfs') return { data: { items: [], baseDate: null, page: {} } }
+        if (failWith && params.q) throw failWith
+        if (params.interpretationKey && params.interpretationKey !== key)
+          throw interpretationChanged
+        const dropped = params.drop?.split(',') ?? []
+        const ticker = (n: number) => String(params.page * 20 + n).padStart(6, '0')
+        return {
+          data: {
+            items: Array.from({ length: 20 }, (_, i) => ({
+              ...etf(ticker(i + 1), `테스트ETF ${ticker(i + 1)}`),
+              matchType: params.q ? 'SEMANTIC' : null,
+            })),
+            baseDate: '2026-12-04',
+            page: { number: params.page, size: 20, hasNext: params.page === 0, totalCount: 40 },
+            searchInterpretation: params.q
+              ? {
+                  searchIntent: intent,
+                  conditions: intent === 'OTHER' ? [] : ALL.filter((c) => !dropped.includes(c.key)),
+                  hasRemainingMeaning,
+                  interpretationKey: key,
+                }
+              : null,
+          },
+        }
+      })
+      return { get, reinterpret: () => (key = 'key-2') }
+    }
+
+    it("자연어 검색 결과면 상단에 ''OO' 뜻으로 찾은 결과 N개'와 해석 조건 칩을 보여준다", async () => {
+      server()
+      await render(at)
+      expect(searchSummary().text()).toContain(`'${q}' 뜻으로 찾은 결과 40개`)
+      expect(chips()).toEqual(['반도체 ✕', '분배율 높은 순 ✕'])
+      expect(clearButton().text()).toContain('검색 해제')
+    })
+
+    it('종목 검색 결과면 상단 문구와 칩이 바뀌지 않는다', async () => {
+      vi.spyOn(http, 'get').mockResolvedValue(page([etf('000001', '테스트ETF 채권')]))
+      await render(`/etfs?q=${encodeURIComponent('채권')}`)
+      expect(searchSummary().text()).toContain("'채권' 검색 결과 1개")
+      expect(wrapper.find('[aria-label="해석 조건"]').exists()).toBe(false)
+    })
+
+    it('칩 ✕를 누르면 URL에 drop을 더하고 이전 응답의 키로 그 조건을 뺀 목록을 다시 요청한다', async () => {
+      const { get } = server()
+      const router = await render(at)
+      await dropButton('반도체').trigger('click')
+      await flushPromises()
+      expect(router.currentRoute.value.query).toEqual({ q, drop: 'theme' })
+      expect(listCalls(get).at(-1)).toEqual({
+        page: 0,
+        size: 20,
+        sort: 'relevance',
+        q,
+        drop: 'theme',
+        interpretationKey: 'key-1',
+      })
+      expect(chips()).toEqual(['분배율 높은 순 ✕'])
+    })
+
+    it('칩 ✕를 누르면 추천 카드도 같은 drop과 이전 응답의 키로 다시 고른다', async () => {
+      server()
+      await render(at)
+      expect(toValue(cardOptions.current?.drop)).toEqual([])
+      await dropButton('반도체').trigger('click')
+      await flushPromises()
+      expect(toValue(cardOptions.current?.drop)).toEqual(['theme'])
+      expect(cardOptions.current?.interpretationKey?.()).toBe('key-1')
+    })
+
+    it('정렬만 바꾼 요청과 다음 페이지에도 이전 응답의 키를 보낸다', async () => {
+      const { get } = server()
+      const router = await render(`${at}&drop=theme`)
+      expect(listCalls(get).at(-1)).toEqual({
+        page: 0,
+        size: 20,
+        sort: 'relevance',
+        q,
+        drop: 'theme',
+      })
+      await sortChip('수수료 싼 순').trigger('click')
+      await flushPromises()
+      expect(router.currentRoute.value.query).toEqual({ q, drop: 'theme', sort: 'totalFee,asc' })
+      expect(listCalls(get).at(-1)).toEqual({
+        page: 0,
+        size: 20,
+        sort: 'totalFee,asc',
+        q,
+        drop: 'theme',
+        interpretationKey: 'key-1',
+      })
+      await reachListEnd()
+      expect(listCalls(get).at(-1)).toEqual({
+        page: 1,
+        size: 20,
+        sort: 'totalFee,asc',
+        q,
+        drop: 'theme',
+        baseDate: '2026-12-04',
+        interpretationKey: 'key-1',
+      })
+      expect(rows()).toHaveLength(40)
+    })
+
+    it('주소의 drop과 정렬로 들어오면(새로고침) 키 없이 그대로 요청하고 뺀 칩은 보이지 않는다', async () => {
+      const { get } = server()
+      await render(`${at}&drop=theme&sort=totalFee,asc`)
+      expect(listCalls(get)).toEqual([
+        { page: 0, size: 20, sort: 'totalFee,asc', q, drop: 'theme' },
+      ])
+      expect(chips()).toEqual(['분배율 높은 순 ✕'])
+      expect(sortChip('수수료 싼 순').attributes('aria-pressed')).toBe('true')
+    })
+
+    it('칩 ✕는 기록을 쌓고, 뒤로가기로 돌아오면 다시 조회하지 않고 뺀 조건이 돌아온다', async () => {
+      const { get } = server()
+      const router = await render(at)
+      await dropButton('반도체').trigger('click')
+      await flushPromises()
+      const calls = listCalls(get).length
+      router.back()
+      await flushPromises()
+      expect(router.currentRoute.value.query).toEqual({ q })
+      expect(listCalls(get)).toHaveLength(calls)
+      expect(chips()).toEqual(['반도체 ✕', '분배율 높은 순 ✕'])
+      router.forward()
+      await flushPromises()
+      expect(router.currentRoute.value.query).toEqual({ q, drop: 'theme' })
+      expect(chips()).toEqual(['분배율 높은 순 ✕'])
+    })
+
+    it('새로 검색하면 drop을 빼고 키 없이 요청한다', async () => {
+      const { get } = server()
+      const router = await render(`${at}&drop=theme`)
+      const box = wrapper.get('header input[role="combobox"]')
+      await box.setValue(q)
+      await box.trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+      expect(router.currentRoute.value.query).toEqual({ q })
+      expect(listCalls(get).at(-1)).toEqual({ page: 0, size: 20, sort: 'relevance', q })
+    })
+
+    it('검색을 해제하면 drop을 뺀다', async () => {
+      server()
+      const router = await render(`${at}&drop=theme`)
+      await clearButton().trigger('click')
+      await flushPromises()
+      expect(router.currentRoute.value.query).toEqual({})
+    })
+
+    it("칩을 모두 뺐고 남은 의미가 없으면 '조건을 모두 뺐어요 · 검색 해제'를 보여준다", async () => {
+      server({ hasRemainingMeaning: false })
+      const router = await render(at)
+      await dropButton('반도체').trigger('click')
+      await flushPromises()
+      await dropButton('분배율 높은 순').trigger('click')
+      await flushPromises()
+      expect(router.currentRoute.value.query).toEqual({ q, drop: 'theme,distributionRate' })
+      expect(searchSummary().text()).toContain('조건을 모두 뺐어요')
+      expect(clearButton().text()).toContain('검색 해제')
+      await clearButton().trigger('click')
+      await flushPromises()
+      expect(router.currentRoute.value.query).toEqual({})
+    })
+
+    it('칩을 모두 뺐어도 남은 의미가 있으면 유사도로 좁힌 결과 개수를 보여준다', async () => {
+      server({ hasRemainingMeaning: true })
+      await render(`${at}&drop=theme,distributionRate`)
+      expect(searchSummary().text()).toContain(`'${q}' 뜻으로 찾은 결과 40개`)
+      expect(wrapper.text()).not.toContain('조건을 모두 뺐어요')
+      expect(rows()).toHaveLength(20)
+    })
+
+    it("칩 ✕ 요청이 해석 바뀜(409)이면 '검색 결과가 바뀌었어요 · 새로 보기'를 보여주고, 누르면 drop 없이 처음부터 다시 검색한다", async () => {
+      const { get, reinterpret } = server()
+      const router = await render(at)
+      reinterpret()
+      await dropButton('반도체').trigger('click')
+      await flushPromises()
+      expect(changedNotice().text()).toContain('검색 결과가 바뀌었어요')
+      expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+      refreshCard.mockClear()
+      await changedNotice().get('button').trigger('click')
+      await flushPromises()
+      expect(router.currentRoute.value.query).toEqual({ q })
+      expect(listCalls(get).at(-1)).toEqual({ page: 0, size: 20, sort: 'relevance', q })
+      expect(changedNotice().exists()).toBe(false)
+      expect(chips()).toEqual(['반도체 ✕', '분배율 높은 순 ✕'])
+    })
+
+    it("다음 페이지가 해석 바뀜(409)이면 더 붙이지 않고 '새로 보기'를 보여주며, 누르면 첫 페이지부터 키 없이 다시 조회한다", async () => {
+      const { get, reinterpret } = server()
+      const router = await render(at)
+      reinterpret()
+      await reachListEnd()
+      expect(rows()).toHaveLength(20)
+      expect(changedNotice().text()).toContain('검색 결과가 바뀌었어요')
+      expect(wrapper.find('[aria-label="더 불러오기 실패"]').exists()).toBe(false)
+      await reachListEnd()
+      const calls = listCalls(get).length
+
+      refreshCard.mockClear()
+      await changedNotice().get('button').trigger('click')
+      await flushPromises()
+      expect(listCalls(get)).toHaveLength(calls + 1)
+      expect(listCalls(get).at(-1)).toEqual({ page: 0, size: 20, sort: 'relevance', q })
+      expect(refreshCard).toHaveBeenCalledTimes(1)
+      expect(router.currentRoute.value.query).toEqual({ q })
+      expect(changedNotice().exists()).toBe(false)
+      await reachListEnd()
+      expect(rows()).toHaveLength(40)
+    })
+
+    it("searchIntent가 OTHER면 전체 목록 위에 'ETF를 찾는 검색만 할 수 있어요'와 검색창 예시를 보여준다", async () => {
+      server({ intent: 'OTHER' })
+      const router = await render(`/etfs?q=${encodeURIComponent('ETF가 뭐야?')}`)
+      const notice = wrapper.get('[aria-label="검색 안내"]')
+      expect(notice.text()).toContain('ETF를 찾는 검색만 할 수 있어요')
+      expect(notice.text()).toContain('배당 많이 주는 반도체')
+      expect(notice.get('a').attributes('href')).toBe(
+        router.resolve({ path: '/etfs', query: { q: '배당 많이 주는 반도체' } }).href,
+      )
+      expect(wrapper.find('[aria-label="해석 조건"]').exists()).toBe(false)
+      expect(rows()).toHaveLength(20)
+    })
+
+    it('GMS가 실패(502)하면 결과 없음이 아니라 검색 실패와 다시 시도를 보여준다', async () => {
+      const { get } = server({ failWith: new ApiError(502, 'EXTERNAL_SERVICE_ERROR', []) })
+      await render(at)
+      expect(wrapper.get('[role="alert"]').text()).toContain('다시 시도')
+      expect(wrapper.text()).not.toContain('검색 결과가 없어요')
+      const calls = listCalls(get).length
+      await wrapper.get('[role="alert"] button').trigger('click')
+      await flushPromises()
+      expect(listCalls(get)).toHaveLength(calls + 1)
     })
   })
 

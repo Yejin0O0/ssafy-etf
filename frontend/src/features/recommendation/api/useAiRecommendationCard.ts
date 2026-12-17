@@ -40,6 +40,8 @@ export function useAiRecommendationCard({
   isRestoring,
   historyEntryKey,
   q,
+  drop,
+  interpretationKey,
 }: {
   restore?: boolean
   /** 같은 화면에서 주소가 바뀐 이동이 뒤로·앞으로가기인지 */
@@ -48,6 +50,10 @@ export function useAiRecommendationCard({
   historyEntryKey?: MaybeRefOrGetter<symbol | undefined>
   /** 검색어. 검색 실행·해제는 추천 갱신이다 */
   q?: MaybeRefOrGetter<string | undefined>
+  /** 자연어 검색에서 뺀 조건(URL `drop`). 칩 ✕는 새 기록을 쌓는 추천 갱신이다 (MVP-L10) */
+  drop?: MaybeRefOrGetter<readonly string[]>
+  /** 같은 검색어의 후속 요청(칩 ✕)에 실을 이전 목록 응답의 해석 키. 새 검색이면 없다. 조회할 때 읽는다 */
+  interpretationKey?: () => string | undefined
 } = {}) {
   const auth = useAuthStore()
   const queryClient = useQueryClient()
@@ -55,11 +61,15 @@ export function useAiRecommendationCard({
   const pagePath = route.path
 
   const searchOf = () => toValue(q) || undefined
+  const dropOf = () => toValue(drop) ?? []
   // 이 화면에 있는 동안의 검색어와 카드를 받은 기록. 다른 화면으로 떠나며 주소가 바뀐 것은 검색 해제가 아니므로 따라가지 않는다
   const search = shallowRef(searchOf())
+  const dropped = shallowRef(dropOf())
   const entry = shallowRef(toValue(historyEntryKey))
   // 카드는 기록마다 따로 남긴다. 같은 검색어로 다시 검색해도 이전 기록의 카드를 지우지 않아 뒤로가기로 그대로 복원한다
-  const queryKey = computed(() => recommendationKeys.aiCard(search.value, entryId(entry.value)))
+  const queryKey = computed(() =>
+    recommendationKeys.aiCard(search.value, dropped.value, entryId(entry.value)),
+  )
 
   // 그 기록에서 지금과 같은 로그인 상태로 받은 카드가 아니면 버리고 새로 받는다.
   // 같은 세대로 로그인이 복원되면(다른 탭 알림 뒤 재발급) 화면 밖의 카드는 인증 동기화가 다시 부르지 않으므로 여기서 거른다
@@ -91,7 +101,7 @@ export function useAiRecommendationCard({
       const restoring = isRestoring?.() ?? false
       // 앱이 쌓은 기록(검색 제출)은 해시만 빠진 같은 주소여도 새 기록이다. 해시 이동은 브라우저가 쌓는다
       if (pathChanged || !restoring) {
-        const nextKey = recommendationKeys.aiCard(searchOf(), entryId(nextEntry))
+        const nextKey = recommendationKeys.aiCard(searchOf(), dropOf(), entryId(nextEntry))
         keepOnlyIfRestored(nextKey, nextEntry, restoring)
       } else {
         // 해시만 바뀐 이동(본문 바로가기)은 추천 갱신이 아니다. 이전 기록을 믿을 수 없어 식별자가 새로 생기면
@@ -100,6 +110,7 @@ export function useAiRecommendationCard({
         shareEntryId(nextEntry, entry.value)
       }
       entry.value = nextEntry
+      dropped.value = dropOf()
       search.value = searchOf()
     },
     { flush: 'sync' },
@@ -108,8 +119,15 @@ export function useAiRecommendationCard({
   const query = useQuery({
     queryKey,
     // 응답에 요청할 때의 로그인 상태를 함께 남긴다. 나중에 로그인 상태가 바뀌어도 이 값은 바뀌지 않는다
-    queryFn: async ({ queryKey: [, , keyword], signal }): Promise<FetchedCard> => {
-      const searchInput = keyword ? { q: keyword } : {}
+    queryFn: async ({ queryKey: [, , keyword, droppedKeys], signal }): Promise<FetchedCard> => {
+      const key = keyword ? interpretationKey?.() : undefined
+      const searchInput = keyword
+        ? {
+            q: keyword,
+            ...(droppedKeys.length > 0 ? { drop: [...droppedKeys] } : {}),
+            ...(key ? { interpretationKey: key } : {}),
+          }
+        : {}
       if (auth.isLoggedIn) {
         return { card: await fetchAiRecommendationCard(searchInput, signal), isLoggedIn: true }
       }
@@ -149,6 +167,12 @@ export function useAiRecommendationCard({
     resultPath,
     isPending: computed(() => current.value === undefined && !query.isError.value),
     isError: computed(() => query.isError.value),
+    /** 칩 ✕로 다시 고르는 사이 자연어 검색의 해석이 바뀌었다(409). 다시 시도 대신 키 없이 새로 검색해야 한다 (MVP-L10) */
+    interpretationChanged: computed(
+      () =>
+        query.error.value instanceof ApiError &&
+        query.error.value.code === 'ETF_SEARCH_INTERPRETATION_CHANGED',
+    ),
     /** 실패한 카드만 다시 부른다 */
     retry: () => query.refetch(),
     /** 새 종가 '새로 보기'. 목록과 함께 카드도 처음부터 다시 부른다 */
