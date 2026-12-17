@@ -72,7 +72,7 @@ const lists = computed<CandidateList[]>(() =>
                 <RouterLink
                   :to="`/etf/${row.ticker}`"
                   data-testid="candidate-name"
-                  class="truncate text-14 font-semibold text-ink hover:text-brand focus-visible:outline-2 focus-visible:outline-focus"
+                  class="line-clamp-2 text-14 font-semibold text-ink hover:text-brand focus-visible:outline-2 focus-visible:outline-focus"
                   >{{ row.name }}</RouterLink
                 >
                 <span class="shrink-0 text-12 text-ink-mute tabular-nums">{{ row.ticker }}</span>
@@ -84,6 +84,7 @@ const lists = computed<CandidateList[]>(() =>
               size="sm"
               class="shrink-0"
               :to="compareCandidatePath(baseTicker, row.ticker)"
+              :aria-label="`${row.name} 비교하기`"
               >비교하기</BaseButton
             >
           </li>

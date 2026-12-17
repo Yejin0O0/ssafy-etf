@@ -65,6 +65,8 @@ describe('EtfCompareCandidatesSection (CMP-03)', () => {
     // replace가 아니라 push여야 뒤로가기로 상세에 돌아온다. 새 탭으로 열지 않는다
     expect(button.props('replace')).toBeFalsy()
     expect(button.attributes('target')).toBeUndefined()
+    // 행마다 같은 글자라 화면 읽기 프로그램이 어느 ETF와 비교하는지 구분하게 이름을 붙인다
+    expect(button.attributes('aria-label')).toBe('테스트ETF 성장주 E 비교하기')
   })
 
   it('같은 지수 목록이 비면 그 소제목도 없고 겹침 목록만 보인다', () => {
