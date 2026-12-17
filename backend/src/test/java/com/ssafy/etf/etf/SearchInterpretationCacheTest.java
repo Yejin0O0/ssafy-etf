@@ -1,0 +1,132 @@
+package com.ssafy.etf.etf;
+
+import static org.assertj.core.api.Assertions.*;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * 정규화한 검색어별 해석 캐시 (MVP-L10 보충 좁히기와 정렬, ADR 0036, Issue #310).
+ */
+class SearchInterpretationCacheTest {
+
+	private static final Duration TTL = Duration.ofMinutes(10);
+
+	@Test
+	@DisplayName("마지막으로 쓴 때부터 10분 안이면 다시 부르지 않고, 쓸 때마다 10분이 다시 시작된다")
+	void slidingTenMinutes() {
+		MovableClock clock = new MovableClock();
+		SearchInterpretationCache<String> cache = new SearchInterpretationCache<>(clock, TTL, 1_000);
+		AtomicInteger calls = new AtomicInteger();
+
+		cache.get("반도체위주", () -> "v" + calls.incrementAndGet());
+		clock.advance(Duration.ofMinutes(9).plusSeconds(59));
+		cache.get("반도체위주", () -> "v" + calls.incrementAndGet());
+		clock.advance(Duration.ofMinutes(9).plusSeconds(59));
+		String reused = cache.get("반도체위주", () -> "v" + calls.incrementAndGet());
+
+		assertThat(reused).isEqualTo("v1");
+		assertThat(calls).hasValue(1);
+
+		clock.advance(TTL);
+		assertThat(cache.get("반도체위주", () -> "v" + calls.incrementAndGet())).isEqualTo("v2");
+	}
+
+	@Test
+	@DisplayName("최대 개수를 넘으면 가장 오래 쓰지 않은 검색어부터 지운다")
+	void evictsLeastRecentlyUsed() {
+		SearchInterpretationCache<String> cache = new SearchInterpretationCache<>(new MovableClock(), TTL, 2);
+		AtomicInteger calls = new AtomicInteger();
+		cache.get("a", () -> "a" + calls.incrementAndGet());
+		cache.get("b", () -> "b" + calls.incrementAndGet());
+		cache.get("a", () -> "a" + calls.incrementAndGet());
+
+		cache.get("c", () -> "c" + calls.incrementAndGet());
+
+		assertThat(cache.get("a", () -> "again")).isEqualTo("a1");
+		assertThat(cache.get("b", () -> "again")).isEqualTo("again");
+	}
+
+	@Test
+	@DisplayName("같은 검색어의 해석이 진행 중이면 다른 요청은 다시 부르지 않고 그 결과를 기다린다")
+	void concurrentRequestsShareOneLoad() throws Exception {
+		SearchInterpretationCache<String> cache = new SearchInterpretationCache<>(new MovableClock(), TTL, 1_000);
+		AtomicInteger calls = new AtomicInteger();
+		CountDownLatch loading = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+		ExecutorService pool = Executors.newFixedThreadPool(2);
+		try {
+			Future<String> first = pool.submit(() -> cache.get("배당반도체", () -> {
+				calls.incrementAndGet();
+				loading.countDown();
+				await(release);
+				return "해석";
+			}));
+			assertThat(loading.await(5, TimeUnit.SECONDS)).isTrue();
+			Future<String> second = pool.submit(() -> cache.get("배당반도체", () -> "다른 해석" + calls.incrementAndGet()));
+			Thread.sleep(100);
+			release.countDown();
+
+			assertThat(first.get(5, TimeUnit.SECONDS)).isEqualTo("해석");
+			assertThat(second.get(5, TimeUnit.SECONDS)).isEqualTo("해석");
+			assertThat(calls).hasValue(1);
+		} finally {
+			pool.shutdownNow();
+		}
+	}
+
+	@Test
+	@DisplayName("해석이 실패하면 캐시에 두지 않고 기다리던 요청도 같은 예외를 받는다. 다음 요청은 다시 부른다")
+	void failureIsNotCached() {
+		SearchInterpretationCache<String> cache = new SearchInterpretationCache<>(new MovableClock(), TTL, 1_000);
+
+		assertThatThrownBy(() -> cache.get("q", () -> {
+			throw new IllegalStateException("GMS 실패");
+		})).isInstanceOf(IllegalStateException.class);
+
+		assertThat(cache.get("q", () -> "회복")).isEqualTo("회복");
+	}
+
+	private static void await(CountDownLatch latch) {
+		try {
+			latch.await(5, TimeUnit.SECONDS);
+		} catch (InterruptedException ex) {
+			Thread.currentThread().interrupt();
+		}
+	}
+
+	private static final class MovableClock extends Clock {
+		private Instant now = Instant.parse("2026-12-17T00:00:00Z");
+
+		void advance(Duration duration) {
+			now = now.plus(duration);
+		}
+
+		@Override
+		public ZoneId getZone() {
+			return ZoneOffset.UTC;
+		}
+
+		@Override
+		public Clock withZone(ZoneId zone) {
+			return this;
+		}
+
+		@Override
+		public Instant instant() {
+			return now;
+		}
+	}
+}
