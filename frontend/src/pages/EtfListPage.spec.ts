@@ -608,15 +608,21 @@ describe('ETF 목록 화면', () => {
       failWith?: ApiError
     } = {}) {
       let key = 'key-1'
+      let published = '2026-12-04'
       const get = vi.spyOn(http, 'get').mockImplementation(async (url, config) => {
         const params = config?.params as {
           page: number
           q?: string
           drop?: string
           interpretationKey?: string
+          baseDate?: string
         }
         if (url !== '/api/v1/etfs') return { data: { items: [], baseDate: null, page: {} } }
         if (failWith && params.q) throw failWith
+        // 기준일 바뀜은 검색어를 해석하기 전에 판단한다 (MVP-L10 보충: 좁히기와 정렬)
+        if (params.baseDate && params.baseDate !== published) {
+          throw new ApiError(409, 'ETF_LIST_BASE_DATE_CHANGED', [])
+        }
         if (params.interpretationKey && params.interpretationKey !== key)
           throw interpretationChanged
         const dropped = params.drop?.split(',') ?? []
@@ -627,7 +633,7 @@ describe('ETF 목록 화면', () => {
               ...etf(ticker(i + 1), `테스트ETF ${ticker(i + 1)}`),
               matchType: params.q ? 'SEMANTIC' : null,
             })),
-            baseDate: '2026-12-04',
+            baseDate: published,
             page: { number: params.page, size: 20, hasNext: params.page === 0, totalCount: 40 },
             searchInterpretation: params.q
               ? {
@@ -640,7 +646,11 @@ describe('ETF 목록 화면', () => {
           },
         }
       })
-      return { get, reinterpret: () => (key = 'key-2') }
+      return {
+        get,
+        reinterpret: () => (key = 'key-2'),
+        publish: (date: string) => (published = date),
+      }
     }
 
     it("자연어 검색 결과면 상단에 ''OO' 뜻으로 찾은 결과 N개'와 해석 조건 칩을 보여준다", async () => {
@@ -796,7 +806,10 @@ describe('ETF 목록 화면', () => {
       await flushPromises()
       expect(changedNotice().text()).toContain('검색 결과가 바뀌었어요')
       expect(wrapper.find('[role="alert"]').exists()).toBe(false)
-      expect(searchSummary().text()).toContain(`'${q}' 뜻으로 찾은 결과`)
+      // 보이던 화면(목록·상단 칩)을 한 덩어리로 그대로 둔다
+      expect(rows()).toHaveLength(20)
+      expect(searchSummary().text()).toContain(`'${q}' 뜻으로 찾은 결과 40개`)
+      expect(chips()).toEqual(['반도체 ✕', '분배율 높은 순 ✕'])
       refreshCard.mockClear()
       await changedNotice().get('button').trigger('click')
       await flushPromises()
@@ -827,6 +840,32 @@ describe('ETF 목록 화면', () => {
       expect(changedNotice().exists()).toBe(false)
       await reachListEnd()
       expect(rows()).toHaveLength(40)
+    })
+
+    it("정렬 변경 요청이 해석 바뀜(409)이면 보이던 목록을 두고 '새로 보기'를 보여준다", async () => {
+      const { reinterpret } = server()
+      await render(at)
+      reinterpret()
+      await sortChip('수수료 싼 순').trigger('click')
+      await flushPromises()
+      expect(changedNotice().text()).toContain('검색 결과가 바뀌었어요')
+      expect(rows()).toHaveLength(20)
+      await reachListEnd()
+      expect(rows()).toHaveLength(20)
+    })
+
+    it("새 종가 '새로 보기'는 새 조회라 해석 키를 보내지 않는다", async () => {
+      const { get, reinterpret, publish } = server()
+      await render(at)
+      reinterpret()
+      publish('2026-12-05')
+      await reachListEnd()
+      const notice = wrapper.get('[role="status"][aria-label="새 종가 안내"]')
+      await notice.get('button').trigger('click')
+      await flushPromises()
+      expect(listCalls(get).at(-1)).toEqual({ page: 0, size: 20, sort: 'relevance', q })
+      expect(changedNotice().exists()).toBe(false)
+      expect(wrapper.text()).toContain('12월 5일 종가 기준')
     })
 
     it("searchIntent가 OTHER면 전체 목록 위에 'ETF를 찾는 검색만 할 수 있어요'와 검색창 예시를 보여준다", async () => {

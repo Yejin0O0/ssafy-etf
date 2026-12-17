@@ -13,7 +13,6 @@ import {
   useEtfList,
   type EtfListSort,
   type SearchConditionKey,
-  type SearchInterpretation,
 } from '@/features/etf'
 import { AiRecommendationCardSection, useAiRecommendationCard } from '@/features/recommendation'
 import AppLayout from '@/shared/components/AppLayout.vue'
@@ -63,20 +62,22 @@ const isRestoring = useHistoryRestoreReader()
 const historyEntryKey = useCurrentHistoryEntryKey()
 
 // 같은 검색어의 후속 요청(칩 ✕·정렬 변경)에 실을 이전 응답의 해석 키 (MVP-L10 보충: 좁히기와 정렬).
-// 새 검색·검색 해제·'새로 보기'에는 보내지 않는다. 칩 ✕는 새 기록을 쌓지만 같은 검색어의 후속 요청이라 키를 이어 간다.
+// 새 검색·검색 해제·'새로 보기'(해석 바뀜·새 종가)에는 보내지 않는다.
+// 칩 ✕는 새 기록을 쌓지만 같은 검색어의 후속 요청이라, 그 기록의 history state에 표시를 남겨 키를 이어 간다.
 // 목록과 카드가 새 기록의 조회를 시작하기 전에 지워야 해서 sync로 둔다
-const followUp = shallowRef<{ q: string; interpretation: SearchInterpretation } | null>(null)
-let isDropping = false
+const FOLLOW_UP_STATE = 'interpretationFollowUp'
+const followUp = shallowRef<{ q: string; key: string } | null>(null)
 watch(
   historyEntryKey,
   () => {
-    if (!isDropping && !isRestoring()) followUp.value = null
+    const isFollowUpEntry = router.options.history.state[FOLLOW_UP_STATE] === true
+    if (!isFollowUpEntry && !isRestoring()) followUp.value = null
   },
   { flush: 'sync' },
 )
 const followUpKey = () => {
   const current = followUp.value
-  return current && current.q === q.value ? current.interpretation.interpretationKey : undefined
+  return current && current.q === q.value ? current.key : undefined
 }
 
 const list = useEtfList(sort, {
@@ -90,7 +91,8 @@ const list = useEtfList(sort, {
 watch(
   list.searchInterpretation,
   (interpretation) => {
-    if (interpretation && q.value) followUp.value = { q: q.value, interpretation }
+    if (interpretation && q.value)
+      followUp.value = { q: q.value, key: interpretation.interpretationKey }
   },
   { immediate: true },
 )
@@ -107,31 +109,21 @@ const card = useAiRecommendationCard({
 })
 
 /** 칩 ✕. 그 조건만 빼고 다시 검색한다. 검색처럼 기록을 쌓아 목록과 추천을 갱신한다 (MVP-L10) */
-async function dropCondition(key: SearchConditionKey) {
-  isDropping = true
-  try {
-    await router.push({ query: { ...route.query, drop: formatDrop([...drop.value, key]) } })
-  } finally {
-    isDropping = false
-  }
+function dropCondition(key: SearchConditionKey) {
+  router.push({
+    query: { ...route.query, drop: formatDrop([...drop.value, key]) },
+    state: { [FOLLOW_UP_STATE]: true },
+  })
 }
 
 /** 같은 검색어의 해석이 바뀌었다 (목록이나 카드가 409 ETF_SEARCH_INTERPRETATION_CHANGED) */
 const interpretationChanged = computed(
   () => list.interpretationChanged.value || card.interpretationChanged.value,
 )
-// 해석이 바뀌어 첫 페이지를 받지 못한 동안에도 상단은 직전 해석(뜻으로 찾은 결과·칩)을 그대로 보여 준다
-const shownInterpretation = computed(() => {
-  if (list.searchInterpretation.value) return list.searchInterpretation.value
-  const last = followUp.value
-  if (!list.interpretationChanged.value || !last || last.q !== q.value) return null
-  return last.interpretation
-})
 
 // '검색 결과가 바뀌었어요 · 새로 보기'. 키 없이 같은 검색어로 처음부터 다시 검색한다.
 // 뺀 조건이 있으면 빼고 검색처럼 기록을 쌓고, 없으면 이 기록에서 목록과 추천을 다시 조회한다 (MVP-L10)
 function reloadSearch() {
-  followUp.value = null
   if (drop.value.length > 0) {
     router.push({ query: { ...route.query, drop: undefined } })
     return
@@ -139,8 +131,10 @@ function reloadSearch() {
   reload()
 }
 
-// 새 종가 '새로 보기'는 목록과 추천을 함께 처음부터 다시 조회한다 (MVP-L01·L02·L06·L08 공통)
+// 새 종가 '새로 보기'는 목록과 추천을 함께 처음부터 다시 조회한다 (MVP-L01·L02·L06·L08 공통).
+// 목록 갱신이라 같은 검색어여도 해석 키를 보내지 않는다 (MVP-L10)
 function reload() {
+  followUp.value = null
   list.reload()
   void card.refresh()
 }
@@ -161,7 +155,7 @@ function reload() {
       v-if="q"
       :q="q"
       :total-count="list.totalCount.value"
-      :interpretation="shownInterpretation"
+      :interpretation="list.searchInterpretation.value"
       :dropped-count="drop.length"
       @clear="clearSearch"
       @drop="dropCondition"

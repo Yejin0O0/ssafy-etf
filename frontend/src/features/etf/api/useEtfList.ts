@@ -1,7 +1,7 @@
 import { computed, shallowRef, toValue, watch, type MaybeRefOrGetter } from 'vue'
-import { useInfiniteQuery, useQueryClient } from '@tanstack/vue-query'
+import { useInfiniteQuery, useQueryClient, type InfiniteData } from '@tanstack/vue-query'
 import { ApiError } from '@/shared/api'
-import type { EtfListSort, SearchConditionKey } from '../types'
+import type { EtfListResponse, EtfListSort, SearchConditionKey } from '../types'
 import { mergeEtfListPages } from '../etfListPages'
 import { ETF_LIST_SIZE, fetchEtfList } from './etfApi'
 import { etfKeys } from './etfKeys'
@@ -61,9 +61,12 @@ export function useEtfList(
   const historyKey = shallowRef(toValue(historyEntryKey))
   // 정렬·검색어를 바꾸면 그 키로 전에 불러 둔 페이지를 버린다. 쿼리가 새 키를 보기 전에 지워야 해서 sync로 둔다.
   // 검색은 새 기록을 쌓으므로 새 키의 조회에는 지금 기록의 식별자를 남긴다
+  // 바뀌기 전 키에서 보이던 페이지. 칩 ✕·정렬 변경의 첫 페이지가 해석 바뀜(409)이면 이 화면을 그대로 둔다 (MVP-L10)
+  const previous = shallowRef<InfiniteData<EtfListResponse, PageParam>>()
   watch(
     queryKey,
-    (key) => {
+    (key, oldKey) => {
+      previous.value = queryClient.getQueryData(oldKey)
       const entryKey = toValue(historyEntryKey)
       // 검색 기록 사이를 뒤로·앞으로가기로 오가면 그 기록에서 불러 둔 페이지를 그대로 쓴다
       const cached = queryClient.getQueryCache().find({ queryKey: key, exact: true })
@@ -121,14 +124,26 @@ export function useEtfList(
     refetchOnReconnect: false,
   })
 
-  const items = computed(() => mergeEtfListPages(query.data.value?.pages ?? []))
-  const baseDate = computed(() => query.data.value?.pages[0]?.baseDate ?? null)
-  /** 조건에 맞는 ETF 전체 개수. 검색 중 목록 상단의 'N개'에 쓴다 (MVP-S02) */
-  const totalCount = computed(() => query.data.value?.pages[0]?.page.totalCount ?? null)
-  /** 자연어 검색이면 서버의 해석(칩·키). 종목 검색이거나 검색어가 없으면 null (MVP-L10) */
-  const searchInterpretation = computed(
-    () => query.data.value?.pages[0]?.searchInterpretation ?? null,
+  /**
+   * 같은 검색어의 후속 요청(다음 페이지·칩 ✕·정렬 변경) 사이 자연어 검색의 해석이 바뀌었다.
+   * 보이는 목록은 두고 '검색 결과가 바뀌었어요 · 새로 보기'를 띄운다 (MVP-L10)
+   */
+  const interpretationChanged = computed(
+    () =>
+      query.error.value instanceof ApiError &&
+      query.error.value.code === 'ETF_SEARCH_INTERPRETATION_CHANGED',
   )
+  // 보여 줄 페이지. 칩 ✕·정렬 변경의 첫 페이지가 해석 바뀜으로 오지 않으면 바뀌기 전 화면(목록·해석)을 한 덩어리로 둔다
+  const pages = computed(
+    () =>
+      query.data.value?.pages ?? (interpretationChanged.value ? previous.value?.pages : undefined),
+  )
+  const items = computed(() => mergeEtfListPages(pages.value ?? []))
+  const baseDate = computed(() => pages.value?.[0]?.baseDate ?? null)
+  /** 조건에 맞는 ETF 전체 개수. 검색 중 목록 상단의 'N개'에 쓴다 (MVP-S02) */
+  const totalCount = computed(() => pages.value?.[0]?.page.totalCount ?? null)
+  /** 자연어 검색이면 서버의 해석(칩·키). 종목 검색이거나 검색어가 없으면 null (MVP-L10) */
+  const searchInterpretation = computed(() => pages.value?.[0]?.searchInterpretation ?? null)
   /** 지금 다음 페이지를 불러와도 되는지. 조회 중이거나 실패한 뒤에는 저절로 더 부르지 않는다 */
   const canLoadMore = computed(
     () => query.hasNextPage.value && !query.isFetching.value && !query.isError.value,
@@ -139,16 +154,6 @@ export function useEtfList(
     () =>
       query.error.value instanceof ApiError &&
       query.error.value.code === 'ETF_LIST_BASE_DATE_CHANGED',
-  )
-
-  /**
-   * 같은 검색어의 후속 요청(다음 페이지·칩 ✕·정렬 변경) 사이 자연어 검색의 해석이 바뀌었다.
-   * 보이는 목록은 두고 '검색 결과가 바뀌었어요 · 새로 보기'를 띄운다 (MVP-L10)
-   */
-  const interpretationChanged = computed(
-    () =>
-      query.error.value instanceof ApiError &&
-      query.error.value.code === 'ETF_SEARCH_INTERPRETATION_CHANGED',
   )
 
   /** 다음 페이지를 받지 못했다(기준일·해석 바뀜 말고). 보이는 목록은 두고 다시 시도를 띄운다 */

@@ -27,7 +27,11 @@ const props = withDefaults(
 defineEmits<{ clear: []; drop: [key: SearchConditionKey] }>()
 
 const isOther = computed(() => props.interpretation?.searchIntent === 'OTHER')
-/** 칩을 모두 뺐고 남은 의미도 없다. 서버는 목록을 좁히지 않는다 */
+/**
+ * "조건을 모두 뺐어요" (MVP-L10 보충: 검색 중 목록 표시). 요구사항 문장 순서대로
+ * 칩을 모두 뺐고(남은 칩이 없고, 뺀 조건이 있다) `hasRemainingMeaning`이 거짓이다. 이때 서버는 목록을 좁히지 않는다.
+ * 처음부터 칩이 없던 해석(뺀 조건 없음)은 여기에 들지 않는다
+ */
 const isAllDropped = computed(
   () =>
     !!props.interpretation &&
