@@ -21,6 +21,7 @@ type Props = {
   examplesTitle: string
   emptyTitle: string
   emptyHint: string
+  disabled: boolean
 }
 const setup = (props: Partial<Props> = {}) =>
   mount(BaseSearchInput, {
@@ -332,5 +333,13 @@ describe('BaseSearchInput 검색창 예시 (MVP-L10)', () => {
     expect(w.text()).toContain('테스트 안내')
     expect(w.text()).not.toContain('검색 결과가 없어요')
     expect(w.text()).not.toContain('종목명이나 종목코드 6자리로 찾아보세요')
+  })
+
+  it('막혀 있으면 입력할 수 없고 드롭다운을 열지 않는다 (CMP-01 비교가 찼을 때)', async () => {
+    const w = setup({ disabled: true })
+    const input = w.get('input')
+    expect(input.attributes('disabled')).toBeDefined()
+    await input.trigger('focus')
+    expect(w.find('[role="listbox"]').exists()).toBe(false)
   })
 })

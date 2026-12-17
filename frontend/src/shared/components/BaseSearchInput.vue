@@ -39,6 +39,8 @@ const props = withDefaults(
     /** 후보가 없을 때의 안내 제목과 설명. 설명이 비면 제목만 보여 준다 */
     emptyTitle?: string
     emptyHint?: string
+    /** 막는다. 입력·드롭다운을 쓸 수 없다 (CMP-01: 비교할 ETF가 2개 찼을 때) */
+    disabled?: boolean
   }>(),
   {
     placeholder: 'ETF 이름이나 종목코드',
@@ -50,6 +52,7 @@ const props = withDefaults(
     examplesTitle: '이렇게도 찾을 수 있어요',
     emptyTitle: '검색 결과가 없어요',
     emptyHint: '종목명이나 종목코드 6자리로 찾아보세요',
+    disabled: false,
   },
 )
 
@@ -73,7 +76,9 @@ const shown = computed(() => props.suggestions.slice(0, MAX))
 const isShowingExamples = computed(() => isBlankSearch(query.value) && props.examples.length > 0)
 const isExpanded = computed(
   () =>
-    isOpen.value && (isShowingExamples.value || (!isBlankSearch(query.value) && !props.isError)),
+    !props.disabled &&
+    isOpen.value &&
+    (isShowingExamples.value || (!isBlankSearch(query.value) && !props.isError)),
 )
 /** 방향키로 고를 수 있는 항목 수 */
 const optionCount = computed(() =>
@@ -217,7 +222,10 @@ function onKeydown(e: KeyboardEvent) {
 <template>
   <div class="relative w-full">
     <label
-      class="flex h-12 items-center gap-2.5 rounded-xl border-2 border-line bg-surface px-4 transition duration-200 ease-soft focus-within:border-focus"
+      :class="[
+        'flex h-12 items-center gap-2.5 rounded-xl border-2 border-line px-4 transition duration-200 ease-soft focus-within:border-focus',
+        disabled ? 'bg-sunken' : 'bg-surface',
+      ]"
     >
       <svg aria-hidden="true" viewBox="0 0 20 20" class="size-5 flex-none text-ink-label">
         <circle cx="9" cy="9" r="6" fill="none" stroke="currentColor" stroke-width="1.8" />
@@ -229,6 +237,7 @@ function onKeydown(e: KeyboardEvent) {
         role="combobox"
         autocomplete="off"
         :maxlength="MAX_LENGTH"
+        :disabled="disabled"
         :aria-label="label"
         :aria-expanded="isExpanded"
         :aria-controls="`${id}-list`"
