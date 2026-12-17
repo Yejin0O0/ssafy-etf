@@ -49,6 +49,14 @@ describe('BaseSearchInput (검색칸, MVP-S01)', () => {
     expect(w.findAll('[role="option"]')).toHaveLength(5)
   })
 
+  // 헤더에서 검색칸이 좁아져도(#334) 후보 이름이 읽히도록 드롭다운은 최소 폭을 가진다
+  it('드롭다운은 검색칸 폭을 따르되 최소 폭(min-w-72)을 가진다', async () => {
+    const w = setup()
+    await w.get('input').trigger('focus')
+    const dropdown = w.get('[role="listbox"]').element.closest('.absolute')!
+    expect(dropdown.className.split(' ')).toEqual(expect.arrayContaining(['inset-x-0', 'min-w-72']))
+  })
+
   it('검색어와 일치하는 글자를 강조한다', async () => {
     const w = setup()
     await w.get('input').trigger('focus')
