@@ -1,6 +1,11 @@
 import { apiPath, http } from '@/shared/api'
 import type { operations } from '@/shared/api/schema'
-import type { EtfDetail, EtfListResponse, HomeEtfIndexResponse } from '../types'
+import type {
+  EtfCompareCandidates,
+  EtfDetail,
+  EtfListResponse,
+  HomeEtfIndexResponse,
+} from '../types'
 
 /** 일반 목록 한 번에 불러오는 개수 (MVP-L02, ADR 0013) */
 export const ETF_LIST_SIZE = 20
@@ -50,4 +55,16 @@ export async function fetchHomeEtfIndex(signal?: AbortSignal): Promise<HomeEtfIn
 /** ETF 상세의 공개 데이터 (MVP-D01·D02·D07). 회원별 데이터(관심 ETF·평가)는 따로 조회한다 */
 export async function fetchEtfDetail(ticker: string, signal?: AbortSignal): Promise<EtfDetail> {
   return (await http.get(apiPath('get', '/api/v1/etfs/{ticker}', { ticker }), { signal })).data
+}
+
+/** 비교 후보 ETF 두 목록 (CMP-03). 상장폐지·추종 배수 미확인 기준이면 둘 다 빈 목록이다 */
+export async function fetchEtfCompareCandidates(
+  ticker: string,
+  signal?: AbortSignal,
+): Promise<EtfCompareCandidates> {
+  return (
+    await http.get(apiPath('get', '/api/v1/etfs/{ticker}/compare-candidates', { ticker }), {
+      signal,
+    })
+  ).data
 }
