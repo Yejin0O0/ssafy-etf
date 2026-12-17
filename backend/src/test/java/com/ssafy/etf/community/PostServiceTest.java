@@ -76,6 +76,7 @@ class PostServiceTest {
 		PostRow row = new PostRow();
 		row.setId(1L);
 		row.setTitle("게시글 제목");
+		row.setMemberId(7L);
 		row.setAuthorNickname("닉네임");
 		row.setCharacterType("S-M-I");
 		// DB에 UTC로 저장된 시각 (ERD 10줄). 10:00 UTC → 19:00 KST(+09:00)
@@ -90,6 +91,7 @@ class PostServiceTest {
 		PostSummaryItem item = response.items().get(0);
 		assertThat(item.id()).isEqualTo(1L);
 		assertThat(item.title()).isEqualTo("게시글 제목");
+		assertThat(item.authorMemberId()).isEqualTo(7L);
 		assertThat(item.authorNickname()).isEqualTo("닉네임");
 		assertThat(item.characterType()).isEqualTo("S-M-I");
 		assertThat(item.createdAt()).isEqualTo(OffsetDateTime.of(2026, 12, 7, 19, 0, 0, 0, ZoneOffset.ofHours(9)));
@@ -127,6 +129,7 @@ class PostServiceTest {
 		PostDetailItem item = postService.getPostDetail(1L, 42L);
 
 		assertThat(item.isOwner()).isFalse();
+		assertThat(item.authorMemberId()).isNull();
 		assertThat(item.authorNickname()).isNull();
 	}
 

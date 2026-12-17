@@ -109,12 +109,23 @@ class CommentServiceTest {
 	}
 
 	@Test
+	@DisplayName("댓글 항목에 작성자 회원 ID가 담긴다 (MVP-C10)")
+	void commentHasAuthorMemberId() {
+		given(postMapper.existsPost(POST_ID)).willReturn(true);
+		given(commentMapper.findComments(POST_ID)).willReturn(List.of(row(1L, 10L, "닉네임")));
+
+		assertThat(commentService.getComments(POST_ID, null).items()).extracting(CommentItem::authorMemberId)
+			.containsExactly(10L);
+	}
+
+	@Test
 	@DisplayName("탈퇴한 회원의 댓글은 닉네임이 null이고 누구의 것도 아니다")
 	void withdrawnAuthorCommentHasNoOwner() {
 		given(postMapper.existsPost(POST_ID)).willReturn(true);
 		given(commentMapper.findComments(POST_ID)).willReturn(List.of(row(1L, null, null)));
 
 		assertThat(commentService.getComments(POST_ID, 10L).items()).singleElement().satisfies(item -> {
+			assertThat(item.authorMemberId()).isNull();
 			assertThat(item.authorNickname()).isNull();
 			assertThat(item.isOwner()).isFalse();
 		});

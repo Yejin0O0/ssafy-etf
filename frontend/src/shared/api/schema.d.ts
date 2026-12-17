@@ -1104,6 +1104,8 @@ export interface components {
             id: number;
             title: string;
             content: string;
+            /** Format: int64 */
+            authorMemberId?: number | null;
             authorNickname?: string | null;
             characterType?: string | null;
             /** Format: date-time */
@@ -1123,6 +1125,8 @@ export interface components {
             /** Format: int64 */
             id: number;
             content: string;
+            /** Format: int64 */
+            authorMemberId?: number | null;
             authorNickname?: string | null;
             characterType?: string | null;
             /** Format: date-time */
@@ -1382,6 +1386,8 @@ export interface components {
             /** Format: int64 */
             id: number;
             title: string;
+            /** Format: int64 */
+            authorMemberId?: number | null;
             authorNickname?: string | null;
             characterType?: string | null;
             /** Format: date-time */

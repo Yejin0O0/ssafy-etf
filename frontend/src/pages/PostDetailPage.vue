@@ -9,8 +9,14 @@ import BaseButton from '@/shared/components/BaseButton.vue'
 import BaseDialog from '@/shared/components/BaseDialog.vue'
 import BaseErrorState from '@/shared/components/BaseErrorState.vue'
 import BaseSkeleton from '@/shared/components/BaseSkeleton.vue'
-import { formatPostDate, getCharacterImage, getCharacterTypeName } from '@/shared/format'
-import { CommentForm, CommentList, useDeletePost, usePostDetail } from '@/features/community'
+import { formatPostDate } from '@/shared/format'
+import {
+  CommentForm,
+  CommentList,
+  PostAuthor,
+  useDeletePost,
+  usePostDetail,
+} from '@/features/community'
 
 const router = useRouter()
 const route = useRoute()
@@ -116,21 +122,11 @@ function confirmDelete() {
         </h1>
 
         <div class="mt-2 flex items-center gap-2 text-12 text-ink-mute">
-          <!-- 탈퇴한 회원: 빈 회색 원. 그 외: 유형 캐릭터(결과 없음이면 peek) -->
-          <div
-            v-if="post.authorNickname == null"
-            class="size-5 flex-none rounded-full bg-sunken"
-            aria-hidden="true"
+          <PostAuthor
+            :member-id="post.authorMemberId"
+            :nickname="post.authorNickname"
+            :character-type="post.characterType"
           />
-          <img
-            v-else
-            :src="getCharacterImage(post.characterType)"
-            :title="getCharacterTypeName(post.characterType)"
-            alt=""
-            aria-hidden="true"
-            class="size-5 flex-none rounded-full object-cover"
-          />
-          <span>{{ post.authorNickname ?? '탈퇴한 회원' }}</span>
           <span aria-hidden="true">·</span>
           <time :datetime="post.createdAt">{{ formatPostDate(post.createdAt) }}</time>
           <span v-if="post.updatedAt" class="text-ink-mute">(수정됨)</span>

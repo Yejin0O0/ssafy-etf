@@ -20,12 +20,22 @@ const mockDelete = {
   isPending: ref(false),
 }
 
-vi.mock('@/features/community', () => ({
-  usePostDetail: vi.fn<typeof import('@/features/community').usePostDetail>(),
-  useDeletePost: () => mockDelete,
-  CommentList: { name: 'CommentList', props: ['postId'], template: '<section>댓글 목록</section>' },
-  CommentForm: { name: 'CommentForm', props: ['postId'], template: '<form>댓글 쓰기</form>' },
-}))
+vi.mock('@/features/community', async () => {
+  // 작성자 표시는 실제 컴포넌트로 그려 회원 페이지 링크를 확인한다
+  const actual =
+    await vi.importActual<typeof import('@/features/community')>('@/features/community')
+  return {
+    PostAuthor: actual.PostAuthor,
+    usePostDetail: vi.fn<typeof import('@/features/community').usePostDetail>(),
+    useDeletePost: () => mockDelete,
+    CommentList: {
+      name: 'CommentList',
+      props: ['postId'],
+      template: '<section>댓글 목록</section>',
+    },
+    CommentForm: { name: 'CommentForm', props: ['postId'], template: '<form>댓글 쓰기</form>' },
+  }
+})
 
 vi.mock('vue-router', async () => {
   const actual = await vi.importActual<typeof import('vue-router')>('vue-router')
@@ -46,6 +56,7 @@ const basePost: PostDetailItem = {
   id: 42,
   title: '테스트 제목',
   content: '테스트 내용',
+  authorMemberId: 7,
   authorNickname: '닉네임',
   characterType: null,
   createdAt: '2026-01-01T09:00:00+09:00',
@@ -120,9 +131,28 @@ describe('PostDetailPage', () => {
     expect(w.find('button[data-testid="delete-button"]').exists()).toBe(false)
   })
 
+  describe('회원 페이지 진입점 (MVP-C10)', () => {
+    const authorLinks = (w: ReturnType<typeof mountWith>) =>
+      w
+        .findAllComponents(RouterLinkStub)
+        .filter((link) => String(link.props('to')).startsWith('/members/'))
+
+    it('작성자 닉네임과 캐릭터를 누르면 그 회원 페이지로 간다', () => {
+      const links = authorLinks(mountWith())
+      expect(links).toHaveLength(1)
+      expect(links[0]!.props('to')).toBe('/members/7')
+      expect(links[0]!.text()).toContain('닉네임')
+      expect(links[0]!.find('img').exists()).toBe(true)
+    })
+
+    it("탈퇴한 회원의 '탈퇴한 회원'과 빈 회색 원은 링크가 아니다", () => {
+      expect(authorLinks(mountWith({ authorMemberId: null, authorNickname: null }))).toHaveLength(0)
+    })
+  })
+
   describe('탈퇴한 회원의 글 (MVP-C02, MVP-A06)', () => {
     it('닉네임 자리에 "탈퇴한 회원"을, 캐릭터 대신 빈 회색 원을 표시한다', () => {
-      const w = mountWith({ authorNickname: null })
+      const w = mountWith({ authorMemberId: null, authorNickname: null })
       expect(w.find('header').text()).toContain('탈퇴한 회원')
       expect(w.find('header .bg-sunken').exists()).toBe(true)
       expect(w.find('header img').exists()).toBe(false)
@@ -136,7 +166,7 @@ describe('PostDetailPage', () => {
     })
 
     it('isOwner가 true로 와도 수정·삭제 버튼을 표시하지 않는다', () => {
-      const w = mountWith({ authorNickname: null, isOwner: true })
+      const w = mountWith({ authorMemberId: null, authorNickname: null, isOwner: true })
       expect(w.find('[data-testid="edit-button"]').exists()).toBe(false)
       expect(w.find('button[data-testid="delete-button"]').exists()).toBe(false)
     })

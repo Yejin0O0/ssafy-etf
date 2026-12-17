@@ -9,9 +9,11 @@
     <!-- AC9b: COUNT(DISTINCT CASE WHEN c.deleted_at IS NULL THEN c.id END) 로 삭제된 댓글 미포함 -->
     <!--       DISTINCT는 일대다 JOIN이 늘어 댓글 행이 불어나도 같은 댓글을 한 번만 세게 한다 (#38)  -->
     <!-- MVP-C10: 작성자 캐릭터는 회원의 현재 투자 성향 결과(회원당 1행)로 정한다. 결과가 없으면 NULL   -->
+    <!-- MVP-C10: 작성자 회원 ID는 회원 페이지 링크에 쓴다. 탈퇴하면 ON DELETE SET NULL로 NULL이다       -->
     <!-- AC8: 태그가 없으면 NULL, 상장폐지면 TRUE, 그 밖에는 FALSE (글 상세와 같다)             -->
     <sql id="postListRows">
         SELECT p.id,
+               p.member_id,
                p.title,
                m.nickname                                                      AS author_nickname,
                rp.profile_type                                                 AS character_type,
@@ -31,7 +33,7 @@
 
     <select id="findPosts" resultType="com.ssafy.etf.community.PostRow">
         <include refid="postListRows"/>
-        GROUP BY p.id, p.title, m.nickname, rp.profile_type, p.created_at, p.etf_ticker, e.listing_status
+        GROUP BY p.id, p.member_id, p.title, m.nickname, rp.profile_type, p.created_at, p.etf_ticker, e.listing_status
         ORDER BY p.created_at DESC, p.id DESC
         LIMIT #{size} OFFSET #{offset}
     </select>
@@ -39,7 +41,7 @@
     <select id="findMemberPosts" resultType="com.ssafy.etf.community.PostRow">
         <include refid="postListRows"/>
           AND p.member_id = #{memberId}
-        GROUP BY p.id, p.title, m.nickname, rp.profile_type, p.created_at, p.etf_ticker, e.listing_status
+        GROUP BY p.id, p.member_id, p.title, m.nickname, rp.profile_type, p.created_at, p.etf_ticker, e.listing_status
         ORDER BY p.created_at DESC, p.id DESC
         LIMIT #{size} OFFSET #{offset}
     </select>
@@ -52,7 +54,7 @@
     <select id="findFollowingPosts" resultType="com.ssafy.etf.community.PostRow">
         <include refid="postListRows"/>
           AND p.member_id IN (SELECT f.followee_id FROM follow f WHERE f.follower_id = #{memberId})
-        GROUP BY p.id, p.title, m.nickname, rp.profile_type, p.created_at, p.etf_ticker, e.listing_status
+        GROUP BY p.id, p.member_id, p.title, m.nickname, rp.profile_type, p.created_at, p.etf_ticker, e.listing_status
         ORDER BY p.created_at DESC, p.id DESC
         LIMIT #{size} OFFSET #{offset}
     </select>

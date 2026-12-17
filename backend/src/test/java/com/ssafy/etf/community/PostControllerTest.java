@@ -89,7 +89,7 @@ class PostControllerTest {
 	@DisplayName("인증 없이 게시글 상세를 조회할 수 있다")
 	void getPostDetailWithoutAuth() throws Exception {
 		PostDetailItem item = new PostDetailItem(
-			1L, "제목", "내용", "닉네임", null,
+			1L, "제목", "내용", 3L, "닉네임", null,
 			OffsetDateTime.parse("2026-01-01T09:00:00+09:00"),
 			null, false, 3, null, null);
 		given(postService.getPostDetail(1L, null)).willReturn(item);
@@ -99,6 +99,7 @@ class PostControllerTest {
 			.andExpect(jsonPath("$.id").value(1))
 			.andExpect(jsonPath("$.title").value("제목"))
 			.andExpect(jsonPath("$.content").value("내용"))
+			.andExpect(jsonPath("$.authorMemberId").value(3))
 			.andExpect(jsonPath("$.authorNickname").value("닉네임"))
 			.andExpect(jsonPath("$.commentCount").value(3))
 			.andExpect(jsonPath("$.isOwner").value(false));
@@ -108,7 +109,7 @@ class PostControllerTest {
 	@DisplayName("로그인한 작성자가 조회하면 isOwner가 true이다")
 	void ownerGetsIsOwnerTrue() throws Exception {
 		PostDetailItem item = new PostDetailItem(
-			1L, "제목", "내용", "닉네임", null,
+			1L, "제목", "내용", 3L, "닉네임", null,
 			OffsetDateTime.parse("2026-01-01T09:00:00+09:00"),
 			null, true, 0, null, null);
 		given(loginTokenService.authenticate(ACCESS))
@@ -193,7 +194,7 @@ class PostControllerTest {
 	}
 
 	private static final PostDetailItem CREATED = new PostDetailItem(
-		7L, "제목", "본문", "닉네임", null,
+		7L, "제목", "본문", 3L, "닉네임", null,
 		OffsetDateTime.parse("2026-01-01T09:00:00+09:00"),
 		null, true, 0, null, null);
 
@@ -309,7 +310,7 @@ class PostControllerTest {
 	}
 
 	private static final PostDetailItem UPDATED = new PostDetailItem(
-		7L, "새 제목", "새 본문", "닉네임", null,
+		7L, "새 제목", "새 본문", 3L, "닉네임", null,
 		OffsetDateTime.parse("2026-01-01T09:00:00+09:00"),
 		OffsetDateTime.parse("2026-01-02T09:00:00+09:00"), true, 0, null, null);
 

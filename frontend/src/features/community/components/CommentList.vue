@@ -5,11 +5,12 @@ import BaseButton from '@/shared/components/BaseButton.vue'
 import BaseDialog from '@/shared/components/BaseDialog.vue'
 import BaseErrorState from '@/shared/components/BaseErrorState.vue'
 import BaseSkeleton from '@/shared/components/BaseSkeleton.vue'
-import { formatPostDate, getCharacterImage, getCharacterTypeName } from '@/shared/format'
+import { formatPostDate } from '@/shared/format'
 import { useCommentList } from '../api/useCommentList'
 import { ApiError, getErrorMessage, isRequestCanceled } from '@/shared/api'
 import { useConfirmedComments } from '../api/useConfirmedComments'
 import CommentEditForm from './CommentEditForm.vue'
+import PostAuthor from './PostAuthor.vue'
 import { useDeleteComment } from '../api/useDeleteComment'
 
 // 댓글 목록(MVP-C06). 오래된 순으로 한 번에 모두 보여주고 대댓글·페이지 번호는 없다.
@@ -142,22 +143,12 @@ function confirmDelete() {
         class="py-4"
       >
         <div class="flex items-center gap-2 text-12 text-ink-mute">
-          <!-- 탈퇴한 회원: 빈 회색 원. 그 외: 유형 캐릭터(결과 없음이면 peek) -->
-          <div
-            v-if="comment.authorNickname == null"
-            data-testid="withdrawn-avatar"
-            class="size-5 flex-none rounded-full bg-sunken"
-            aria-hidden="true"
+          <PostAuthor
+            :member-id="comment.authorMemberId"
+            :nickname="comment.authorNickname"
+            :character-type="comment.characterType"
+            emphasis
           />
-          <img
-            v-else
-            :src="getCharacterImage(comment.characterType)"
-            :title="getCharacterTypeName(comment.characterType)"
-            alt=""
-            aria-hidden="true"
-            class="size-5 flex-none rounded-full object-cover"
-          />
-          <span class="font-bold text-ink-body">{{ comment.authorNickname ?? '탈퇴한 회원' }}</span>
           <span aria-hidden="true">·</span>
           <time :datetime="comment.createdAt">{{ formatPostDate(comment.createdAt) }}</time>
           <span v-if="comment.updatedAt">(수정됨)</span>

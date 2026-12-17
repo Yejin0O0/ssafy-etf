@@ -115,6 +115,7 @@ public class CommentService {
 		return new CommentItem(
 			row.getId(),
 			row.getContent(),
+			row.getMemberId(),
 			row.getAuthorNickname(),
 			row.getCharacterType(),
 			toKst(row.getCreatedAt()),
