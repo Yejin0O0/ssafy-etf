@@ -65,9 +65,10 @@ const label = computed(() => (level.value ? LABEL[level.value - 1] : ''))
   }}</span>
   <BaseTooltip v-else-if="level === null" :text="MISSING_HINT">{{ MISSING }}</BaseTooltip>
 
-  <span v-else-if="variant === 'short'" class="inline-flex items-center gap-2">
+  <!-- 좁은 칸(비교 화면 모바일 열)에서는 줄을 바꿔 칸 밖으로 넘치지 않는다 -->
+  <span v-else-if="variant === 'short'" class="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
     <!-- 칸은 그림일 뿐이고, 읽는 내용은 화면 글자 '변동 보통'이 맡는다 (MVP-D05: 단계 숫자를 보여주지 않는다) -->
-    <span class="inline-flex items-center gap-2">
+    <span class="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
       <span class="text-13 text-ink-mute">변동</span>
       <span class="inline-flex gap-1" aria-hidden="true">
         <i
