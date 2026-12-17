@@ -338,8 +338,10 @@ class DummyEtfDataTest {
 		assertThat(d00001.holdingOverlap())
 			.extracting(HoldingOverlapCandidate::ticker, HoldingOverlapCandidate::overlapCount)
 			.containsExactly(tuple("D00030", 5), tuple("D00025", 3));
-		// 같은 지수지만 추종 배수가 다른 D00013·D00014는 어느 목록에도 없다
+		// 같은 지수·같은 구성종목(10개 겹침)이지만 추종 배수가 다른 D00013·D00014는 어느 목록에도 없다
 		assertThat(d00001.sameIndex()).isEmpty();
+		assertThat(d00001.holdingOverlap()).extracting(HoldingOverlapCandidate::ticker)
+			.doesNotContain("D00013", "D00014");
 		assertThat(compareCandidates("D00002").holdingOverlap()).as("2개만 겹친다").isEmpty();
 		assertThat(compareCandidates("D00030").holdingOverlap()).extracting(HoldingOverlapCandidate::ticker)
 			.containsExactly("D00001");
