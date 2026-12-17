@@ -5,6 +5,7 @@ export { default as EtfDistributionsSection } from './components/EtfDistribution
 export { default as EtfSearchBox } from './components/EtfSearchBox.vue'
 export { default as EtfSearchStatus } from './components/EtfSearchStatus.vue'
 export { default as EtfHoldingsSection } from './components/EtfHoldingsSection.vue'
+export { default as EtfCompareCandidatesSection } from './components/EtfCompareCandidatesSection.vue'
 export { default as EtfIndexCarousel } from './components/EtfIndexCarousel.vue'
 export { default as EtfIndexSummary } from './components/EtfIndexSummary.vue'
 export {
@@ -20,6 +21,7 @@ export { NATURAL_LANGUAGE_SEARCH_EXAMPLES } from './naturalLanguageSearchExample
 export { useEtfSearchSuggestions } from './api/useEtfSearchSuggestions'
 export { useEtfList } from './api/useEtfList'
 export { useEtfDetail } from './api/useEtfDetail'
+export { useEtfCompareCandidates } from './api/useEtfCompareCandidates'
 export { etfDetailTags, type EtfDetailTag } from './etfDetailTags'
 export { returnPeriods } from './returnPeriods'
 export { distributionFrequencyLabel } from './distributionLabels'
@@ -29,6 +31,7 @@ export { riskExplanation } from './riskExplanation'
 export { leverageGuide } from './leverageGuide'
 export { useHomeEtfIndex } from './api/useHomeEtfIndex'
 export type {
+  EtfCompareCandidates,
   EtfDetail,
   EtfDetailHolding,
   EtfDetailHoldings,
