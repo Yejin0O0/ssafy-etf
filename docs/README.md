@@ -38,7 +38,7 @@
 
 | 문서 | 상태 | 내용 |
 |---|---|---|
-| [requirements/](requirements/README.md) | 유지 | MVP 요구사항 (`MVP-*`), 대분류별 7개 파일 |
+| [requirements/](requirements/README.md) | 유지 | 요구사항 (`MVP-*`, 비교는 `CMP-*`), 대분류별 파일 |
 | [product/overview.md](product/overview.md) | 배경 | 서비스 비전, 대상, MVP 범위, 데이터 신뢰 기준, 콜드 스타트, 시장 배경 |
 | [product/user-flow.md](product/user-flow.md) | 배경 | 사용자 시나리오, User Flow, 검색·조회·추천 흐름 |
 
