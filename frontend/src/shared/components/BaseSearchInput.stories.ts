@@ -73,3 +73,14 @@ export const WithExamples: Story = {
     </div>`,
   }),
 }
+
+/** 막힘. 비교할 ETF가 2개 찼을 때처럼 입력·드롭다운을 쓸 수 없다 (CMP-01) */
+export const Disabled: Story = {
+  name: '막힘',
+  args: {
+    modelValue: '',
+    suggestions: [],
+    disabled: true,
+    placeholder: '하나를 빼면 다시 담을 수 있어요',
+  },
+}
