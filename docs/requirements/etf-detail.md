@@ -100,7 +100,7 @@
 
 ## Next
 
-### MVP-D10 비슷한 ETF 표시
+### MVP-D10 (CMP-03으로 옮김)
 
 [CMP-03](compare.md#cmp-03-비교-후보-etf)으로 옮김.
 

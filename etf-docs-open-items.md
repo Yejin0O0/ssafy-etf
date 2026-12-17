@@ -131,7 +131,6 @@ MVP 범위 밖이다. 해당 기능을 MVP로 당기거나 Next를 시작할 때
 | 계정 연결 시 관심 ETF·성향 결과·평가 병합 규칙 | MVP-A08 | [auth.md](docs/requirements/auth.md) A08 | ⬜ |
 | 관심 ETF 페이지 진입점(마이페이지 메뉴·헤더·하단 탭·홈 영역 중), 비회원에게 보일지. 헤더 닉네임 메뉴의 '관심 ETF' 하나로 정하고 비회원에게는 보이지 않게 했다. MVP로 옮김(2026-12-16, #294) | MVP-W04 | [interest-etf.md](docs/requirements/interest-etf.md) W04, [user-flow.md](docs/product/user-flow.md) | ✅ |
 | 커뮤니티 게시글 검색 방식, 이미지 첨부 개수·용량·저장소, ETF별 글 모아보기의 태그 필터·노출 방식 | MVP-C12·C14·C16 | [community.md](docs/requirements/community.md) Next | ⬜ |
-| 비슷한 ETF의 겹침 기준 | MVP-D10 | [etf-detail.md](docs/requirements/etf-detail.md) D10 | ⬜ |
 | 괴리율 경고 배지 기준값 | MVP-D12 | [etf-detail.md](docs/requirements/etf-detail.md) D12 | ⬜ |
 | 가격 차트 기간 선택 옵션 | MVP-D13 | [etf-detail.md](docs/requirements/etf-detail.md) D13 | ⬜ |
 | ETFro 추적오차 값의 정의(거래소 값과 같은지, 일별인지 기간인지) | MVP-D14 | [etf-detail.md](docs/requirements/etf-detail.md) D14 | ⬜ |
