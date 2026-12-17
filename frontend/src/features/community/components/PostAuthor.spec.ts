@@ -1,0 +1,39 @@
+import { describe, expect, it } from 'vitest'
+import { mount, RouterLinkStub } from '@vue/test-utils'
+import PostAuthor from './PostAuthor.vue'
+
+const mountAuthor = (props: {
+  memberId: number | null | undefined
+  nickname: string | null | undefined
+  characterType: string | null | undefined
+}) => mount(PostAuthor, { props, global: { stubs: { RouterLink: RouterLinkStub } } })
+
+describe('PostAuthor 작성자 표시', () => {
+  it('닉네임과 캐릭터를 함께 그 회원의 회원 페이지 링크로 감싼다', () => {
+    const w = mountAuthor({ memberId: 7, nickname: '닉네임', characterType: 'S-M-I' })
+    const link = w.getComponent(RouterLinkStub)
+    expect(link.props('to')).toBe('/members/7')
+    expect(link.text()).toContain('닉네임')
+    expect(link.find('img').exists()).toBe(true)
+  })
+
+  it('캐릭터에 유형 이름 툴팁이 그대로 있다', () => {
+    const w = mountAuthor({ memberId: 7, nickname: '닉네임', characterType: 'S-M-I' })
+    expect(w.get('img').attributes('title')).toBe('차곡차곡 수집가')
+  })
+
+  it('결과가 없는 회원도 회원 페이지 링크이고 툴팁은 "아직 투자 스타일을 몰라요"다', () => {
+    const w = mountAuthor({ memberId: 7, nickname: '닉네임', characterType: null })
+    expect(w.getComponent(RouterLinkStub).props('to')).toBe('/members/7')
+    expect(w.get('img').attributes('title')).toBe('아직 투자 스타일을 몰라요')
+  })
+
+  it("탈퇴한 회원은 '탈퇴한 회원'과 빈 회색 원을 보여주고 링크가 아니다", () => {
+    const w = mountAuthor({ memberId: null, nickname: null, characterType: null })
+    expect(w.findComponent(RouterLinkStub).exists()).toBe(false)
+    expect(w.find('a').exists()).toBe(false)
+    expect(w.text()).toContain('탈퇴한 회원')
+    expect(w.find('[data-testid="withdrawn-avatar"]').exists()).toBe(true)
+    expect(w.find('img').exists()).toBe(false)
+  })
+})

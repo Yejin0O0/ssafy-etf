@@ -9,6 +9,7 @@ const basePost: PostSummaryItem = {
   title: '테스트 글',
   commentCount: 2,
   createdAt: '2026-01-01T00:00:00Z',
+  authorMemberId: 7,
   authorNickname: '닉네임',
   characterType: null,
 }
@@ -20,7 +21,7 @@ const opts = (post: Partial<PostSummaryItem>) => ({
 
 describe('PostListItem 작성자 아이콘', () => {
   it('탈퇴한 회원(authorNickname null)은 img를 그리지 않는다', () => {
-    const w = mount(PostListItem, opts({ authorNickname: null }))
+    const w = mount(PostListItem, opts({ authorMemberId: null, authorNickname: null }))
     expect(w.find('img').exists()).toBe(false)
   })
 
@@ -42,5 +43,29 @@ describe('PostListItem 작성자 아이콘', () => {
   it('유형 코드가 있으면 유형 이름 툴팁을 보여준다', () => {
     const w = mount(PostListItem, opts({ characterType: 'S-M-I' }))
     expect(w.get('img').attributes('title')).toBe('차곡차곡 수집가')
+  })
+})
+
+describe('PostListItem 회원 페이지 진입점', () => {
+  const links = (w: ReturnType<typeof mount>) =>
+    w.findAllComponents(RouterLinkStub).map((link) => link.props('to'))
+
+  it('작성자 닉네임·캐릭터는 회원 페이지로, 글은 글 상세로 가는 따로 된 링크다', () => {
+    const w = mount(PostListItem, opts({}))
+    expect(links(w)).toEqual(['/community/1', '/members/7'])
+    const author = w.findAllComponents(RouterLinkStub)[1]!
+    expect(author.text()).toContain('닉네임')
+    expect(author.find('img').exists()).toBe(true)
+  })
+
+  it('작성자 링크는 글 링크 안에 들어가지 않는다', () => {
+    const w = mount(PostListItem, opts({}))
+    expect(w.find('a a').exists()).toBe(false)
+  })
+
+  it("탈퇴한 회원의 '탈퇴한 회원'과 빈 회색 원은 링크가 아니다", () => {
+    const w = mount(PostListItem, opts({ authorMemberId: null, authorNickname: null }))
+    expect(links(w)).toEqual(['/community/1'])
+    expect(w.text()).toContain('탈퇴한 회원')
   })
 })

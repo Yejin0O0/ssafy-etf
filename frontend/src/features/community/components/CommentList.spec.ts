@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { ref, toValue } from 'vue'
-import { mount } from '@vue/test-utils'
+import { mount, RouterLinkStub } from '@vue/test-utils'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import CommentList from './CommentList.vue'
 import type { CommentItem } from '../api/communityApi'
@@ -33,6 +33,7 @@ import { useCommentList } from '../api/useCommentList'
 const baseComment: CommentItem = {
   id: 1,
   content: '테스트 댓글',
+  authorMemberId: 7,
   authorNickname: '닉네임',
   characterType: null,
   createdAt: '2026-01-01T09:00:00+09:00',
@@ -65,6 +66,7 @@ function mountWith(
     global: {
       plugins: [[VueQueryPlugin, { queryClient }]],
       stubs: {
+        RouterLink: RouterLinkStub,
         BaseErrorState: {
           name: 'BaseErrorState',
           template: '<div>불러오지 못했어요</div>',
@@ -125,9 +127,11 @@ describe('CommentList', () => {
 
   it('마크다운을 렌더링하지 않고 URL을 링크로 만들지 않는다', () => {
     const { wrapper } = mountWith([comment({ content: '**굵게** https://example.com' })])
-    expect(wrapper.find('a').exists()).toBe(false)
-    expect(wrapper.find('strong').exists()).toBe(false)
-    expect(items(wrapper)[0]!.find('p').text()).toBe('**굵게** https://example.com')
+    // 작성자 닉네임은 회원 페이지 링크다(MVP-C10). 본문에만 링크가 없는지 본다
+    const body = items(wrapper)[0]!.find('p')
+    expect(body.find('a').exists()).toBe(false)
+    expect(body.find('strong').exists()).toBe(false)
+    expect(body.text()).toBe('**굵게** https://example.com')
   })
 
   it('댓글 본문의 줄바꿈을 유지한다', () => {
@@ -173,7 +177,12 @@ describe('CommentList', () => {
 
   it('탈퇴 회원 댓글은 "탈퇴한 회원"과 빈 회색 원으로 남고 수정·삭제 버튼이 없다', () => {
     const { wrapper } = mountWith([
-      comment({ authorNickname: null, content: '탈퇴 전 댓글', isOwner: true }),
+      comment({
+        authorMemberId: null,
+        authorNickname: null,
+        content: '탈퇴 전 댓글',
+        isOwner: true,
+      }),
     ])
     const row = items(wrapper)[0]!
     expect(row.text()).toContain('탈퇴한 회원')
@@ -182,6 +191,19 @@ describe('CommentList', () => {
     expect(row.find('[data-testid="withdrawn-avatar"]').exists()).toBe(true)
     expect(row.find('[data-testid="comment-edit-button"]').exists()).toBe(false)
     expect(row.find('[data-testid="comment-delete-button"]').exists()).toBe(false)
+  })
+
+  it('작성자 닉네임과 캐릭터를 누르면 그 회원 페이지로 간다 (MVP-C10)', () => {
+    const { wrapper } = mountWith([comment({ authorMemberId: 9, authorNickname: '댓글작성자' })])
+    const link = items(wrapper)[0]!.getComponent(RouterLinkStub)
+    expect(link.props('to')).toBe('/members/9')
+    expect(link.text()).toContain('댓글작성자')
+    expect(link.find('img').exists()).toBe(true)
+  })
+
+  it("탈퇴 회원 댓글의 '탈퇴한 회원'과 빈 회색 원은 링크가 아니다", () => {
+    const { wrapper } = mountWith([comment({ authorMemberId: null, authorNickname: null })])
+    expect(items(wrapper)[0]!.findComponent(RouterLinkStub).exists()).toBe(false)
   })
 
   it('대댓글 버튼과 페이지 번호가 없다', () => {
