@@ -67,12 +67,7 @@ public class EtfSearchService {
 	 *     {@code EXTERNAL_SERVICE_ERROR}(502)
 	 */
 	public EtfSearchResult search(SearchKeyword keyword, Set<SearchConditionKey> drop, String interpretationKey) {
-		List<EtfSearchMatch> nameMatches = mapper.findListedSearchTargets()
-			.stream()
-			.flatMap(target -> keyword.match(target.getName(), target.getTicker())
-				.map(type -> new EtfSearchMatch(target.getTicker(), type))
-				.stream())
-			.toList();
+		List<EtfSearchMatch> nameMatches = matchNames(mapper.findListedSearchTargets(), keyword);
 		if (!nameMatches.isEmpty()) {
 			return new EtfSearchResult(nameMatches, null);
 		}
@@ -102,6 +97,22 @@ public class EtfSearchService {
 			matches.add(new EtfSearchMatch(tickers.get(rank), SearchMatchType.SEMANTIC, rank));
 		}
 		return new EtfSearchResult(List.copyOf(matches), response);
+	}
+
+	/**
+	 * 종목 검색만 한다. 결과가 0개여도 자연어 검색을 하지 않고 GMS를 부르지 않는다. 검색 드롭다운이 쓴다(MVP-S01, MVP-L10 보충 검색창 예시).
+	 */
+	public EtfSearchResult searchByName(SearchKeyword keyword) {
+		return new EtfSearchResult(matchNames(mapper.findListedSearchTargets(), keyword), null);
+	}
+
+	/** 상장 ETF 전체의 종목명·종목코드를 정규화해 검색어와 비교한다. SQL에서는 NFKC를 할 수 없어 서버 코드에서 맞춘다. */
+	static List<EtfSearchMatch> matchNames(List<EtfSearchTarget> targets, SearchKeyword keyword) {
+		return targets.stream()
+			.flatMap(target -> keyword.match(target.getName(), target.getTicker())
+				.map(type -> new EtfSearchMatch(target.getTicker(), type))
+				.stream())
+			.toList();
 	}
 
 	/** GMS로 해석하고 남은 검색어가 있으면 임베딩한다. 실패는 502로 바꾸고 캐시에 두지 않는다 */
