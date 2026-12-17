@@ -121,7 +121,7 @@ describe('HomePage (MVP-H01)', () => {
   it('헤더에 ETF 목록 화면과 같은 ETF 검색창이 있다 (MVP-S01)', async () => {
     const w = await mountPage()
     expect(w.get('header input[role="combobox"]').attributes('aria-label')).toBe(
-      'ETF 이름이나 종목코드 검색',
+      'ETF 이름이나 원하는 조건으로 검색',
     )
   })
 

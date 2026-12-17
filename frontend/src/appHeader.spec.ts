@@ -102,8 +102,8 @@ describe('전역 헤더 검색창·계정 영역 (MVP-H03)', () => {
   describe('검색 바', () => {
     it('검색 역할 form 안에 이름이 붙은 search 입력칸이 있다', async () => {
       await render()
-      expect(searchInput().attributes('aria-label')).toBe('ETF 이름이나 종목코드 검색')
-      expect(searchInput().attributes('placeholder')).toBe('ETF 이름이나 종목코드')
+      expect(searchInput().attributes('aria-label')).toBe('ETF 이름이나 원하는 조건으로 검색')
+      expect(searchInput().attributes('placeholder')).toBe('예: 배당 많이 주는 반도체')
     })
 
     it('항목을 고르지 않고 Enter를 누르면 검색어를 붙여 ETF 목록 화면으로 간다', async () => {

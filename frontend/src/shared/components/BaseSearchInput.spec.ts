@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import BaseSearchInput, { type SearchSuggestion } from './BaseSearchInput.vue'
 
@@ -17,6 +17,10 @@ type Props = {
   hasMore: boolean
   isLoading: boolean
   isError: boolean
+  examples: readonly string[]
+  examplesTitle: string
+  emptyTitle: string
+  emptyHint: string
 }
 const setup = (props: Partial<Props> = {}) =>
   mount(BaseSearchInput, {
@@ -109,6 +113,15 @@ describe('BaseSearchInput (검색칸, MVP-S01)', () => {
     expect(w.find('[role="listbox"]').exists()).toBe(false)
   })
 
+  it('Esc로 닫은 뒤 포커스가 남은 입력칸을 누르면 드롭다운을 다시 연다', async () => {
+    const w = setup()
+    await w.get('input').trigger('focus')
+    await w.get('input').trigger('keydown', { key: 'Escape' })
+    await w.get('input').trigger('click')
+    expect(w.get('input').attributes('aria-expanded')).toBe('true')
+    expect(w.findAll('[role="option"]')).toHaveLength(5)
+  })
+
   it('검색어가 비어 있거나 공백뿐이면 드롭다운을 열지 않는다', async () => {
     for (const modelValue of ['', '  ']) {
       const w = setup({ modelValue })
@@ -184,5 +197,140 @@ describe('BaseSearchInput (검색칸, MVP-S01)', () => {
       expect(w.emitted('select')).toBeUndefined()
       w.unmount()
     }
+  })
+})
+
+// 검색창 예시 (MVP-L10 보충: 검색창 예시). 예시를 받으면 placeholder로 돌리고, 빈 입력 드롭다운에 목록으로 보여 준다
+describe('BaseSearchInput 검색창 예시 (MVP-L10)', () => {
+  const EXAMPLES = ['테스트 예시 하나', '테스트 예시 둘', '테스트 예시 셋']
+  const reduceMotion = (matches: boolean) =>
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches, media: query }))
+  const withExamples = (props: Partial<Props> = {}) =>
+    setup({ modelValue: '', suggestions: [], hasMore: false, examples: EXAMPLES, ...props })
+  const placeholder = (w: ReturnType<typeof setup>) => w.get('input').attributes('placeholder')
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    reduceMotion(false)
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it('placeholder에 예시를 "예: …"로 보여 주고 4초마다 다음 예시로 바꾼다', async () => {
+    const w = withExamples()
+    expect(placeholder(w)).toBe('예: 테스트 예시 하나')
+    await vi.advanceTimersByTimeAsync(3999)
+    expect(placeholder(w)).toBe('예: 테스트 예시 하나')
+    await vi.advanceTimersByTimeAsync(1)
+    expect(placeholder(w)).toBe('예: 테스트 예시 둘')
+    await vi.advanceTimersByTimeAsync(8000)
+    expect(placeholder(w)).toBe('예: 테스트 예시 하나')
+  })
+
+  it('포커스가 있으면 예시를 돌리지 않고, 포커스가 빠지면 다시 돌린다', async () => {
+    const w = withExamples()
+    await w.get('input').trigger('focus')
+    await vi.advanceTimersByTimeAsync(12000)
+    expect(placeholder(w)).toBe('예: 테스트 예시 하나')
+    await w.get('input').trigger('blur')
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(placeholder(w)).toBe('예: 테스트 예시 둘')
+  })
+
+  it('글자가 있으면 예시를 돌리지 않는다', async () => {
+    const w = withExamples({ modelValue: '미국' })
+    await vi.advanceTimersByTimeAsync(12000)
+    expect(placeholder(w)).toBe('예: 테스트 예시 하나')
+  })
+
+  it('prefers-reduced-motion이면 첫 예시로 고정한다', async () => {
+    reduceMotion(true)
+    const w = withExamples()
+    await vi.advanceTimersByTimeAsync(12000)
+    expect(placeholder(w)).toBe('예: 테스트 예시 하나')
+  })
+
+  it('예시가 바뀌어도 aria-label은 그대로다', async () => {
+    const w = withExamples({ label: '테스트 검색' } as Partial<Props>)
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(placeholder(w)).toBe('예: 테스트 예시 둘')
+    expect(w.get('input').attributes('aria-label')).toBe('테스트 검색')
+  })
+
+  it('예시가 없으면 placeholder를 그대로 쓰고 빈 입력 드롭다운을 열지 않는다', async () => {
+    const w = setup({ modelValue: '' })
+    expect(placeholder(w)).toBe('ETF 이름이나 종목코드')
+    await w.get('input').trigger('focus')
+    expect(w.find('[role="listbox"]').exists()).toBe(false)
+  })
+
+  it('빈 입력에 포커스하면 제목과 예시 목록을 보여 준다', async () => {
+    const w = withExamples({ examplesTitle: '테스트 예시 제목' })
+    await w.get('input').trigger('focus')
+    expect(w.get('input').attributes('aria-expanded')).toBe('true')
+    expect(w.text()).toContain('테스트 예시 제목')
+    expect(w.findAll('[role="option"]').map((o) => o.text())).toEqual(EXAMPLES)
+    expect(w.text()).not.toContain('검색 결과가 없어요')
+  })
+
+  it('예시를 누르면 그 문장으로 submit을 보낸다', async () => {
+    const w = withExamples()
+    await w.get('input').trigger('focus')
+    await w.findAll('[role="option"]')[1]!.trigger('mousedown')
+    expect(w.emitted('submit')).toEqual([['테스트 예시 둘']])
+    expect(w.emitted('select')).toBeUndefined()
+  })
+
+  // 같은 검색어로 이미 검색 중이면 주소가 바뀌지 않으므로, 조회할 검색어도 칸의 글자와 맞춰 둔다
+  it('예시를 누르면 칸과 조회할 검색어를 그 문장으로 바꾼다', async () => {
+    const w = withExamples()
+    await w.get('input').trigger('focus')
+    await w.findAll('[role="option"]')[1]!.trigger('mousedown')
+    expect(w.emitted('update:modelValue')?.at(-1)).toEqual(['테스트 예시 둘'])
+    expect(w.emitted('term')?.at(-1)).toEqual(['테스트 예시 둘'])
+  })
+
+  it('움직임 줄이기 설정을 켜면 돌리던 예시를 멈추고 첫 예시로 되돌린다', async () => {
+    const listeners: ((e: { matches: boolean }) => void)[] = []
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener: (_: string, fn: (e: { matches: boolean }) => void) => listeners.push(fn),
+      removeEventListener: () => {},
+    }))
+    const w = withExamples()
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(placeholder(w)).toBe('예: 테스트 예시 둘')
+    listeners.forEach((fn) => fn({ matches: true }))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(placeholder(w)).toBe('예: 테스트 예시 하나')
+    await vi.advanceTimersByTimeAsync(8000)
+    expect(placeholder(w)).toBe('예: 테스트 예시 하나')
+  })
+
+  it('↓로 예시를 고르고 Enter를 누르면 그 문장으로 submit을 보낸다', async () => {
+    const w = withExamples()
+    const input = w.get('input')
+    await input.trigger('focus')
+    await input.trigger('keydown', { key: 'ArrowDown' })
+    await input.trigger('keydown', { key: 'Enter' })
+    expect(w.emitted('submit')).toEqual([['테스트 예시 하나']])
+  })
+
+  it('예시를 고르지 않고 빈 입력에서 Enter를 누르면 아무것도 보내지 않는다', async () => {
+    const w = withExamples()
+    await w.get('input').trigger('focus')
+    await w.get('input').trigger('keydown', { key: 'Enter' })
+    expect(w.emitted('submit')).toBeUndefined()
+  })
+
+  it('결과 없음 문구를 바꿀 수 있다', async () => {
+    const w = setup({ suggestions: [], hasMore: false, emptyTitle: '테스트 안내', emptyHint: '' })
+    await w.get('input').trigger('focus')
+    expect(w.text()).toContain('테스트 안내')
+    expect(w.text()).not.toContain('검색 결과가 없어요')
+    expect(w.text()).not.toContain('종목명이나 종목코드 6자리로 찾아보세요')
   })
 })
