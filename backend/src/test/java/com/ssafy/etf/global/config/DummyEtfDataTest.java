@@ -20,9 +20,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import com.ssafy.etf.datacollect.TradingCalendar;
+import com.ssafy.etf.etf.EtfCompareCandidatesResponse;
+import com.ssafy.etf.etf.EtfCompareCandidatesService;
+import com.ssafy.etf.etf.HoldingOverlapCandidate;
+import com.ssafy.etf.etf.SameIndexCandidate;
 import com.ssafy.etf.support.DbTest;
 
 /**
@@ -33,6 +38,7 @@ import com.ssafy.etf.support.DbTest;
  * dummy 프로필이 이 스크립트를 실제로 적용하는지는 {@link DummyProfileMigrationTest}가 본다(Docker 전용).
  */
 @DbTest
+@Import(EtfCompareCandidatesService.class)
 class DummyEtfDataTest {
 
 	private static final String DUMMY = "ticker LIKE 'D%'";
@@ -61,6 +67,9 @@ class DummyEtfDataTest {
 
 	@Autowired
 	private DataSource dataSource;
+
+	@Autowired
+	private EtfCompareCandidatesService compareCandidatesService;
 
 	private JdbcTemplate jdbc;
 
@@ -303,6 +312,57 @@ class DummyEtfDataTest {
 				}
 			}
 		}
+	}
+
+	@Test
+	@DisplayName("현금을 뺀 구성종목은 종목명이 같으면 코드가 같고, 종목명이 다르면 코드가 다르다 (Issue #336)")
+	void holdingCodeIsOnePerHoldingName() {
+		String holdings = "etf_holding WHERE " + DUMMY + " AND NOT is_cash_or_derivative";
+
+		assertThat(count("etf_holding", DUMMY + " AND NOT is_cash_or_derivative AND (code IS NULL OR code = '')"))
+			.isZero();
+		assertThat(jdbc.queryForList("SELECT name FROM " + holdings
+			+ " GROUP BY name HAVING COUNT(DISTINCT CAST(code AS BINARY)) > 1", String.class)).as("코드가 둘 이상인 종목명")
+			.isEmpty();
+		assertThat(jdbc.queryForList("SELECT code FROM " + holdings
+			+ " GROUP BY code HAVING COUNT(DISTINCT CAST(name AS BINARY)) > 1", String.class)).as("종목명이 둘 이상인 코드")
+			.isEmpty();
+	}
+
+	@Test
+	@DisplayName("국내 대표 ETF의 주요 종목 겹침 ETF는 3개 이상 겹친 국내 주식 ETF이고, 2개만 겹치거나 추종 배수가 다른 ETF는 빠진다 (Issue #336)")
+	void domesticMarketEtfHasHoldingOverlapCandidates() {
+		EtfCompareCandidatesResponse d00001 = compareCandidates("D00001");
+
+		// D00030은 5개, D00025는 딱 3개 겹친다. D00002는 2개만 겹친다(세 번째 같은 종목은 D00002의 11위라 세지 않는다)
+		assertThat(d00001.holdingOverlap())
+			.extracting(HoldingOverlapCandidate::ticker, HoldingOverlapCandidate::overlapCount)
+			.containsExactly(tuple("D00030", 5), tuple("D00025", 3));
+		// 같은 지수·같은 구성종목(10개 겹침)이지만 추종 배수가 다른 D00013·D00014는 어느 목록에도 없다
+		assertThat(d00001.sameIndex()).isEmpty();
+		assertThat(d00001.holdingOverlap()).extracting(HoldingOverlapCandidate::ticker)
+			.doesNotContain("D00013", "D00014");
+		assertThat(compareCandidates("D00002").holdingOverlap()).as("2개만 겹친다").isEmpty();
+		assertThat(compareCandidates("D00030").holdingOverlap()).extracting(HoldingOverlapCandidate::ticker)
+			.containsExactly("D00001");
+	}
+
+	@Test
+	@DisplayName("같은 지수 ETF는 겹침 목록에서 빠지고, 채권·원자재·부동산·통화 ETF는 겹치는 ETF가 없다 (Issue #336)")
+	void sameIndexAndNonOverlappingEtfs() {
+		EtfCompareCandidatesResponse d00003 = compareCandidates("D00003");
+
+		assertThat(d00003.sameIndex()).extracting(SameIndexCandidate::ticker).containsExactly("D00004");
+		assertThat(d00003.holdingOverlap()).extracting(HoldingOverlapCandidate::ticker).doesNotContain("D00004")
+			.isNotEmpty();
+		for (String ticker : List.of("D00016", "D00017", "D00018", "D00019", "D00020", "D00021", "D00022", "D00023",
+			"D00024")) {
+			assertThat(compareCandidates(ticker).holdingOverlap()).as(ticker).isEmpty();
+		}
+	}
+
+	private EtfCompareCandidatesResponse compareCandidates(String ticker) {
+		return compareCandidatesService.get(ticker);
 	}
 
 	/** 현금을 뺀 구성종목명 */
