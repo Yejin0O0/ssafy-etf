@@ -13,13 +13,13 @@ import com.ssafy.etf.datacollect.TradingCalendar;
  * @param expectedBaseDate 기대 기준일
  * @param calendar 거래일 수를 세는 달력. 수집 배치와 같은 달력이다
  */
-record CardSafetyFilter(OptionalInt riskLimit, LocalDate expectedBaseDate, TradingCalendar calendar) {
+public record CardSafetyFilter(OptionalInt riskLimit, LocalDate expectedBaseDate, TradingCalendar calendar) {
 
 	/** 카드 데이터 기준일이 기대 기준일보다 이만큼 이상 오래되면 뺀다 */
 	static final int STALE_TRADING_DAYS = 5;
 
 	/** 위험 수준이 위험 한도 안인지. 1단계가 가장 위험하다. 위험 수준과 위험 한도는 이 함수로만 비교한다 (risk-level.md) */
-	static boolean isWithinRiskLimit(int riskLevel, int riskLimit) {
+	public static boolean isWithinRiskLimit(int riskLevel, int riskLimit) {
 		return riskLevel >= riskLimit;
 	}
 
