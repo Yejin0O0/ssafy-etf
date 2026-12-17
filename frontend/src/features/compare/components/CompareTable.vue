@@ -192,9 +192,13 @@ const rows = computed(() =>
   }),
 )
 
-/** 상단 'M월 D일 종가 기준'. 두 열의 종가 날짜가 다르면 늦은 날짜를 쓰고, 다른 날짜는 열 옆에 보인다 */
+/**
+ * 상단 'M월 D일 종가 기준'. 두 열의 종가 날짜가 다르면 늦은 날짜를 쓰고, 다른 날짜는 열 옆에 보인다.
+ * 상장폐지 열의 마지막 종가일은 빼고 정한다(영역별 기준일 비교와 같다). 상장폐지 열만 있으면 출처만 보인다
+ */
 const topBaseDate = computed(() => {
   const dates = views.value
+    .filter((v) => !v.delisted)
     .map((v) => v.etf?.price.baseDate ?? null)
     .filter((d): d is string => d !== null)
     .sort()

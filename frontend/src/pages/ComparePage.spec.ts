@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, reactive, toValue, type MaybeRefOrGetter } from 'vue'
-import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 
 import { ApiError } from '@/shared/api'
 import type { EtfDetail } from '@/features/etf'
@@ -47,6 +47,9 @@ vi.mock('@/features/etf', async () => {
     },
   }
 })
+
+// 앞 테스트의 화면이 남아 같은 주소(route)에 반응하지 않도록 테스트마다 내린다
+enableAutoUnmount(afterEach)
 
 function setDetails(...etfs: EtfDetail[]) {
   for (const key of Object.keys(details)) delete details[key]
@@ -120,6 +123,17 @@ describe('ComparePage (CMP-01·02)', () => {
       expect(mockRouter.replace).toHaveBeenCalledWith({ query: { codes: '00000A,00000B' } })
       expect(mockToast.show).not.toHaveBeenCalled()
       expect(columnNames(w)).toEqual(['00000A', '00000B'])
+    })
+
+    it('화면을 정리한 뒤 주소가 바깥에서 다시 잘못된 값으로 바뀌면 토스트를 다시 띄운다', async () => {
+      mountAt({ codes: 'bad,00000A' })
+      await flushPromises()
+      expect(mockToast.show).toHaveBeenCalledTimes(1)
+
+      route.query = { codes: 'bad2,00000B' }
+      await flushPromises()
+      expect(route.query.codes).toBe('00000B')
+      expect(mockToast.show).toHaveBeenCalledTimes(2)
     })
 
     it('모두 빠지면 주소에서 codes를 없앤다', async () => {
@@ -268,6 +282,25 @@ describe('ComparePage (CMP-01·02)', () => {
   })
 
   describe('기준일', () => {
+    it('상단 종가 기준일은 상장폐지 열의 마지막 종가일을 빼고 정한다', async () => {
+      setDetails(compareFixture('00000A', { price: { ...A.price, baseDate: '2026-06-10' } }), {
+        ...delistedCompareFixture('00000D'),
+        price: { ...delistedCompareFixture('00000D').price, baseDate: '2026-06-29' },
+      })
+      const w = mountAt({ codes: '00000A,00000D' })
+      await flushPromises()
+      expect(w.get('[data-testid="compare-base"]').text()).toContain('6월 10일 종가 기준')
+    })
+
+    it('상장폐지 열만 있으면 상단에는 출처만 보인다', async () => {
+      setDetails(delistedCompareFixture('00000D'))
+      const w = mountAt({ codes: '00000D' })
+      await flushPromises()
+      const top = w.get('[data-testid="compare-base"]').text()
+      expect(top).not.toContain('종가 기준')
+      expect(top).toContain('출처')
+    })
+
     it('늦게 수집된 영역은 그 ETF 값 옆에 지연을 붙인다 (MVP-D07)', async () => {
       setDetails(A, compareFixture('00000B', { fees: { ...B.fees, delayed: true } }))
       const w = mountAt({ codes: '00000A,00000B' })

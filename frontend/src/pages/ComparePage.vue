@@ -35,11 +35,16 @@ const queries = [
   useEtfDetail(() => codes.value[1] ?? ''),
 ] as const
 
+/** 이 화면이 마지막으로 바꾼 codes. 주소가 이 값과 다르면 바깥(주소 입력·링크)에서 새로 들어온 것이다 */
+let replacedCodes: string | undefined
+
 function replaceCodes(next: readonly string[]) {
-  router.replace({ query: { ...route.query, codes: next.length ? next.join(',') : undefined } })
+  replacedCodes = next.length ? next.join(',') : undefined
+  router.replace({ query: { ...route.query, codes: replacedCodes } })
 }
 
-// 토스트는 화면에 들어와 처음 버릴 때 한 번만 띄운다. 형식 오류와 없는 코드가 함께 있어도 한 번이다
+// 토스트는 주소가 바깥에서 들어올 때마다 처음 버릴 때 한 번만 띄운다.
+// 형식 오류를 버린 뒤 없는 코드(404)를 또 버려도 같은 주소의 정리라 한 번이다
 let notified = false
 function notifyDropped() {
   if (notified) return
@@ -51,6 +56,7 @@ function notifyDropped() {
 watch(
   () => route.query.codes,
   (raw) => {
+    if (raw !== replacedCodes) notified = false
     const parsed = parseCompareCodes(raw)
     const cleaned = parsed.codes.length ? parsed.codes.join(',') : undefined
     if (raw === cleaned) return
