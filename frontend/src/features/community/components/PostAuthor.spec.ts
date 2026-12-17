@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { mount, RouterLinkStub } from '@vue/test-utils'
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import PostAuthor from './PostAuthor.vue'
 
 const mountAuthor = (props: {
@@ -43,5 +44,22 @@ describe('PostAuthor 작성자 표시', () => {
     expect(w.text()).toContain('닉네임')
     expect(w.text()).not.toContain('탈퇴한 회원')
     expect(w.find('img').exists()).toBe(true)
+  })
+
+  it('실제 라우터에서도 회원 페이지 주소로 가는 링크가 된다', async () => {
+    const Blank = { template: '<div />' }
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/', component: Blank },
+        { path: '/members/:memberId', component: Blank },
+      ],
+    })
+    const w = mount(PostAuthor, {
+      props: { memberId: 7, nickname: '닉네임', characterType: null },
+      global: { plugins: [router] },
+    })
+    await flushPromises()
+    expect(w.get('a').attributes('href')).toBe('/members/7')
   })
 })
