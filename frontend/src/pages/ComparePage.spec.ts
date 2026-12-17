@@ -168,14 +168,14 @@ describe('ComparePage (CMP-01·02)', () => {
       expect(mockToast.show).toHaveBeenCalledTimes(1)
     })
 
-    it('앞 열이 없는 코드일 때만 다음 후보를 조회한다', async () => {
+    it('앞 열이 없는 코드일 때만 다음 코드를 조회한다', async () => {
       setDetails(A, B, C)
       mountAt({ codes: '00000Z,00000A,00000B,00000C' })
       await flushPromises()
       expect([...requested].sort()).toEqual(['00000A', '00000B', '00000Z'])
     })
 
-    it('뒤에 후보가 남았는데 앞 열 조회가 끝나지 않았으면 주소를 미리 자르지 않는다', async () => {
+    it('주소에 뒤 코드가 남았는데 앞 열 조회가 끝나지 않았으면 주소를 미리 자르지 않는다', async () => {
       setDetails(A, C)
       pending.add('00000B')
       const w = mountAt({ codes: '00000A,00000B,00000C' })

@@ -33,10 +33,10 @@ const parsed = computed(() => parseCompareCodes(route.query.codes))
 /** 상세 조회가 404라 없다고 확인된 코드. 주소가 바깥에서 새로 들어오면 비운다 */
 const missingCodes = ref<string[]>([])
 const isMissing = (code: string) => missingCodes.value.includes(code)
-// 형식 오류·중복·없는 코드를 모두 버린 뒤 앞의 2개다. 앞 열이 없는 코드면 다음 후보가 그 자리로 온다
+// 형식 오류·중복·없는 코드를 모두 버린 뒤 앞의 2개다. 앞 열이 없는 코드면 다음 코드가 그 자리로 온다
 const codes = computed(() => pickCompareCodes(parsed.value.codes, missingCodes.value))
 // 최대 2개라 열 자리마다 상세 조회를 하나씩 둔다. 앞 열을 빼면 뒤 ETF가 앞 자리로 와도 같은 캐시를 쓴다.
-// 그래서 조회는 보이는 2개만 하고, 3번째 후보 이후는 앞 열이 없는 코드일 때만 차례로 조회한다
+// 그래서 조회는 보이는 2개만 하고, 3번째 코드부터는 앞 열이 없는 코드일 때만 차례로 조회한다
 const queries = [
   useEtfDetail(() => codes.value[0] ?? ''),
   useEtfDetail(() => codes.value[1] ?? ''),
@@ -72,7 +72,7 @@ function notifyDropped() {
 }
 
 // 주소가 바깥에서 새로 들어오면 그 주소의 정리를 처음부터 한다.
-// sync라 새 주소의 후보를 고르기 전에 지난 주소에서 찾은 없는 코드를 비운다
+// sync라 새 주소에서 담긴 ETF를 고르기 전에 지난 주소에서 찾은 없는 코드를 비운다
 watch(
   () => route.query.codes,
   (raw) => {
@@ -91,7 +91,7 @@ const isNotFound = (i: number) => {
 const isConfirmed = (i: number) =>
   queries[i]?.data.value !== undefined || (queries[i]?.isError.value === true && !isNotFound(i))
 
-// 없는 코드는 상세 조회가 404여야 알 수 있다. 그 코드를 빼면 다음 후보가 그 자리로 와서 조회된다
+// 없는 코드는 상세 조회가 404여야 알 수 있다. 그 코드를 빼면 다음 코드가 그 자리로 와서 조회된다
 watch(
   () => codes.value.filter((_, i) => isNotFound(i)),
   (missing) => {
@@ -103,7 +103,7 @@ watch(
 
 /**
  * 주소를 정리할 codes. 아직 정할 수 없으면 null이다.
- * 뒤에 후보가 남았으면 보이는 열이 모두 있는 ETF로 확인될 때까지 기다린다. 미리 2개로 자르면 그 뒤 없는 코드를 뺄 때 다음 후보를 잃는다.
+ * 주소에 뒤 코드가 남았으면 보이는 열이 모두 있는 ETF로 확인될 때까지 기다린다. 미리 2개로 자르면 그 뒤 없는 코드를 뺄 때 다음 코드를 잃는다.
  */
 const settledCodes = computed<string[] | null>(() => {
   const shown = codes.value
