@@ -335,7 +335,8 @@ class DummyEtfDataTest {
 		EtfCompareCandidatesResponse d00001 = compareCandidates("D00001");
 
 		// D00030은 5개, D00025는 딱 3개 겹친다. D00002는 2개만 겹친다(세 번째 같은 종목은 D00002의 11위라 세지 않는다)
-		assertThat(d00001.holdingOverlap()).extracting(HoldingOverlapCandidate::ticker, HoldingOverlapCandidate::overlapCount)
+		assertThat(d00001.holdingOverlap())
+			.extracting(HoldingOverlapCandidate::ticker, HoldingOverlapCandidate::overlapCount)
 			.containsExactly(tuple("D00030", 5), tuple("D00025", 3));
 		// 같은 지수지만 추종 배수가 다른 D00013·D00014는 어느 목록에도 없다
 		assertThat(d00001.sameIndex()).isEmpty();

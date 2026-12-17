@@ -20,6 +20,11 @@
 -- - 결측: 분류·총보수·위험 수준 미확인(D00029), 구성 비중 미공개(D00030), 1년 수익률 해당 없음(D00028, 상장 1년 미만),
 --   위험 수준 확인 중(D00022)
 -- - 종가 미갱신: D00031(상장 상태, 2거래일 전 시세가 마지막) / 상장폐지: D00032(폐지일 있음), D00033(폐지일 미확인)
+-- - 비교 후보(CMP-03). 구성종목 코드는 종목명마다 하나다
+--   같은 지수: D00003·D00004 / 같은 지수지만 추종 배수가 달라 빠짐: D00001·D00013(2배)·D00014(-1배)
+--   주요 종목 겹침: D00001·D00030(5개), D00001·D00025(딱 3개), D00007·D00010·D00011(반도체 10개), D00003·D00005·D00006(10개)
+--   2개만 겹쳐 후보 아님: D00001·D00002(세 번째 같은 종목은 D00002의 11위라 세지 않는다)
+--   겹치는 ETF 없음: 채권·단기 자금 D00016~D00020, 원자재 D00021·D00022, 부동산 D00023, 통화 D00024
 
 -- 날짜. @d0이 공개 기준일이고 @dN은 그 N거래일 전이다
 SET @d0 = DATE '${trading_day_0}';
@@ -319,7 +324,8 @@ FROM dummy_etf_market_seed m
 JOIN etf e ON e.ticker = m.ticker;
 
 -- 구성종목명 묶음. 같은 묶음 ETF끼리 구성종목이 겹쳐 추천의 유사도 점수가 높게 나온다(Issue #177)
--- 주식은 테마별로, 채권(기타 포함)과 실물(원자재·통화)은 자산군별로 나눈다. 순위 순 11개
+-- 주식은 테마별로 나누고, 국내 시장대표는 비교 후보(CMP-03) 겹침 경우에 맞춰 일부만 겹치게 나눈다. 채권·단기 자금·원자재·통화는
+-- ETF마다 따로 둬 다른 ETF와 겹치지 않는다. 순위 순 11개. 종목명이 같으면 같은 종목이다(아래에서 같은 코드를 준다)
 CREATE TEMPORARY TABLE dummy_holding_group_seed (
 	holding_group VARCHAR(20) NOT NULL PRIMARY KEY,
 	names         JSON        NOT NULL
@@ -336,7 +342,16 @@ VALUES ('KR_MARKET', '["더미전자", "더미반도체소재", "더미화학", 
        ('BIO', '["더미제약", "더미의료기기", "더미진단키트", "더미백신", "더미위탁생산", "더미신약개발", "더미병원정보", "더미치과재료", "더미헬스케어", "더미임상대행", "더미바이오시밀러"]'),
        ('REIT', '["더미오피스리츠", "더미물류리츠", "더미리테일리츠", "더미호텔리츠", "더미주거리츠", "더미데이터센터리츠", "더미인프라리츠", "더미해외리츠", "더미주유소리츠", "더미헬스케어리츠", "더미복합리츠"]'),
        ('BOND', '["더미국고채 2029-06", "더미국고채 2031-12", "더미통안채 2027-03", "더미국고채 2028-09", "더미산금채 2027-11", "더미국고채 2033-06", "더미통안채 2027-09", "더미국고채 2030-03", "더미중기채 2028-03", "더미국고채 2034-12", "더미통안채 2027-12"]'),
-       ('REAL', '["더미 기초자산 근월물", "더미 기초자산 차월물", "더미 기초자산 3월물", "더미 기초자산 6월물", "더미 기초자산 9월물", "더미 기초자산 12월물", "더미 실물 보관분 A", "더미 실물 보관분 B", "더미 실물 보관분 C", "더미 실물 보관분 D", "더미 실물 보관분 E"]');
+       ('KR_MIDSMALL', '["더미건설", "더미중견부품", "더미식품", "더미섬유", "더미제지", "더미시멘트", "더미가구", "더미완구", "더미인쇄", "더미농기계", "더미통신"]'),
+       ('KR_ACTIVE', '["더미전자", "더미자동차", "더미반도체소재", "더미조선", "더미금융지주", "더미방산", "더미소프트웨어", "더미원전", "더미엔터", "더미항공", "더미전선"]'),
+       ('MIXED', '["더미전자", "더미반도체소재", "더미화학", "더미회사채 2028-06", "더미회사채 2029-12", "더미은행채 2027-08", "더미공사채 2030-06", "더미회사채 2031-03", "더미은행채 2028-02", "더미공사채 2032-09", "더미회사채 2033-12"]'),
+       ('BOND_SHORT', '["더미통안채 2027-01", "더미통안채 2027-02", "더미국고채 2027-06", "더미통안채 2027-04", "더미산금채 2027-05", "더미통안채 2027-06", "더미국고채 2027-12", "더미통안채 2027-08", "더미산금채 2027-10", "더미통안채 2027-11", "더미국고채 2028-03"]'),
+       ('CD', '["더미은행 CD 2027-01", "더미은행 CD 2027-02", "더미은행 CD 2027-03", "더미은행 CD 2027-04", "더미은행 CD 2027-05", "더미은행 CD 2027-06", "더미은행 CD 2027-07", "더미은행 CD 2027-08", "더미은행 CD 2027-09", "더미은행 CD 2027-10", "더미은행 CD 2027-11"]'),
+       ('MMF', '["더미 콜론", "더미 RP 매수", "더미 전단채 A", "더미 전단채 B", "더미 기업어음 A", "더미 기업어음 B", "더미 발행어음", "더미 정기예금", "더미 전단채 C", "더미 기업어음 C", "더미 전단채 D"]'),
+       ('US_BOND', '["더미미국국채 2034-11", "더미미국국채 2035-02", "더미미국국채 2034-08", "더미미국국채 2035-05", "더미미국국채 2034-05", "더미미국국채 2035-08", "더미미국국채 2034-02", "더미미국국채 2033-11", "더미미국국채 2035-11", "더미미국국채 2033-08", "더미미국국채 2036-02"]'),
+       ('GOLD', '["더미 금 현물 보관분 A", "더미 금 현물 보관분 B", "더미 금 현물 보관분 C", "더미 금 현물 보관분 D", "더미 금 현물 보관분 E", "더미 금 현물 보관분 F", "더미 금 현물 보관분 G", "더미 금 현물 보관분 H", "더미 금 현물 보관분 I", "더미 금 현물 보관분 J", "더미 금 현물 보관분 K"]'),
+       ('OIL', '["더미 원유 근월물", "더미 원유 차월물", "더미 원유 3월물", "더미 원유 4월물", "더미 원유 5월물", "더미 원유 6월물", "더미 원유 7월물", "더미 원유 8월물", "더미 원유 9월물", "더미 원유 10월물", "더미 원유 12월물"]'),
+       ('USD', '["더미 달러 근월물", "더미 달러 차월물", "더미 달러 3월물", "더미 달러 4월물", "더미 달러 5월물", "더미 달러 6월물", "더미 달러 7월물", "더미 달러 8월물", "더미 달러 9월물", "더미 달러 10월물", "더미 달러 12월물"]');
 
 -- 구성종목. 종목 11개와 현금 1행. 전체 보기(10개 초과)가 나오게 12행이다
 -- 비중은 현금을 뺀 퍼센트이고, D00030은 비중을 주지 않은 경우(미공개)다
@@ -347,7 +362,7 @@ SELECT e.ticker,
        h.holding_name,
        h.holding_name,
        NULL,
-       IF(h.is_cash, NULL, CONCAT('DM', LPAD(h.holding_rank, 4, '0'))),
+       h.holding_code,
        IF(h.is_cash, NULL, IF(e.region IS NULL OR e.region = 'DOMESTIC', '국내', '해외')),
        IF(e.ticker = 'D00030', NULL, h.weight),
        IF(e.ticker = 'D00030', NULL, ROUND(m.net_assets_eok * 100000000 * IFNULL(h.weight, 2) / 100 * 0.98, 2)),
@@ -355,7 +370,12 @@ SELECT e.ticker,
        h.is_cash
 FROM etf e
 JOIN dummy_etf_market_seed m ON m.ticker = e.ticker
-JOIN (SELECT g.holding_group, n.holding_rank, n.holding_name, w.weight, n.holding_rank = 12 AS is_cash
+-- 코드는 종목명마다 하나다. 종목명 순서로 'DM'과 숫자 4자리를 매겨 같은 종목명은 어느 묶음에서나 같은 코드다. 현금은 코드가 없다
+-- 종목명을 더하거나 바꾸면 뒤 순서의 코드가 다시 매겨진다. 그래서 테스트·문서에 코드 값을 적지 않고 종목명으로 가리킨다
+JOIN (SELECT g.holding_group, n.holding_rank, n.holding_name, w.weight, n.holding_rank = 12 AS is_cash,
+             IF(n.holding_rank = 12, NULL,
+                CONCAT('DM', LPAD(DENSE_RANK() OVER (PARTITION BY n.holding_rank = 12
+                                                     ORDER BY n.holding_name COLLATE utf8mb4_bin), 4, '0'))) AS holding_code
       FROM dummy_holding_group_seed g
       CROSS JOIN JSON_TABLE(JSON_ARRAY_APPEND(g.names, '$', '원화예금'), '$[*]'
                             COLUMNS (holding_rank FOR ORDINALITY, holding_name VARCHAR(100) PATH '$')) AS n
@@ -370,9 +390,18 @@ JOIN (SELECT g.holding_group, n.holding_rank, n.holding_name, w.weight, n.holdin
                               WHEN e.ticker IN ('D00003', 'D00004', 'D00005', 'D00006', 'D00015') THEN 'GLOBAL_MARKET'
                               WHEN e.ticker = 'D00031' THEN 'CONSUMER'
                               WHEN e.ticker = 'D00033' THEN 'BIO'
-                              WHEN e.asset_class = 'REAL_ESTATE' THEN 'REIT'
-                              WHEN e.asset_class IN ('BOND', 'OTHER') THEN 'BOND'
-                              WHEN e.asset_class IN ('COMMODITY', 'CURRENCY') THEN 'REAL'
+                              WHEN e.ticker = 'D00002' THEN 'KR_MIDSMALL'
+                              WHEN e.ticker = 'D00030' THEN 'KR_ACTIVE'
+                              WHEN e.ticker = 'D00025' THEN 'MIXED'
+                              WHEN e.ticker = 'D00016' THEN 'BOND'
+                              WHEN e.ticker = 'D00017' THEN 'BOND_SHORT'
+                              WHEN e.ticker = 'D00018' THEN 'CD'
+                              WHEN e.ticker = 'D00019' THEN 'MMF'
+                              WHEN e.ticker = 'D00020' THEN 'US_BOND'
+                              WHEN e.ticker = 'D00021' THEN 'GOLD'
+                              WHEN e.ticker = 'D00022' THEN 'OIL'
+                              WHEN e.ticker = 'D00023' THEN 'REIT'
+                              WHEN e.ticker = 'D00024' THEN 'USD'
                               ELSE 'KR_MARKET' END
 WHERE e.ticker LIKE 'D%';
 
