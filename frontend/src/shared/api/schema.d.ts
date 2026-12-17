@@ -763,6 +763,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/etfs/{ticker}/compare-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 비교 후보 ETF 조회
+         * @description 같은 지수 ETF와 주요 종목 겹침 ETF를 각 최대 3개 준다(CMP-03). 공개 데이터만 읽는다. 상장폐지 ETF가 기준이면 두 목록 모두 빈 배열이다
+         */
+        get: operations["getEtfCompareCandidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/etfs/search-suggestions": {
         parameters: {
             query?: never;
@@ -1777,6 +1797,70 @@ export interface components {
              */
             payDate: string | null;
             amountPerShare: number | null;
+        };
+        EtfCompareCandidatesResponse: {
+            /** @description 같은 지수 ETF. 순자산총액 큰 순, 최대 3개 */
+            sameIndex: components["schemas"]["SameIndexCandidate"][];
+            /** @description 주요 종목 겹침 ETF. 겹친 개수 많은 순 → 순자산총액 큰 순, 최대 3개. 같은 지수 ETF는 빠진다 */
+            holdingOverlap: components["schemas"]["HoldingOverlapCandidate"][];
+        };
+        HoldingOverlapCandidate: {
+            /** @example 229200 */
+            ticker: string;
+            /** @example KODEX 코스닥150 */
+            name: string;
+            /**
+             * Format: int32
+             * @description 현금·파생을 뺀 상위 10개 중 같은 종목 수(3~10)
+             * @example 6
+             */
+            overlapCount: number;
+            /**
+             * @description 겹친 종목 중 기준 ETF 순위 순 앞 2개 종목명(한글명 우선)
+             * @example [
+             *       "삼성전자",
+             *       "SK하이닉스"
+             *     ]
+             */
+            overlapNames: string[];
+            /**
+             * @description 총보수(소수)
+             * @example 0.0015
+             */
+            totalFee: number | null;
+            /**
+             * Format: int64
+             * @description 순자산총액(원)
+             * @example 310000000000
+             */
+            netAssets: number | null;
+        };
+        SameIndexCandidate: {
+            /** @example 102110 */
+            ticker: string;
+            /** @example TIGER 200 */
+            name: string;
+            /**
+             * @description 비교에 쓴 기초지수명(KRX, 없으면 ETFro). 원문 그대로
+             * @example 코스피 200
+             */
+            indexName: string;
+            /**
+             * @description 총보수(소수)
+             * @example 0.0005
+             */
+            totalFee: number | null;
+            /**
+             * Format: int64
+             * @description 순자산총액(원)
+             * @example 7200000000000
+             */
+            netAssets: number | null;
+            /**
+             * @description 추종 배수. 기준 ETF와 같다
+             * @example 1
+             */
+            yieldMultiple: number;
         };
         AiRecommendationCardItem: {
             ticker: string;
@@ -4035,6 +4119,37 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["EtfDetailResponse"];
+                };
+            };
+            /** @description ETF_NOT_FOUND(없는 종목코드) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    getEtfCompareCandidates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticker: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 조회 성공 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EtfCompareCandidatesResponse"];
                 };
             };
             /** @description ETF_NOT_FOUND(없는 종목코드) */
