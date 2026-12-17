@@ -4,6 +4,7 @@ import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 import { http } from '@/shared/api'
 import EtfSearchBox from './EtfSearchBox.vue'
+import { NATURAL_LANGUAGE_SEARCH_EXAMPLES } from '../naturalLanguageSearchExamples'
 
 const etf = (ticker: string, name: string, yieldMultiple: number | null = 1) => ({
   ticker,
@@ -192,11 +193,14 @@ describe('EtfSearchBox (MVP-S01)', () => {
     expect(router.currentRoute.value.fullPath).toBe(`/etfs?q=${encodeURIComponent('미국')}`)
   })
 
-  it('결과가 없으면 결과 없음 안내를 보여준다', async () => {
-    vi.spyOn(http, 'get').mockResolvedValue(result([]))
+  it('종목 결과가 없으면 Enter로 뜻으로 찾아보라고 안내하고, 드롭다운은 자연어 검색을 하지 않는다 (MVP-L10)', async () => {
+    const get = vi.spyOn(http, 'get').mockResolvedValue(result([]))
     await render()
     await type('없는종목')
-    expect(wrapper.text()).toContain('검색 결과가 없어요')
+    expect(wrapper.text()).toContain('Enter를 누르면 뜻으로 찾아봐요')
+    expect(wrapper.text()).not.toContain('검색 결과가 없어요')
+    expect(wrapper.text()).not.toContain('종목명이나 종목코드 6자리로 찾아보세요')
+    expect(get.mock.calls.map((call) => call[0])).toEqual(['/api/v1/etfs/search-suggestions'])
   })
 
   it('조회에 실패하면 드롭다운을 보여주지 않고, 입력이 바뀌면 다시 조회한다', async () => {
@@ -210,6 +214,38 @@ describe('EtfSearchBox (MVP-S01)', () => {
     await type('미국대')
     expect(get).toHaveBeenCalledTimes(2)
     expect(wrapper.find('[role="listbox"]').exists()).toBe(true)
+  })
+
+  // 검색창 예시 (MVP-L10 보충: 검색창 예시)
+  describe('검색창 예시', () => {
+    it('aria-label은 이름이나 조건으로 검색한다고 알리고, placeholder는 첫 자연어 예시다', async () => {
+      vi.spyOn(http, 'get').mockResolvedValue(result(FIVE))
+      const input = await render()
+      expect(input.attributes('aria-label')).toBe('ETF 이름이나 원하는 조건으로 검색')
+      expect(input.attributes('placeholder')).toBe(`예: ${NATURAL_LANGUAGE_SEARCH_EXAMPLES[0]}`)
+    })
+
+    it('빈 입력에 포커스하면 API를 조회하지 않고 자연어 예시 4개를 보여 준다', async () => {
+      const get = vi.spyOn(http, 'get').mockResolvedValue(result(FIVE))
+      const input = await render()
+      await input.trigger('focus')
+      await flushPromises()
+      expect(wrapper.text()).toContain('이렇게도 찾을 수 있어요')
+      expect(wrapper.findAll('[role="option"]').map((o) => o.text())).toEqual([
+        ...NATURAL_LANGUAGE_SEARCH_EXAMPLES,
+      ])
+      expect(get).not.toHaveBeenCalled()
+    })
+
+    it('예시를 누르면 그 문장으로 전체 검색을 실행한다', async () => {
+      vi.spyOn(http, 'get').mockResolvedValue(result(FIVE))
+      const input = await render('/')
+      await input.trigger('focus')
+      await wrapper.findAll('[role="option"]')[2]!.trigger('mousedown')
+      await flushPromises()
+      expect(router.currentRoute.value.path).toBe('/etfs')
+      expect(router.currentRoute.value.query).toEqual({ q: NATURAL_LANGUAGE_SEARCH_EXAMPLES[2] })
+    })
   })
 
   describe('검색 실행', () => {
@@ -256,16 +292,17 @@ describe('EtfSearchBox (MVP-S01)', () => {
       expect(wrapper.text()).not.toContain('검색 결과가 없어요')
     })
 
-    it('검색 중에 입력을 비우면 드롭다운만 닫히고 실행된 검색은 그대로다', async () => {
+    it('검색 중에 입력을 비우면 드롭다운이 종목 후보 대신 예시 목록으로 바뀌고 실행된 검색은 그대로다', async () => {
       vi.spyOn(http, 'get').mockResolvedValue(result(FIVE))
       const path = `/etfs?q=${encodeURIComponent('미국')}`
       const input = await render(path)
       await type('미국')
-      expect(wrapper.find('[role="listbox"]').exists()).toBe(true)
+      expect(wrapper.text()).toContain(FIVE[0]!.name)
       await type('')
       await input.trigger('keydown', { key: 'Enter' })
       await flushPromises()
-      expect(wrapper.find('[role="listbox"]').exists()).toBe(false)
+      expect(wrapper.text()).not.toContain(FIVE[0]!.name)
+      expect(wrapper.text()).toContain('이렇게도 찾을 수 있어요')
       expect(router.currentRoute.value.fullPath).toBe(path)
     })
   })

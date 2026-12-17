@@ -4,11 +4,14 @@ import { useRoute, useRouter } from 'vue-router'
 import BaseSearchInput, { type SearchSuggestion } from '@/shared/components/BaseSearchInput.vue'
 import { ETF_SEARCH_SUGGESTION_SIZE, useEtfSearchSuggestions } from '../api/useEtfSearchSuggestions'
 import { etfLeverageBadge } from '../etfRowLabels'
+import { NATURAL_LANGUAGE_SEARCH_EXAMPLES } from '../naturalLanguageSearchExamples'
 
 /**
  * 모든 화면의 전역 헤더에 있는 ETF 검색창 (MVP-S01, MVP-H03).
  * 입력은 드롭다운만 조회하고 일반 목록·AI 추천 카드는 바꾸지 않는다.
  * 검색 실행은 ETF 목록 화면 주소(`/etfs?q=…`)만 바꾼다. 목록을 좁히는 처리는 검색 중 목록(MVP-S02)이 한다.
+ * 자연어로도 찾을 수 있다는 것을 알리도록 placeholder와 빈 입력 드롭다운에 자연어 예시를 보여 준다 (MVP-L10 보충: 검색창 예시).
+ * 드롭다운은 종목 검색만 조회하고 자연어 검색을 하지 않으므로, 종목 결과가 없으면 Enter로 뜻으로 찾아보라고 안내한다.
  */
 const route = useRoute()
 const router = useRouter()
@@ -57,7 +60,10 @@ function search(q: string) {
 <template>
   <BaseSearchInput
     v-model="query"
-    label="ETF 이름이나 종목코드 검색"
+    label="ETF 이름이나 원하는 조건으로 검색"
+    :examples="NATURAL_LANGUAGE_SEARCH_EXAMPLES"
+    empty-title="Enter를 누르면 뜻으로 찾아봐요"
+    empty-hint=""
     :suggestions="items"
     :has-more="hasMore"
     :is-loading="suggestions.isPending.value || isStale"

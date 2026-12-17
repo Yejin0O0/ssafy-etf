@@ -48,3 +48,28 @@ export const Default: Story = {
     </div>`,
   }),
 }
+
+const EXAMPLES = ['테스트 예시 하나', '테스트 예시 둘', '테스트 예시 셋']
+
+/** 검색창 예시(MVP-L10). placeholder로 4초마다 돌리고, 빈 칸에 포커스하면 예시 목록을 보여 준다 */
+export const WithExamples: Story = {
+  name: '검색창 예시',
+  args: { modelValue: '', suggestions: [] },
+  render: () => ({
+    components: { BaseSearchInput },
+    setup() {
+      const q = ref('')
+      const last = ref('')
+      const found = computed(() =>
+        ALL.filter((e) => (e.name + e.code).toLowerCase().includes(q.value.trim().toLowerCase())),
+      )
+      return { q, found, last, EXAMPLES }
+    },
+    template: `<div class="max-w-lg pb-72">
+      <BaseSearchInput v-model="q" :suggestions="found" :has-more="found.length > 5" :examples="EXAMPLES"
+        empty-title="Enter를 누르면 뜻으로 찾아봐요" empty-hint=""
+        @select="(e) => (last = '상세로: ' + e.name)" @submit="(s) => (last = '검색 중 목록: ' + s)" />
+      <p class="mt-3 text-13 text-ink-mute">{{ last || '빈 칸에 포커스하거나 없는 이름을 입력해보세요' }}</p>
+    </div>`,
+  }),
+}
