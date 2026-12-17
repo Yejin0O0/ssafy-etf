@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.etf.etf.CompareCandidatesMapper">
+
+	<!-- 공개 테이블만 읽는다(ADR 0030). 비교 후보 ETF 규칙은 CMP-03.
+	     칼럼 비교는 대소문자를 구분하지 않으므로 종목코드·지수명·종목 code는 BINARY로 맞춘다(EtfDetailMapper.findByTicker와 같다) -->
+
+	<!-- 칼럼 순서는 CompareBaseRow 생성자 순서와 같다 -->
+	<select id="findBase" resultType="com.ssafy.etf.etf.CompareBaseRow">
+		SELECT ticker, listing_status, yield_multiple, index_name_krx, index_name_etfro
+		FROM etf
+		WHERE ticker = #{ticker}
+		  AND CAST(ticker AS BINARY) = CAST(#{ticker} AS BINARY)
+	</select>
+
+	<!-- 지수명은 연속 공백을 하나로 줄이고 앞뒤 공백을 지운 뒤 글자까지 같아야 한다. 순자산총액이 없으면 뒤, 마지막은 종목코드 순.
+	     칼럼 순서는 SameIndexCandidateRow 생성자 순서와 같다 -->
+	<select id="findSameIndex" resultType="com.ssafy.etf.etf.SameIndexCandidateRow">
+		SELECT c.ticker, c.name,
+		       <choose><when test="krx">c.index_name_krx</when><otherwise>c.index_name_etfro</otherwise></choose> AS index_name,
+		       f.total_fee, p.net_assets, c.yield_multiple
+		FROM etf c
+		LEFT JOIN etf_current_price p ON p.ticker = c.ticker
+		LEFT JOIN etf_fee f ON f.ticker = c.ticker
+		WHERE c.ticker &lt;&gt; #{ticker}
+		  AND c.listing_status = 'LISTED'
+		  AND c.yield_multiple = #{yieldMultiple}
+		  AND CAST(TRIM(REGEXP_REPLACE(
+		          <choose><when test="krx">c.index_name_krx</when><otherwise>c.index_name_etfro</otherwise></choose>,
+		          '[[:space:]]+', ' ')) AS BINARY)
+		    = CAST(TRIM(REGEXP_REPLACE(#{indexName}, '[[:space:]]+', ' ')) AS BINARY)
+		ORDER BY p.net_assets IS NULL, p.net_assets DESC, c.ticker
+		LIMIT #{limit}
+	</select>
+
+	<!-- code가 빈 행은 현금·파생 행이라(field-mapping.md) 함께 뺀다. 칼럼 순서는 CompareTopHoldingRow 생성자 순서와 같다 -->
+	<select id="findTopHoldings" resultType="com.ssafy.etf.etf.CompareTopHoldingRow">
+		SELECT code, name_ko, name
+		FROM etf_holding
+		WHERE ticker = #{ticker}
+		  AND is_cash_or_derivative = FALSE
+		  AND code IS NOT NULL AND code &lt;&gt; ''
+		ORDER BY holding_rank
+		LIMIT #{limit}
+	</select>
+
+	<!-- 대상 ETF마다 현금·파생 행을 뺀 순위 순 상위 N개에 순번을 매기고, 그중 기준 ETF의 주요 종목과 code가 같은 행만 준다.
+	     기준 종목을 하나라도 가진 ETF만 순번을 매긴다. 칼럼 순서는 HoldingOverlapRow 생성자 순서와 같다 -->
+	<select id="findHoldingOverlaps" resultType="com.ssafy.etf.etf.HoldingOverlapRow">
+		SELECT t.ticker, c.name, t.code, f.total_fee, p.net_assets
+		FROM (
+			SELECT h.ticker, h.code,
+			       ROW_NUMBER() OVER (PARTITION BY h.ticker ORDER BY h.holding_rank) AS top_rank
+			FROM etf_holding h
+			JOIN etf e ON e.ticker = h.ticker
+			WHERE e.ticker &lt;&gt; #{ticker}
+			  AND e.listing_status = 'LISTED'
+			  AND e.yield_multiple = #{yieldMultiple}
+			  AND h.is_cash_or_derivative = FALSE
+			  AND h.code IS NOT NULL AND h.code &lt;&gt; ''
+			  AND h.ticker IN (
+			      SELECT DISTINCT m.ticker FROM etf_holding m
+			      WHERE m.code IN <foreach collection="codes" item="code" open="(" separator="," close=")">#{code}</foreach>)
+		) t
+		JOIN etf c ON c.ticker = t.ticker
+		LEFT JOIN etf_current_price p ON p.ticker = t.ticker
+		LEFT JOIN etf_fee f ON f.ticker = t.ticker
+		WHERE t.top_rank &lt;= #{limit}
+		  AND CAST(t.code AS BINARY) IN
+		      <foreach collection="codes" item="code" open="(" separator="," close=")">CAST(#{code} AS BINARY)</foreach>
+		ORDER BY t.ticker, t.top_rank
+	</select>
+
+</mapper>

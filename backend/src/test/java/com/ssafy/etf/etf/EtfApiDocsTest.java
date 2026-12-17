@@ -130,6 +130,27 @@ class EtfApiDocsTest {
 		assertThat(values(schemas.at("/EtfDetailRisk/properties/calcPeriodEnd/type"))).contains("null");
 	}
 
+	@Test
+	@DisplayName("비교 후보 ETF API가 명세에 나오고, 두 목록은 항상 오며 총보수·순자산총액은 비어 올 수 있다 (CMP-03)")
+	void compareCandidatesSchema() throws Exception {
+		String body = mvc.perform(get("/v3/api-docs")).andReturn().getResponse().getContentAsString();
+		JsonNode root = JsonMapper.builder().build().readTree(body);
+		JsonNode operation = root.at("/paths/~1api~1v1~1etfs~1{ticker}~1compare-candidates/get");
+		assertThat(operation.path("operationId").asText()).isEqualTo("getEtfCompareCandidates");
+		assertThat(operation.path("responses").has("404")).isTrue();
+		JsonNode schemas = root.at("/components/schemas");
+		assertThat(values(schemas.at("/EtfCompareCandidatesResponse/required")))
+			.containsExactlyInAnyOrder("sameIndex", "holdingOverlap");
+		assertThat(values(schemas.at("/SameIndexCandidate/required")))
+			.containsExactlyInAnyOrder("ticker", "name", "indexName", "totalFee", "netAssets", "yieldMultiple");
+		assertThat(values(schemas.at("/HoldingOverlapCandidate/required")))
+			.containsExactlyInAnyOrder("ticker", "name", "overlapCount", "overlapNames", "totalFee", "netAssets");
+		assertThat(values(schemas.at("/SameIndexCandidate/properties/totalFee/type"))).contains("null");
+		assertThat(values(schemas.at("/HoldingOverlapCandidate/properties/netAssets/type"))).contains("null");
+		assertThat(values(schemas.at("/HoldingOverlapCandidate/properties/overlapCount/type")))
+			.doesNotContain("null");
+	}
+
 	private static List<String> values(JsonNode array) {
 		List<String> result = new ArrayList<>();
 		array.forEach(node -> {
