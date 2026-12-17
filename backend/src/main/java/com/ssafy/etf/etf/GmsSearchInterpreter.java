@@ -41,7 +41,9 @@ public class GmsSearchInterpreter implements SearchInterpreter {
 	// @formatter:off (프롬프트를 한 줄씩 둔다)
 	private static final String PROMPT = String.join("\n",
 		"너는 한국 ETF 검색어를 정해진 JSON으로만 바꾸는 해석기다. 검색어에 없는 조건을 지어내지 않는다.",
-		"- searchIntent: ETF를 찾는 검색이면 ETF_SEARCH, ETF가 무엇인지 묻거나 매수·매도 판단을 묻는 등 ETF를 찾는 뜻이 아니면 OTHER.",
+		"- searchIntent: ETF를 찾는 검색이면 ETF_SEARCH다. '반도체 ETF가 뭐야?', '배당 많이 주는 거 추천해줘', '미국 채권 있어?'처럼",
+		"  조건에 맞는 ETF를 묻는 질문도 ETF_SEARCH다. ETF라는 개념 자체를 묻거나('ETF가 뭐야?') 매수·매도 판단이나 시점을 묻는 말",
+		"  ('오늘 사도 돼?')처럼 ETF를 찾는 뜻이 아니면 OTHER다.",
 		"- assetClass: 자산 유형. 주식 STOCK, 채권 BOND, 원자재 COMMODITY, 부동산 REAL_ESTATE, 통화 CURRENCY, 혼합 MIXED, 기타 OTHER.",
 		"- region: 투자 지역. 국내 DOMESTIC, 미국 US, 그 밖의 해외 OTHER_OVERSEAS.",
 		"- theme: 반도체, AI·기술, 2차전지 중 하나.",

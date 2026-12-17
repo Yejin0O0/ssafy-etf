@@ -12,5 +12,5 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 @ConfigurationProperties("etf.search")
 public record EtfSearchProperties(
 	@DefaultValue("gpt-4.1-mini") String llmModel,
-	@DefaultValue("0.3") double similarityThreshold) {
+	@DefaultValue("0.35") double similarityThreshold) {
 }
