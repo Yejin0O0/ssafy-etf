@@ -3,6 +3,7 @@ import {
   useMutation,
   useQueryClient,
   type Query,
+  type QueryFilters,
   type QueryKey,
 } from '@tanstack/vue-query'
 import { watch } from 'vue'
@@ -11,7 +12,17 @@ import { communityKeys } from '@/features/community'
 import { changeFollow } from './memberApi'
 
 type FollowResult = Awaited<ReturnType<typeof changeFollow>>
-type FollowInput = { memberId: number; following: boolean; key: QueryKey; generation: number }
+type FollowInput = {
+  memberId: number
+  following: boolean
+  key: QueryKey
+  generation: number
+  sequence: number
+}
+
+// 조회마다 마지막으로 보낸 팔로우 요청. 화면을 떠났다 돌아와 다시 눌러도 순서를 이어 보도록 모듈에 둔다.
+const latestRequest = new Map<string, number>()
+let requestSequence = 0
 
 /** 이 회원의 팔로우 상태를 보여 주는 화면의 조회: 회원 페이지 정보와 그 회원이 쓴 글의 상세 */
 function showsMember(query: Query, memberId: number) {
@@ -23,6 +34,8 @@ function showsMember(query: Query, memberId: number) {
     query.queryKey.length === details.length + 1 &&
     details.every((segment, index) => query.queryKey[index] === segment)
   if (isDetail) {
+    // 아직 응답이 오지 않은 첫 조회는 누구의 글인지 모르고 팔로우 전 상태를 읽었을 수 있어 다시 읽는다.
+    if (query.state.data === undefined) return true
     return (
       (query.state.data as { authorMemberId?: number | null } | undefined)?.authorMemberId ===
       memberId
@@ -52,14 +65,26 @@ export function useFollowMember<T>(target: {
     onSuccess: async (result, input) => {
       // 그사이 다른 계정이 됐으면 새 계정의 화면에 앞 계정의 결과를 섞지 않는다.
       if (input.generation !== auth.generation) return
+      // 뒤에 보낸 요청이 있으면 이 응답이 그 결과를 덮지 않게 한다. 서버가 처리한 순서는 모르므로 다시 읽는다.
+      if (latestRequest.get(hashKey(input.key)) !== input.sequence) {
+        void client.invalidateQueries({ queryKey: input.key, exact: true })
+        return
+      }
       // 요청 중에 시작된 재조회가 변경 전 상태로 늦게 도착해 성공 응답을 덮지 않게 한다.
       await client.cancelQueries({ queryKey: input.key, exact: true })
       client.setQueryData<T>(input.key, (old) => (old ? target.apply(old, result) : old))
       // 같은 회원을 보여 주는 다른 화면은 다음에 볼 때 서버에서 다시 읽는다.
+      // 데이터가 없는 첫 조회는 무효화만 하면 진행 중인 요청을 재사용하므로 먼저 취소한다.
       const own = hashKey(input.key)
-      void client.invalidateQueries({
+      const others: QueryFilters = {
         predicate: (query) => query.queryHash !== own && showsMember(query, input.memberId),
-      })
+      }
+      await client.cancelQueries(others)
+      void client.invalidateQueries(others)
+    },
+    onSettled: (_result, _error, input) => {
+      const own = hashKey(input.key)
+      if (latestRequest.get(own) === input.sequence) latestRequest.delete(own)
     },
   })
   watch(
@@ -69,12 +94,10 @@ export function useFollowMember<T>(target: {
   /** following은 지금 버튼이 보여 주는 상태다. 반대 상태로 바꾸기를 요청한다 */
   function toggleFollow(memberId: number, following: boolean) {
     if (!auth.isLoggedIn || follow.isPending.value) return
-    follow.mutate({
-      memberId,
-      following: !following,
-      key: target.queryKey(memberId),
-      generation: auth.generation,
-    })
+    const key = target.queryKey(memberId)
+    const sequence = ++requestSequence
+    latestRequest.set(hashKey(key), sequence)
+    follow.mutate({ memberId, following: !following, key, generation: auth.generation, sequence })
   }
   return { follow, toggleFollow }
 }

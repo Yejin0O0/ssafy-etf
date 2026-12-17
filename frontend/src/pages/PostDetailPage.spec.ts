@@ -211,6 +211,11 @@ describe('PostDetailPage', () => {
       expect(followButton(guest).exists()).toBe(false)
     })
 
+    it('비회원에게는 캐시에 팔로우 상태가 남아 있어도 팔로우로 보인다', () => {
+      mockAuth.isLoggedIn = false
+      expect(followButton(mountWith({ authorFollowing: true })).text()).toBe('팔로우')
+    })
+
     it('비회원이 누르면 로그인 안내 후 같은 글 상세로 돌아오게 하고 팔로우는 요청하지 않는다 (MVP-A03)', async () => {
       mockAuth.isLoggedIn = false
       const w = mountWith({ authorFollowing: null })

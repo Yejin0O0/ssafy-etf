@@ -178,7 +178,7 @@ function confirmDelete() {
             :disabled="isFollowPending"
             @click="followAuthor"
           >
-            {{ post.authorFollowing ? '팔로잉' : '팔로우' }}
+            {{ auth.isLoggedIn && post.authorFollowing ? '팔로잉' : '팔로우' }}
           </BaseButton>
         </div>
         <p v-if="canFollowAuthor && isFollowFailed" role="alert" class="mt-2 text-13 text-caution">

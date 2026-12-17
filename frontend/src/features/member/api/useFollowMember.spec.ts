@@ -1,5 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
+import { QueryClient, QueryObserver, VueQueryPlugin } from '@tanstack/vue-query'
 import { createPinia, setActivePinia } from 'pinia'
 import { defineComponent } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -193,6 +193,60 @@ describe('useFollowMember (MVP-C18)', () => {
     expect(stale(commentsOfAuthorPost)).toBe(false)
     // 버튼이 보여 주는 조회는 응답으로 이미 맞췄다
     expect(stale(detailKey)).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('앞 요청의 응답이 뒤 요청보다 늦게 오면 뒤 요청의 결과를 덮지 않고 서버에서 다시 읽게 한다', async () => {
+    const first = deferred()
+    const second = deferred()
+    vi.mocked(changeFollow).mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+    const { api, wrapper, detail, queryClient } = setup()
+    api.toggleFollow(7, false)
+    await flushPromises()
+    // 다른 글에 갔다 돌아오면 화면이 요청 상태를 비워 다시 누를 수 있다
+    api.follow.reset()
+    api.toggleFollow(7, true)
+    await flushPromises()
+
+    second.resolve({ following: false, followerCount: 11 })
+    await flushPromises()
+    first.resolve({ following: true, followerCount: 12 })
+    await flushPromises()
+    expect(detail()?.authorFollowing).toBe(false)
+    // 서버가 두 요청을 어떤 순서로 처리했는지 모르므로 다시 읽어 맞춘다
+    expect(queryClient.getQueryState(detailKey)?.isInvalidated).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('요청 중에 처음 읽기 시작한 같은 작성자의 글 상세는 성공 뒤 다시 읽는다', async () => {
+    const request = deferred()
+    vi.mocked(changeFollow).mockReturnValue(request.promise)
+    const { api, wrapper, queryClient } = setup()
+    api.toggleFollow(7, false)
+    await flushPromises()
+
+    // 팔로우가 반영되기 전 상태를 읽는 첫 조회가 아직 오지 않았다
+    const otherPost = communityKeys.detail(43)
+    let resolveStale!: (value: Detail) => void
+    const queryFn = vi
+      .fn<() => Promise<Detail>>()
+      .mockReturnValueOnce(
+        new Promise<Detail>((done) => {
+          resolveStale = done
+        }),
+      )
+      .mockResolvedValueOnce({ id: 43, authorMemberId: 7, authorFollowing: true })
+    const observer = new QueryObserver(queryClient, { queryKey: otherPost, queryFn })
+    const unsubscribe = observer.subscribe(() => {})
+    await flushPromises()
+
+    request.resolve({ following: true, followerCount: 12 })
+    await flushPromises()
+    resolveStale({ id: 43, authorMemberId: 7, authorFollowing: false })
+    await flushPromises()
+    expect(queryClient.getQueryData<Detail>(otherPost)?.authorFollowing).toBe(true)
+    expect(queryFn).toHaveBeenCalledTimes(2)
+    unsubscribe()
     wrapper.unmount()
   })
 })
