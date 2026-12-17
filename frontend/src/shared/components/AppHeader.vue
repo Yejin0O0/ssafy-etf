@@ -30,7 +30,7 @@ const active = computed(() => activeHeaderNav(route.path))
         aria-label="주 메뉴"
         class="order-4 w-full overflow-x-auto desktop:order-none desktop:ml-auto desktop:w-auto"
       >
-        <ul class="flex gap-5 desktop:gap-6">
+        <ul class="flex gap-4 desktop:gap-6">
           <li v-for="item in HEADER_NAV" :key="item.to">
             <RouterLink v-slot="{ href, navigate }" :to="item.to" custom>
               <a
