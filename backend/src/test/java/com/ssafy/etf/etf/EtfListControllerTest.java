@@ -97,7 +97,7 @@ class EtfListControllerTest {
 			.andExpect(status().isOk());
 
 		then(etfListService).should()
-			.list(new SearchKeyword("kodex200"), EtfListSort.RELEVANCE, 0, 5, null);
+			.list(new SearchKeyword("kodex200", "KODEX 200"), EtfListSort.RELEVANCE, 0, 5, null);
 	}
 
 	@Test

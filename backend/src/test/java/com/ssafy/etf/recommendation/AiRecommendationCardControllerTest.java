@@ -115,7 +115,7 @@ class AiRecommendationCardControllerTest {
 	@Test
 	@DisplayName("검색어를 q로 받아 정규화한 뒤 카드 후보를 좁히게 넘긴다")
 	void passesSearchKeyword() throws Exception {
-		given(cardService.forGuest("S-M-I", "3년+", "AI·기술", new SearchKeyword("kodex200"))).willReturn(CARD);
+		given(cardService.forGuest("S-M-I", "3년+", "AI·기술", new SearchKeyword("kodex200", "Kodex 200"))).willReturn(CARD);
 
 		mvc.perform(get(PATH).param("profileType", "S-M-I")
 			.param("investmentPeriod", "3년+")
@@ -129,7 +129,7 @@ class AiRecommendationCardControllerTest {
 	@DisplayName("회원도 검색어로 카드 후보를 좁힌다")
 	void memberPassesSearchKeyword() throws Exception {
 		given(loginTokenService.authenticate("valid")).willReturn(new AuthenticatedMember(7L, MemberRole.USER, "f"));
-		given(cardService.forMember(7L, new SearchKeyword("kodex"))).willReturn(CARD);
+		given(cardService.forMember(7L, new SearchKeyword("kodex", "KODEX"))).willReturn(CARD);
 
 		mvc.perform(get(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer valid").param("q", "KODEX"))
 			.andExpect(status().isOk())
