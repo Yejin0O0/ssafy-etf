@@ -256,7 +256,7 @@ function onKeydown(e: KeyboardEvent) {
 
     <div
       v-if="isExpanded"
-      class="absolute inset-x-0 top-full z-20 mt-1.5 min-w-72 rounded-xl border border-line bg-surface p-1.5 shadow-pop"
+      class="absolute inset-x-0 top-full z-20 mt-1.5 rounded-xl desktop:min-w-72 border border-line bg-surface p-1.5 shadow-pop"
     >
       <template v-if="isShowingExamples">
         <p class="px-3 pt-2 pb-1 text-13 font-semibold text-ink-mute">{{ examplesTitle }}</p>
