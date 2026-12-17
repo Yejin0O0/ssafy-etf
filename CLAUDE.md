@@ -15,7 +15,7 @@ ETF에 처음 투자하는 사람이 자신에게 맞는 ETF를 찾도록 돕는
 
 | 작업 | 문서 |
 |---|---|
-| 기능 규칙·범위 확인 | [docs/requirements/](docs/requirements/README.md) (`MVP-*` ID) |
+| 기능 규칙·범위 확인 | [docs/requirements/](docs/requirements/README.md) (`MVP-*`, 비교는 `CMP-*` ID) |
 | 이슈 초안 쓰기, GitHub Issue로 올리기 | [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md), 초안은 [.scratch/](.scratch/) |
 | API 추가·변경 | [docs/conventions/api.md](docs/conventions/api.md). 명세 원본은 코드(springdoc → Swagger UI, [ADR 0010](docs/adr/0010-code-first-api-spec.md)) |
 | FE 코드 | [docs/conventions/frontend.md](docs/conventions/frontend.md) |
