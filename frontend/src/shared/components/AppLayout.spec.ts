@@ -59,11 +59,12 @@ describe('AppLayout (페이지 틀)', () => {
   })
 })
 
-describe('AppLayout 전역 헤더 (MVP-H03)', () => {
-  it('화면이 메뉴를 넘기지 않아도 메뉴 3개를 보여준다', async () => {
+describe('AppLayout 전역 헤더 (MVP-H03·CMP-01)', () => {
+  it('화면이 메뉴를 넘기지 않아도 메뉴 4개를 보여준다', async () => {
     await render()
     expect(w!.findAll('nav[aria-label="주 메뉴"] a').map((a) => a.text())).toEqual([
       'ETF 둘러보기',
+      'ETF 비교',
       '투자 스타일 테스트',
       '커뮤니티',
     ])
@@ -78,6 +79,6 @@ describe('AppLayout 전역 헤더 (MVP-H03)', () => {
   it('넘긴 부품이 없으면 검색창·계정 영역 없이 로고와 메뉴만 그린다', async () => {
     await render({ withParts: false })
     expect(w!.find('header form').exists()).toBe(false)
-    expect(w!.findAll('nav[aria-label="주 메뉴"] a')).toHaveLength(3)
+    expect(w!.findAll('nav[aria-label="주 메뉴"] a')).toHaveLength(4)
   })
 })

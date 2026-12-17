@@ -31,13 +31,14 @@ const current = () => w!.findAll('nav[aria-label="주 메뉴"] [aria-current="pa
 
 afterEach(() => w?.unmount())
 
-describe('AppHeader (전역 헤더, MVP-H03)', () => {
-  it('로고·검색·메뉴 3개·계정 영역을 그린다', async () => {
+describe('AppHeader (전역 헤더, MVP-H03·CMP-01)', () => {
+  it('로고·검색·메뉴 4개·계정 영역을 그린다', async () => {
     await mountAt('/')
     expect(w!.find('header').exists()).toBe(true)
     expect(w!.find('input[type="search"]').exists()).toBe(true)
     expect(navLinks().map((a) => [a.text(), a.attributes('href')])).toEqual([
       ['ETF 둘러보기', '/etfs'],
+      ['ETF 비교', '/compare'],
       ['투자 스타일 테스트', '/test'],
       ['커뮤니티', '/community'],
     ])
@@ -57,9 +58,25 @@ describe('AppHeader (전역 헤더, MVP-H03)', () => {
   it('ETF 상세에서는 ETF 둘러보기만 활성(aria-current="page")으로 강조한다', async () => {
     await mountAt('/etf/0001')
     expect(current().map((a) => a.text())).toEqual(['ETF 둘러보기'])
-    const [etfs, test] = navLinks()
+    const [etfs, compare] = navLinks()
     expect(etfs!.classes()).toContain('text-ink')
-    expect(test!.classes()).not.toContain('text-ink')
+    expect(compare!.classes()).not.toContain('text-ink')
+  })
+
+  it.each(['/compare', '/compare?codes=069500,360750'])(
+    '%s에서는 ETF 비교 하나만 활성이다',
+    async (path) => {
+      await mountAt(path)
+      expect(current().map((a) => a.text())).toEqual(['ETF 비교'])
+    },
+  )
+
+  it('ETF 비교를 누르면 /compare로 간다', async () => {
+    await mountAt('/')
+    await navLinks()[1]!.trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/compare')
+    expect(current().map((a) => a.text())).toEqual(['ETF 비교'])
   })
 
   it('커뮤니티 글 화면에서는 커뮤니티 하나만 활성이다', async () => {
@@ -89,6 +106,7 @@ describe('AppHeader (전역 헤더, MVP-H03)', () => {
       'ssafy ETF 홈',
       '검색',
       'ETF 둘러보기',
+      'ETF 비교',
       '투자 스타일 테스트',
       '커뮤니티',
       '로그인',
