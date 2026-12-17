@@ -573,4 +573,77 @@ describe('AI 추천 카드 추천 갱신', () => {
       expect(cardCalls()).toHaveLength(1)
     })
   })
+
+  describe('자연어 검색 (MVP-L10)', () => {
+    const q = '배당 많이 주는 반도체'
+    let serverKey = 'key-1'
+    beforeEach(() => {
+      serverKey = 'key-1'
+      // 목록은 자연어 검색 응답을 주고, 카드는 키를 보냈는데 해석이 바뀌었으면 409다
+      get.mockImplementation(async (url: string, config) => {
+        const params = (config?.params ?? {}) as { drop?: string; interpretationKey?: string }
+        if (params.interpretationKey && params.interpretationKey !== serverKey) {
+          throw new ApiError(409, 'ETF_SEARCH_INTERPRETATION_CHANGED', [])
+        }
+        if (url === CARD_PATH) return { data: nextCard }
+        const dropped = params.drop?.split(',') ?? []
+        return {
+          data: {
+            ...emptyList.data,
+            searchInterpretation: {
+              searchIntent: 'ETF_SEARCH',
+              conditions: [
+                { key: 'theme', value: '반도체' },
+                { key: 'distributionRate', value: null },
+              ].filter((c) => !dropped.includes(c.key)),
+              hasRemainingMeaning: false,
+              interpretationKey: serverKey,
+            },
+          },
+        }
+      })
+    })
+    const dropButton = (label: string) => wrapper.get(`button[aria-label="${label} 조건 빼기"]`)
+    const changedNotice = () => wrapper.find('[role="status"][aria-label="검색 결과 바뀜 안내"]')
+
+    it('새 검색은 키 없이, 칩 ✕는 뺀 조건과 이전 목록 응답의 키를 실어 카드를 다시 조회한다', async () => {
+      const router = await render(`/etfs?q=${encodeURIComponent(q)}`)
+      expect(cardCalls()).toHaveLength(1)
+      expect(cardCalls()[0]![1]).toMatchObject({ params: { q } })
+      expect(cardCalls()[0]![1]!.params).not.toHaveProperty('interpretationKey')
+      nextCard = cardWith('테스트ETF 조건 뺀 추천')
+      await dropButton('반도체').trigger('click')
+      await flushPromises()
+      expect(router.currentRoute.value.query).toEqual({ q, drop: 'theme' })
+      expect(cardCalls()).toHaveLength(2)
+      expect(cardCalls()[1]![1]).toMatchObject({
+        params: { q, drop: 'theme', interpretationKey: 'key-1' },
+      })
+      expect(cardText()).toContain('테스트ETF 조건 뺀 추천')
+    })
+
+    it('주소의 drop으로 들어오면(새로고침) 그 조건을 빼고 키 없이 카드를 조회한다', async () => {
+      await render(`/etfs?q=${encodeURIComponent(q)}&drop=theme`)
+      expect(cardCalls()[0]![1]!.params).toEqual({ q, drop: 'theme' })
+    })
+
+    it("칩 ✕ 카드 요청이 해석 바뀜(409)이면 '검색 결과가 바뀌었어요'를 띄우고, 카드의 다시 시도는 drop 없이 다시 검색한다", async () => {
+      // 카드 요청 사이에만 해석이 바뀐 경우를 보려고 목록 응답 키는 그대로 두고 카드만 409로 만든다
+      const router = await render(`/etfs?q=${encodeURIComponent(q)}`)
+      get.mockImplementation(async (url: string, config) => {
+        const params = (config?.params ?? {}) as { interpretationKey?: string }
+        if (url === CARD_PATH && params.interpretationKey) {
+          throw new ApiError(409, 'ETF_SEARCH_INTERPRETATION_CHANGED', [])
+        }
+        return url === CARD_PATH ? { data: nextCard } : emptyList
+      })
+      await dropButton('반도체').trigger('click')
+      await flushPromises()
+      expect(changedNotice().text()).toContain('검색 결과가 바뀌었어요')
+      await wrapper.get('section[aria-label="AI 추천"] button').trigger('click')
+      await flushPromises()
+      expect(router.currentRoute.value.query).toEqual({ q })
+      expect(cardCalls().at(-1)![1]!.params).toEqual({ q })
+    })
+  })
 })

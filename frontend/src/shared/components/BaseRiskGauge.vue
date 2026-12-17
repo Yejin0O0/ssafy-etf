@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { MISSING, MISSING_HINT, type MissingReasonCode, missingReasonText } from '@/shared/format'
+import {
+  MISSING,
+  MISSING_HINT,
+  type MissingReasonCode,
+  RISK_LEVEL_LABELS,
+  missingReasonText,
+} from '@/shared/format'
 
 import BaseBadge from './BaseBadge.vue'
 import BaseInfoTip from './BaseInfoTip.vue'
@@ -29,7 +35,7 @@ const props = withDefaults(
 
 const EXPLAIN =
   '최근 3년 동안 가격이 오르내린 폭이에요. 클수록 짧은 기간에 많이 오르거나 내릴 수 있어요.'
-const LABEL = ['매우 큼', '큼', '다소 큼', '보통', '작음', '매우 작음'] as const
+const LABEL = RISK_LEVEL_LABELS
 // Tailwind가 클래스를 찾을 수 있게 이름을 그대로 적는다
 const FILL = ['bg-risk-1', 'bg-risk-2', 'bg-risk-3', 'bg-risk-4', 'bg-risk-5', 'bg-risk-6'] as const
 

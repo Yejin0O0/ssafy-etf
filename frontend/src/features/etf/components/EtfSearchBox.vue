@@ -45,9 +45,11 @@ function openDetail(item: SearchSuggestion) {
   router.push(`/etf/${item.code}`)
 }
 
-// 새 검색은 관련도순으로 시작하므로 정렬 쿼리는 뺀다 (MVP-S02). 메인에서는 ETF 목록 화면으로 간다
+// 새 검색은 관련도순으로 시작하므로 정렬 쿼리는 뺀다 (MVP-S02). 자연어 검색에서 뺀 조건도 뺀다 (MVP-L10).
+// 메인에서는 ETF 목록 화면으로 간다
 function search(q: string) {
-  const query = route.path === '/etfs' ? { ...route.query, sort: undefined, q } : { q }
+  const query =
+    route.path === '/etfs' ? { ...route.query, sort: undefined, drop: undefined, q } : { q }
   router.push({ path: '/etfs', query })
 }
 </script>

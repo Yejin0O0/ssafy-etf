@@ -9,8 +9,12 @@ type EtfListQuery = NonNullable<operations['listEtfs']['parameters']['query']>
 export type EtfListPageParams = EtfListQuery &
   Required<Pick<EtfListQuery, 'page' | 'size' | 'sort'>>
 
+/**
+ * 일반 목록 한 페이지. 자연어 검색의 뺀 조건(`drop`)은 쉼표로 이어 한 값으로 보낸다(MVP-L10).
+ * 같은 검색어의 후속 요청이면 이전 응답의 `interpretationKey`를 함께 보낸다
+ */
 export async function fetchEtfList(
-  { page, size, sort, baseDate, q }: EtfListPageParams,
+  { page, size, sort, baseDate, q, drop, interpretationKey }: EtfListPageParams,
   signal?: AbortSignal,
 ): Promise<EtfListResponse> {
   const params = {
@@ -19,6 +23,8 @@ export async function fetchEtfList(
     sort,
     ...(baseDate ? { baseDate } : {}),
     ...(q !== undefined ? { q } : {}),
+    ...(q !== undefined && drop?.length ? { drop: drop.join(',') } : {}),
+    ...(q !== undefined && interpretationKey ? { interpretationKey } : {}),
   }
   return (await http.get(apiPath('get', '/api/v1/etfs'), { params, signal })).data
 }
