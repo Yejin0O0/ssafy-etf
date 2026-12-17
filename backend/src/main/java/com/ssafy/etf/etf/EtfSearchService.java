@@ -107,7 +107,7 @@ public class EtfSearchService {
 	}
 
 	/** 상장 ETF 전체의 종목명·종목코드를 정규화해 검색어와 비교한다. SQL에서는 NFKC를 할 수 없어 서버 코드에서 맞춘다. */
-	static List<EtfSearchMatch> matchNames(List<EtfSearchTarget> targets, SearchKeyword keyword) {
+	public static List<EtfSearchMatch> matchNames(List<EtfSearchTarget> targets, SearchKeyword keyword) {
 		return targets.stream()
 			.flatMap(target -> keyword.match(target.getName(), target.getTicker())
 				.map(type -> new EtfSearchMatch(target.getTicker(), type))

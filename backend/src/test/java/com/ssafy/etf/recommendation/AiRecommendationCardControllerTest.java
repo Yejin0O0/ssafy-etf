@@ -8,6 +8,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -19,7 +20,12 @@ import org.springframework.test.web.servlet.MockMvc;
 import com.ssafy.etf.auth.AuthErrorCode;
 import com.ssafy.etf.auth.AuthenticatedMember;
 import com.ssafy.etf.auth.LoginTokenService;
+import com.ssafy.etf.etf.EtfSearchResult;
+import com.ssafy.etf.etf.EtfSearchService;
+import com.ssafy.etf.etf.SearchConditionKey;
 import com.ssafy.etf.etf.SearchKeyword;
+import com.ssafy.etf.global.exception.BusinessException;
+import com.ssafy.etf.global.exception.CommonErrorCode;
 import com.ssafy.etf.global.exception.BusinessException;
 import com.ssafy.etf.global.exception.CommonErrorCode;
 import com.ssafy.etf.member.MemberRole;
@@ -42,6 +48,8 @@ class AiRecommendationCardControllerTest {
 	private MockMvc mvc;
 	@MockitoBean
 	private AiRecommendationCardService cardService;
+	@MockitoBean
+	private EtfSearchService etfSearchService;
 	@Autowired
 	private LoginTokenService loginTokenService;
 
@@ -115,7 +123,9 @@ class AiRecommendationCardControllerTest {
 	@Test
 	@DisplayName("검색어를 q로 받아 정규화한 뒤 카드 후보를 좁히게 넘긴다")
 	void passesSearchKeyword() throws Exception {
-		given(cardService.forGuest("S-M-I", "3년+", "AI·기술", new SearchKeyword("kodex200", "Kodex 200"))).willReturn(CARD);
+		EtfSearchResult search = new EtfSearchResult(List.of(), null);
+		given(etfSearchService.search(new SearchKeyword("kodex200", "Kodex 200"), Set.of(), null)).willReturn(search);
+		given(cardService.forGuest("S-M-I", "3년+", "AI·기술", search)).willReturn(CARD);
 
 		mvc.perform(get(PATH).param("profileType", "S-M-I")
 			.param("investmentPeriod", "3년+")
@@ -129,11 +139,47 @@ class AiRecommendationCardControllerTest {
 	@DisplayName("회원도 검색어로 카드 후보를 좁힌다")
 	void memberPassesSearchKeyword() throws Exception {
 		given(loginTokenService.authenticate("valid")).willReturn(new AuthenticatedMember(7L, MemberRole.USER, "f"));
-		given(cardService.forMember(7L, new SearchKeyword("kodex", "KODEX"))).willReturn(CARD);
+		EtfSearchResult search = new EtfSearchResult(List.of(), null);
+		given(etfSearchService.search(new SearchKeyword("kodex", "KODEX"), Set.of(), null)).willReturn(search);
+		given(cardService.forMember(7L, search)).willReturn(CARD);
 
 		mvc.perform(get(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer valid").param("q", "KODEX"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.items[0].ticker").value("000001"));
+	}
+
+	@Test
+	@DisplayName("일반 목록과 같은 drop·interpretationKey로 자연어 검색 결과를 받아 카드 후보를 좁힌다 (MVP-L10)")
+	void passesDropAndInterpretationKey() throws Exception {
+		EtfSearchResult search = new EtfSearchResult(List.of(), null);
+		given(etfSearchService.search(any(), eq(Set.of(SearchConditionKey.THEME)), eq("abc123"))).willReturn(search);
+		given(cardService.forGuest(null, null, null, search)).willReturn(CARD);
+
+		mvc.perform(get(PATH).param("q", "배당 많이 주는 반도체").param("drop", "theme").param("interpretationKey", "abc123"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.items[0].ticker").value("000001"));
+	}
+
+	@Test
+	@DisplayName("자연어 검색의 GMS 호출이 실패하면 502 EXTERNAL_SERVICE_ERROR이고 카드를 고르지 않는다")
+	void gmsFailureIsBadGateway() throws Exception {
+		given(etfSearchService.search(any(), any(), any()))
+			.willThrow(new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_ERROR, "자연어 검색을 처리하지 못했습니다."));
+
+		mvc.perform(get(PATH).param("q", "배당 많이 주는 반도체"))
+			.andExpect(status().isBadGateway())
+			.andExpect(jsonPath("$.code").value("EXTERNAL_SERVICE_ERROR"));
+		then(cardService).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("검색어가 없으면 검색 처리(GMS)를 부르지 않는다")
+	void noKeywordDoesNotSearch() throws Exception {
+		given(cardService.forGuest(null, null, null, null)).willReturn(CARD);
+
+		mvc.perform(get(PATH)).andExpect(status().isOk());
+
+		then(etfSearchService).shouldHaveNoInteractions();
 	}
 
 	@Test

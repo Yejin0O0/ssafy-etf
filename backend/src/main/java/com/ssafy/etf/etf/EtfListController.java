@@ -3,9 +3,7 @@ package com.ssafy.etf.etf;
 import static com.ssafy.etf.global.exception.ProblemResponse.*;
 
 import java.time.LocalDate;
-import java.util.EnumSet;
 import java.util.List;
-import java.util.Set;
 
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -31,7 +29,7 @@ import jakarta.validation.constraints.Size;
 public class EtfListController {
 
 	/** 검색 드롭다운 후보 수 (MVP-S01) */
-	static final String SUGGESTION_SIZE = "5";
+	static final int SUGGESTION_SIZE = 5;
 
 	private final EtfListService etfListService;
 	private final EtfSearchService etfSearchService;
@@ -90,7 +88,7 @@ public class EtfListController {
 		@RequestParam(required = false)
 		String interpretationKey) {
 		EtfSearchResult search = SearchKeyword.from(keyword)
-			.map(present -> etfSearchService.search(present, dropKeys(drop), interpretationKey))
+			.map(present -> etfSearchService.search(present, SearchConditionKey.fromParams(drop), interpretationKey))
 			.orElse(null);
 		return etfListService.list(search, EtfListSort.fromParam(sort), page, size, baseDate);
 	}
@@ -112,14 +110,6 @@ public class EtfListController {
 		EtfSearchResult search = SearchKeyword.from(keyword)
 			.map(etfSearchService::searchByName)
 			.orElseGet(() -> new EtfSearchResult(List.of(), null));
-		return etfListService.list(search, EtfListSort.RELEVANCE, 0, Integer.parseInt(SUGGESTION_SIZE), null);
-	}
-
-	private static Set<SearchConditionKey> dropKeys(List<String> drop) {
-		Set<SearchConditionKey> keys = EnumSet.noneOf(SearchConditionKey.class);
-		if (drop != null) {
-			drop.forEach(param -> SearchConditionKey.fromParam(param).ifPresent(keys::add));
-		}
-		return keys;
+		return etfListService.list(search, EtfListSort.RELEVANCE, 0, SUGGESTION_SIZE, null);
 	}
 }

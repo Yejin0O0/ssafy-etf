@@ -24,7 +24,16 @@ import org.junit.jupiter.params.provider.CsvSource;
 import com.ssafy.etf.datacollect.DistributionFrequency;
 import com.ssafy.etf.datacollect.TradingCalendar;
 import com.ssafy.etf.datacollect.TradingCalendarService;
+import com.ssafy.etf.etf.EtfSearchMatch;
+import com.ssafy.etf.etf.EtfSearchResult;
+import com.ssafy.etf.etf.EtfSearchService;
+import com.ssafy.etf.etf.EtfSearchTarget;
+import com.ssafy.etf.etf.SearchCondition;
+import com.ssafy.etf.etf.SearchConditionKey;
+import com.ssafy.etf.etf.SearchIntent;
+import com.ssafy.etf.etf.SearchInterpretationResponse;
 import com.ssafy.etf.etf.SearchKeyword;
+import com.ssafy.etf.etf.SearchMatchType;
 import com.ssafy.etf.global.exception.BusinessException;
 import com.ssafy.etf.global.exception.CommonErrorCode;
 import com.ssafy.etf.interestetf.InterestEtfMapper;
@@ -531,6 +540,45 @@ class AiRecommendationCardServiceTest {
 	}
 
 	@Test
+	@DisplayName("자연어 검색으로 좁혀진 집합 안에서 추천 점수로만 고르고, 정렬 조건(관련도순 자리)은 카드 순위에 쓰지 않는다 (MVP-L10)")
+	void semanticSearchRanksByRecommendationScoreOnly() {
+		candidates.add(etf("000001").riskLevel(3).themes("[]").build()); // 2/4
+		candidates.add(etf("000002").build()); // 4/4
+		candidates.add(etf("000003").riskLevel(3).build()); // 3/4
+		candidates.add(etf("000004").build()); // 4/4지만 좁혀진 집합 밖
+
+		assertThat(service.forMember(MEMBER_ID, semantic("000001", "000003", "000002")).items())
+			.extracting(AiRecommendationCardItem::ticker)
+			.containsExactly("000002", "000003", "000001");
+	}
+
+	@Test
+	@DisplayName("자연어 검색으로 좁혀진 ETF가 모두 카드 안전 필터에 걸리면(예: 레버리지) 카드가 없다")
+	void semanticSearchAllFilteredShowsNoCard() {
+		candidates.add(etf("000001").yieldMultiple("2").build());
+		candidates.add(etf("000002").yieldMultiple("-1").build());
+		candidates.add(etf("000003").build());
+
+		AiRecommendationCardResponse card = service.forMember(MEMBER_ID, semantic("000001", "000002"));
+
+		assertThat(card.hasRecommendationFactor()).isTrue();
+		assertThat(card.items()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("자연어 검색의 searchIntent가 OTHER면(좁히지 않는 결과) 검색어가 없을 때와 같은 카드다")
+	void otherIntentIsSameAsNoKeyword() {
+		candidates.add(etf("000001").build());
+		candidates.add(etf("000002").riskLevel(3).build());
+		EtfSearchResult other = new EtfSearchResult(null,
+			new SearchInterpretationResponse(SearchIntent.OTHER, List.of(), false, "k"));
+
+		assertThat(service.forMember(MEMBER_ID, other).items()).extracting(AiRecommendationCardItem::ticker)
+			.containsExactlyElementsOf(service.forMember(MEMBER_ID, null).items().stream()
+				.map(AiRecommendationCardItem::ticker).toList());
+	}
+
+	@Test
 	@DisplayName("비회원도 요청의 테스트 결과로 검색어에 맞는 ETF 안에서 카드를 받는다")
 	void guestSearchUsesRequestValues() {
 		when(riskProfileService.forGuest("S-M-I", "3년+", "AI·기술")).thenReturn(Optional.of(PROFILE));
@@ -543,8 +591,24 @@ class AiRecommendationCardServiceTest {
 		assertThat(card.items()).extracting(AiRecommendationCardItem::ticker).containsExactly("000002");
 	}
 
-	private static SearchKeyword keyword(String raw) {
-		return SearchKeyword.from(raw).orElseThrow();
+	/** 지금 후보의 종목명·종목코드로 한 종목 검색 결과 */
+	private EtfSearchResult keyword(String raw) {
+		List<EtfSearchTarget> targets = candidates.stream().map(candidate -> {
+			EtfSearchTarget target = new EtfSearchTarget();
+			target.setTicker(candidate.ticker());
+			target.setName(candidate.name());
+			return target;
+		}).toList();
+		return new EtfSearchResult(EtfSearchService.matchNames(targets, SearchKeyword.from(raw).orElseThrow()), null);
+	}
+
+	private static EtfSearchResult semantic(String... tickers) {
+		List<EtfSearchMatch> matches = new ArrayList<>();
+		for (int rank = 0; rank < tickers.length; rank++) {
+			matches.add(new EtfSearchMatch(tickers[rank], SearchMatchType.SEMANTIC, rank));
+		}
+		return new EtfSearchResult(matches, new SearchInterpretationResponse(SearchIntent.ETF_SEARCH,
+			List.of(new SearchCondition(SearchConditionKey.DISTRIBUTION_RATE, null)), false, "k"));
 	}
 
 	private static SimilarityScores reflected(Map<String, String> values) {

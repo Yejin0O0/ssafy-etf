@@ -1,6 +1,9 @@
 package com.ssafy.etf.etf;
 
+import java.util.EnumSet;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import com.fasterxml.jackson.annotation.JsonValue;
 
@@ -58,5 +61,14 @@ public enum SearchConditionKey {
 			}
 		}
 		return Optional.empty();
+	}
+
+	/** {@code drop} 파라미터 값을 조건 종류로 바꾼다. 값은 컨트롤러가 {@link #PARAM_PATTERN}으로 검사한다. {@code null}이면 빈 집합이다 */
+	public static Set<SearchConditionKey> fromParams(List<String> params) {
+		Set<SearchConditionKey> keys = EnumSet.noneOf(SearchConditionKey.class);
+		if (params != null) {
+			params.forEach(param -> fromParam(param).ifPresent(keys::add));
+		}
+		return keys;
 	}
 }
