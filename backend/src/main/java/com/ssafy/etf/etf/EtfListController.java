@@ -4,6 +4,7 @@ import static com.ssafy.etf.global.exception.ProblemResponse.*;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -87,7 +88,12 @@ public class EtfListController {
 		@Size(max = 64)
 		@RequestParam(required = false)
 		String interpretationKey) {
-		EtfSearchResult search = SearchKeyword.from(keyword)
+		Optional<SearchKeyword> searchKeyword = SearchKeyword.from(keyword);
+		if (searchKeyword.isPresent() && baseDate != null) {
+			// 자연어 검색이 GMS를 부르기 전에 기준일 바뀜(409)을 먼저 알린다
+			etfListService.checkBaseDate(baseDate);
+		}
+		EtfSearchResult search = searchKeyword
 			.map(present -> etfSearchService.search(present, SearchConditionKey.fromParams(drop), interpretationKey))
 			.orElse(null);
 		return etfListService.list(search, EtfListSort.fromParam(sort), page, size, baseDate);

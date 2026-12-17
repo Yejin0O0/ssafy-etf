@@ -132,11 +132,15 @@ class SearchInterpretationCacheTest {
 		}
 	}
 
+	/** 로더 안에서 신호를 기다린다. 5초 안에 오지 않으면 테스트가 실패하도록 예외를 던진다 */
 	private static void await(CountDownLatch latch) {
 		try {
-			latch.await(5, TimeUnit.SECONDS);
+			if (!latch.await(5, TimeUnit.SECONDS)) {
+				throw new AssertionError("5초 안에 진행 신호를 받지 못했다");
+			}
 		} catch (InterruptedException ex) {
 			Thread.currentThread().interrupt();
+			throw new AssertionError("진행 신호를 기다리다 중단됐다", ex);
 		}
 	}
 

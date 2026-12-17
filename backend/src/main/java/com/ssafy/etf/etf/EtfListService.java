@@ -35,11 +35,7 @@ public class EtfListService {
 	@Transactional(readOnly = true)
 	public EtfListResponse list(EtfSearchResult search, EtfListSort sort, int page, int size, LocalDate baseDate) {
 		LocalDate publishedBaseDate = etfListMapper.findPublishedBaseDate();
-		if (baseDate != null && !Objects.equals(baseDate, publishedBaseDate)) {
-			String server = publishedBaseDate == null ? "아직 공개 전" : publishedBaseDate.toString();
-			throw new BusinessException(EtfErrorCode.ETF_LIST_BASE_DATE_CHANGED,
-				"요청 기준일 " + baseDate + "이 서버 기준일(" + server + ")과 다릅니다.");
-		}
+		requireSameBaseDate(baseDate, publishedBaseDate);
 		long offset = (long)page * size;
 		SearchInterpretationResponse interpretation = search == null ? null : search.interpretation();
 		if (search == null || search.matches() == null) {
@@ -62,6 +58,26 @@ public class EtfListService {
 			.toList();
 		// 검색은 트랜잭션 밖에서 했으므로 개수는 이 트랜잭션에서 다시 센다(그사이 상장폐지된 ETF를 뺀다)
 		return response(items, publishedBaseDate, page, size, etfListMapper.countListedIn(matches), interpretation);
+	}
+
+	/**
+	 * 검색어를 처리하기 전에 기준일을 확인한다. 자연어 검색은 GMS를 부를 수 있어, 기준일이 이미 바뀐 요청이 GMS 실패(502)로 끝나지 않고
+	 * 기준일 바뀜(409)을 먼저 받게 한다. {@link #list}도 같은 확인을 트랜잭션 안에서 다시 한다.
+	 *
+	 * @param baseDate 첫 페이지에서 받은 기준일. {@code null}이면 확인하지 않는다
+	 */
+	public void checkBaseDate(LocalDate baseDate) {
+		if (baseDate != null) {
+			requireSameBaseDate(baseDate, etfListMapper.findPublishedBaseDate());
+		}
+	}
+
+	private static void requireSameBaseDate(LocalDate baseDate, LocalDate publishedBaseDate) {
+		if (baseDate != null && !Objects.equals(baseDate, publishedBaseDate)) {
+			String server = publishedBaseDate == null ? "아직 공개 전" : publishedBaseDate.toString();
+			throw new BusinessException(EtfErrorCode.ETF_LIST_BASE_DATE_CHANGED,
+				"요청 기준일 " + baseDate + "이 서버 기준일(" + server + ")과 다릅니다.");
+		}
 	}
 
 	private static EtfListResponse response(List<EtfListItem> items, LocalDate baseDate, int page, int size,

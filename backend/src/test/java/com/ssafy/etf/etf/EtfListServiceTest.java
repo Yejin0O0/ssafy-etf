@@ -91,6 +91,16 @@ class EtfListServiceTest {
 	}
 
 	@Test
+	@DisplayName("검색 전 기준일 확인은 서버 기준일과 다르면 ETF_LIST_BASE_DATE_CHANGED를 던지고, 같으면 통과한다")
+	void checkBaseDateBeforeSearch() {
+		assertThatThrownBy(() -> service.checkBaseDate(LocalDate.parse("2026-12-04")))
+			.isInstanceOf(BusinessException.class)
+			.extracting(ex -> ((BusinessException)ex).getErrorCode())
+			.isEqualTo(EtfErrorCode.ETF_LIST_BASE_DATE_CHANGED);
+		assertThatCode(() -> service.checkBaseDate(BASE_DATE)).doesNotThrowAnyException();
+	}
+
+	@Test
 	@DisplayName("공개 기준일이 아직 없는데 기준일을 보내면 기준일 바뀜이다")
 	void rejectsBaseDateBeforePublish() {
 		given(mapper.findPublishedBaseDate()).willReturn(null);

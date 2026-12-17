@@ -233,6 +233,17 @@ class EtfListControllerTest {
 			.andExpect(jsonPath("$.items").doesNotExist());
 	}
 
+	@Test
+	@DisplayName("검색 중 목록도 기준일이 서버와 다르면 검색어를 처리하기 전에 409 ETF_LIST_BASE_DATE_CHANGED다")
+	void baseDateCheckedBeforeSearch() throws Exception {
+		willThrow(new BusinessException(EtfErrorCode.ETF_LIST_BASE_DATE_CHANGED, "기준일이 바뀌었습니다."))
+			.given(etfListService).checkBaseDate(LocalDate.parse("2026-12-04"));
+
+		expectProblem(mockMvc.perform(get(PATH).param("q", "배당 반도체").param("page", "1")
+			.param("baseDate", "2026-12-04")), 409, "ETF_LIST_BASE_DATE_CHANGED");
+		then(etfSearchService).shouldHaveNoInteractions();
+	}
+
 	private static ResultActions expectProblem(ResultActions result, int status, String code) throws Exception {
 		return result.andExpect(status().is(status))
 			.andExpect(content().contentTypeCompatibleWith("application/problem+json"))
