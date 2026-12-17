@@ -67,7 +67,8 @@ final class SearchInterpretationCache<V> {
 			}
 			future.complete(value);
 			return value;
-		} catch (RuntimeException ex) {
+		} catch (RuntimeException | Error ex) {
+			// Error도 알리지 않으면 기다리던 요청이 끝없이 멈춘다
 			future.completeExceptionally(ex);
 			throw ex;
 		} finally {

@@ -8,10 +8,12 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.DisplayName;
@@ -97,6 +99,32 @@ class SearchInterpretationCacheTest {
 		})).isInstanceOf(IllegalStateException.class);
 
 		assertThat(cache.get("q", () -> "회복")).isEqualTo("회복");
+	}
+
+	@Test
+	@DisplayName("해석 중 Error가 나도 기다리던 요청은 멈추지 않고 실패를 받는다")
+	void waitersFailWhenLoaderThrowsError() throws Exception {
+		SearchInterpretationCache<String> cache = new SearchInterpretationCache<>(new MovableClock(), TTL, 1_000);
+		CountDownLatch loading = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+		ExecutorService pool = Executors.newFixedThreadPool(2);
+		try {
+			Future<String> first = pool.submit(() -> cache.get("q", () -> {
+				loading.countDown();
+				await(release);
+				throw new StackOverflowError("테스트");
+			}));
+			assertThat(loading.await(5, TimeUnit.SECONDS)).isTrue();
+			Future<String> second = pool.submit(() -> cache.get("q", () -> "다시 부르지 않는다"));
+			Thread.sleep(100);
+			release.countDown();
+
+			assertThatThrownBy(() -> first.get(5, TimeUnit.SECONDS)).hasCauseInstanceOf(StackOverflowError.class);
+			assertThatThrownBy(() -> second.get(5, TimeUnit.SECONDS)).isInstanceOf(ExecutionException.class)
+				.isNotInstanceOf(TimeoutException.class);
+		} finally {
+			pool.shutdownNow();
+		}
 	}
 
 	private static void await(CountDownLatch latch) {
