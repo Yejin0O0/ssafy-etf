@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
-import { COMPARE_MAX, addCompareCode, parseCompareCodes, removeCompareCode } from './compareCodes'
+import {
+  COMPARE_MAX,
+  addCompareCode,
+  parseCompareCodes,
+  pickCompareCodes,
+  removeCompareCode,
+} from './compareCodes'
 
 describe('parseCompareCodes (CMP-01 보충: 주소 정리)', () => {
   it('주소 codes를 쉼표로 나눠 순서대로 담는다', () => {
@@ -26,15 +32,11 @@ describe('parseCompareCodes (CMP-01 보충: 주소 정리)', () => {
     })
   })
 
-  it('코드가 3개 이상이면 앞의 2개만 쓰고, 이것은 버린 것으로 치지 않는다', () => {
-    expect(parseCompareCodes('000001,000002,000003')).toEqual({
-      codes: ['000001', '000002'],
-      dropped: false,
+  it('3개 이상이어도 자르지 않는다. 없는 코드는 조회해야 알 수 있어 자르는 것은 pickCompareCodes가 한다', () => {
+    expect(parseCompareCodes('bad,000001,000001,000002,000003')).toEqual({
+      codes: ['000001', '000002', '000003'],
+      dropped: true,
     })
-  })
-
-  it('형식 오류·중복을 먼저 버린 뒤 앞의 2개를 고른다', () => {
-    expect(parseCompareCodes('bad,000001,000001,000002,000003').codes).toEqual(['000001', '000002'])
   })
 
   it('codes가 여러 번 오면 이어 붙여 읽는다', () => {
@@ -42,6 +44,19 @@ describe('parseCompareCodes (CMP-01 보충: 주소 정리)', () => {
       codes: ['000001', '000002'],
       dropped: false,
     })
+  })
+})
+
+describe('pickCompareCodes (CMP-01 보충: 주소 정리)', () => {
+  it('없는 코드를 버린 뒤 앞의 2개를 고른다', () => {
+    expect(pickCompareCodes(['000009', '000001', '000002', '000003'], ['000009'])).toEqual([
+      '000001',
+      '000002',
+    ])
+  })
+
+  it('없는 코드가 없으면 앞의 2개다', () => {
+    expect(pickCompareCodes(['000001', '000002', '000003'], [])).toEqual(['000001', '000002'])
   })
 })
 
