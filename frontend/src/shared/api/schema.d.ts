@@ -1117,6 +1117,8 @@ export interface components {
             commentCount: number;
             etfTicker?: string | null;
             etfIsDelisted?: boolean | null;
+            /** @description 보는 회원이 작성자를 팔로우 중인지. 비회원·본인 글·탈퇴한 작성자면 null */
+            authorFollowing?: boolean | null;
         };
         CommentCreateRequest: {
             content: string;
