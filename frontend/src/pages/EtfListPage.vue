@@ -71,7 +71,9 @@ watch(
   historyEntryKey,
   () => {
     const isFollowUpEntry = router.options.history.state[FOLLOW_UP_STATE] === true
-    if (!isFollowUpEntry && !isRestoring()) followUp.value = null
+    // 뒤로·앞으로가기는 그 기록의 목록을 복원하면 그 응답의 키로 다시 채우고, 복원할 목록이 없으면
+    // URL 조건으로 처음부터 조회한다. 어느 쪽이든 떠나는 기록의 키는 쓰지 않는다
+    if (isRestoring() || !isFollowUpEntry) followUp.value = null
   },
   { flush: 'sync' },
 )

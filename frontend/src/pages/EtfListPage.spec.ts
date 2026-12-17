@@ -868,6 +868,21 @@ describe('ETF 목록 화면', () => {
       expect(chips()).toEqual(['반도체 ✕', '분배율 높은 순 ✕'])
     })
 
+    it('뒤로가기로 돌아왔는데 복원할 목록이 없으면 떠난 기록의 해석 키 없이 첫 페이지부터 다시 조회한다', async () => {
+      const { get, reinterpret } = server()
+      const router = await render(at)
+      await dropButton('반도체').trigger('click')
+      await flushPromises()
+      queries.removeQueries({ queryKey: ['etf', 'list'] })
+      reinterpret()
+      router.back()
+      await flushPromises()
+      expect(router.currentRoute.value.query).toEqual({ q })
+      expect(listCalls(get).at(-1)).toEqual({ page: 0, size: 20, sort: 'relevance', q })
+      expect(changedNotice().exists()).toBe(false)
+      expect(chips()).toEqual(['반도체 ✕', '분배율 높은 순 ✕'])
+    })
+
     it("새 종가 '새로 보기'는 새 조회라 해석 키를 보내지 않는다", async () => {
       const { get, reinterpret, publish } = server()
       await render(at)
