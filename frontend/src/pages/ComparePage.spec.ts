@@ -9,12 +9,15 @@ import ComparePage from './ComparePage.vue'
 
 type Query = Record<string, string | undefined>
 
-const { mockRouter, mockToast } = vi.hoisted(() => ({
+const { mockRouter, mockToast, leaveGuards } = vi.hoisted(() => ({
   mockRouter: {
     push: vi.fn<(to: unknown) => void>(),
     replace: vi.fn<(to: { query: Record<string, string | undefined> }) => void>(),
+    afterEach: vi.fn<(hook: unknown) => () => void>(() => () => {}),
   },
   mockToast: { show: vi.fn<(msg: string) => number>() },
+  /** 화면이 건 onBeforeRouteLeave. 다른 화면으로 떠나기 시작한 순간을 흉내 낸다 */
+  leaveGuards: [] as (() => void)[],
 }))
 
 /** 현재 주소. replace는 실제 라우터처럼 이 주소를 바꾼다 */
@@ -22,7 +25,12 @@ const route = reactive({ query: {} as Query })
 
 vi.mock('vue-router', async () => {
   const actual = await vi.importActual<typeof import('vue-router')>('vue-router')
-  return { ...actual, useRoute: () => route, useRouter: () => mockRouter }
+  return {
+    ...actual,
+    useRoute: () => route,
+    useRouter: () => mockRouter,
+    onBeforeRouteLeave: (guard: () => void) => leaveGuards.push(guard),
+  }
 })
 
 vi.mock('@/shared/composables/useToast', () => ({ useToast: () => mockToast }))
@@ -88,6 +96,7 @@ const columnNames = (w: ReturnType<typeof mountAt>) =>
 describe('ComparePage (CMP-01·02)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    leaveGuards.length = 0
     setDetails(A, B)
   })
 
@@ -115,6 +124,16 @@ describe('ComparePage (CMP-01·02)', () => {
       expect(route.query.codes).toBe('00000A')
       expect(mockToast.show).toHaveBeenCalledTimes(1)
       expect(columnNames(w)).toEqual(['00000A'])
+    })
+
+    it('상세 화면으로 떠나는 중에 없는 코드(404)가 오면 주소를 고치지 않아 이동을 끊지 않는다', async () => {
+      mountAt({ codes: '00000A,00000B' })
+      await flushPromises()
+      for (const guard of leaveGuards) guard()
+      delete details['00000B']
+      await flushPromises()
+      expect(mockRouter.replace).not.toHaveBeenCalled()
+      expect(mockToast.show).not.toHaveBeenCalled()
     })
 
     it('코드가 3개 이상이면 앞의 2개만 보이고 주소가 2개로 정리된다. 토스트는 띄우지 않는다', async () => {

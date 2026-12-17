@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, onUnmounted, watch } from 'vue'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/shared/api'
 import { useToast } from '@/shared/composables/useToast'
@@ -38,7 +38,20 @@ const queries = [
 /** 이 화면이 마지막으로 바꾼 codes. 주소가 이 값과 다르면 바깥(주소 입력·링크)에서 새로 들어온 것이다 */
 let replacedCodes: string | undefined
 
+// 다른 화면(예: 상세 보기)으로 떠나는 중에는 주소를 고치지 않는다. 늦게 온 404 정리가 그 이동을 끊지 않게 한다.
+// 이동이 막히거나 취소되면 비교 화면에 남으므로 다시 고칠 수 있게 푼다
+let isLeaving = false
+onBeforeRouteLeave(() => {
+  isLeaving = true
+})
+onUnmounted(
+  router.afterEach((_to, _from, failure) => {
+    if (failure) isLeaving = false
+  }),
+)
+
 function replaceCodes(next: readonly string[]) {
+  if (isLeaving) return
   replacedCodes = next.length ? next.join(',') : undefined
   router.replace({ query: { ...route.query, codes: replacedCodes } })
 }
@@ -75,7 +88,7 @@ const notFoundCodes = computed(() => codes.value.filter((_, i) => isNotFound(i))
 watch(
   notFoundCodes,
   (missing) => {
-    if (missing.length === 0) return
+    if (missing.length === 0 || isLeaving) return
     notifyDropped()
     replaceCodes(codes.value.filter((code) => !missing.includes(code)))
   },
