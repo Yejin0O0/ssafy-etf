@@ -34,12 +34,14 @@ function setup({ loggedIn = true } = {}) {
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
   queryClient.setQueryData<Detail>(detailKey, { id: 42, authorMemberId: 7, authorFollowing: false })
+  // 버튼이 보여 주는 글. 같은 화면이 다른 글로 바뀌는 경우를 재현한다
+  const shown = { key: detailKey as readonly unknown[] }
   let api!: ReturnType<typeof useFollowMember<Detail>>
   const wrapper = mount(
     defineComponent({
       setup() {
         api = useFollowMember<Detail>({
-          queryKey: () => detailKey,
+          queryKey: () => shown.key,
           apply: (old, result) => ({ ...old, authorFollowing: result.following }),
         })
         return () => null
@@ -48,7 +50,7 @@ function setup({ loggedIn = true } = {}) {
     { global: { plugins: [pinia, [VueQueryPlugin, { queryClient }]] } },
   )
   const detail = () => queryClient.getQueryData<Detail>(detailKey)
-  return { api, wrapper, queryClient, detail }
+  return { api, wrapper, queryClient, detail, shown }
 }
 
 describe('useFollowMember (MVP-C18)', () => {
@@ -247,6 +249,42 @@ describe('useFollowMember (MVP-C18)', () => {
     expect(queryClient.getQueryData<Detail>(otherPost)?.authorFollowing).toBe(true)
     expect(queryFn).toHaveBeenCalledTimes(2)
     unsubscribe()
+    wrapper.unmount()
+  })
+
+  it('같은 작성자의 다른 글에서 뒤에 보낸 요청이 있으면 앞 요청의 늦은 응답을 쓰지 않고 그 작성자 화면을 다시 읽게 한다', async () => {
+    const first = deferred()
+    const second = deferred()
+    vi.mocked(changeFollow).mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+    const { api, wrapper, detail, queryClient, shown } = setup()
+    api.toggleFollow(7, false)
+    await flushPromises()
+
+    // 같은 작성자의 글 43으로 옮겨 언팔로우한다
+    const otherPost = communityKeys.detail(43)
+    queryClient.setQueryData<Detail>(otherPost, {
+      id: 43,
+      authorMemberId: 7,
+      authorFollowing: true,
+    })
+    shown.key = otherPost
+    api.follow.reset()
+    api.toggleFollow(7, true)
+    await flushPromises()
+    second.resolve({ following: false, followerCount: 11 })
+    await flushPromises()
+
+    // 글 42로 돌아와 서버 상태(false)를 다시 읽었다
+    queryClient.setQueryData<Detail>(detailKey, {
+      id: 42,
+      authorMemberId: 7,
+      authorFollowing: false,
+    })
+    first.resolve({ following: true, followerCount: 12 })
+    await flushPromises()
+    expect(detail()?.authorFollowing).toBe(false)
+    expect(queryClient.getQueryState(detailKey)?.isInvalidated).toBe(true)
+    expect(queryClient.getQueryState(otherPost)?.isInvalidated).toBe(true)
     wrapper.unmount()
   })
 })

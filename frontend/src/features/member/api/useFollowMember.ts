@@ -20,8 +20,9 @@ type FollowInput = {
   sequence: number
 }
 
-// 조회마다 마지막으로 보낸 팔로우 요청. 화면을 떠났다 돌아와 다시 눌러도 순서를 이어 보도록 모듈에 둔다.
-const latestRequest = new Map<string, number>()
+// 대상 회원마다 마지막으로 보낸 팔로우 요청. 같은 회원을 보여 주는 다른 화면(같은 작성자의 다른 글, 회원 페이지)이나
+// 화면을 떠났다 돌아와 다시 눌러도 순서를 이어 보도록 모듈에 둔다. 계정이 바뀐 응답은 세대 검사로 따로 버린다.
+const latestRequest = new Map<number, number>()
 let requestSequence = 0
 
 /** 이 회원의 팔로우 상태를 보여 주는 화면의 조회: 회원 페이지 정보와 그 회원이 쓴 글의 상세 */
@@ -65,26 +66,26 @@ export function useFollowMember<T>(target: {
     onSuccess: async (result, input) => {
       // 그사이 다른 계정이 됐으면 새 계정의 화면에 앞 계정의 결과를 섞지 않는다.
       if (input.generation !== auth.generation) return
-      // 뒤에 보낸 요청이 있으면 이 응답이 그 결과를 덮지 않게 한다. 서버가 처리한 순서는 모르므로 다시 읽는다.
-      if (latestRequest.get(hashKey(input.key)) !== input.sequence) {
-        void client.invalidateQueries({ queryKey: input.key, exact: true })
-        return
+      const own = hashKey(input.key)
+      // 같은 회원에게 뒤에 보낸 요청이 있으면 이 응답이 그 결과를 덮지 않게 한다.
+      // 서버가 처리한 순서는 모르므로 그 회원을 보여 주는 화면을 모두 다시 읽는다.
+      const isLatest = latestRequest.get(input.memberId) === input.sequence
+      if (isLatest) {
+        // 요청 중에 시작된 재조회가 변경 전 상태로 늦게 도착해 성공 응답을 덮지 않게 한다.
+        await client.cancelQueries({ queryKey: input.key, exact: true })
+        client.setQueryData<T>(input.key, (old) => (old ? target.apply(old, result) : old))
       }
-      // 요청 중에 시작된 재조회가 변경 전 상태로 늦게 도착해 성공 응답을 덮지 않게 한다.
-      await client.cancelQueries({ queryKey: input.key, exact: true })
-      client.setQueryData<T>(input.key, (old) => (old ? target.apply(old, result) : old))
       // 같은 회원을 보여 주는 다른 화면은 다음에 볼 때 서버에서 다시 읽는다.
       // 데이터가 없는 첫 조회는 무효화만 하면 진행 중인 요청을 재사용하므로 먼저 취소한다.
-      const own = hashKey(input.key)
-      const others: QueryFilters = {
-        predicate: (query) => query.queryHash !== own && showsMember(query, input.memberId),
+      const affected: QueryFilters = {
+        predicate: (query) =>
+          (!isLatest || query.queryHash !== own) && showsMember(query, input.memberId),
       }
-      await client.cancelQueries(others)
-      void client.invalidateQueries(others)
+      await client.cancelQueries(affected)
+      void client.invalidateQueries(affected)
     },
     onSettled: (_result, _error, input) => {
-      const own = hashKey(input.key)
-      if (latestRequest.get(own) === input.sequence) latestRequest.delete(own)
+      if (latestRequest.get(input.memberId) === input.sequence) latestRequest.delete(input.memberId)
     },
   })
   watch(
@@ -96,7 +97,7 @@ export function useFollowMember<T>(target: {
     if (!auth.isLoggedIn || follow.isPending.value) return
     const key = target.queryKey(memberId)
     const sequence = ++requestSequence
-    latestRequest.set(hashKey(key), sequence)
+    latestRequest.set(memberId, sequence)
     follow.mutate({ memberId, following: !following, key, generation: auth.generation, sequence })
   }
   return { follow, toggleFollow }
