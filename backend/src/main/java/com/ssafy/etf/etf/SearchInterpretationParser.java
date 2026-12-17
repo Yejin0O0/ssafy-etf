@@ -20,6 +20,7 @@ final class SearchInterpretationParser {
 	static final int MAX_RISK_LEVEL = 6;
 
 	private SearchInterpretationParser() {
+		// 인스턴스를 만들지 않는다
 	}
 
 	/**

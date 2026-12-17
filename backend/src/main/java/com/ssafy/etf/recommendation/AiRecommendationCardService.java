@@ -79,6 +79,16 @@ public class AiRecommendationCardService {
 	}
 
 	/**
+	 * 비회원 입력을 검증한다. 테스트 결과가 없으면 카드 후보를 고르지 않으므로, 컨트롤러는 이 값이 거짓이면 검색(GMS)을 부르지 않는다
+	 *
+	 * @return 세 값을 보냈으면 true, 하나도 보내지 않았으면 false
+	 * @throws com.ssafy.etf.global.exception.BusinessException 일부만 보냈거나 허용되지 않은 값이면 {@code INVALID_INPUT}
+	 */
+	public boolean hasGuestProfile(String profileType, String investmentPeriod, String interestTopic) {
+		return riskProfileService.forGuest(profileType, investmentPeriod, interestTopic).isPresent();
+	}
+
+	/**
 	 * 비회원은 요청에 실어 보낸 탭의 결과 다섯 값(유형 코드에 세 축)을 쓴다. 관심 ETF는 없다.
 	 *
 	 * @param search 검색어 처리 결과. 검색 중이 아니면 {@code null}

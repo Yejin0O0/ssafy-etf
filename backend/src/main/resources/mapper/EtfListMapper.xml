@@ -70,6 +70,13 @@
 		SELECT COUNT(*) FROM etf WHERE listing_status = 'LISTED'
 	</select>
 
+	<select id="countListedIn" resultType="long">
+		SELECT COUNT(*) FROM etf
+		WHERE listing_status = 'LISTED'
+		  AND ticker IN
+			<foreach collection="matches" item="match" open="(" separator="," close=")">#{match.ticker}</foreach>
+	</select>
+
 	<select id="findPublishedBaseDate" resultType="java.time.LocalDate">
 		SELECT published_base_date FROM publish_state WHERE id = 1
 	</select>

@@ -108,17 +108,23 @@ public class GmsSearchInterpreter implements SearchInterpreter {
 			throw new SearchInterpretationFailedException(
 				"검색어 해석 API 호출 실패 cause=" + ex.getClass().getSimpleName(), ex);
 		}
-		String content = result == null || result.choices() == null || result.choices().isEmpty()
-			|| result.choices().getFirst().message() == null ? null : result.choices().getFirst().message().content();
+		Choice choice = result == null || result.choices() == null || result.choices().isEmpty() ? null
+			: result.choices().getFirst();
+		String content = choice == null || choice.message() == null ? null : choice.message().content();
 		if (content == null || content.isBlank()) {
 			throw new SearchInterpretationFailedException("검색어 해석 API 응답에 내용이 없다");
 		}
 		Map<String, Object> raw;
 		try {
+			// @formatter:off (빈 익명 클래스 본문을 Checkstyle 규칙대로 둔다)
 			raw = JSON.readValue(content, new TypeReference<Map<String, Object>>() {
 			});
+			// @formatter:on
 		} catch (JacksonException ex) {
 			throw new SearchInterpretationFailedException("검색어 해석 API 응답을 JSON으로 읽지 못했다");
+		}
+		if (raw == null) {
+			throw new SearchInterpretationFailedException("검색어 해석 API 응답이 JSON 객체가 아니다");
 		}
 		return SearchInterpretationParser.parse(raw, Set.copyOf(issuers));
 	}

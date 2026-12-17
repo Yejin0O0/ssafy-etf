@@ -15,6 +15,7 @@ import com.ssafy.etf.recommendation.CardSafetyFilter;
 final class SemanticSearchRanking {
 
 	private SemanticSearchRanking() {
+		// 인스턴스를 만들지 않는다
 	}
 
 	/**

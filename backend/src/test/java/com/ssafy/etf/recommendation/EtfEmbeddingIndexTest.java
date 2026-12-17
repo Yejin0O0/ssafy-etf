@@ -68,6 +68,19 @@ class EtfEmbeddingIndexTest {
 	}
 
 	@Test
+	@DisplayName("서버를 다시 띄워도 인덱스 버전이 이전 프로세스의 버전과 겹치지 않는다 (ADR 0036 interpretationKey)")
+	void versionDiffersAcrossInstances() {
+		EtfEmbeddingMapper mapper = mock(EtfEmbeddingMapper.class);
+		when(mapper.findVectors(MODEL)).thenReturn(List.of());
+		EtfEmbeddingIndex beforeRestart = new EtfEmbeddingIndex(mapper, MODEL, 2);
+		EtfEmbeddingIndex afterRestart = new EtfEmbeddingIndex(mapper, MODEL, 2);
+		beforeRestart.reload();
+		afterRestart.reload();
+
+		assertThat(afterRestart.snapshot().version()).isNotEqualTo(beforeRestart.snapshot().version());
+	}
+
+	@Test
 	@DisplayName("검색어 벡터와의 유사도는 길이를 1로 맞춘 코사인 값이고, 임베딩이 없는 ETF는 빈 값이다 (MVP-L10)")
 	void similarityToQueryVector() {
 		EtfEmbeddingMapper mapper = mock(EtfEmbeddingMapper.class);

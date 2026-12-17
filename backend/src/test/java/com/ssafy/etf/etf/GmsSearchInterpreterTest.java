@@ -14,6 +14,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import com.ssafy.etf.recommendation.EtfEmbeddingProperties;
 import com.sun.net.httpserver.HttpServer;
@@ -103,6 +105,16 @@ class GmsSearchInterpreterTest {
 			.isInstanceOf(SearchInterpretationFailedException.class);
 
 		reply = "{\"choices\":[]}";
+		assertThatThrownBy(() -> interpreter(Duration.ofSeconds(5)).interpret(QUERY, List.of()))
+			.isInstanceOf(SearchInterpretationFailedException.class);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"{\"choices\":[null]}", "{\"choices\":[{\"message\":{\"content\":\"null\"}}]}",
+		"{\"choices\":[{\"message\":{\"content\":\"[1]\"}}]}"})
+	@DisplayName("choices 항목이나 해석 JSON이 null·객체 아님이면 500이 아니라 실패 예외를 던진다")
+	void nullReplyFails(String body) {
+		reply = body;
 		assertThatThrownBy(() -> interpreter(Duration.ofSeconds(5)).interpret(QUERY, List.of()))
 			.isInstanceOf(SearchInterpretationFailedException.class);
 	}

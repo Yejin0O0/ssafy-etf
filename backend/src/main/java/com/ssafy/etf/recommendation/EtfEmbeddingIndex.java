@@ -1,5 +1,6 @@
 package com.ssafy.etf.recommendation;
 
+import java.security.SecureRandom;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,11 +28,17 @@ import org.springframework.stereotype.Component;
 public class EtfEmbeddingIndex {
 	private static final Logger log = LoggerFactory.getLogger(EtfEmbeddingIndex.class);
 
+	/** 인덱스 버전의 시작값을 고른다 */
+	private static final SecureRandom VERSION_SEED = new SecureRandom();
+
 	private final EtfEmbeddingMapper mapper;
 	private final String model;
 	private final int dimensions;
-	/** 다시 읽을 때마다 1씩 늘어난다. 자연어 검색의 interpretationKey에 들어간다(ADR 0036) */
-	private final AtomicLong versions = new AtomicLong();
+	/**
+	 * 다시 읽을 때마다 1씩 늘어난다. 자연어 검색의 interpretationKey에 들어간다(ADR 0036). 서버를 다시 띄우면 이전 프로세스의 버전과
+	 * 겹치지 않도록 임의의 값에서 시작한다
+	 */
+	private final AtomicLong versions = new AtomicLong(VERSION_SEED.nextLong());
 	private volatile Snapshot current = new Snapshot(Map.of(), 0);
 
 	public EtfEmbeddingIndex(EtfEmbeddingMapper mapper,

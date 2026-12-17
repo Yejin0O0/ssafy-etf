@@ -3,6 +3,7 @@ package com.ssafy.etf.recommendation;
 import static com.ssafy.etf.global.exception.ProblemResponse.*;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -79,7 +80,12 @@ public class AiRecommendationCardController {
 		@Size(max = 64)
 		@RequestParam(required = false)
 		String interpretationKey) {
-		EtfSearchResult search = SearchKeyword.from(keyword)
+		// 검색어 길이와 비회원 입력을 먼저 검증한다. 비회원 결과가 없으면 카드 후보를 고르지 않으므로 검색(GMS)을 부르지 않는다
+		Optional<SearchKeyword> searchKeyword = SearchKeyword.from(keyword);
+		if (member == null && !cardService.hasGuestProfile(profileType, investmentPeriod, interestTopic)) {
+			return cardService.forGuest(profileType, investmentPeriod, interestTopic, null);
+		}
+		EtfSearchResult search = searchKeyword
 			.map(present -> etfSearchService.search(present, SearchConditionKey.fromParams(drop), interpretationKey))
 			.orElse(null);
 		if (member != null) {

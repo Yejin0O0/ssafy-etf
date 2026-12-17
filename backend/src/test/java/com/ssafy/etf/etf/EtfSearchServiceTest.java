@@ -38,7 +38,8 @@ class EtfSearchServiceTest {
 	private static final double THRESHOLD = 0.5;
 	private static final SearchInterpretation SEMICONDUCTOR_DIVIDEND = new SearchInterpretation(SearchIntent.ETF_SEARCH,
 		List.of(new SearchCondition(SearchConditionKey.THEME, "반도체"),
-			new SearchCondition(SearchConditionKey.DISTRIBUTION_RATE, null)), "");
+			new SearchCondition(SearchConditionKey.DISTRIBUTION_RATE, null)),
+		"");
 
 	private EtfListMapper mapper;
 	private SearchInterpreter interpreter;
@@ -80,6 +81,15 @@ class EtfSearchServiceTest {
 		assertThat(result.interpretation()).isNull();
 		then(interpreter).shouldHaveNoInteractions();
 		then(embeddingClient).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("이전 응답의 interpretationKey를 보냈는데 이제 종목 검색에 맞으면 409다. 자연어 검색이 종목 검색으로 바뀐 것을 알린다")
+	void nameMatchWithInterpretationKeyIsConflict() {
+		assertThatThrownBy(() -> service.search(keyword("반도체"), Set.of(), "abcdef0123456789"))
+			.isInstanceOfSatisfying(BusinessException.class,
+				ex -> assertThat(ex.getErrorCode()).isEqualTo(EtfErrorCode.ETF_SEARCH_INTERPRETATION_CHANGED));
+		then(interpreter).shouldHaveNoInteractions();
 	}
 
 	@Test

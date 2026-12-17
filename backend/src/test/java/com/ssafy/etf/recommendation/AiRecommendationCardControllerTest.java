@@ -122,6 +122,7 @@ class AiRecommendationCardControllerTest {
 	@DisplayName("검색어를 q로 받아 정규화한 뒤 카드 후보를 좁히게 넘긴다")
 	void passesSearchKeyword() throws Exception {
 		EtfSearchResult search = new EtfSearchResult(List.of(), null);
+		given(cardService.hasGuestProfile("S-M-I", "3년+", "AI·기술")).willReturn(true);
 		given(etfSearchService.search(new SearchKeyword("kodex200", "Kodex 200"), Set.of(), null)).willReturn(search);
 		given(cardService.forGuest("S-M-I", "3년+", "AI·기술", search)).willReturn(CARD);
 
@@ -150,10 +151,16 @@ class AiRecommendationCardControllerTest {
 	@DisplayName("일반 목록과 같은 drop·interpretationKey로 자연어 검색 결과를 받아 카드 후보를 좁힌다 (MVP-L10)")
 	void passesDropAndInterpretationKey() throws Exception {
 		EtfSearchResult search = new EtfSearchResult(List.of(), null);
+		given(cardService.hasGuestProfile("S-M-I", "3년+", "AI·기술")).willReturn(true);
 		given(etfSearchService.search(any(), eq(Set.of(SearchConditionKey.THEME)), eq("abc123"))).willReturn(search);
-		given(cardService.forGuest(null, null, null, search)).willReturn(CARD);
+		given(cardService.forGuest("S-M-I", "3년+", "AI·기술", search)).willReturn(CARD);
 
-		mvc.perform(get(PATH).param("q", "배당 많이 주는 반도체").param("drop", "theme").param("interpretationKey", "abc123"))
+		mvc.perform(get(PATH).param("profileType", "S-M-I")
+			.param("investmentPeriod", "3년+")
+			.param("interestTopic", "AI·기술")
+			.param("q", "배당 많이 주는 반도체")
+			.param("drop", "theme")
+			.param("interpretationKey", "abc123"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.items[0].ticker").value("000001"));
 	}
@@ -161,13 +168,39 @@ class AiRecommendationCardControllerTest {
 	@Test
 	@DisplayName("자연어 검색의 GMS 호출이 실패하면 502 EXTERNAL_SERVICE_ERROR이고 카드를 고르지 않는다")
 	void gmsFailureIsBadGateway() throws Exception {
+		given(cardService.hasGuestProfile("S-M-I", "3년+", "AI·기술")).willReturn(true);
 		given(etfSearchService.search(any(), any(), any()))
 			.willThrow(new BusinessException(CommonErrorCode.EXTERNAL_SERVICE_ERROR, "자연어 검색을 처리하지 못했습니다."));
 
-		mvc.perform(get(PATH).param("q", "배당 많이 주는 반도체"))
+		mvc.perform(get(PATH).param("profileType", "S-M-I")
+			.param("investmentPeriod", "3년+")
+			.param("interestTopic", "AI·기술")
+			.param("q", "배당 많이 주는 반도체"))
 			.andExpect(status().isBadGateway())
 			.andExpect(jsonPath("$.code").value("EXTERNAL_SERVICE_ERROR"));
-		then(cardService).shouldHaveNoInteractions();
+		then(cardService).should(never()).forGuest(any(), any(), any(), any());
+	}
+
+	@Test
+	@DisplayName("비회원 입력이 허용되지 않은 값이면 검색(GMS)보다 먼저 400 INVALID_INPUT이다")
+	void invalidGuestInputBeforeSearch() throws Exception {
+		given(cardService.hasGuestProfile("", null, null))
+			.willThrow(new BusinessException(CommonErrorCode.INVALID_INPUT, "허용되지 않은 값"));
+
+		mvc.perform(get(PATH).param("profileType", "").param("q", "배당 많이 주는 반도체"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+		then(etfSearchService).shouldHaveNoInteractions();
+	}
+
+	@Test
+	@DisplayName("테스트 결과가 없는 비회원은 카드 후보를 고르지 않으므로 검색어가 있어도 검색(GMS)을 부르지 않는다")
+	void guestWithoutResultDoesNotSearch() throws Exception {
+		given(cardService.forGuest(null, null, null, null)).willReturn(CARD);
+
+		mvc.perform(get(PATH).param("q", "배당 많이 주는 반도체")).andExpect(status().isOk());
+
+		then(etfSearchService).shouldHaveNoInteractions();
 	}
 
 	@Test

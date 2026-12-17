@@ -64,7 +64,8 @@ class SearchInterpretationCacheTest {
 	@Test
 	@DisplayName("같은 검색어의 해석이 진행 중이면 다른 요청은 다시 부르지 않고 그 결과를 기다린다")
 	void concurrentRequestsShareOneLoad() throws Exception {
-		SearchInterpretationCache<String> cache = new SearchInterpretationCache<>(new MovableClock(), TTL, 1_000);
+		MovableClock clock = new MovableClock();
+		SearchInterpretationCache<String> cache = new SearchInterpretationCache<>(clock, TTL, 1_000);
 		AtomicInteger calls = new AtomicInteger();
 		CountDownLatch loading = new CountDownLatch(1);
 		CountDownLatch release = new CountDownLatch(1);
@@ -77,8 +78,10 @@ class SearchInterpretationCacheTest {
 				return "해석";
 			}));
 			assertThat(loading.await(5, TimeUnit.SECONDS)).isTrue();
+			int readsBefore = clock.reads();
 			Future<String> second = pool.submit(() -> cache.get("배당반도체", () -> "다른 해석" + calls.incrementAndGet()));
-			Thread.sleep(100);
+			// 두 번째 요청이 캐시 잠금 안에서 시계를 읽으면 진행 중인 해석을 이미 잡은 것이다
+			clock.awaitReads(readsBefore + 1);
 			release.countDown();
 
 			assertThat(first.get(5, TimeUnit.SECONDS)).isEqualTo("해석");
@@ -104,7 +107,8 @@ class SearchInterpretationCacheTest {
 	@Test
 	@DisplayName("해석 중 Error가 나도 기다리던 요청은 멈추지 않고 실패를 받는다")
 	void waitersFailWhenLoaderThrowsError() throws Exception {
-		SearchInterpretationCache<String> cache = new SearchInterpretationCache<>(new MovableClock(), TTL, 1_000);
+		MovableClock clock = new MovableClock();
+		SearchInterpretationCache<String> cache = new SearchInterpretationCache<>(clock, TTL, 1_000);
 		CountDownLatch loading = new CountDownLatch(1);
 		CountDownLatch release = new CountDownLatch(1);
 		ExecutorService pool = Executors.newFixedThreadPool(2);
@@ -115,8 +119,9 @@ class SearchInterpretationCacheTest {
 				throw new StackOverflowError("테스트");
 			}));
 			assertThat(loading.await(5, TimeUnit.SECONDS)).isTrue();
+			int readsBefore = clock.reads();
 			Future<String> second = pool.submit(() -> cache.get("q", () -> "다시 부르지 않는다"));
-			Thread.sleep(100);
+			clock.awaitReads(readsBefore + 1);
 			release.countDown();
 
 			assertThatThrownBy(() -> first.get(5, TimeUnit.SECONDS)).hasCauseInstanceOf(StackOverflowError.class);
@@ -137,6 +142,20 @@ class SearchInterpretationCacheTest {
 
 	private static final class MovableClock extends Clock {
 		private Instant now = Instant.parse("2026-12-17T00:00:00Z");
+		private final AtomicInteger reads = new AtomicInteger();
+
+		int reads() {
+			return reads.get();
+		}
+
+		/** 캐시는 잠금 안에서 시계를 읽는다. 읽은 횟수가 {@code count}가 될 때까지 기다린다 */
+		void awaitReads(int count) throws InterruptedException {
+			long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+			while (reads.get() < count && System.nanoTime() < deadline) {
+				Thread.sleep(5);
+			}
+			assertThat(reads.get()).isGreaterThanOrEqualTo(count);
+		}
 
 		void advance(Duration duration) {
 			now = now.plus(duration);
@@ -154,6 +173,7 @@ class SearchInterpretationCacheTest {
 
 		@Override
 		public Instant instant() {
+			reads.incrementAndGet();
 			return now;
 		}
 	}

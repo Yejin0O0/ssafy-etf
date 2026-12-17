@@ -86,14 +86,16 @@ class SemanticSearchRankingTest {
 		List<SemanticSearchTarget> targets = List.of(
 			target("D00001").totalFee("0.5").distributionRate("1.0").build(),
 			target("D00002").totalFee("0.1").distributionRate("1.0").build(),
-			target("D00003").totalFee("0.1").distributionRate("4.0").build());
+			target("D00003").totalFee("0.1").distributionRate("4.0").build(),
+			// 분배율이 가장 높지만 총보수가 우선이라 D00002 뒤다
+			target("D00004").totalFee("0.5").distributionRate("9.0").build());
 
 		List<String> tickers = SemanticSearchRanking.rank(targets,
 			List.of(condition(SearchConditionKey.TOTAL_FEE, null),
 				condition(SearchConditionKey.DISTRIBUTION_RATE, null)),
 			null, THRESHOLD);
 
-		assertThat(tickers).containsExactly("D00003", "D00002", "D00001");
+		assertThat(tickers).containsExactly("D00003", "D00002", "D00004", "D00001");
 	}
 
 	@Test

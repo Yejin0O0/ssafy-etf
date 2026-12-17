@@ -108,6 +108,18 @@ class ApiDocsTest {
 	}
 
 	@Test
+	@DisplayName("null일 수 있는 객체 필드는 $ref와 null의 oneOf로 명세한다. FE 생성 타입이 null을 포함하게 한다")
+	void describesNullableObjectFieldsAsOneOf() {
+		JsonNode schemas = apiDocs.path("components").path("schemas");
+		for (String path : List.of("/EtfListResponse/properties/searchInterpretation",
+			"/BatchStatusResponse/properties/running")) {
+			JsonNode field = schemas.at(path);
+			assertThat(field.has("$ref")).as(path).isFalse();
+			assertThat(field.path("oneOf").toString()).as(path).contains("#/components/schemas/").contains("\"null\"");
+		}
+	}
+
+	@Test
 	@DisplayName("홈 캐러셀 API를 listHomeEtfIndex로 명세하고, 대표가 없는 자리의 ETF 필드는 nullable이다")
 	void describesHomeEtfIndex() {
 		JsonNode operation = apiDocs.at("/paths/~1api~1v1~1home~1etf-index/get");

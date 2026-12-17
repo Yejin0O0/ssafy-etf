@@ -69,13 +69,18 @@ public class EtfSearchService {
 	public EtfSearchResult search(SearchKeyword keyword, Set<SearchConditionKey> drop, String interpretationKey) {
 		List<EtfSearchMatch> nameMatches = matchNames(mapper.findListedSearchTargets(), keyword);
 		if (!nameMatches.isEmpty()) {
+			// 키를 보냈으면 이전 응답은 자연어 검색이었다. 그사이 종목 검색에 맞게 됐으면(새 상장, 종목명 변경) 결과가 바뀐 것이다
+			if (interpretationKey != null) {
+				throw interpretationChanged();
+			}
 			return new EtfSearchResult(nameMatches, null);
 		}
+		// 캐시 키는 정규화한 검색어다. 정규화하면 같아지는 입력("반도체 위주", "반도체위주")은 먼저 들어온 원문의 해석을 같이 쓴다(MVP-L10)
 		Interpreted interpreted = cache.get(keyword.value(), () -> interpret(keyword));
 		EtfEmbeddingIndex.Snapshot snapshot = index.snapshot();
 		String key = key(interpreted.interpretation(), snapshot.version());
 		if (interpretationKey != null && !interpretationKey.equals(key)) {
-			throw new BusinessException(EtfErrorCode.ETF_SEARCH_INTERPRETATION_CHANGED, "검색 결과가 바뀌었습니다.");
+			throw interpretationChanged();
 		}
 		SearchInterpretation interpretation = interpreted.interpretation();
 		List<SearchCondition> conditions = interpretation.conditions()
@@ -104,6 +109,10 @@ public class EtfSearchService {
 	 */
 	public EtfSearchResult searchByName(SearchKeyword keyword) {
 		return new EtfSearchResult(matchNames(mapper.findListedSearchTargets(), keyword), null);
+	}
+
+	private static BusinessException interpretationChanged() {
+		return new BusinessException(EtfErrorCode.ETF_SEARCH_INTERPRETATION_CHANGED, "검색 결과가 바뀌었습니다.");
 	}
 
 	/** 상장 ETF 전체의 종목명·종목코드를 정규화해 검색어와 비교한다. SQL에서는 NFKC를 할 수 없어 서버 코드에서 맞춘다. */

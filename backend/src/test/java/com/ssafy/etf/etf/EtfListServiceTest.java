@@ -132,6 +132,7 @@ class EtfListServiceTest {
 	@Test
 	@DisplayName("검색어가 있으면 맞은 ETF로만 좁혀 읽고, totalCount는 맞은 개수, 항목마다 matchType을 담는다")
 	void narrowsToMatchesWithKeyword() {
+		given(mapper.countListedIn(any())).willReturn(2L);
 		given(mapper.findPage(eq(EtfListSort.RELEVANCE), eq(0L), eq(20), any()))
 			.willReturn(List.of(row("D00001"), row("D00003")));
 		EtfSearchResult search = new EtfSearchResult(List.of(new EtfSearchMatch("D00001", SearchMatchType.EXACT),
@@ -158,6 +159,7 @@ class EtfListServiceTest {
 		SearchInterpretationResponse interpretation = new SearchInterpretationResponse(SearchIntent.ETF_SEARCH,
 			List.of(new SearchCondition(SearchConditionKey.THEME, "반도체")), false, "k1");
 		given(mapper.findPage(any(), eq(0L), eq(20), eq(matches))).willReturn(List.of(row("D00003"), row("D00001")));
+		given(mapper.countListedIn(matches)).willReturn(2L);
 
 		EtfListResponse relevance = service.list(new EtfSearchResult(matches, interpretation), EtfListSort.RELEVANCE, 0,
 			20, null);
@@ -183,6 +185,21 @@ class EtfListServiceTest {
 		assertThat(response.items()).extracting(EtfListItem::matchType).containsExactly((SearchMatchType)null);
 		assertThat(response.page().totalCount()).isEqualTo(1L);
 		assertThat(response.searchInterpretation().searchIntent()).isEqualTo(SearchIntent.OTHER);
+	}
+
+	@Test
+	@DisplayName("검색 뒤 목록 트랜잭션 전에 상장폐지된 ETF는 totalCount에서 빼고 지금 상장 ETF 수로 다음 페이지를 정한다")
+	void countsMatchesStillListedInTransaction() {
+		List<EtfSearchMatch> matches = List.of(new EtfSearchMatch("D00001", SearchMatchType.CONTAINS),
+			new EtfSearchMatch("D00002", SearchMatchType.CONTAINS),
+			new EtfSearchMatch("D00003", SearchMatchType.CONTAINS));
+		given(mapper.countListedIn(matches)).willReturn(2L);
+		given(mapper.findPage(EtfListSort.RELEVANCE, 0L, 2, matches)).willReturn(List.of(row("D00001"), row("D00003")));
+
+		EtfListResponse response = service.list(new EtfSearchResult(matches, null), EtfListSort.RELEVANCE, 0, 2, null);
+
+		assertThat(response.page().totalCount()).isEqualTo(2L);
+		assertThat(response.page().hasNext()).isFalse();
 	}
 
 	@Test

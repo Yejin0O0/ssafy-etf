@@ -60,7 +60,8 @@ public class EtfListService {
 			.stream()
 			.map(row -> EtfListItem.from(row, matchTypes.get(row.getTicker())))
 			.toList();
-		return response(items, publishedBaseDate, page, size, matches.size(), interpretation);
+		// 검색은 트랜잭션 밖에서 했으므로 개수는 이 트랜잭션에서 다시 센다(그사이 상장폐지된 ETF를 뺀다)
+		return response(items, publishedBaseDate, page, size, etfListMapper.countListedIn(matches), interpretation);
 	}
 
 	private static EtfListResponse response(List<EtfListItem> items, LocalDate baseDate, int page, int size,

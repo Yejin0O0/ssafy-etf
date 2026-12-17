@@ -1556,7 +1556,7 @@ export interface components {
             baseDate: string | null;
             page: components["schemas"]["PageInfo"];
             /** @description 자연어 검색이면 해석. 검색어가 없거나 종목 검색이면 null */
-            searchInterpretation?: components["schemas"]["SearchInterpretationResponse"];
+            searchInterpretation?: components["schemas"]["SearchInterpretationResponse"] | null;
         };
         SearchCondition: {
             /** @enum {string} */
@@ -1960,7 +1960,7 @@ export interface components {
              */
             delayed?: boolean;
             /** @description 지금 공통 실행 잠금을 가진 실행. 없으면 null */
-            running?: components["schemas"]["BatchRunResponse"];
+            running?: components["schemas"]["BatchRunResponse"] | null;
             /** @description 목표 거래일의 KRX_DAILY, ETFRO_DAILY, RISK_CALC 상태(이 순서) */
             jobs?: components["schemas"]["BatchJobStatusResponse"][];
             /** @description 목표 거래일의 DAILY_PUBLISH 상태. 전체 성공은 이 값이 SUCCESS일 때만이다 */
