@@ -24,6 +24,12 @@ const router = createRouter({
       component: () => import('@/pages/EtfDetailPage.vue'),
     },
     {
+      // ETF 비교. 담긴 ETF의 원본은 주소 ?codes= 하나이고 비회원도 쓴다 (CMP-01)
+      path: '/compare',
+      name: 'compare',
+      component: () => import('@/pages/ComparePage.vue'),
+    },
+    {
       // 홈 랜딩. 로그인·비회원이 같은 화면을 본다 (MVP-H01, ADR 0032)
       path: '/',
       name: 'home',
