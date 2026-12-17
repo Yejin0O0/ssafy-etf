@@ -132,7 +132,7 @@ describe('HomePage (MVP-H01)', () => {
       page: { number: 0, size: 5, hasNext: false, totalCount: 0 },
     }
     vi.spyOn(http, 'get').mockImplementation(async (url) => ({
-      data: url === '/api/v1/etfs' ? list : SET,
+      data: url === '/api/v1/etfs/search-suggestions' ? list : SET,
     }))
     const w = await mountPage()
     const input = w.get('header input[role="combobox"]')

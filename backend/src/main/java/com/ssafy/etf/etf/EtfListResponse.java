@@ -12,6 +12,6 @@ public record EtfListResponse(
 	@Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<EtfListItem> items,
 	@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "종가 기준일") LocalDate baseDate,
 	@Schema(requiredMode = Schema.RequiredMode.REQUIRED) PageInfo page,
-	@Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true,
-		description = "자연어 검색이면 해석. 검색어가 없거나 종목 검색이면 null") SearchInterpretationResponse searchInterpretation) {
+	@Schema(nullable = true, description = "자연어 검색이면 해석. 검색어가 없거나 종목 검색이면 null")
+	SearchInterpretationResponse searchInterpretation) {
 }

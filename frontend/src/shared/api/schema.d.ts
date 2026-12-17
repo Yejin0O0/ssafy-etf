@@ -732,7 +732,7 @@ export interface paths {
         };
         /**
          * 일반 ETF 목록 조회
-         * @description 상장 ETF를 q로 좁히고(MVP-S02) page/size로 나눈다(ADR 0013)
+         * @description 상장 ETF를 q로 좁히고 page/size로 나눈다(ADR 0013). 종목 검색(MVP-S02) 결과가 0개면 자연어 검색으로 좁힌다(MVP-L10, ADR 0036)
          */
         get: operations["listEtfs"];
         put?: never;
@@ -763,6 +763,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/etfs/search-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 검색 드롭다운 후보 조회
+         * @description 종목명·종목코드가 q에 맞는 상장 ETF를 관련도순으로 최대 5개 준다(MVP-S01). 자연어 검색을 하지 않고 GMS를 부르지 않는다(MVP-L10 보충 검색창 예시)
+         */
+        get: operations["listEtfSearchSuggestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/etf-recommendations": {
         parameters: {
             query?: never;
@@ -772,7 +792,7 @@ export interface paths {
         };
         /**
          * AI 추천 카드 조회
-         * @description 추천 점수 상위 최대 3개(MVP-L03~L06). 인증 선택이다. 회원은 계정의 테스트 결과와 관심 ETF를 쓰고 비회원 입력은 무시한다. 비회원은 같은 탭의 테스트 결과 세 값을 보내고, 결과가 없으면 세 값을 모두 빼고 보낸다. 검색 중이면 q로 종목명·종목코드가 검색어에 맞는 ETF 안에서 고른다. 입력과 검색어는 저장하지 않는다
+         * @description 추천 점수 상위 최대 3개(MVP-L03~L06). 인증 선택이다. 회원은 계정의 테스트 결과와 관심 ETF를 쓰고 비회원 입력은 무시한다. 비회원은 같은 탭의 테스트 결과 세 값을 보내고, 결과가 없으면 세 값을 모두 빼고 보낸다. 검색 중이면 일반 목록과 같은 q·drop·interpretationKey로 좁힌 ETF 안에서 고른다(종목 검색, 0개면 자연어 검색, MVP-L10). 입력과 검색어는 저장하지 않는다
          */
         get: operations["getAiRecommendationCard"];
         put?: never;
@@ -1525,7 +1545,7 @@ export interface components {
                 [key: string]: "UNDISCLOSED" | "NOT_APPLICABLE" | "CHECKING";
             };
             /** @enum {string|null} */
-            matchType: "EXACT" | "PREFIX" | "CONTAINS" | null;
+            matchType: "EXACT" | "PREFIX" | "CONTAINS" | "SEMANTIC" | null;
         };
         EtfListResponse: {
             items: components["schemas"]["EtfListItem"][];
@@ -1535,6 +1555,22 @@ export interface components {
              */
             baseDate: string | null;
             page: components["schemas"]["PageInfo"];
+            /** @description 자연어 검색이면 해석. 검색어가 없거나 종목 검색이면 null */
+            searchInterpretation?: components["schemas"]["SearchInterpretationResponse"];
+        };
+        SearchCondition: {
+            /** @enum {string} */
+            key: "assetClass" | "region" | "theme" | "riskLevel" | "yieldMultiple" | "currencyHedged" | "issuer" | "totalFee" | "distributionRate";
+            /** @description 필터 조건의 값. 정렬 조건은 null */
+            value: string | null;
+        };
+        SearchInterpretationResponse: {
+            /** @enum {string} */
+            searchIntent: "ETF_SEARCH" | "OTHER";
+            conditions: components["schemas"]["SearchCondition"][];
+            /** @description 남은 의미가 있는지. 거짓이면 유사도를 쓰지 않는다 */
+            hasRemainingMeaning: boolean;
+            interpretationKey: string;
         };
         EtfDetailDistributions: {
             /**
@@ -3925,6 +3961,10 @@ export interface operations {
                 baseDate?: string;
                 /** @description 검색어. 종목명·종목코드를 정규화해 포함 검색한다. 앞뒤 공백을 뺀 50자(코드 포인트)까지, 공백만 있으면 검색어 없음 */
                 q?: string;
+                /** @description 자연어 검색의 해석 조건 중 뺄 것(응답 conditions[].key). 쉼표로 여럿 */
+                drop?: string[];
+                /** @description 같은 검색어의 이전 응답 searchInterpretation.interpretationKey. 다음 페이지·조건 빼기·정렬 변경 요청에 보낸다. 새 검색은 보내지 않는다 */
+                interpretationKey?: string;
             };
             header?: never;
             path?: never;
@@ -3941,7 +3981,7 @@ export interface operations {
                     "*/*": components["schemas"]["EtfListResponse"];
                 };
             };
-            /** @description INVALID_INPUT(page·size 범위, 지원하지 않는 sort, q 50자 초과), MALFORMED_REQUEST */
+            /** @description INVALID_INPUT(page·size 범위, 지원하지 않는 sort, q 50자 초과, 없는 drop 조건), MALFORMED_REQUEST */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -3950,8 +3990,17 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemResponse"];
                 };
             };
-            /** @description ETF_LIST_BASE_DATE_CHANGED(baseDate가 서버 기준일과 다름) */
+            /** @description ETF_LIST_BASE_DATE_CHANGED(baseDate가 서버 기준일과 다름), ETF_SEARCH_INTERPRETATION_CHANGED(interpretationKey가 서버의 해석과 다름) */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description EXTERNAL_SERVICE_ERROR(자연어 검색의 GMS 호출 실패·시간 초과) */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3992,6 +4041,38 @@ export interface operations {
             };
         };
     };
+    listEtfSearchSuggestions: {
+        parameters: {
+            query: {
+                /** @description 검색어. 일반 목록의 q와 같게 정규화한다 */
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 조회 성공. 맞는 ETF가 없으면 빈 items */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EtfListResponse"];
+                };
+            };
+            /** @description INVALID_INPUT(q가 없거나 50자 초과) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
     getAiRecommendationCard: {
         parameters: {
             query?: {
@@ -4003,6 +4084,10 @@ export interface operations {
                 interestTopic?: string;
                 /** @description 검색어. 검색 중 목록과 같은 규칙으로 정규화해 카드 후보를 좁힌다. 앞뒤 공백을 뺀 50자 이하, 정규화해 비면 검색어 없음 */
                 q?: string;
+                /** @description 일반 목록과 같은 자연어 검색의 해석 조건 중 뺄 것. 쉼표로 여럿 */
+                drop?: string[];
+                /** @description 같은 검색어의 일반 목록 응답 searchInterpretation.interpretationKey */
+                interpretationKey?: string;
             };
             header?: never;
             path?: never;
@@ -4030,6 +4115,24 @@ export interface operations {
             };
             /** @description AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID(토큰을 보냈을 때만) */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description ETF_SEARCH_INTERPRETATION_CHANGED(interpretationKey가 서버의 해석과 다름) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description EXTERNAL_SERVICE_ERROR(자연어 검색의 GMS 호출 실패·시간 초과) */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

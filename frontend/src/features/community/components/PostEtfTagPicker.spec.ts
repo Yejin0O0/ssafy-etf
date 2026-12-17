@@ -65,12 +65,12 @@ const tag = () => wrapper.find('[data-etf-tag]')
 const current = () => (wrapper.props() as { modelValue: PostEtfTag | null }).modelValue
 
 describe('PostEtfTagPicker', () => {
-  it('종목명·종목코드 검색은 관련도순으로 부르고 상장 ETF 후보를 최대 5개 보여준다', async () => {
+  it('종목명·종목코드 검색은 종목 검색 전용 후보 API로 부르고 상장 ETF 후보를 최대 5개 보여준다', async () => {
     const get = vi.spyOn(http, 'get').mockResolvedValue(result(SIX))
     render()
     await type('테스트')
-    expect(get).toHaveBeenCalledWith('/api/v1/etfs', {
-      params: { q: '테스트', sort: 'relevance', page: 0, size: 5 },
+    expect(get).toHaveBeenCalledWith('/api/v1/etfs/search-suggestions', {
+      params: { q: '테스트' },
       signal: expect.anything(),
     })
     expect(options()).toHaveLength(5)
