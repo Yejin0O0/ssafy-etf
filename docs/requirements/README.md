@@ -2,7 +2,7 @@
 
 > 원본: 노션 「🧱 기능 명세 · Feature Docs」 (2026-12-03 내보내기에서 이전)
 
-노션 기능 명세 DB의 `2026 MVP` 행(52개)을 대분류별로 옮겼다. 옛 기획 행(HOME·SEARCH·COMPARE·PLAN, F01~F10, N01~N03)은 옮기지 않았다. 커뮤니티 행(MVP-C01~C16)은 2026-12-07에 옮겼고, 그중 C13 신고·숨김은 범위에서 뺐다. 회원 페이지·팔로우(MVP-C17~C21)는 2026-12-08 grill로 더했다. 홈(MVP-H01~H03)도 2026-12-08 grill로 더하면서 `/`를 ETF 입문자용 랜딩으로 바꿨다([ADR 0032](../adr/0032-home-is-landing.md)). 닉네임 변경(MVP-A11)은 2026-12-15에 더했다.
+노션 기능 명세 DB의 `2026 MVP` 행(52개)을 대분류별로 옮겼다. 옛 기획 행(HOME·SEARCH·COMPARE·PLAN, F01~F10, N01~N03)은 옮기지 않았다. 커뮤니티 행(MVP-C01~C16)은 2026-12-07에 옮겼고, 그중 C13 신고·숨김은 범위에서 뺐다. 회원 페이지·팔로우(MVP-C17~C21)는 2026-12-08 grill로 더했다. 홈(MVP-H01~H03)도 2026-12-08 grill로 더하면서 `/`를 ETF 입문자용 랜딩으로 바꿨다([ADR 0032](../adr/0032-home-is-landing.md)). 닉네임 변경(MVP-A11)은 2026-12-15에 더했다. ETF 비교(CMP-01~03)는 2026-12-17 grill로 더했다. MVP 밖이라 ID 접두어로 `CMP-`를 쓰고, 상세의 MVP-D10은 CMP-03으로 옮겼다.
 
 - `기획 범위: MVP` — 이번 개발 범위
 - `기획 범위: Next` — 다음 단계
@@ -17,7 +17,8 @@
 | 인증 | [auth.md](auth.md) | 6 | 4 |
 | ETF 목록 | [etf-list.md](etf-list.md) | 8 | 2 |
 | ETF 검색 | [etf-search.md](etf-search.md) | 2 | 0 |
-| ETF 상세 | [etf-detail.md](etf-detail.md) | 9 | 5 |
+| ETF 상세 | [etf-detail.md](etf-detail.md) | 9 | 4 |
 | 투자성향 테스트 | [risk-profile.md](risk-profile.md) | 12 | 0 |
 | 관심 ETF | [interest-etf.md](interest-etf.md) | 4 | 0 |
 | 커뮤니티 | [community.md](community.md) | 14 | 6 |
+| 비교 | [compare.md](compare.md) | 0 | 3 |
