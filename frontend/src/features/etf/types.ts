@@ -38,6 +38,10 @@ export type EtfDetailHolding = components['schemas']['EtfDetailHolding']
 export type EtfDetailDistributions = components['schemas']['EtfDetailDistributions']
 export type EtfDistributionPayment = components['schemas']['EtfDistributionPayment']
 export type EtfDetailRisk = components['schemas']['EtfDetailRisk']
+/** 비교 후보 ETF 두 목록. 각 최대 3개이고 BE가 정한 순서 그대로 보인다 (CMP-03) */
+export type EtfCompareCandidates = components['schemas']['EtfCompareCandidatesResponse']
+export type SameIndexCandidate = components['schemas']['SameIndexCandidate']
+export type HoldingOverlapCandidate = components['schemas']['HoldingOverlapCandidate']
 /** 자연어 검색의 해석 (MVP-L10). 종목 검색이거나 검색어가 없으면 응답에 없다 */
 export type SearchInterpretation = components['schemas']['SearchInterpretationResponse']
 /** 해석 조건 하나. 칩 ✕로 뺄 때는 종류(`key`)를 URL `drop`으로 보낸다 */
