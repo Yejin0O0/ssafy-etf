@@ -20,6 +20,7 @@ import {
   missingReasonText,
 } from '@/shared/format'
 import {
+  EtfCompareCandidatesSection,
   EtfHoldingsSection,
   EtfDistributionsSection,
   etfDetailTags,
@@ -28,6 +29,7 @@ import {
   priceLabel,
   returnPeriods,
   riskExplanation,
+  useEtfCompareCandidates,
   useEtfDetail,
 } from '@/features/etf'
 import { EtfRatingSection } from '@/features/evaluation'
@@ -65,6 +67,11 @@ const delistedText = computed(() => {
   const on = etf.value?.delistedOn ?? null
   return on === null ? '상장폐지' : `상장폐지(${formatBaseDate(on)})`
 })
+// 비교 후보 ETF (CMP-03). 상장 ETF로 확인된 뒤에만 조회하고, 조회 실패면 영역만 숨긴다(상세의 다른 영역은 그대로)
+const { data: compareCandidates, isError: isCompareCandidatesError } = useEtfCompareCandidates(
+  ticker,
+  computed(() => etf.value?.listingStatus === 'LISTED'),
+)
 const tags = computed(() => (etf.value ? etfDetailTags(etf.value) : []))
 const price = computed(() => (etf.value ? priceLabel(etf.value.price) : null))
 const periods = computed(() =>
@@ -330,6 +337,13 @@ const closePrice = computed(() =>
         v-if="!isDelisted && etf.holdings"
         :key="etf.ticker"
         :holdings="etf.holdings"
+      />
+
+      <!-- 비교 후보 ETF (CMP-03). 상장폐지는 영역이 없다. 두 목록이 다 비면 컴포넌트가 아무것도 그리지 않는다 -->
+      <EtfCompareCandidatesSection
+        v-if="!isDelisted && compareCandidates && !isCompareCandidatesError"
+        :base-ticker="etf.ticker"
+        :candidates="compareCandidates"
       />
 
       <!-- 분배금 (MVP-D06). 상장폐지는 숨긴다 -->
