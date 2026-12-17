@@ -200,3 +200,11 @@ describe('새로고침 뒤 화면 가드 (MVP-A02)', () => {
     expect(router.currentRoute.value.name).toBe('login')
   })
 })
+
+describe('ETF 비교 라우트 (CMP-01)', () => {
+  it('비회원도 /compare에 들어온다', async () => {
+    await router.push('/compare?codes=000001,000002')
+    expect(router.currentRoute.value.name).toBe('compare')
+    expect(router.currentRoute.value.query.codes).toBe('000001,000002')
+  })
+})
