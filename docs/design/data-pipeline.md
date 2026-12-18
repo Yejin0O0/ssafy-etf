@@ -290,14 +290,14 @@ ETF 소식(UPD-01~07)의 수집·해설 작업이다. 해설 방식은 [ADR 0038
 
 | 작업(`job_name`) | 실행(한국 시각) | 하는 일 |
 | --- | --- | --- |
-| `UPDATE_COMPANY_SYNC` | 매주 월요일 06:30 | DART 고유번호 목록(`corpCode.xml`)과 SEC 티커–CIK 목록(`company_tickers.json`)을 받아 `update_company`를 upsert하고, 공개된 `etf_holding`으로 `is_target`을 다시 판정한다(UPD-07 보충 '대상 기업') |
+| `UPDATE_COMPANY_SYNC` | 매주 월요일 06:30 | DART 고유번호 목록(`corpCode.xml`)과 SEC 티커–CIK 목록(`company_tickers.json`)을 받아 `update_company`를 upsert하고 대상을 판정한다(아래 '수집 범위와 이어 받기') |
 | `DART_COLLECT` | 07:00, 12:00, 18:00 | 날짜별 공시 목록(`list.json`, `corp_code` 없이, 페이지당 100건)을 받아 대상 기업과 받는 유형만 남긴다. 원문(`document.xml`)에서 발췌를 만든다 |
 | `SEC_COLLECT` | `DART_COLLECT` 바로 뒤 | 대상 CIK마다 submissions JSON의 `filings.recent`에서 `form`이 `8-K`·`8-K/A`이고 `items`에 `2.02`·`2.01`·`1.03`이 있는 공시만 남긴다. 2.02는 공시의 `-index-headers.html`에서 `<TYPE>EX-99.1`인 파일을 찾아 앞 5,000자를 발췌한다(파일 이름으로 찾지 않는다) |
 | `BOK_RATE` | 18:00 수집 뒤 | ECOS 통계표 `722Y001`, 항목 `0101000`(한국은행 기준금리) 일별 값으로 `bok_rate_meeting`의 결정일 소식을 만든다. 처음 한 번은 전체 일별 값을 받고, 그 뒤로는 최근 구간만 받는다 |
 | `UPDATE_EXPLAIN` | 각 수집 바로 뒤 | `COLLECTED` 소식의 해설을 만들고 검사한다(UPD-06) |
 | `UPDATE_CLEANUP` | 매일 03:00 | 발표일에서 90일이 지난 원문 발췌와 해설을 지운다. 소식 원본은 남긴다 |
 
-- ETF 자체 변화 소식은 따로 작업을 두지 않고 `DAILY_PUBLISH` 공개 트랜잭션 안에서 만든다. 보수 변경은 그 트랜잭션에서 쓴 `etf_fee_change`(`before_value IS NOT NULL`), 기초지수·이름 변경은 `etf_info_change`, 분배금은 새로 생긴 (종목코드, 지급기준일) 행, 신규 상장은 처음 공개되는 `etf` 행, 상장폐지는 이번 공개로 `DELISTED`가 된 행에서 만든다. 템플릿 해설과 함께 `EXPLAINED`로 쓴다. 이번 공개로 상장폐지에서 상장으로 되돌린 종목(위 '신규 상장·상장폐지'의 되돌리기)은 그 종목의 상장폐지 소식을 같은 트랜잭션에서 `HIDDEN`으로 바꾼다. 공개가 롤백되면 소식도 남지 않는다.
+- ETF 자체 변화 소식은 따로 작업을 두지 않고 `DAILY_PUBLISH` 공개 트랜잭션 안에서 만든다. 보수 변경은 그 트랜잭션에서 쓴 `etf_fee_change`(`before_value IS NOT NULL`), 기초지수·이름 변경은 `etf_info_change`, 분배금은 새로 생긴 (종목코드, 지급기준일) 행, 신규 상장은 처음 공개되는 `etf` 행, 상장폐지는 이번 공개로 `DELISTED`가 된 행에서 만든다. 공개본이 없던 DB의 첫 공개(`publish_state` 행 없음)는 기준본이라 ETF 자체 변화 소식을 만들지 않는다. 템플릿 해설과 함께 `EXPLAINED`로 쓴다. 보수 변경은 바뀐 항목으로 문구를 고른다([소식 콘텐츠](updates-content.md#3-etf-변화-템플릿)). 이번 공개로 상장폐지에서 상장으로 되돌린 종목(위 '신규 상장·상장폐지'의 되돌리기)은 그 종목의 상장폐지 소식을 같은 트랜잭션에서 `HIDDEN`으로 바꾼다. 공개가 롤백되면 소식도 남지 않는다.
 - 소식 작업은 ETF 데이터 작업의 공통 실행 잠금과 다른 잠금을 쓴다. 쓰는 테이블이 겹치지 않고, 일상 수집의 재시도(12:30까지)가 12:00 소식 수집을 막지 않게 하기 위해서다. 소식 작업끼리는 한 번에 하나씩 돈다.
 - 자동 실행은 ETF 데이터 배치와 같은 설정(`etf.batch.enabled`)으로 켜고 끈다. dummy 프로필은 끄고 외부 API·LLM을 부르지 않는다. 수동 실행은 기존 관리 API(`/api/v1/admin/batch`) 아래에 두고, 경로는 공시 수집 배치 이슈에서 정한다.
 - `batch_run_log`의 `base_date`는 실행한 한국 날짜다. 하루 세 번 실행은 같은 행을 갱신한다(`retry_count`). 그래서 같은 날 뒤 실행이 실패하면 앞 실행의 성공이 이 행에서 사라진다. 이어 받기와 화면의 기준 시각(UPD-01)은 이 행이 아니라 출처별 마지막 성공을 적는 `update_source_state`를 읽는다. 성공한 실행만 그 행을 갱신한다.
@@ -305,6 +305,8 @@ ETF 소식(UPD-01~07)의 수집·해설 작업이다. 해설 방식은 [ADR 0038
 ### 수집 범위와 이어 받기
 
 - `DART_COLLECT`·`SEC_COLLECT`는 `update_source_state`의 마지막 성공 날짜(없으면 7일 전)부터 오늘까지를 받는다. 한 번에 최대 14일까지만 받는다. 외부 API가 실패하면 `batch_run_log`에 남기고, 다음 실행이 마지막 성공 날짜부터 다시 받는다.
+- 대상 판정: `DART_COLLECT`와 `UPDATE_COMPANY_SYNC`는 시작할 때 공개된 `etf_holding`으로 `is_target`을 다시 판정한다(UPD-07 보충 '대상 기업'). `SEC_COLLECT`는 바로 앞 `DART_COLLECT`의 판정을 쓴다. 구성종목은 날마다 공개되므로 주 1회 판정이면 주 중간에 5%를 넘은 기업의 공시를 놓친다. 이어 받기 시작점이 이미 지나가 다음 판정 뒤에도 되찾지 못한다.
+- 거슬러 받기: 새로 대상이 된 기업은 `needs_backfill`을 켜고, 그 실행에서 최근 7일(발표일 기준)을 한 번 더 받는다. DART는 `corp_code`를 넣은 `list.json`, SEC는 그 CIK의 submissions에서 7일 안의 공시를 고른다. 성공하면 끄고, 실패하면 켜 둔 채 다음 실행이 다시 받는다. `update_source_state` 행이 없는 첫 수집은 날짜별로 7일을 받으므로 거슬러 받지 않고 모두 끈다.
 - 다시 받아도 `update_item`은 UNIQUE(`source`, `source_key`)라 행이 늘지 않는다.
 - 수집할 때 이미 발표일이 7일을 넘은 소식은 `SKIPPED`로 저장하고 해설하지 않는다. 정정 공시가 원 공시를 찾을 수 있게 남겨 둔다.
 - DART 유형·정정 판정과 정정 잇기는 UPD-07 보충 '받는 유형'을 따른다. 보고서명은 앞 `[말머리]`와 뒤 공백을 떼고 비교한다.
@@ -317,7 +319,7 @@ ETF 소식(UPD-01~07)의 수집·해설 작업이다. 해설 방식은 [ADR 0038
 | 출처 | 호출 | 설정(환경 변수) |
 | --- | --- | --- |
 | DART | 0.2초 간격. 가이드는 키당 20,000건을 넘으면 오류 `020`이라고 적는다(기간은 적혀 있지 않다) | `DART_API_KEY` |
-| SEC EDGAR | 초당 10건 미만(0.15초 간격). User-Agent에 이름과 연락처를 넣지 않으면 403이다 | `SEC_USER_AGENT`(형식 `ETF Start Guide <연락처>`) |
+| SEC EDGAR | 초당 10건 미만(0.15초 간격). User-Agent에 이름과 연락처를 넣지 않으면 403이다 | `SEC_USER_AGENT`(형식 `ETF Start Guide <연락처>`, 누구 연락처인지는 [미결 N2](../../etf-docs-open-items.md#2-4-next라서-지금-정하지-않는-것)) |
 | ECOS | 한 번에 최대 100,000행. 한도 숫자는 공개되지 않았다 | `ECOS_API_KEY` |
 | GMS | 해설 생성과 검사용 LLM. ETF 임베딩·자연어 검색과 같은 키다 | `GMS_BASE_URL`, `GMS_API_KEY`, `UPDATE_LLM_MODEL`(기본 `gpt-4.1-mini`) |
 
@@ -326,7 +328,7 @@ ETF 소식(UPD-01~07)의 수집·해설 작업이다. 해설 방식은 [ADR 0038
 
 ### 해설 (`UPDATE_EXPLAIN`)
 
-- 대상: `COLLECTED` 소식. 발표일이 늦은 순으로 하루 해설 호출 한도(설정, 값은 해설 배치 이슈에서 정한다)까지 처리한다.
+- 대상: `COLLECTED` 소식. 발표일이 늦은 순으로 하루 해설 호출 한도(설정, 값은 해설 배치 이슈에서 정한다, [미결 N1](../../etf-docs-open-items.md#2-4-next라서-지금-정하지-않는-것))까지 처리한다.
 - 한 실행에서 소식마다 한 번 시도한다. 시도는 생성 1번과 검사용 LLM 1번이다. 검사(UPD-06 보충)에 실패하면 `attempt_count`를 올리고 `last_error`에 실패한 검사 이름을 남긴다. 3번 실패하면 `FALLBACK`이다.
 - GMS 오류(키·한도·크레딧)나 하루 한도 초과는 시도로 세지 않고 남은 소식을 다음 실행으로 미룬다. 수집하고 24시간이 지나도 `COLLECTED`인 소식은 `FALLBACK`으로 바꿔 제목·원문 링크만 보이게 한다.
 - 다시 만들기: 프롬프트 버전이 바뀌면 옛 버전 해설만, 또는 `FALLBACK` 소식을 골라 다시 만든다. 수동 실행의 인자로 고르고, 다시 만들 때 `attempt_count`를 0부터 센다. `HIDDEN`·`SKIPPED`는 대상이 아니다.

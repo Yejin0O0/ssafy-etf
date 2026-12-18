@@ -48,7 +48,7 @@
 
 | 방식 | 지금 쓰는 곳 | 고유 키 |
 | --- | --- | --- |
-| 무한 스크롤 목록 | ETF 일반 목록(검색 중 목록 포함, MVP-L01·L02·L08·S02), ETF 소식의 전체 소식 더 보기(UPD-04) | `ticker`, 전체 소식은 소식 ID |
+| 무한 스크롤 목록 | ETF 일반 목록(검색 중 목록 포함, MVP-L01·L02·L08·S02) | `ticker` |
 | 페이지 번호 목록 | 커뮤니티 게시글 목록(MVP-C01) | 글 ID |
 
 ### 공통
@@ -76,7 +76,7 @@
 - FE는 `hasNext`가 거짓이면 다음 페이지를 요청하지 않는다.
 - FE는 무한 스크롤로 받은 목록을 고유 키(`ticker`) 기준으로 중복 제거한다.
 - ETF 목록은 아래 기준일 확인을 따른다.
-- 전체 소식(UPD-04)은 한 페이지 10개(`size=10`)이고 최근 7일 안에서만 페이지를 준다. 기준일 확인을 하지 않는다. 페이지 사이에 새 소식이 들어와 한 칸씩 밀리면 FE가 소식 ID로 중복을 지운다.
+- ETF 소식의 전체 소식(UPD-04)은 이 목록이 아니다. 최근 7일 소식을 한 응답에 모두 담고 `page`를 쓰지 않는다. [더 보기]는 FE가 받은 목록을 10줄씩 펼친다. 페이지로 나누면 펼치는 사이에 소식이 숨겨지거나 더해질 때 줄이 밀려 빠지고, 주 묶음이 다시 받은 페이지에서 다른 모양으로 올 수 있기 때문이다. 7일로 범위가 묶여 있어 한 번에 받는다([ADR 0013](../adr/0013-page-size-pagination.md)의 예외).
 
 #### 기준일 확인
 
@@ -411,7 +411,7 @@ Controller와 DTO에 아래 내용을 반드시 적는다. 빠지면 Swagger에 
   - 인증 선택: 회원 페이지 조회 `GET /api/v1/members/{memberId}`. 토큰이 없으면 비회원으로 보고 팔로우 여부를 null로 준다. 토큰이 있는데 만료됐으면 `AUTH_TOKEN_EXPIRED`, 무효면 `AUTH_TOKEN_INVALID`를 준다(MVP-C17·C18). 이 회원의 글 목록 `GET /api/v1/members/{memberId}/posts`는 공개다.
   - 인증 선택: 게시글 상세 `GET /api/v1/posts/{postId}`와 댓글 목록 `GET /api/v1/posts/{postId}/comments`. 토큰이 없으면 비회원으로 보고 `isOwner`를 모두 false로 준다. 토큰이 있는데 만료됐으면 `AUTH_TOKEN_EXPIRED`, 무효면 `AUTH_TOKEN_INVALID`를 준다(MVP-C02·C06). 게시글 목록 `GET /api/v1/posts`는 공개다.
   - 인증 선택: ETF 평가 결과 조회 `GET /api/v1/etfs/{ticker}/rating`. 토큰이 없으면 비회원으로 보고 내 평가(`myRating`)를 null로 준다. 토큰이 있는데 만료됐으면 `AUTH_TOKEN_EXPIRED`, 무효면 `AUTH_TOKEN_INVALID`를 준다(MVP-D09). 내 평가가 섞여 공개 상세 응답과 나눴다. 평가 남기기 `PUT /api/v1/etfs/{ticker}/rating`은 인증 필수다(MVP-D08).
-  - 인증 선택: ETF 소식 `GET /api/v1/updates`(화면 전체: 기준 시각, 상단 카드, 내 관심 ETF 소식, 전체 소식 첫 페이지. 전체 소식의 다음 페이지는 같은 경로에 `page`를 붙인다)와 소식 상세 `GET /api/v1/updates/{updateId}`. AI 추천 카드 API와 같은 방식이다. 토큰이 없으면 비회원으로 보고 내 관심 ETF 소식과 관심 ETF와의 관계를 null로 준다. 토큰이 있는데 만료됐으면 `AUTH_TOKEN_EXPIRED`, 무효면 `AUTH_TOKEN_INVALID`를 준다. 요청 중에 외부 API와 LLM을 부르지 않는다(UPD-01~05, [ADR 0038](../adr/0038-update-explanation-batch-llm.md)). 응답 모양은 소식 조회 API를 구현할 때 API 명세에 정한다.
+  - 인증 선택: ETF 소식 `GET /api/v1/updates`(화면 전체: 기준 시각, 상단 카드, 내 관심 ETF 소식, 최근 7일 전체 소식. 페이지가 없다)와 소식 상세 `GET /api/v1/updates/{updateId}`. AI 추천 카드 API와 같은 방식이다. 토큰이 없으면 비회원으로 보고 내 관심 ETF 소식을 null로, 관련 ETF 정보를 비회원 기준으로 준다(UPD-05 보충 '관련 ETF 정보'). 토큰이 있는데 만료됐으면 `AUTH_TOKEN_EXPIRED`, 무효면 `AUTH_TOKEN_INVALID`를 준다. 요청 중에 외부 API와 LLM을 부르지 않는다(UPD-01~05, [ADR 0038](../adr/0038-update-explanation-batch-llm.md)). 응답 모양은 소식 조회 API를 구현할 때 API 명세에 정한다.
   - 그 밖(인증 API, 목록 외 ETF 조회·검색·상세, 투자성향 테스트, 공유 화면)은 로그인 없이 쓴다. 테스트 결과 페이지의 유형 기반 후보 `GET /api/v1/etf-recommendations/test-result`도 공개다. 회원·비회원 모두 화면에 보이는 결과 값을 보내고, 서버는 토큰을 읽지 않는다(MVP-T05).
 - 화면 주소별 권한과 로그인 뒤 돌아올 곳은 [화면·라우트 대응표](../design/routes.md)를 따른다. 이 절은 API의 인증 범위다.
 - 인증 오류 코드는 7번 '인증 오류 코드'를 따른다.
