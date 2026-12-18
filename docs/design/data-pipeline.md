@@ -164,6 +164,7 @@
 - 전체 성공 전에는 마지막 공개본을 유지한다. 전체 성공 시 같은 목표 거래일에 준비된 결과를 일관되게 공개하고 공개 기준일을 갱신한다. 시연·서버 운영을 시작하기 전에 초기 적재와 첫 공개를 마친다(초기 적재). 공개본이 없는 상태는 개발 환경의 최초 적재 중에만 생기므로 API·화면에 별도 상태를 두지 않는다.
 - 공개는 `DAILY_PUBLISH` 한 트랜잭션이다(#231). 현재 시세를 준비 테이블에 다시 만들고, `etf_staging`에 있는 종목의 준비 테이블 행을 공개 테이블로 옮기고(`etf` 먼저), 보수 변경을 기록하고, 공개 기준일과 `DAILY_PUBLISH` `SUCCESS`를 함께 커밋한다. 이미 공개한 목표 거래일과 공개 기준일보다 이른 목표 거래일은 공개하지 않는다. 공개 조건을 채우지 못하면 `DAILY_PUBLISH`를 시작하지 않는다
 - 보수 변경: 총보수·합성총보수·매매비용·세부 보수 항목 중 하나라도 바뀐 종목만 `etf_fee_change`에 목표 거래일로 한 건 남긴다. 보수 기준일만 바뀐 것은 변경이 아니다. 공개 테이블에 보수가 없던 종목은 이전 값 없이 한 건 남긴다
+- 기초지수·이름 변경과 ETF 자체 변화 소식: 같은 공개 트랜잭션에서 `etf_info_change`와 ETF 소식을 함께 쓴다(아래 'ETF 소식 수집')
 - 아래 덮어쓰기는 준비 중인 데이터에 적용하며, 전체 성공 이전에 공개 중인 보수·구성·위험 수준을 덮어쓰지 않는다.
 - 나누는 방법은 [ADR 0030](../adr/0030-published-data-split-hybrid.md)을 따른다. 기준일별로 쌓는 데이터(시세, 상위 10종목)는 바로 쓰고 조회할 때 공개 기준일 이하만 읽는다. 덮어쓰거나 upsert하는 데이터(ETF 기본 정보, 현재 시세, 보수, 전체 구성종목, 분배금, 위험 수준)는 준비 테이블에 쓰고, 공개할 때 한 트랜잭션으로 공개 테이블에 옮기며 공개 기준일을 갱신한다.
 
@@ -198,7 +199,7 @@
 배치가 "이미 성공했는지", "무엇을 다시 할지"를 판단하는 근거입니다.
 
 - `batch_run_log`: (job, 기준일)마다 한 행을 두고 재실행할 때 갱신
-  - `job_name`: `KRX_DAILY`, `ETFRO_DAILY`, `KRX_BACKFILL`, `INITIAL_LOAD`, `RISK_CALC`, `DAILY_PUBLISH`, `EMBEDDING`
+  - `job_name`: `KRX_DAILY`, `ETFRO_DAILY`, `KRX_BACKFILL`, `INITIAL_LOAD`, `RISK_CALC`, `DAILY_PUBLISH`, `EMBEDDING`. ETF 소식 작업(`UPDATE_COMPANY_SYNC`, `DART_COLLECT`, `SEC_COLLECT`, `BOK_RATE`, `UPDATE_EXPLAIN`, `UPDATE_CLEANUP`)은 아래 'ETF 소식 수집'을 따른다
   - `base_date`, `status`: 아래 작업 상태 표를 따른다. 데이터 지연 여부는 `status`와 별도로 판단·표시한다.
   - `total_count`, `success_count`, `fail_count`, `error_type`(재시도 표의 ①~⑤), `error_message`, `retry_count`(같은 행을 다시 시작한 횟수)
   - `unidentified_count`: KRX 수집(`KRX_DAILY`·`KRX_BACKFILL`)이 종목코드를 알 수 없어 제외한 행 수. 위험 수준의 관측 가능 판정([risk-level.md](risk-level.md) 1-1)에 쓴다. `fail_count`와 ④ 행 수의 차이로 추정하지 않는다(중복 종목코드는 한 종목이 여러 행으로 빠진다). 다른 작업과 칼럼을 더하기 전의 이력은 비어 있다
@@ -280,6 +281,57 @@
 - 기준일(`base_date`)은 한국 거래일 날짜 그대로 `DATE`로 저장 (시간대 변환 없음)
 - 수집 시각 같은 시점 값은 UTC로 저장하고, API 응답은 API 규약 v2 4번대로 한국 시각 오프셋(`+09:00`)을 붙여 전달
 - JVM과 MySQL 시간대는 UTC로 고정하고, 한국 시각이 필요한 곳(스케줄, 거래일 계산)에서만 명시적으로 지정
+
+## ETF 소식 수집
+
+ETF 소식(UPD-01~07)의 수집·해설 작업이다. 해설 방식은 [ADR 0038](../adr/0038-update-explanation-batch-llm.md), 테이블은 [erd.md](erd.md) 9절, 출처 실측은 [ETF 소식 출처 조사](../data/updates-sources.md)가 근거다.
+
+### 작업
+
+| 작업(`job_name`) | 실행(한국 시각) | 하는 일 |
+| --- | --- | --- |
+| `UPDATE_COMPANY_SYNC` | 매주 월요일 06:30 | DART 고유번호 목록(`corpCode.xml`)과 SEC 티커–CIK 목록(`company_tickers.json`)을 받아 `update_company`를 upsert하고, 공개된 `etf_holding`으로 `is_target`을 다시 판정한다(UPD-07 보충 '대상 기업') |
+| `DART_COLLECT` | 07:00, 12:00, 18:00 | 날짜별 공시 목록(`list.json`, `corp_code` 없이, 페이지당 100건)을 받아 대상 기업과 받는 유형만 남긴다. 원문(`document.xml`)에서 발췌를 만든다 |
+| `SEC_COLLECT` | `DART_COLLECT` 바로 뒤 | 대상 CIK마다 submissions JSON의 `filings.recent`에서 `form`이 `8-K`·`8-K/A`이고 `items`에 `2.02`·`2.01`·`1.03`이 있는 공시만 남긴다. 2.02는 공시의 `-index-headers.html`에서 `<TYPE>EX-99.1`인 파일을 찾아 앞 5,000자를 발췌한다(파일 이름으로 찾지 않는다) |
+| `BOK_RATE` | 18:00 수집 뒤 | ECOS 통계표 `722Y001`, 항목 `0101000`(한국은행 기준금리) 일별 값으로 `bok_rate_meeting`의 결정일 소식을 만든다. 처음 한 번은 전체 일별 값을 받고, 그 뒤로는 최근 구간만 받는다 |
+| `UPDATE_EXPLAIN` | 각 수집 바로 뒤 | `COLLECTED` 소식의 해설을 만들고 검사한다(UPD-06) |
+| `UPDATE_CLEANUP` | 매일 03:00 | 발표일에서 90일이 지난 원문 발췌와 해설을 지운다. 소식 원본은 남긴다 |
+
+- ETF 자체 변화 소식은 따로 작업을 두지 않고 `DAILY_PUBLISH` 공개 트랜잭션 안에서 만든다. 보수 변경은 그 트랜잭션에서 쓴 `etf_fee_change`(`before_value IS NOT NULL`), 기초지수·이름 변경은 `etf_info_change`, 분배금은 새로 생긴 (종목코드, 지급기준일) 행, 신규 상장은 처음 공개되는 `etf` 행, 상장폐지는 이번 공개로 `DELISTED`가 된 행에서 만든다. 템플릿 해설과 함께 `EXPLAINED`로 쓴다. 공개가 롤백되면 소식도 남지 않는다.
+- 소식 작업은 ETF 데이터 작업의 공통 실행 잠금과 다른 잠금을 쓴다. 쓰는 테이블이 겹치지 않고, 일상 수집의 재시도(12:30까지)가 12:00 소식 수집을 막지 않게 하기 위해서다. 소식 작업끼리는 한 번에 하나씩 돈다.
+- 자동 실행은 ETF 데이터 배치와 같은 설정(`etf.batch.enabled`)으로 켜고 끈다. dummy 프로필은 끄고 외부 API·LLM을 부르지 않는다. 수동 실행은 기존 관리 API(`/api/v1/admin/batch`) 아래에 두고, 경로는 공시 수집 배치 이슈에서 정한다.
+- `batch_run_log`의 `base_date`는 실행한 한국 날짜다. 하루 세 번 실행은 같은 행을 갱신한다(`retry_count`).
+
+### 수집 범위와 이어 받기
+
+- `DART_COLLECT`·`SEC_COLLECT`는 마지막으로 성공한 날짜(없으면 7일 전)부터 오늘까지를 받는다. 한 번에 최대 14일까지만 받는다. 외부 API가 실패하면 `batch_run_log`에 남기고, 다음 실행이 마지막 성공 날짜부터 다시 받는다.
+- 다시 받아도 `update_item`은 UNIQUE(`source`, `source_key`)라 행이 늘지 않는다.
+- 수집할 때 이미 발표일이 7일을 넘은 소식은 `SKIPPED`로 저장하고 해설하지 않는다. 정정 공시가 원 공시를 찾을 수 있게 남겨 둔다.
+- DART 유형·정정 판정과 정정 잇기는 UPD-07 보충 '받는 유형'을 따른다. 보고서명은 앞 `[말머리]`와 뒤 공백을 떼고 비교한다.
+- DART 원문: 주요사항보고서(DART XML)는 본문 첫 `1.` 항목부터 첫 `【` 소제목 전까지, 거래소공시(HTML)는 본문 전체를 쓰고 5,000자에서 자른다. HTML은 `charset` 선언과 달리 UTF-8인 문서가 있어 UTF-8로 먼저 읽고 실패하면 CP949로 읽는다.
+- SEC 접수 시각 `acceptanceDateTime`(UTC)을 `published_at`에 그대로 두고, 발표일은 한국 시각으로 바꾼 날짜다(UPD-07 보충 '발표일').
+- 기준금리: 결정일(`bok_rate_meeting.meeting_date`)의 값이 전날 값보다 크면 인상, 작으면 인하, 같으면 동결이다. 결정일의 ECOS 값이 아직 없으면 다음 실행에서 다시 본다. 일정에 없는 날 값이 바뀌면(임시 회의 등) 그날로 소식을 만들고 일정 시드를 고치도록 오류 로그를 남긴다.
+
+### 호출 간격과 설정
+
+| 출처 | 호출 | 설정(환경 변수) |
+| --- | --- | --- |
+| DART | 0.2초 간격. 가이드는 키당 20,000건을 넘으면 오류 `020`이라고 적는다(기간은 적혀 있지 않다) | `DART_API_KEY` |
+| SEC EDGAR | 초당 10건 미만(0.15초 간격). User-Agent에 이름과 연락처를 넣지 않으면 403이다 | `SEC_USER_AGENT`(형식 `ETF Start Guide <연락처>`) |
+| ECOS | 한 번에 최대 100,000행. 한도 숫자는 공개되지 않았다 | `ECOS_API_KEY` |
+| GMS | 해설 생성과 검사용 LLM. ETF 임베딩·자연어 검색과 같은 키다 | `GMS_BASE_URL`, `GMS_API_KEY`, `UPDATE_LLM_MODEL`(기본 `gpt-4.1-mini`) |
+
+- 키와 연락처 값은 `.env`에만 두고 `.env.example`에는 이름만 적는다. 코드·설정 예시·문서·로그에 값을 남기지 않는다.
+- 실패 분류는 '재시도' 표의 ①~⑤를 그대로 쓴다. ①은 3번까지 다시 부르고, ③(키·User-Agent 오류)이면 그 작업의 남은 호출을 하지 않는다.
+
+### 해설 (`UPDATE_EXPLAIN`)
+
+- 대상: `COLLECTED` 소식. 발표일이 늦은 순으로 하루 해설 호출 한도(설정, 값은 해설 배치 이슈에서 정한다)까지 처리한다.
+- 한 실행에서 소식마다 한 번 시도한다. 시도는 생성 1번과 검사용 LLM 1번이다. 검사(UPD-06 보충)에 실패하면 `attempt_count`를 올리고 `last_error`에 실패한 검사 이름을 남긴다. 3번 실패하면 `FALLBACK`이다.
+- GMS 오류(키·한도·크레딧)나 하루 한도 초과는 시도로 세지 않고 남은 소식을 다음 실행으로 미룬다. 수집하고 24시간이 지나도 `COLLECTED`인 소식은 `FALLBACK`으로 바꿔 제목·원문 링크만 보이게 한다.
+- 다시 만들기: 프롬프트 버전이 바뀌면 옛 버전 해설만, 또는 `FALLBACK` 소식을 골라 다시 만든다. 수동 실행의 인자로 고르고, 다시 만들 때 `attempt_count`를 0부터 센다. `HIDDEN`·`SKIPPED`는 대상이 아니다.
+- 숨김: 운영자가 소식 ID로 `status`를 `HIDDEN`으로 바꾼다. 방법(수동 실행 인자 또는 문서화한 SQL)은 해설 배치 이슈에서 정한다.
+- 로그에 원문 발췌·해설 본문·프롬프트를 남기지 않는다. 소식 ID와 검사 이름만 남긴다.
 
 ## 남은 확인·결정
 
