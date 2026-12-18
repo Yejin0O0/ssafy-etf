@@ -305,8 +305,8 @@ ETF 소식(UPD-01~07)의 수집·해설 작업이다. 해설 방식은 [ADR 0038
 ### 수집 범위와 이어 받기
 
 - `DART_COLLECT`·`SEC_COLLECT`는 `update_source_state`의 마지막 성공 날짜(없으면 7일 전)부터 오늘까지를 받는다. 한 번에 최대 14일까지만 받는다. 외부 API가 실패하면 `batch_run_log`에 남기고, 다음 실행이 마지막 성공 날짜부터 다시 받는다.
-- 대상 판정: `DART_COLLECT`와 `UPDATE_COMPANY_SYNC`는 시작할 때 공개된 `etf_holding`으로 `is_target`을 다시 판정한다(UPD-07 보충 '대상 기업'). `SEC_COLLECT`는 바로 앞 `DART_COLLECT`의 판정을 쓴다. 구성종목은 날마다 공개되므로 주 1회 판정이면 주 중간에 5%를 넘은 기업의 공시를 놓친다. 이어 받기 시작점이 이미 지나가 다음 판정 뒤에도 되찾지 못한다.
-- 거슬러 받기: 새로 대상이 된 기업은 `needs_backfill`을 켜고, 그 실행에서 최근 7일(발표일 기준)을 한 번 더 받는다. DART는 `corp_code`를 넣은 `list.json`, SEC는 그 CIK의 submissions에서 7일 안의 공시를 고른다. 성공하면 끄고, 실패하면 켜 둔 채 다음 실행이 다시 받는다. `update_source_state` 행이 없는 첫 수집은 날짜별로 7일을 받으므로 거슬러 받지 않고 모두 끈다.
+- 대상 판정: `UPDATE_COMPANY_SYNC`, `DART_COLLECT`, `SEC_COLLECT`는 시작할 때 공개된 `etf_holding`으로 `is_target`을 다시 판정한다(UPD-07 보충 '대상 기업'). DB만 읽는 계산이라 작업마다 해도 된다. 5% 이상인 국내 종목코드나 미국 티커인데 `update_company`에 연결 행이 없으면, 그 작업이 자기 출처의 목록(DART는 `corpCode.xml`, SEC는 `company_tickers.json`)을 다시 받아 upsert한 뒤 판정한다. 출처마다 하루 한 번까지다. 월요일 동기화 뒤 목록에 새로 생긴 기업을 다음 주까지 놓치지 않기 위해서다. 목록을 다시 받아도 없는 종목은 대상에서 뺀다(UPD-07 보충 '대상 기업'). 구성종목은 날마다 공개되므로 주 1회 판정이면 주 중간에 5%를 넘은 기업의 공시를 놓친다. 이어 받기 시작점이 이미 지나가 다음 판정 뒤에도 되찾지 못한다.
+- 거슬러 받기: 새로 대상이 된 기업은 `needs_backfill`을 켜고, 그 실행에서 최근 7일(발표일 기준)을 한 번 더 받는다. DART는 `corp_code`를 넣은 `list.json`, SEC는 그 CIK의 submissions에서 7일 안의 공시를 고른다. 성공하면 끄고, 실패하면 켜 둔 채 다음 실행이 다시 받는다. 그 출처의 `update_source_state` 행이 없는 첫 수집은 날짜별로 7일을 받으므로 거슬러 받지 않고, 그 출처의 기업(DART는 `market` = `KR`, SEC는 `US`)의 `needs_backfill`만 끈다. 다른 출처의 기업은 건드리지 않는다.
 - 다시 받아도 `update_item`은 UNIQUE(`source`, `source_key`)라 행이 늘지 않는다.
 - 수집할 때 이미 발표일이 7일을 넘은 소식은 `SKIPPED`로 저장하고 해설하지 않는다. 정정 공시가 원 공시를 찾을 수 있게 남겨 둔다.
 - DART 유형·정정 판정과 정정 잇기는 UPD-07 보충 '받는 유형'을 따른다. 보고서명은 앞 `[말머리]`와 뒤 공백을 떼고 비교한다.
