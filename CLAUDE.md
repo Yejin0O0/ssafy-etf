@@ -15,7 +15,7 @@ ETF에 처음 투자하는 사람이 자신에게 맞는 ETF를 찾도록 돕는
 
 | 작업 | 문서 |
 |---|---|
-| 기능 규칙·범위 확인 | [docs/requirements/](docs/requirements/README.md) (`MVP-*`, 비교는 `CMP-*` ID) |
+| 기능 규칙·범위 확인 | [docs/requirements/](docs/requirements/README.md) (`MVP-*`, 비교는 `CMP-*`, ETF 소식은 `UPD-*` ID) |
 | 이슈 초안 쓰기, GitHub Issue로 올리기 | [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md), 초안은 [.scratch/](.scratch/) |
 | API 추가·변경 | [docs/conventions/api.md](docs/conventions/api.md). 명세 원본은 코드(springdoc → Swagger UI, [ADR 0010](docs/adr/0010-code-first-api-spec.md)) |
 | FE 코드 | [docs/conventions/frontend.md](docs/conventions/frontend.md) |
@@ -26,6 +26,7 @@ ETF에 처음 투자하는 사람이 자신에게 맞는 ETF를 찾도록 돕는
 | 테이블 | [docs/design/erd.md](docs/design/erd.md) (임시, Flyway가 생기면 그쪽이 원본) |
 | ETF 데이터 수집·배치 | [docs/design/data-pipeline.md](docs/design/data-pipeline.md), [docs/data/](docs/data/sources.md) |
 | ETF 분류 컬럼 | [docs/data/classification.md](docs/data/classification.md) |
+| ETF 소식 규칙·해설 문구 | [docs/requirements/updates.md](docs/requirements/updates.md), [docs/design/updates-content.md](docs/design/updates-content.md), [ADR 0038](docs/adr/0038-update-explanation-batch-llm.md) |
 | 추천 점수·AI 추천 카드 | [docs/requirements/etf-list.md](docs/requirements/etf-list.md)의 MVP-L03~L06 |
 | 위험 수준·위험 한도 계산 | [docs/design/risk-level.md](docs/design/risk-level.md) |
 | 투자 스타일 테스트 문항·유형 문구 | [docs/design/risk-profile-content.md](docs/design/risk-profile-content.md) |

@@ -49,3 +49,5 @@
 | [0034](0034-home-etf-index-api.md) | 홈 캐러셀은 전용 BE API `GET /api/v1/home/etf-index`로 제공한다 | Accepted | Architecture | 2026-12-08 |
 | [0035](0035-overseas-listed-etf-out-of-scope.md) | 해외 상장 ETF는 서비스 범위에 넣지 않는다 | Accepted | 제품 | 2026-12-14 |
 | [0036](0036-natural-language-search-gms-in-memory.md) | 자연어 검색은 요청 중 GMS로 해석하고 메모리에서 계산한다 | Accepted | Architecture | 2026-12-17 |
+| [0037](0037-service-scope-understand-after-choosing.md) | 서비스 범위를 '고른 뒤 이해하기'까지 넓히고, 기준은 관심 ETF로 둔다 | Accepted | 제품 | 2026-12-18 |
+| [0038](0038-update-explanation-batch-llm.md) | 소식 해설은 배치에서 GMS LLM으로 만들어 검사한 뒤 저장하고, 공개는 소식 상태 값으로 제어한다 | Accepted | Architecture | 2026-12-18 |

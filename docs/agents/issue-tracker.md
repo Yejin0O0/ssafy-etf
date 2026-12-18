@@ -2,7 +2,7 @@
 
 작업할 일은 GitHub Issue로 관리한다. 아직 시작하지 않은 일은 `.scratch/` 아래 마크다운 초안으로 두고, 작업을 시작할 때 GitHub Issue로 올린 뒤 초안 파일을 지운다.
 
-- 기능 규칙의 원본은 [requirements/](../requirements/README.md)다. 초안과 이슈는 규칙을 다시 정하지 않고 요구사항 ID(`MVP-*`, 비교는 `CMP-*`)로 가리킨다.
+- 기능 규칙의 원본은 [requirements/](../requirements/README.md)다. 초안과 이슈는 규칙을 다시 정하지 않고 요구사항 ID(`MVP-*`, 비교는 `CMP-*`, ETF 소식은 `UPD-*`)로 가리킨다.
 - 규칙이 바뀌면 requirements(와 필요하면 GLOSSARY·ADR)를 먼저 고치고 초안을 맞춘다.
 - 노션에는 올리지 않는다. `index.csv`와 `spec.md`도 만들지 않는다.
 
@@ -48,7 +48,7 @@ _blocked_by: [01]
 
 작성 규칙:
 
-- **요구사항 ID**: 관련 requirements ID(`MVP-*`·`CMP-*`)를 쉼표로 적는다. requirements에 ID가 없으면 `없음 (MVP 밖)`.
+- **요구사항 ID**: 관련 requirements ID(`MVP-*`·`CMP-*`·`UPD-*`)를 쉼표로 적는다. requirements에 ID가 없으면 `없음 (MVP 밖)`.
 - **대분류 / 중분류 / 소분류**: GLOSSARY 용어를 쓴다. 같은 기능 폴더 안에서는 같은 대분류를 유지한다.
 - **기획범위**: `MVP` 또는 `Next`.
 - 값에 쉼표, 콜론, 줄바꿈이 들어가면 큰따옴표로 감싼다.

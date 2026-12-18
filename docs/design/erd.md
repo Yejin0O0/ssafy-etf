@@ -41,9 +41,15 @@ erDiagram
     etf ||--o{ etf_distribution : ""
     etf ||--o| etf_risk_level : ""
     etf ||--o| etf_embedding : ""
+    etf ||--o{ etf_info_change : ""
+    etf |o--o{ update_item : "ETF 자체 변화"
+    update_company |o--o{ update_item : "기업 공시"
+    update_item |o--o{ update_item : "정정 대상"
+    update_item ||--o| update_source_text : ""
+    update_item ||--o| update_explanation : ""
 ```
 
-`email_verification`, `login_failure`, `event_log`, `batch_run_log`, `batch_failed_item`, `market_holiday`, `publish_state`는 다른 테이블과 FK로 잇지 않는다.
+`email_verification`, `login_failure`, `event_log`, `batch_run_log`, `batch_failed_item`, `market_holiday`, `publish_state`, `update_source_state`, `bok_rate_meeting`은 다른 테이블과 FK로 잇지 않는다.
 
 ## 1. 인증 (확정)
 
@@ -180,3 +186,36 @@ erDiagram
 | `batch_failed_item` | `job_name`, `base_date`, `ticker`, `error_type`, `error_message`, `created_at` | PK(`job_name`, `base_date`, `ticker`). 다시 받아 성공하면 행을 지운다. ④ 검증 제외와 임베딩 '생성 불가'는 확인용으로 남긴다. **확정**: `V12__create_batch_tables.sql`에 있다 |
 | `market_holiday` | `holiday_date`(PK), `name` | KRX 휴장일 시드. 초기 적재 시작일부터 시연 기간까지. **확정**: `V12__create_batch_tables.sql`에 있다(시드는 따로 넣는다) |
 | `publish_state` | `id`(한 행), `published_base_date`, `published_at` | 공개 기준일. `id = 1` 한 행만 둔다(CHECK). 전체 공개가 성공하면 공개 트랜잭션 안에서 upsert한다([ADR 0030](../adr/0030-published-data-split-hybrid.md)). **확정**: `V5__create_etf_data_tables.sql`에 있다 |
+
+## 9. ETF 소식 (초안)
+
+규칙은 [requirements/updates.md](../requirements/updates.md)(UPD-01~07), 해설 방식은 [ADR 0038](../adr/0038-update-explanation-batch-llm.md), 수집 작업은 [data-pipeline.md](data-pipeline.md#etf-소식-수집)가 기준이다. 이 절의 테이블은 모두 공시 수집 배치 이슈(초안 03)의 마이그레이션 하나에서 만든다. 그때 칼럼 타입과 인덱스를 정하고 **확정**으로 바꾼다.
+
+| 테이블 | 칼럼 | 제약 |
+| --- | --- | --- |
+| `update_company` | `id`, `market`(`KR`/`US`), `company_key`(국내 본주 종목코드 6자리, 미국 정규화 티커), `corp_code`(DART 고유번호, NULL 허용), `cik`(SEC, NULL 허용), `name`, `is_target`, `needs_backfill`, `synced_at` | UNIQUE(`market`, `company_key`). 기업 연결표. `UPDATE_COMPANY_SYNC`가 upsert한다. `is_target`은 공개된 구성종목으로 판정한 5% 이상 대상 여부다(UPD-07 보충 '대상 기업'). `needs_backfill`은 새로 대상이 되어 최근 7일 공시를 거슬러 받아야 하는 기업이다([data-pipeline.md](data-pipeline.md#수집-범위와-이어-받기)). 대상에서 빠져도 행을 지우지 않고 `is_target`만 끈다. 우선주는 행을 따로 두지 않고 본주 행으로 잇는다. 미국 티커는 `.`을 `-`로 바꿔 둔다 |
+| `update_item` | `id`, `source`(`DART`/`SEC`/`ETF`/`BOK`), `source_key`, `update_type`, `title`, `published_date`, `published_at`(NULL 허용), `source_url`, `target_kind`(`COMPANY`/`ETF`/`MARKET`), `company_id`(FK → update_company, NULL 허용), `etf_ticker`(FK → etf, NULL 허용), `corrects_item_id`(FK → update_item, NULL 허용), `is_correction`, `payload`(JSON, NULL 허용), `status`, `attempt_count`, `last_error`(NULL 허용), `created_at`, `updated_at` | UNIQUE(`source`, `source_key`)로 다시 수집해도 행이 늘지 않는다. 소식 원본이고 지우지 않는다. 키와 값은 아래 표를 따른다 |
+| `update_source_text` | `update_item_id`(PK, FK → update_item), `text`, `text_hash`, `created_at` | 원문 발췌. 고치거나 요약하지 않은 원문 그대로다. `text_hash`로 같은 발췌인지 본다. 발표일에서 90일이 지나면 지운다 |
+| `update_explanation` | `update_item_id`(PK, FK → update_item), `content`(JSON), `generator`(`LLM`/`TEMPLATE`), `model`(NULL 허용), `prompt_version`(NULL 허용), `check_result`(JSON, NULL 허용), `created_at` | 소식 해설. `content`는 [해설 스키마](updates-content.md#5-해설-json-스키마)를 따른다. LLM 해설만 `model`·`prompt_version`·`check_result`를 채운다. 다시 만들면 덮어쓴다. 발표일에서 90일이 지나면 지운다 |
+| `etf_info_change` | `id`, `ticker`(FK → etf), `base_date`, `field`(`INDEX_NAME`/`NAME`), `before_value`, `after_value`, `created_at` | ETF 기본 정보 변경 이력. `etf_fee_change`와 같은 방식이다. 공개 트랜잭션에서 `index_name_krx` 또는 `name`이 공백 정리 뒤에도 바뀐 종목만 목표 거래일로 한 행 남긴다. 처음 공개되는 종목과 이전 값이 NULL인 경우는 남기지 않는다. 지우지 않는다 |
+| `update_source_state` | `source`(PK: `DART`/`SEC`/`BOK`/`ETF`), `last_success_at`, `last_success_date` | 출처별 마지막 성공 수집 시각과 그때 받은 마지막 날짜. 성공한 실행만 갱신한다(실패는 `batch_run_log`에만 남긴다). 이어 받기의 시작 날짜와 화면의 기준 시각(UPD-01: 출처별 `last_success_at` 중 가장 오래된 시각)에 쓴다. `ETF`는 공개(`DAILY_PUBLISH`) 성공 시각이다 |
+| `bok_rate_meeting` | `meeting_date`(PK), `statement_url`(NULL 허용) | 금통위 통화정책방향 결정회의 일정. 사람이 해마다 시드로 넣는다. `statement_url`은 그 결정의 한국은행 보도자료 링크이고, 나중에 사람이 채운다. `market_holiday`와 같이 시드로 관리한다 |
+
+`update_item`의 값:
+
+| 칼럼 | 값 |
+| --- | --- |
+| `source_key` | DART 접수번호(`rcept_no`), SEC 접수번호(accession number), ETF 변화는 `{유형}:{종목코드}:{기준일}`(분배금은 지급기준일), 기준금리는 결정일 |
+| `update_type` | DART `EARNINGS`(영업(잠정)실적), `RIGHTS_OFFERING`(유상증자 결정), `MERGER_SPLIT`(합병·분할 결정), `TRADING_HALT`(매매거래정지·상장폐지). SEC `SEC_EARNINGS`(2.02), `SEC_ACQUISITION`(2.01), `SEC_BANKRUPTCY`(1.03). ETF `FEE_CHANGE`, `INDEX_CHANGE`, `NAME_CHANGE`, `DISTRIBUTION`, `LISTING`, `DELISTING`. 기준금리 `BASE_RATE` |
+| `published_date` | 한국 날짜(DATE). 7일 판정과 정렬에 쓴다(UPD-07 보충 '발표일') |
+| `published_at` | SEC 접수 시각만 채운다. 다른 시점 값처럼 UTC로 저장하고 API가 한국 시각 오프셋을 붙인다. DART는 시각이 없어 비운다 |
+| `target_kind` | 기업 공시는 `COMPANY`(`company_id` 채움), ETF 자체 변화는 `ETF`(`etf_ticker` 채움), 기준금리는 `MARKET` |
+| `corrects_item_id` | DART 정정 공시가 잇는 원 공시(UPD-07 보충 '받는 유형'). 원 공시에서 최신 정정본은 이 칼럼을 거꾸로 따라가 찾는다. 잇지 못한 정정은 비우고 `is_correction`만 참이다 |
+| `payload` | 템플릿 값(이전·이후 값, 금리, 금액, 날짜). 기업 공시는 비운다 |
+| `status` | `COLLECTED`(해설 대기), `EXPLAINED`(해설 저장), `FALLBACK`(해설 실패·기본 문구), `HIDDEN`(운영자가 숨김, 또는 상장폐지를 되돌린 ETF의 상장폐지 소식), `SKIPPED`(수집했을 때 이미 7일이 지나 해설하지 않음). 화면과 API는 `EXPLAINED`·`FALLBACK`만 읽는다 |
+| `attempt_count`, `last_error` | 해설 시도 횟수와 마지막 실패 사유(검사 이름 또는 오류 종류). 원문·해설 내용은 넣지 않는다 |
+
+- 해설 실패는 `batch_failed_item`에 남기지 않는다. 그 테이블의 키가 `ticker`라 소식을 가리킬 수 없다. 대신 `attempt_count`·`last_error`로 남긴다.
+- ETF 자체 변화와 기준금리 소식은 해설을 템플릿으로 함께 만들어 처음부터 `EXPLAINED`다. ETF 자체 변화 소식과 `etf_info_change`는 공개 트랜잭션에서 쓰므로 공개가 롤백되면 남지 않는다([ADR 0030](../adr/0030-published-data-split-hybrid.md)). 준비 테이블은 두지 않는다.
+- 보관 정리: 하루 한 번 발표일에서 90일이 지난 `update_source_text`·`update_explanation` 행을 지운다. `update_item`은 남긴다(UPD-07).
+- 비중과 담은 ETF 수는 저장하지 않고, 요청 때 공개된 `etf_holding`으로 계산한다(UPD-03·UPD-04).
