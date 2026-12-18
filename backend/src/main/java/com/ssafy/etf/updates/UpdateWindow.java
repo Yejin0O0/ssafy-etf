@@ -22,7 +22,7 @@ public record UpdateWindow(LocalDate today, LocalDate from, LocalDate to) {
 	static final int RECENT_DAYS = 7;
 
 	public static UpdateWindow of(Clock clock, UpdateSourceState state) {
-		LocalDate today = LocalDate.now(clock.withZone(KOREA));
+		LocalDate today = clock.instant().atZone(KOREA).toLocalDate();
 		LocalDate from = state == null ? today.minusDays(FIRST_DAYS_BACK) : state.lastSuccessDate();
 		if (from.isAfter(today)) {
 			from = today;

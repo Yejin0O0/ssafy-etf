@@ -51,8 +51,7 @@ class SecCollectServiceTest {
 		};
 		UpdateTargetService targetService = new UpdateTargetService(holdingMapper, companies,
 			new UpdateCompanyDirectoryService(market -> List.of(), companies, clock));
-		UpdateCaller caller = new UpdateCaller("SEC", Duration.ZERO, Duration.ZERO, duration -> {
-		});
+		UpdateCaller caller = new UpdateCaller("SEC", Duration.ZERO, Duration.ZERO, duration -> {});
 		service = new SecCollectService(sec, caller, targetService, companies, items,
 			new UpdateItemWriter(items, clock), states, clock);
 		companies.put(CompanyMarket.US, "AAA", null, CIK, true, false);

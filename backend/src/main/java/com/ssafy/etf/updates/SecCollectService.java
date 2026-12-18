@@ -50,8 +50,9 @@ public class SecCollectService {
 	private final UpdateSourceStateMapper stateMapper;
 	private final Clock clock;
 
-	public SecCollectService(SecClient client, @Qualifier(UpdateConfig.SEC_CALLER)
-	UpdateCaller caller, UpdateTargetService targetService, UpdateCompanyMapper companyMapper,
+	public SecCollectService(SecClient client,
+		@Qualifier(UpdateConfig.SEC_CALLER)
+		UpdateCaller caller, UpdateTargetService targetService, UpdateCompanyMapper companyMapper,
 		UpdateItemMapper itemMapper, UpdateItemWriter writer, UpdateSourceStateMapper stateMapper, Clock clock) {
 		this.client = client;
 		this.caller = caller;

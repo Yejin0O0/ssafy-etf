@@ -12,5 +12,11 @@ public enum BatchJob {
 	RISK_CALC,
 	/** 목표 거래일의 시세·상품 정보 공개. 개별 작업의 성공과 구분한다 */
 	DAILY_PUBLISH,
-	EMBEDDING
+	EMBEDDING,
+	/** ETF 소식: 기업 연결표 동기화(매주 월요일). 기준일은 실행한 한국 날짜다(data-pipeline.md 'ETF 소식 수집') */
+	UPDATE_COMPANY_SYNC,
+	/** ETF 소식: DART 공시 수집. 하루 세 번 같은 행을 갱신한다 */
+	DART_COLLECT,
+	/** ETF 소식: SEC 공시 수집. DART 공시 수집 바로 뒤에 돈다 */
+	SEC_COLLECT
 }

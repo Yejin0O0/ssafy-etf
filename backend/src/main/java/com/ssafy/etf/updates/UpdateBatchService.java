@@ -1,0 +1,78 @@
+package com.ssafy.etf.updates;
+
+import java.time.Clock;
+import java.time.LocalDate;
+import java.util.function.Supplier;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.stereotype.Service;
+
+import com.ssafy.etf.datacollect.BatchAttempt;
+import com.ssafy.etf.datacollect.BatchJob;
+import com.ssafy.etf.datacollect.BatchResult;
+import com.ssafy.etf.datacollect.BatchRunContext;
+import com.ssafy.etf.datacollect.BatchRunner;
+import com.ssafy.etf.datacollect.BatchStartResult;
+
+/**
+ * ETF 소식 작업을 소식 전용 실행 잠금으로 뒤에서 돌리고 수집 이력({@code batch_run_log})을 남긴다 (data-pipeline.md 'ETF 소식 수집').
+ * 이력의 기준일은 실행한 한국 날짜다. 하루 세 번 실행은 같은 행을 갱신한다. 이어 받기는 이 이력이 아니라 출처 상태를 읽는다.
+ * 자동 실행과 수동 실행이 같은 메서드를 쓴다. 이미 소식 작업이 돌고 있으면 시작하지 않는다.
+ */
+@Service
+public class UpdateBatchService {
+
+	private static final Logger log = LoggerFactory.getLogger(UpdateBatchService.class);
+
+	private final BatchRunner runner;
+	private final UpdateCompanySyncService syncService;
+	private final DartCollectService dartService;
+	private final SecCollectService secService;
+	private final Clock clock;
+
+	public UpdateBatchService(
+		@Qualifier(UpdateConfig.RUNNER)
+		BatchRunner runner, UpdateCompanySyncService syncService, DartCollectService dartService,
+		SecCollectService secService, Clock clock) {
+		this.runner = runner;
+		this.syncService = syncService;
+		this.dartService = dartService;
+		this.secService = secService;
+		this.clock = clock;
+	}
+
+	/** 기업 연결표 동기화 */
+	public BatchStartResult startCompanySync() {
+		return start(BatchJob.UPDATE_COMPANY_SYNC, context -> record(context, BatchJob.UPDATE_COMPANY_SYNC,
+			syncService::sync));
+	}
+
+	/** 공시 수집. DART 다음 SEC를 돈다. 한쪽이 실패해도 다른 쪽은 돈다(출처가 다르다) */
+	public BatchStartResult startDisclosureCollection() {
+		return start(BatchJob.DART_COLLECT, context -> {
+			record(context, BatchJob.DART_COLLECT, dartService::collect);
+			record(context, BatchJob.SEC_COLLECT, secService::collect);
+		});
+	}
+
+	private BatchStartResult start(BatchJob job, java.util.function.Consumer<BatchRunContext> work) {
+		BatchStartResult result = runner.start(job, today(), work::accept);
+		switch (result) {
+			case BatchStartResult.Started started -> log.info("ETF 소식 작업 시작: job={}", job);
+			case BatchStartResult.AlreadyRunning running -> log.info(
+				"다른 ETF 소식 작업이 실행 중이라 시작하지 않았다: requested={}, runningJob={}", job, running.running().job());
+		}
+		return result;
+	}
+
+	private void record(BatchRunContext context, BatchJob job, Supplier<BatchResult> work) {
+		BatchAttempt attempt = context.start(job, today());
+		context.finish(attempt, work.get());
+	}
+
+	private LocalDate today() {
+		return clock.instant().atZone(UpdateWindow.KOREA).toLocalDate();
+	}
+}
