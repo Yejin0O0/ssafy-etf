@@ -1,9 +1,12 @@
-/** 전역 헤더 메뉴 (MVP-H03, 'ETF 비교'는 CMP-01). 모든 화면이 같은 4개를 쓴다 */
+/**
+ * 전역 헤더 메뉴 (MVP-H03, 'ETF 비교'는 CMP-01). 모든 화면이 같은 4개를 쓴다.
+ * 처음 온 사용자가 테스트부터 하도록 투자 스타일 테스트를 맨 앞에 두고 강조(`emphasis`)한다
+ */
 export const HEADER_NAV = [
-  { to: '/etfs', label: 'ETF 둘러보기' },
-  { to: '/compare', label: 'ETF 비교' },
-  { to: '/test', label: '투자 스타일 테스트' },
-  { to: '/community', label: '커뮤니티' },
+  { to: '/test', label: '투자 스타일 테스트', emphasis: true },
+  { to: '/etfs', label: 'ETF 둘러보기', emphasis: false },
+  { to: '/compare', label: 'ETF 비교', emphasis: false },
+  { to: '/community', label: '커뮤니티', emphasis: false },
 ] as const
 
 export type HeaderNavPath = (typeof HEADER_NAV)[number]['to']

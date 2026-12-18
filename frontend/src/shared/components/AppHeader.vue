@@ -41,11 +41,20 @@ const active = computed(() => activeHeaderNav(route.path))
                 :href="href"
                 :aria-current="active === item.to ? 'page' : undefined"
                 :class="[
-                  'text-14 whitespace-nowrap hover:text-brand desktop:text-15',
-                  active === item.to ? 'font-extrabold text-ink' : 'font-semibold text-ink-label',
+                  'inline-flex items-center gap-1.5 text-14 whitespace-nowrap hover:text-brand desktop:text-15',
+                  active === item.to
+                    ? 'font-extrabold text-ink'
+                    : [item.emphasis ? 'font-bold' : 'font-semibold', 'text-ink-label'],
                 ]"
                 @click="navigate"
-                >{{ item.label }}</a
+              >
+                <!-- 강조는 버튼 모양이 아니라 accent 점 + 굵은 글자. accent 글자는 흰 바탕 대비가 AA에 못 미쳐 점에만 쓴다 -->
+                <span
+                  v-if="item.emphasis"
+                  aria-hidden="true"
+                  data-testid="nav-emphasis-dot"
+                  class="size-1.5 flex-none rounded-full bg-accent"
+                />{{ item.label }}</a
               >
             </RouterLink>
           </li>
