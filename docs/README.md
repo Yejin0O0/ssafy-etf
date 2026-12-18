@@ -59,6 +59,7 @@
 | [data/sources.md](data/sources.md) | 유지 | 데이터 출처, 이용 조건, 갱신 주기 |
 | [data/fields.md](data/fields.md) | 유지 | 출처별 응답 필드 |
 | [data/field-mapping.md](data/field-mapping.md) | 유지 | MVP 기능별 원본 필드·단위·검증 상태와 결측 결정 |
+| [data/updates-sources.md](data/updates-sources.md) | 기록 | ETF 소식(MVP 밖) 출처 조사: DART·SEC·ECOS·GMS 실측과 이용 조건 |
 | [data/classification.md](data/classification.md) | 유지 | ETF 분류 컬럼(자산 유형·투자 지역·테마·시장대표·단기 자금용) 규칙 |
 | [adr/](adr/README.md) | 기록 | 결정 기록 목록과 상태, 새 ADR 템플릿 |
 
