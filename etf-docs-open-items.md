@@ -136,3 +136,7 @@ MVP 범위 밖이다. 해당 기능을 MVP로 당기거나 Next를 시작할 때
 | ETFro 추적오차 값의 정의(거래소 값과 같은지, 일별인지 기간인지) | MVP-D14 | [etf-detail.md](docs/requirements/etf-detail.md) D14 | ⬜ |
 | 자연어 검색 상세 | MVP-L10 | [etf-list.md](docs/requirements/etf-list.md) L10 | ⬜ |
 | AI(LLM) 모델·호출 위치, 동기 호출 vs 미리 생성, 타임아웃·대체 문구 조건, 생성 결과 검토 기준 | MVP-L07·L10 | [architecture.md](docs/design/architecture.md) 기술 스택 AI(LLM), [sources.md](docs/data/sources.md) | ⬜ |
+| ETF 소식: GMS 크레딧 3만으로 해설이 충분한지와 하루 해설 호출 한도 값. 비공개 기록의 공시 건수 × 해설 1번 크레딧(조사 시험 약 27)으로 비교한다 | UPD-06 | [ADR 0038](docs/adr/0038-update-explanation-batch-llm.md) 결과, [data-pipeline.md](docs/design/data-pipeline.md#etf-소식-수집) 해설 | ⬜ |
+| ETF 소식: SEC User-Agent 연락처를 누구의 것으로 둘지(팀 공용 주소). 값은 `.env`에만 둔다 | UPD-07 | [data-pipeline.md](docs/design/data-pipeline.md#etf-소식-수집) 호출 간격과 설정 | ⬜ |
+| ETF 소식: DART 정정 공시를 원 공시와 잇는 규칙(최초제출일 = 접수일)을 표본을 늘려 확인한다. 주권 상장폐지 공시의 보고서명도 확인한다 | UPD-07 | [updates.md](docs/requirements/updates.md) UPD-07 보충 '받는 유형' | ⬜ |
+| ETF 소식: KRX가 KIND 공시 이용을 허락하면 상장폐지 예정 공시를 다시 검토한다 | UPD-07 | [ADR 0038](docs/adr/0038-update-explanation-batch-llm.md) 다시 검토할 조건 | ⬜ |

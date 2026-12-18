@@ -2,7 +2,8 @@
 
 > 상태: 기록. 2026-12-18 조사([Issue #342](https://github.com/Yejin0O0/ssafy-etf/issues/342)). ETF 소식(MVP 밖, `UPD-`)의 문서 이슈(02)가 규칙을 정할 때 쓰는 사실을 모은다. 규칙의 원본은 02에서 만드는 requirements·ADR이다.
 
-- 02는 ETF 소식 문서 이슈(requirements·ADR·erd·data-pipeline), 03은 공시 수집 배치 이슈다. 둘 다 아직 GitHub Issue로 올리지 않은 초안이라 번호가 없다. 올리면 여기에 링크를 단다.
+- 02는 ETF 소식 문서 이슈([Issue #344](https://github.com/Yejin0O0/ssafy-etf/issues/344), requirements·ADR·erd·data-pipeline), 03은 공시 수집 배치 이슈다. 03은 아직 GitHub Issue로 올리지 않은 초안이라 번호가 없다. 올리면 여기에 링크를 단다.
+- 이 기록의 '02에 반영할 것'은 [requirements/updates.md](../requirements/updates.md)와 [ADR 0038](../adr/0038-update-explanation-batch-llm.md)에 반영했다(#344). 원문 재표시는 팀 결정(길이 제한 없음)과 달리 근거문장만 보이기로 다시 정했다(2026-12-18, ADR 0038).
 - 조사 기간: 2026-09-18~2026-12-17(3개월).
 - 이 레포는 공개라서 KRX·ETFro 데이터와 그것으로 계산한 값(건수·비율 포함)을 적지 않는다([CONTRIBUTING](../../CONTRIBUTING.md#스크린샷과-데이터), [이용 범위](sources.md#이용-범위-비공개-시연-전용-2026-11-30-확정)). 그런 값이 필요한 결론은 정성적으로만 적고, 실측 수치는 팀 비공개 기록에 둔다.
 - 공개 출처(DART·SEC·ECOS·한국은행)의 사실과 GMS 시험 결과만 수치로 적는다.

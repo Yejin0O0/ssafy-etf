@@ -38,7 +38,7 @@
 
 | 문서 | 상태 | 내용 |
 |---|---|---|
-| [requirements/](requirements/README.md) | 유지 | 요구사항 (`MVP-*`, 비교는 `CMP-*`), 대분류별 파일 |
+| [requirements/](requirements/README.md) | 유지 | 요구사항 (`MVP-*`, 비교는 `CMP-*`, ETF 소식은 `UPD-*`), 대분류별 파일 |
 | [product/overview.md](product/overview.md) | 배경 | 서비스 비전, 대상, MVP 범위, 데이터 신뢰 기준, 콜드 스타트, 시장 배경 |
 | [product/user-flow.md](product/user-flow.md) | 배경 | 사용자 시나리오, User Flow, 검색·조회·추천 흐름 |
 
@@ -53,6 +53,7 @@
 | [design/recommendation-example.md](design/recommendation-example.md) | 유지 | 화면별 추천 점수·후보 선정 계산 예시 |
 | [design/risk-level.md](design/risk-level.md) | 유지 | 위험 수준 6단계 경계·대체 기준, 위험 한도값, 계산 예 |
 | [design/risk-profile-content.md](design/risk-profile-content.md) | 유지 | 투자 스타일 테스트 문항·선택지 ID, 유형·근거 문구, 문항 버전 |
+| [design/updates-content.md](design/updates-content.md) | 유지 | ETF 소식의 기본 개념 카드, 템플릿, 기본 문구, 해설 스키마, 금지 표현 |
 | [design/server-migration.md](design/server-migration.md) | 유지 | 노트북 시연 기준으로 정한 것과 서버로 옮길 때 할 일 |
 | [design/design-system.md](design/design-system.md) | 유지 | 화면 기준: 디자인 토큰, 공통 UI 규칙, 캐릭터 사용 |
 | [design/erd.md](design/erd.md) | 임시 | 테이블 정의. Flyway 마이그레이션이 생기면 그쪽이 원본 |
