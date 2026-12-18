@@ -31,7 +31,9 @@ public final class SourceTextFormatter {
 	private static final Map<String, String> ENTITIES = Map.of("&nbsp;", " ", "&lt;", "<", "&gt;", ">",
 		"&quot;", "\"", "&apos;", "'", "&#39;", "'");
 
-	private SourceTextFormatter() {}
+	private SourceTextFormatter() {
+		// 인스턴스를 만들지 않는다
+	}
 
 	public static String toText(String markup) {
 		String text = DROPPED.matcher(markup).replaceAll(" ");

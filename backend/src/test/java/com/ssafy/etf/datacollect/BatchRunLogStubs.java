@@ -13,7 +13,9 @@ import org.mockito.InOrder;
  */
 public final class BatchRunLogStubs {
 
-	private BatchRunLogStubs() {}
+	private BatchRunLogStubs() {
+		// 인스턴스를 만들지 않는다
+	}
 
 	/** 이력 시작이 요청한 작업·기준일의 시도를 돌려주게 한다 */
 	public static void stubStart(BatchRunLogService logService, LocalDateTime startedAt) {

@@ -38,7 +38,7 @@ public class AdminUpdateBatchController {
 		this.batchService = batchService;
 	}
 
-	@Operation(operationId = "requestUpdateCompanySync", summary = "기업 연결표 동기화 수동 실행 요청", description = SYNC_DESCRIPTION)
+	@Operation(operationId = "requestUpdateCompanySync", summary = "기업 연결표 동기화 수동 실행", description = SYNC_DESCRIPTION)
 	@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 	// @formatter:off (오류 응답 명세가 한 줄 120자를 넘는다)
 	@ApiResponse(responseCode = "202", description = "접수. 실행은 뒤에서 진행된다")
@@ -53,7 +53,7 @@ public class AdminUpdateBatchController {
 		return toResponse(UpdateRunRequestResponse.of(batchService.startCompanySync()));
 	}
 
-	@Operation(operationId = "requestDisclosureCollection", summary = "공시 수집 수동 실행 요청", description = COLLECT_DESCRIPTION)
+	@Operation(operationId = "requestDisclosureCollection", summary = "공시 수집 수동 실행", description = COLLECT_DESCRIPTION)
 	@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 	// @formatter:off (오류 응답 명세가 한 줄 120자를 넘는다)
 	@ApiResponse(responseCode = "202", description = "접수. 실행은 뒤에서 진행된다")

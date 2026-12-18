@@ -8,7 +8,9 @@ import com.ssafy.etf.datacollect.BatchErrorType;
  */
 final class UpdateHttpStatus {
 
-	private UpdateHttpStatus() {}
+	private UpdateHttpStatus() {
+		// 인스턴스를 만들지 않는다
+	}
 
 	static BatchErrorType errorType(int status) {
 		if (status >= 500 || status == 408 || status == 429) {

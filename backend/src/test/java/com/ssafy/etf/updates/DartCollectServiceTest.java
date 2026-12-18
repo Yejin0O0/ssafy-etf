@@ -55,7 +55,7 @@ class DartCollectServiceTest {
 		UpdateCompanyDirectoryService directory = new UpdateCompanyDirectoryService(market -> List.of(), companies,
 			clock);
 		UpdateTargetService targetService = new UpdateTargetService(holdingMapper, companies, directory);
-		UpdateCaller caller = new UpdateCaller("DART", Duration.ZERO, Duration.ZERO, duration -> {});
+		UpdateCaller caller = new UpdateCaller("DART", Duration.ZERO, Duration.ZERO, Duration::isZero);
 		service = new DartCollectService(dart, caller, targetService, companies, items,
 			new UpdateItemWriter(items, clock), states, clock);
 		companies.put(CompanyMarket.KR, "100000", CORP_A, null, true, false);

@@ -23,7 +23,9 @@ public final class DartReportType {
 	private static final String[] TRADING_HALT_PREFIXES = {"주권매매거래정지", "상장폐지결정"};
 	private static final String[] CORRECTION_MARKS = {"[기재정정]", "[첨부정정]", "[첨부추가]"};
 
-	private DartReportType() {}
+	private DartReportType() {
+		// 인스턴스를 만들지 않는다
+	}
 
 	public static Optional<UpdateType> classify(String reportName) {
 		String name = normalizedName(reportName);

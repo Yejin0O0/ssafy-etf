@@ -18,7 +18,7 @@ class SecResponsesTest {
 	void parsesCompanyTickers() {
 		String body = """
 			{"0":{"cik_str":1000001,"ticker":"AAA","title":"Fake A Inc."},
-			 "1":{"cik_str":"0001000002","ticker":"BRK.B","title":"Fake B"}}
+			"1":{"cik_str":"0001000002","ticker":"BRK.B","title":"Fake B"}}
 			""";
 
 		assertThat(SecResponses.parseCompanyTickers(body)).containsExactly(
@@ -31,11 +31,11 @@ class SecResponsesTest {
 	void parsesSubmissions() {
 		String body = """
 			{"cik":"1000001","name":"Fake A Inc.","filings":{"recent":{
-			  "accessionNumber":["0001000001-26-000010","0001000001-26-000009","0001000001-26-000008"],
-			  "form":["8-K","10-Q","8-K"],
-			  "items":["2.02,9.01","","1.03"],
-			  "acceptanceDateTime":["2026-11-17T21:20:51.000Z","2026-11-10T12:00:00.000Z","bad"],
-			  "primaryDocument":["a8k.htm","q.htm","b.htm"]}}}
+				"accessionNumber":["0001000001-26-000010","0001000001-26-000009","0001000001-26-000008"],
+				"form":["8-K","10-Q","8-K"],
+				"items":["2.02,9.01","","1.03"],
+				"acceptanceDateTime":["2026-11-17T21:20:51.000Z","2026-11-10T12:00:00.000Z","bad"],
+				"primaryDocument":["a8k.htm","q.htm","b.htm"]}}}
 			""";
 
 		assertThat(SecResponses.parseSubmissions(body)).containsExactly(

@@ -38,7 +38,9 @@ public final class DartDocumentExtractor {
 	private static final Pattern ORIGINAL_FILING_DATE = Pattern.compile(
 		"(최초\\s*제출일|정정관련\\s*공시서류\\s*제출일)[^0-9\\n]{0,20}(\\d{4})\\s*[-.년/]\\s*(\\d{1,2})\\s*[-.월/]\\s*(\\d{1,2})");
 
-	private DartDocumentExtractor() {}
+	private DartDocumentExtractor() {
+		// 인스턴스를 만들지 않는다
+	}
 
 	public static DartDocument extract(byte[] zip) {
 		String markup = decode(firstEntry(zip));

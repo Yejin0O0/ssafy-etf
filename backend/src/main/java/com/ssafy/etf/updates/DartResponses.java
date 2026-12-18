@@ -43,7 +43,9 @@ public final class DartResponses {
 	private static final Pattern STATUS = Pattern.compile("<status>\\s*(\\w+)\\s*</status>");
 	private static final int MAX_CORP_CODE_BYTES = 200 * 1024 * 1024;
 
-	private DartResponses() {}
+	private DartResponses() {
+		// 인스턴스를 만들지 않는다
+	}
 
 	public static DartListPage parseList(String body) {
 		JsonNode root;

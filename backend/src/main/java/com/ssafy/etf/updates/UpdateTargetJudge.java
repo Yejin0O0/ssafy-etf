@@ -32,7 +32,9 @@ public final class UpdateTargetJudge {
 	private static final Pattern DOMESTIC_CODE = Pattern.compile("[0-9A-Z]{6}");
 	private static final Pattern US_TICKER = Pattern.compile("[A-Z][A-Z0-9.\\-]{0,9}");
 
-	private UpdateTargetJudge() {}
+	private UpdateTargetJudge() {
+		// 인스턴스를 만들지 않는다
+	}
 
 	/** 비중 합이 5% 이상인 기업. 연결표에 있는지는 보지 않는다 */
 	public static Set<UpdateCompanyRef> candidates(List<UpdateHoldingRow> rows, Set<String> etfTickers) {

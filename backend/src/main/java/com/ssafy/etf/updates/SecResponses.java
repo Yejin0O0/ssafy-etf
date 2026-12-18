@@ -27,7 +27,9 @@ public final class SecResponses {
 	private static final Pattern DOCUMENT = Pattern.compile(
 		"<TYPE>\\s*([^\\s<]+)[\\s\\S]*?<FILENAME>\\s*([^\\s<]+)");
 
-	private SecResponses() {}
+	private SecResponses() {
+		// 인스턴스를 만들지 않는다
+	}
 
 	/** 티커–CIK 목록. 티커의 '.'은 '-'로 바꾸고, 같은 티커가 여럿이면 처음 것만 둔다 */
 	public static List<UpdateCompanyEntry> parseCompanyTickers(String body) {
