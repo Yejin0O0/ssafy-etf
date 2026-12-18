@@ -63,9 +63,9 @@ describe('AppLayout 전역 헤더 (MVP-H03·CMP-01)', () => {
   it('화면이 메뉴를 넘기지 않아도 메뉴 4개를 보여준다', async () => {
     await render()
     expect(w!.findAll('nav[aria-label="주 메뉴"] a').map((a) => a.text())).toEqual([
+      '투자 스타일 테스트',
       'ETF 둘러보기',
       'ETF 비교',
-      '투자 스타일 테스트',
       '커뮤니티',
     ])
   })

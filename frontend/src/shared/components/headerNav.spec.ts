@@ -4,12 +4,12 @@ import { activeHeaderNav, HEADER_NAV } from './headerNav'
 
 // 전역 헤더 메뉴의 활성 상태는 라우트 경로로 정한다 (MVP-H03, CMP-01)
 describe('activeHeaderNav (경로에 맞는 헤더 메뉴)', () => {
-  it('메뉴는 ETF 둘러보기·ETF 비교·투자 스타일 테스트·커뮤니티 4개다', () => {
+  it('메뉴는 투자 스타일 테스트·ETF 둘러보기·ETF 비교·커뮤니티 4개이고 투자 스타일 테스트만 강조한다', () => {
     expect(HEADER_NAV).toEqual([
-      { to: '/etfs', label: 'ETF 둘러보기' },
-      { to: '/compare', label: 'ETF 비교' },
-      { to: '/test', label: '투자 스타일 테스트' },
-      { to: '/community', label: '커뮤니티' },
+      { to: '/test', label: '투자 스타일 테스트', emphasis: true },
+      { to: '/etfs', label: 'ETF 둘러보기', emphasis: false },
+      { to: '/compare', label: 'ETF 비교', emphasis: false },
+      { to: '/community', label: '커뮤니티', emphasis: false },
     ])
   })
 
