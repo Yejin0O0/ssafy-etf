@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.etf.updates.UpdateSourceStateMapper">
+
+	<!-- 칼럼 순서는 UpdateSourceState 생성자 순서와 같다 -->
+	<select id="find" resultType="com.ssafy.etf.updates.UpdateSourceState">
+		SELECT source, last_success_at, last_success_date FROM update_source_state WHERE source = #{source}
+	</select>
+
+	<insert id="upsert">
+		INSERT INTO update_source_state (source, last_success_at, last_success_date)
+		VALUES (#{source}, #{lastSuccessAt}, #{lastSuccessDate})
+		AS new
+		ON DUPLICATE KEY UPDATE
+			last_success_at = new.last_success_at,
+			last_success_date = new.last_success_date
+	</insert>
+</mapper>

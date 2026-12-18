@@ -1,0 +1,86 @@
+package com.ssafy.etf.updates;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * 공시 원문(DART XML, HTML)을 원문 발췌용 글로 바꾼다. 글자는 고치지 않고 태그만 뺀다.
+ * <ul>
+ *   <li>표의 행은 한 줄, 칸은 {@code " | "}로 잇는다. 해설 배치(UPD-06)가 이 구분자로 표를 '항목: 값' 줄로 바꾼다.</li>
+ *   <li>문단·줄바꿈 태그는 줄을 나눈다. 줄 안의 연속 공백은 하나로 줄이고 빈 줄은 뺀다.</li>
+ *   <li>스크립트·스타일은 뺀다. HTML 엔터티는 풀어 쓴다.</li>
+ * </ul>
+ */
+public final class SourceTextFormatter {
+
+	/** 원문 발췌 최대 길이(ERD 9절 {@code update_source_text}) */
+	public static final int MAX_EXCERPT = 5000;
+
+	private static final String CELL = " | ";
+	private static final Pattern DROPPED = Pattern.compile("(?is)<(script|style)[^>]*>.*?</\\1\\s*>");
+	private static final Pattern COMMENT = Pattern.compile("(?s)<!--.*?-->");
+	private static final Pattern CELL_END = Pattern.compile("(?i)</(td|th|te|tu)\\s*>");
+	private static final Pattern LINE_BREAK = Pattern.compile(
+		"(?i)<br\\s*/?>|</?(tr|p|div|table|title|h[1-6]|li|pre|section|body|document-name)\\b[^>]*>");
+	private static final Pattern TAG = Pattern.compile("<[^>]*>");
+	private static final Pattern NUMERIC_ENTITY = Pattern.compile("&#(x?)([0-9a-fA-F]+);");
+	private static final Pattern SPACES = Pattern.compile("[ \\t\\u00A0\\u3000]+");
+	private static final Map<String, String> ENTITIES = Map.of("&nbsp;", " ", "&lt;", "<", "&gt;", ">",
+		"&quot;", "\"", "&apos;", "'", "&#39;", "'");
+
+	private SourceTextFormatter() {}
+
+	public static String toText(String markup) {
+		String text = DROPPED.matcher(markup).replaceAll(" ");
+		text = COMMENT.matcher(text).replaceAll(" ");
+		text = CELL_END.matcher(text).replaceAll(CELL);
+		text = LINE_BREAK.matcher(text).replaceAll("\n");
+		text = TAG.matcher(text).replaceAll(" ");
+		text = unescape(text);
+		List<String> lines = new ArrayList<>();
+		for (String line : text.split("\\R")) {
+			String cleaned = cleanLine(line);
+			if (!cleaned.isEmpty()) {
+				lines.add(cleaned);
+			}
+		}
+		return String.join("\n", lines);
+	}
+
+	/** 최대 길이에서 자른다 */
+	public static String truncate(String text) {
+		return text.length() <= MAX_EXCERPT ? text : text.substring(0, MAX_EXCERPT);
+	}
+
+	private static String cleanLine(String line) {
+		String collapsed = SPACES.matcher(line).replaceAll(" ").strip();
+		// 빈 칸이 남긴 구분자를 정리한다: 앞뒤 구분자와 연달아 붙은 구분자
+		String[] cells = collapsed.split("\\s*\\|\\s*", -1);
+		List<String> kept = new ArrayList<>();
+		for (String cell : cells) {
+			if (!cell.isBlank()) {
+				kept.add(cell.strip());
+			}
+		}
+		return String.join(CELL, kept);
+	}
+
+	private static String unescape(String text) {
+		String result = text;
+		for (Map.Entry<String, String> entity : ENTITIES.entrySet()) {
+			result = result.replace(entity.getKey(), entity.getValue());
+		}
+		Matcher matcher = NUMERIC_ENTITY.matcher(result);
+		StringBuilder builder = new StringBuilder();
+		while (matcher.find()) {
+			int code = Integer.parseInt(matcher.group(2), matcher.group(1).isEmpty() ? 10 : 16);
+			matcher.appendReplacement(builder, Matcher.quoteReplacement(new String(Character.toChars(code))));
+		}
+		matcher.appendTail(builder);
+		// &amp;는 마지막에 풀어 '&amp;lt;'가 '<'로 두 번 풀리지 않게 한다
+		return builder.toString().replace("&amp;", "&");
+	}
+}
