@@ -271,6 +271,30 @@ class DartCollectServiceTest {
 		assertThat(dart.listCalls).allSatisfy(query -> assertThat(query.from()).isEqualTo(TODAY));
 	}
 
+	@Test
+	@DisplayName("원문 하나가 읽히지 않으면(빈 Zip) 그 공시만 발췌 없이 저장하고 다음 공시와 출처 상태 갱신은 이어 간다")
+	void unreadableDocumentDoesNotStopCollection() {
+		states.upsert(UpdateSource.DART, LocalDateTime.of(2026, 12, 17, 9, 0), TODAY);
+		dart.add(CORP_A, RIGHTS, "20261218000001", TODAY, "B");
+		dart.add(CORP_A, "영업(잠정)실적(공정공시)", "20261218000002", TODAY, "I");
+		dart.documents.put("20261218000001", emptyZip());
+		dart.documents.put("20261218000002", html("매출액 | 100"));
+
+		BatchResult result = service.collect();
+
+		assertThat(result.status()).isEqualTo(BatchStatus.SUCCESS);
+		FakeUpdateItemMapper.Row broken = items.find(UpdateSource.DART, "20261218000001");
+		assertThat(broken.item().status()).isEqualTo(UpdateStatus.COLLECTED);
+		assertThat(items.texts).doesNotContainKey(broken.id());
+		assertThat(items.texts.get(items.find(UpdateSource.DART, "20261218000002").id())).contains("매출액");
+		assertThat(states.find(UpdateSource.DART).lastSuccessAt()).isEqualTo(LocalDateTime.of(2026, 12, 18, 3, 0));
+	}
+
+	/** 'PK'로 시작해 Zip으로 보이지만 항목이 없는 원문 */
+	private static byte[] emptyZip() {
+		return "PK".getBytes(StandardCharsets.US_ASCII);
+	}
+
 	private static UpdateHoldingRow holding(String code, String weight) {
 		return new UpdateHoldingRow("E1", code, "코스피", new BigDecimal(weight));
 	}

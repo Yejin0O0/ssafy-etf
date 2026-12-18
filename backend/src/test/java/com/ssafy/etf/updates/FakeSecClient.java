@@ -16,6 +16,8 @@ class FakeSecClient implements SecClient {
 	final Map<String, String> files = new HashMap<>();
 	final List<String> calls = new ArrayList<>();
 	BatchErrorType failure;
+	/** SEC에 없는 CIK(404 → ④) */
+	final java.util.Set<String> missingCiks = new java.util.HashSet<>();
 
 	@Override
 	public String companyTickers() {
@@ -27,6 +29,9 @@ class FakeSecClient implements SecClient {
 		calls.add("submissions:" + cik);
 		if (failure != null) {
 			throw new UpdateCallException(failure, "가짜 SEC 실패");
+		}
+		if (missingCiks.contains(cik)) {
+			throw new UpdateCallException(BatchErrorType.VALIDATION, "가짜 SEC 404");
 		}
 		StringBuilder accession = new StringBuilder();
 		StringBuilder form = new StringBuilder();
@@ -51,7 +56,7 @@ class FakeSecClient implements SecClient {
 		calls.add("archive:" + fileName);
 		String file = files.get(fileName);
 		if (file == null) {
-			throw new UpdateCallException(BatchErrorType.AUTH_REQUEST, "가짜 SEC 404");
+			throw new UpdateCallException(BatchErrorType.VALIDATION, "가짜 SEC 404");
 		}
 		return file;
 	}

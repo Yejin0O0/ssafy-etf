@@ -55,11 +55,16 @@ public final class SecResponses {
 		JsonNode accession = recent.path("accessionNumber");
 		List<SecFiling> filings = new ArrayList<>();
 		for (int i = 0; i < accession.size(); i++) {
+			// 접수 시각이나 접수번호가 이상한 한 건은 건너뛴다. 전체를 실패로 두면 다음 실행도 같은 곳에서 멈춘다
+			Optional<Instant> acceptedAt = parseInstant(recent.path("acceptanceDateTime").path(i).asString(""));
+			String accessionNumber = accession.path(i).asString("");
+			if (acceptedAt.isEmpty() || accessionNumber.isBlank()) {
+				continue;
+			}
 			String items = recent.path("items").path(i).asString("");
-			filings.add(new SecFiling(accession.path(i).asString(""), recent.path("form").path(i).asString(""),
+			filings.add(new SecFiling(accessionNumber, recent.path("form").path(i).asString(""),
 				items.isBlank() ? List.of() : Arrays.stream(items.split(",")).map(String::strip).toList(),
-				parseInstant(recent.path("acceptanceDateTime").path(i).asString("")),
-				recent.path("primaryDocument").path(i).asString("")));
+				acceptedAt.get(), recent.path("primaryDocument").path(i).asString("")));
 		}
 		return filings;
 	}
@@ -84,11 +89,11 @@ public final class SecResponses {
 		}
 	}
 
-	private static Instant parseInstant(String value) {
+	private static Optional<Instant> parseInstant(String value) {
 		try {
-			return Instant.parse(value);
+			return Optional.of(Instant.parse(value));
 		} catch (DateTimeParseException e) {
-			throw new UpdateCallException(BatchErrorType.VALIDATION, "SEC 접수 시각 형식이 다르다");
+			return Optional.empty();
 		}
 	}
 

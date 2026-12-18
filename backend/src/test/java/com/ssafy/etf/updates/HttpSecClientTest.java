@@ -33,11 +33,16 @@ class HttpSecClientTest {
 		server.expect(requestTo(
 			"https://www.sec.test/Archives/edgar/data/1000001/000100000126000010/0001000001-26-000010-index-headers.html"))
 			.andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
+		server.expect(requestTo("https://www.sec.test/Archives/edgar/data/1000001/000100000126000010/none.htm"))
+			.andRespond(withStatus(HttpStatus.NOT_FOUND));
 
 		assertThat(client.submissions("1000001")).isEqualTo("{}");
 		assertThatThrownBy(() -> client.archive("1000001", "0001000001-26-000010",
 			"0001000001-26-000010-index-headers.html")).isInstanceOfSatisfying(UpdateCallException.class,
 				e -> assertThat(e.errorType()).isEqualTo(BatchErrorType.TRANSIENT_CALL));
+		assertThatThrownBy(() -> client.archive("1000001", "0001000001-26-000010", "none.htm"))
+			.isInstanceOfSatisfying(UpdateCallException.class,
+				e -> assertThat(e.errorType()).isEqualTo(BatchErrorType.VALIDATION));
 		server.verify();
 	}
 

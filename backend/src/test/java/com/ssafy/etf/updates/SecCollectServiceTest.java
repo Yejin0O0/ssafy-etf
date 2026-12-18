@@ -187,6 +187,45 @@ class SecCollectServiceTest {
 		assertThat(items.rows).hasSize(1);
 	}
 
+	@Test
+	@DisplayName("공시 파일이 없으면(404) 그 공시만 발췌 없이 저장하고, SEC에 없는 CIK는 건너뛰며 수집은 성공한다")
+	void missingFileDoesNotStopCollection() {
+		companies.put(CompanyMarket.US, "BBB", null, "1000002", true, false);
+		companies.put(CompanyMarket.US, "CCC", null, "1000003", true, false);
+		holdings.add(new UpdateHoldingRow("E1", "BBB", "해외(뉴욕)", new BigDecimal("6.0")));
+		holdings.add(new UpdateHoldingRow("E1", "CCC", "해외(뉴욕)", new BigDecimal("6.0")));
+		sec.missingCiks.add("1000002");
+		sec.filings.put(CIK, List.of(filing("0001000001-26-000050", "8-K", "2.02", "2026-12-17T01:00:00Z")));
+		sec.filings.put("1000003", List.of(filing("0001000003-26-000051", "8-K", "1.03", "2026-12-17T01:00:00Z")));
+		sec.files.put("p.htm", "<p>Item 1.03</p>");
+
+		BatchResult result = service.collect();
+
+		assertThat(result.status()).isEqualTo(BatchStatus.SUCCESS);
+		FakeUpdateItemMapper.Row earnings = items.find(UpdateSource.SEC, "0001000001-26-000050");
+		assertThat(earnings.item().status()).isEqualTo(UpdateStatus.COLLECTED);
+		assertThat(items.texts).doesNotContainKey(earnings.id());
+		assertThat(items.find(UpdateSource.SEC, "0001000003-26-000051")).isNotNull();
+		assertThat(states.find(UpdateSource.SEC).lastSuccessDate()).isEqualTo(TODAY);
+	}
+
+	@Test
+	@DisplayName("같은 CIK의 두 티커가 모두 대상이어도 공시 목록은 한 번 받고, 소식은 먼저 만든 연결 행에 단다")
+	void fetchesEachCikOnce() {
+		companies.put(CompanyMarket.US, "AAAB", null, CIK, true, true);
+		holdings.add(new UpdateHoldingRow("E1", "AAAB", "해외(나스닥)", new BigDecimal("2.0")));
+		sec.filings.put(CIK, List.of(filing("0001000001-26-000060", "8-K", "1.03", "2026-12-13T01:00:00Z")));
+		sec.files.put("p.htm", "<p>Item 1.03</p>");
+
+		service.collect();
+
+		assertThat(sec.calls).filteredOn(call -> call.startsWith("submissions")).containsExactly(
+			"submissions:" + CIK);
+		long firstId = companies.find(CompanyMarket.US, "AAA").orElseThrow().id();
+		assertThat(items.find(UpdateSource.SEC, "0001000001-26-000060").item().companyId()).isEqualTo(firstId);
+		assertThat(companies.find(CompanyMarket.US, "AAAB").orElseThrow().needsBackfill()).isFalse();
+	}
+
 	private static SecFiling filing(String accession, String form, String items, String acceptedAt) {
 		return new SecFiling(accession, form, items.isEmpty() ? List.of() : List.of(items.split(",")),
 			Instant.parse(acceptedAt), "p.htm");

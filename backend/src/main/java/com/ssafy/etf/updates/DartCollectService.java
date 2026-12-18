@@ -18,6 +18,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
+import com.ssafy.etf.datacollect.BatchErrorType;
 import com.ssafy.etf.datacollect.BatchResult;
 import com.ssafy.etf.datacollect.BatchStatus;
 
@@ -151,9 +152,22 @@ public class DartCollectService {
 		return writer.save(item, excerpt);
 	}
 
+	/**
+	 * 원문 하나를 받는다. 원문 하나가 읽히지 않는 것(④)은 그 공시만 발췌 없이 저장하고 수집은 이어 간다. 상태를 넘기지 못하면 다음 실행이 같은
+	 * 공시에서 또 멈추기 때문이다. 키·호출 오류(①③)는 작업을 멈춘다.
+	 */
 	private Optional<DartDocument> document(String receiptNo) {
-		Optional<byte[]> zip = caller.call("document", () -> DartResponses.documentZip(client.document(receiptNo)));
-		return zip.map(DartDocumentExtractor::extract);
+		try {
+			Optional<byte[]> zip = caller.call("document",
+				() -> DartResponses.documentZip(client.document(receiptNo)));
+			return zip.map(DartDocumentExtractor::extract);
+		} catch (UpdateCallException e) {
+			if (e.errorType() != BatchErrorType.VALIDATION) {
+				throw e;
+			}
+			log.warn("DART 원문을 읽지 못해 발췌 없이 저장한다: receiptNo={}, reason={}", receiptNo, e.getMessage());
+			return Optional.empty();
+		}
 	}
 
 	/** 같은 기업, 말머리를 뗀 같은 보고서명, 최초제출일과 같은 접수일인 원 공시가 하나일 때만 잇는다 */

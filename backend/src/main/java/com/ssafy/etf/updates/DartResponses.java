@@ -59,8 +59,13 @@ public final class DartResponses {
 		checkStatus(status, "공시검색");
 		List<DartDisclosure> disclosures = new ArrayList<>();
 		for (JsonNode node : root.path("list")) {
-			disclosures.add(new DartDisclosure(node.path("corp_code").asString(""), node.path("report_nm").asString(""),
-				node.path("rcept_no").asString(""), parseDate(node.path("rcept_dt").asString(""))));
+			// 접수일·접수번호가 이상한 한 건은 건너뛴다. 목록 전체를 실패로 두면 다음 실행도 같은 곳에서 멈춘다
+			Optional<LocalDate> date = parseDate(node.path("rcept_dt").asString(""));
+			String receiptNo = node.path("rcept_no").asString("");
+			if (date.isPresent() && !receiptNo.isBlank()) {
+				disclosures.add(new DartDisclosure(node.path("corp_code").asString(""),
+					node.path("report_nm").asString(""), receiptNo, date.get()));
+			}
 		}
 		return new DartListPage(disclosures, root.path("total_page").asInt(0));
 	}
@@ -150,11 +155,11 @@ public final class DartResponses {
 		return body != null && body.length >= 2 && body[0] == 'P' && body[1] == 'K';
 	}
 
-	private static LocalDate parseDate(String value) {
+	private static Optional<LocalDate> parseDate(String value) {
 		try {
-			return LocalDate.parse(value, BASIC_DATE);
+			return Optional.of(LocalDate.parse(value, BASIC_DATE));
 		} catch (DateTimeParseException e) {
-			throw new UpdateCallException(BatchErrorType.VALIDATION, "DART 접수일 형식이 다르다");
+			return Optional.empty();
 		}
 	}
 }

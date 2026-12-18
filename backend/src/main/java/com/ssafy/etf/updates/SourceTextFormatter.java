@@ -26,7 +26,7 @@ public final class SourceTextFormatter {
 	private static final Pattern LINE_BREAK = Pattern.compile(
 		"(?i)<br\\s*/?>|</?(tr|p|div|table|title|h[1-6]|li|pre|section|body|document-name)\\b[^>]*>");
 	private static final Pattern TAG = Pattern.compile("<[^>]*>");
-	private static final Pattern NUMERIC_ENTITY = Pattern.compile("&#(x?)([0-9a-fA-F]+);");
+	private static final Pattern NUMERIC_ENTITY = Pattern.compile("&#(?:([0-9]{1,7})|[xX]([0-9a-fA-F]{1,6}));");
 	private static final Pattern SPACES = Pattern.compile("[ \\t\\u00A0\\u3000]+");
 	private static final Map<String, String> ENTITIES = Map.of("&nbsp;", " ", "&lt;", "<", "&gt;", ">",
 		"&quot;", "\"", "&apos;", "'", "&#39;", "'");
@@ -76,8 +76,12 @@ public final class SourceTextFormatter {
 		Matcher matcher = NUMERIC_ENTITY.matcher(result);
 		StringBuilder builder = new StringBuilder();
 		while (matcher.find()) {
-			int code = Integer.parseInt(matcher.group(2), matcher.group(1).isEmpty() ? 10 : 16);
-			matcher.appendReplacement(builder, Matcher.quoteReplacement(new String(Character.toChars(code))));
+			int code = matcher.group(1) != null ? Integer.parseInt(matcher.group(1))
+				: Integer.parseInt(matcher.group(2), 16);
+			// 문자로 쓸 수 없는 번호는 그대로 둔다(잘못된 원문 하나로 수집이 멈추지 않게)
+			String replacement = Character.isValidCodePoint(code) && !Character.isSurrogate((char)code)
+				? new String(Character.toChars(code)) : matcher.group();
+			matcher.appendReplacement(builder, Matcher.quoteReplacement(replacement));
 		}
 		matcher.appendTail(builder);
 		// &amp;는 마지막에 풀어 '&amp;lt;'가 '<'로 두 번 풀리지 않게 한다

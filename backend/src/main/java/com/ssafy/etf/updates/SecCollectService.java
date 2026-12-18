@@ -6,7 +6,9 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -16,6 +18,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
+import com.ssafy.etf.datacollect.BatchErrorType;
 import com.ssafy.etf.datacollect.BatchResult;
 import com.ssafy.etf.datacollect.BatchStatus;
 
@@ -76,14 +79,18 @@ public class SecCollectService {
 			}
 			Set<Long> backfill = companyMapper.findBackfillTargets(CompanyMarket.US).stream().map(UpdateCompany::id)
 				.collect(Collectors.toCollection(HashSet::new));
-			for (UpdateCompany company : companyMapper.findTargets(CompanyMarket.US)) {
-				if (company.cik() == null) {
+			// 주식 종류만 다른 티커(같은 CIK)는 한 기업이다. 공시는 CIK마다 한 번 받고, 먼저 만든 연결 행에 단다
+			Map<String, List<UpdateCompany>> byCik = companyMapper.findTargets(CompanyMarket.US).stream()
+				.filter(company -> company.cik() != null)
+				.collect(Collectors.groupingBy(UpdateCompany::cik, LinkedHashMap::new, Collectors.toList()));
+			for (List<UpdateCompany> rows : byCik.values()) {
+				UpdateCompany company = rows.getFirst();
+				Optional<List<SecFiling>> fetched = submissions(company.cik());
+				if (fetched.isEmpty()) {
 					continue;
 				}
-				List<SecFiling> filings = caller.call("submissions",
-					() -> SecResponses.parseSubmissions(client.submissions(company.cik())));
-				boolean backfilling = backfill.contains(company.id());
-				for (SecFiling filing : filings) {
+				boolean backfilling = rows.stream().anyMatch(row -> backfill.contains(row.id()));
+				for (SecFiling filing : fetched.get()) {
 					Optional<UpdateType> type = type(filing);
 					LocalDate published = publishedDate(filing);
 					if (type.isEmpty() || !inRange(published, window, backfilling)) {
@@ -104,6 +111,20 @@ public class SecCollectService {
 		} catch (UpdateCallException e) {
 			log.warn("SEC 공시 수집 실패: type={}, reason={}", e.errorType(), e.getMessage());
 			return new BatchResult(BatchStatus.FAILED, matched, saved, null, e.errorType(), e.getMessage());
+		}
+	}
+
+	/** 그 CIK의 공시 목록. SEC에 그 CIK가 없으면(④) 그 기업만 건너뛴다 */
+	private Optional<List<SecFiling>> submissions(String cik) {
+		try {
+			return Optional
+				.of(caller.call("submissions", () -> SecResponses.parseSubmissions(client.submissions(cik))));
+		} catch (UpdateCallException e) {
+			if (e.errorType() != BatchErrorType.VALIDATION) {
+				throw e;
+			}
+			log.warn("SEC 공시 목록을 읽지 못해 이 기업을 건너뛴다: cik={}, reason={}", cik, e.getMessage());
+			return Optional.empty();
 		}
 	}
 
@@ -146,7 +167,24 @@ public class SecCollectService {
 		return writer.save(item, excerpt);
 	}
 
+	/**
+	 * 발췌. 파일 하나가 없거나 읽히지 않는 것(④)은 그 공시만 발췌 없이 저장하고 수집은 이어 간다. 상태를 넘기지 못하면 다음 실행이 같은 공시에서
+	 * 또 멈추기 때문이다. 키·호출 오류(①③)는 작업을 멈춘다.
+	 */
 	private String excerpt(String cik, SecFiling filing, UpdateType type) {
+		try {
+			return readExcerpt(cik, filing, type);
+		} catch (UpdateCallException e) {
+			if (e.errorType() != BatchErrorType.VALIDATION) {
+				throw e;
+			}
+			log.warn("SEC 원문을 읽지 못해 발췌 없이 저장한다: accessionNumber={}, reason={}", filing.accessionNumber(),
+				e.getMessage());
+			return null;
+		}
+	}
+
+	private String readExcerpt(String cik, SecFiling filing, UpdateType type) {
 		String fileName = filing.primaryDocument();
 		if (type == UpdateType.SEC_EARNINGS) {
 			String headers = caller.call("index-headers",

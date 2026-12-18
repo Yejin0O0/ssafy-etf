@@ -8,6 +8,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 
 /**
@@ -17,7 +18,8 @@ import java.util.regex.Pattern;
  *   <li>미국: 시장이 미국 거래소인 행의 티커. '.'은 '-'로 바꾼다.</li>
  *   <li>뺀다: ETF가 담은 국내 ETF, ISIN만 있는 종목, 미국 밖 해외 기업. 이름으로 맞추지 않는다. 미국 상장 ETF는 표시하는 값이 없어
  *   여기서 거르지 못하고, SEC 티커 목록에 없어 연결되지 않는 것으로 빠진다.</li>
- *   <li>같은 ETF 안에서 같은 기업으로 이어지는 행의 비중을 더해 5% 이상이면 후보다. ETF끼리는 더하지 않는다.</li>
+ *   <li>같은 ETF 안에서 같은 기업으로 이어지는 행의 비중을 더해 5% 이상이면 후보다. ETF끼리는 더하지 않는다. 미국은 같은 CIK의 티커(주식 종류만 다른 것)를
+ *   한 기업으로 더한다(CIK는 연결표에서 찾는다, {@link UpdateTargetService}).</li>
  * </ul>
  */
 public final class UpdateTargetJudge {
@@ -34,19 +36,32 @@ public final class UpdateTargetJudge {
 
 	/** 비중 합이 5% 이상인 기업. 연결표에 있는지는 보지 않는다 */
 	public static Set<UpdateCompanyRef> candidates(List<UpdateHoldingRow> rows, Set<String> etfTickers) {
-		Map<String, Map<UpdateCompanyRef, BigDecimal>> weights = new HashMap<>();
+		return candidates(rows, etfTickers, Function.identity());
+	}
+
+	/**
+	 * 비중 합이 5% 이상인 기업. {@code sameCompany}가 같은 값을 주는 종목은 한 기업으로 더한다(미국은 같은 CIK의 주식 종류별 티커).
+	 * 한 기업으로 더해 5% 이상이면 그 기업의 종목을 모두 돌려준다.
+	 */
+	public static Set<UpdateCompanyRef> candidates(List<UpdateHoldingRow> rows, Set<String> etfTickers,
+		Function<UpdateCompanyRef, ?> sameCompany) {
+		Map<String, Map<Object, BigDecimal>> weights = new HashMap<>();
+		Map<Object, Set<UpdateCompanyRef>> members = new HashMap<>();
 		for (UpdateHoldingRow row : rows) {
 			if (row.weight() == null) {
 				continue;
 			}
-			toCompany(row.code(), row.market(), etfTickers).ifPresent(company -> weights
-				.computeIfAbsent(row.etfTicker(), etf -> new HashMap<>())
-				.merge(company, row.weight(), BigDecimal::add));
+			toCompany(row.code(), row.market(), etfTickers).ifPresent(company -> {
+				Object key = sameCompany.apply(company);
+				members.computeIfAbsent(key, k -> new HashSet<>()).add(company);
+				weights.computeIfAbsent(row.etfTicker(), etf -> new HashMap<>()).merge(key, row.weight(),
+					BigDecimal::add);
+			});
 		}
 		Set<UpdateCompanyRef> candidates = new HashSet<>();
-		weights.values().forEach(byCompany -> byCompany.forEach((company, sum) -> {
+		weights.values().forEach(byCompany -> byCompany.forEach((key, sum) -> {
 			if (sum.compareTo(TARGET_WEIGHT) >= 0) {
-				candidates.add(company);
+				candidates.addAll(members.get(key));
 			}
 		}));
 		return candidates;

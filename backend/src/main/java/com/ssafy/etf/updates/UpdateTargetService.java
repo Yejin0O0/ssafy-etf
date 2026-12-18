@@ -3,7 +3,9 @@ package com.ssafy.etf.updates;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
@@ -42,18 +44,30 @@ public class UpdateTargetService {
 	 * @return 판정 뒤 대상 기업 수
 	 */
 	public int judge(CompanyMarket market, boolean refetchMissing) {
-		Set<String> candidates = UpdateTargetJudge.candidates(holdingMapper.findListedHoldings(),
-			new HashSet<>(holdingMapper.findEtfTickers())).stream()
-			.filter(ref -> ref.market() == market)
-			.map(UpdateCompanyRef::companyKey)
-			.collect(Collectors.toSet());
+		List<UpdateHoldingRow> rows = holdingMapper.findListedHoldings();
+		Set<String> etfTickers = new HashSet<>(holdingMapper.findEtfTickers());
 		List<UpdateCompany> companies = companyMapper.findByMarket(market);
+		Set<String> candidates = candidates(market, rows, etfTickers, companies);
 		if (refetchMissing && hasMissing(candidates, companies)) {
 			log.info("연결 행이 없는 대상 후보가 있어 기업 목록을 다시 받는다: market={}", market);
 			directoryService.sync(market);
 			companies = companyMapper.findByMarket(market);
+			candidates = candidates(market, rows, etfTickers, companies);
 		}
 		return applyFlags(candidates, companies);
+	}
+
+	/** 그 시장의 후보 키. 미국은 연결표의 CIK가 같은 티커를 한 기업으로 더한다(UPD-07 보충 '대상 기업') */
+	private static Set<String> candidates(CompanyMarket market, List<UpdateHoldingRow> rows, Set<String> etfTickers,
+		List<UpdateCompany> companies) {
+		Map<String, String> cikByKey = companies.stream().filter(company -> company.cik() != null)
+			.collect(Collectors.toMap(UpdateCompany::companyKey, UpdateCompany::cik, (a, b) -> a));
+		Function<UpdateCompanyRef, Object> sameCompany = ref -> ref.market() == CompanyMarket.US
+			&& cikByKey.containsKey(ref.companyKey()) ? "CIK:" + cikByKey.get(ref.companyKey()) : ref;
+		return UpdateTargetJudge.candidates(rows, etfTickers, sameCompany).stream()
+			.filter(ref -> ref.market() == market)
+			.map(UpdateCompanyRef::companyKey)
+			.collect(Collectors.toSet());
 	}
 
 	private static boolean hasMissing(Set<String> candidates, List<UpdateCompany> companies) {

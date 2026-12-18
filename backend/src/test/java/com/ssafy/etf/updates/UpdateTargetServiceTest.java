@@ -127,6 +127,23 @@ class UpdateTargetServiceTest {
 		assertThat(companies.find(CompanyMarket.US, "AAA").orElseThrow().needsBackfill()).isTrue();
 	}
 
+	@Test
+	@DisplayName("미국은 같은 CIK의 티커(주식 종류만 다른 것)를 한 기업으로 더한다. 3% + 2.5%면 두 티커 모두 대상이다")
+	void sumsUsShareClassesByCik() {
+		companies.put(CompanyMarket.US, "AAAA", null, "1000001", false, false);
+		companies.put(CompanyMarket.US, "AAAB", null, "1000001", false, false);
+		companies.put(CompanyMarket.US, "BBB", null, "1000002", false, false);
+		holdings.add(new UpdateHoldingRow("E1", "AAAA", "해외(나스닥)", new BigDecimal("3.0")));
+		holdings.add(new UpdateHoldingRow("E1", "AAAB", "해외(나스닥)", new BigDecimal("2.5")));
+		holdings.add(new UpdateHoldingRow("E1", "BBB", "해외(뉴욕)", new BigDecimal("4.9")));
+
+		assertThat(service.judge(CompanyMarket.US, true)).isEqualTo(2);
+
+		assertThat(companies.find(CompanyMarket.US, "AAAA").orElseThrow().isTarget()).isTrue();
+		assertThat(companies.find(CompanyMarket.US, "AAAB").orElseThrow().isTarget()).isTrue();
+		assertThat(companies.find(CompanyMarket.US, "BBB").orElseThrow().isTarget()).isFalse();
+	}
+
 	private static UpdateHoldingRow row(String etf, String code, String weight) {
 		return new UpdateHoldingRow(etf, code, "코스피", new BigDecimal(weight));
 	}
