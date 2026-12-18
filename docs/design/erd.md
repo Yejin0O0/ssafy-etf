@@ -49,7 +49,7 @@ erDiagram
     update_item ||--o| update_explanation : ""
 ```
 
-`email_verification`, `login_failure`, `event_log`, `batch_run_log`, `batch_failed_item`, `market_holiday`, `publish_state`, `bok_rate_meeting`은 다른 테이블과 FK로 잇지 않는다.
+`email_verification`, `login_failure`, `event_log`, `batch_run_log`, `batch_failed_item`, `market_holiday`, `publish_state`, `update_source_state`, `bok_rate_meeting`은 다른 테이블과 FK로 잇지 않는다.
 
 ## 1. 인증 (확정)
 
@@ -198,6 +198,7 @@ erDiagram
 | `update_source_text` | `update_item_id`(PK, FK → update_item), `text`, `text_hash`, `created_at` | 원문 발췌. 고치거나 요약하지 않은 원문 그대로다. `text_hash`로 같은 발췌인지 본다. 발표일에서 90일이 지나면 지운다 |
 | `update_explanation` | `update_item_id`(PK, FK → update_item), `content`(JSON), `generator`(`LLM`/`TEMPLATE`), `model`(NULL 허용), `prompt_version`(NULL 허용), `check_result`(JSON, NULL 허용), `created_at` | 소식 해설. `content`는 [해설 스키마](updates-content.md#5-해설-json-스키마)를 따른다. LLM 해설만 `model`·`prompt_version`·`check_result`를 채운다. 다시 만들면 덮어쓴다. 발표일에서 90일이 지나면 지운다 |
 | `etf_info_change` | `id`, `ticker`(FK → etf), `base_date`, `field`(`INDEX_NAME`/`NAME`), `before_value`, `after_value`, `created_at` | ETF 기본 정보 변경 이력. `etf_fee_change`와 같은 방식이다. 공개 트랜잭션에서 `index_name_krx` 또는 `name`이 공백 정리 뒤에도 바뀐 종목만 목표 거래일로 한 행 남긴다. 처음 공개되는 종목과 이전 값이 NULL인 경우는 남기지 않는다. 지우지 않는다 |
+| `update_source_state` | `source`(PK: `DART`/`SEC`/`BOK`/`ETF`), `last_success_at`, `last_success_date` | 출처별 마지막 성공 수집 시각과 그때 받은 마지막 날짜. 성공한 실행만 갱신한다(실패는 `batch_run_log`에만 남긴다). 이어 받기의 시작 날짜와 화면의 기준 시각(UPD-01: 출처별 `last_success_at` 중 가장 오래된 시각)에 쓴다. `ETF`는 공개(`DAILY_PUBLISH`) 성공 시각이다 |
 | `bok_rate_meeting` | `meeting_date`(PK), `statement_url`(NULL 허용) | 금통위 통화정책방향 결정회의 일정. 사람이 해마다 시드로 넣는다. `statement_url`은 그 결정의 한국은행 보도자료 링크이고, 나중에 사람이 채운다. `market_holiday`와 같이 시드로 관리한다 |
 
 `update_item`의 값:
@@ -211,7 +212,7 @@ erDiagram
 | `target_kind` | 기업 공시는 `COMPANY`(`company_id` 채움), ETF 자체 변화는 `ETF`(`etf_ticker` 채움), 기준금리는 `MARKET` |
 | `corrects_item_id` | DART 정정 공시가 잇는 원 공시(UPD-07 보충 '받는 유형'). 원 공시에서 최신 정정본은 이 칼럼을 거꾸로 따라가 찾는다. 잇지 못한 정정은 비우고 `is_correction`만 참이다 |
 | `payload` | 템플릿 값(이전·이후 값, 금리, 금액, 날짜). 기업 공시는 비운다 |
-| `status` | `COLLECTED`(해설 대기), `EXPLAINED`(해설 저장), `FALLBACK`(해설 실패·기본 문구), `HIDDEN`(운영자가 숨김), `SKIPPED`(수집했을 때 이미 7일이 지나 해설하지 않음). 화면과 API는 `EXPLAINED`·`FALLBACK`만 읽는다 |
+| `status` | `COLLECTED`(해설 대기), `EXPLAINED`(해설 저장), `FALLBACK`(해설 실패·기본 문구), `HIDDEN`(운영자가 숨김, 또는 상장폐지를 되돌린 ETF의 상장폐지 소식), `SKIPPED`(수집했을 때 이미 7일이 지나 해설하지 않음). 화면과 API는 `EXPLAINED`·`FALLBACK`만 읽는다 |
 | `attempt_count`, `last_error` | 해설 시도 횟수와 마지막 실패 사유(검사 이름 또는 오류 종류). 원문·해설 내용은 넣지 않는다 |
 
 - 해설 실패는 `batch_failed_item`에 남기지 않는다. 그 테이블의 키가 `ticker`라 소식을 가리킬 수 없다. 대신 `attempt_count`·`last_error`로 남긴다.

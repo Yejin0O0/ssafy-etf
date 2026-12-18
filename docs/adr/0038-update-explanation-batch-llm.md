@@ -63,7 +63,7 @@
 
 ## 결과
 
-- 새 테이블 `update_company`, `update_item`, `update_source_text`, `update_explanation`과 ETF 기본 정보 변경 이력 `etf_info_change`가 생긴다([erd.md](../design/erd.md) 9절). 해설 실패는 `batch_failed_item`(키가 `ticker`) 대신 `update_item`의 시도 횟수와 마지막 오류로 남긴다.
+- 새 테이블 `update_company`, `update_item`, `update_source_text`, `update_explanation`, 출처별 마지막 성공 `update_source_state`, 금통위 일정 시드 `bok_rate_meeting`과 ETF 기본 정보 변경 이력 `etf_info_change`가 생긴다([erd.md](../design/erd.md) 9절). 해설 실패는 `batch_failed_item`(키가 `ticker`) 대신 `update_item`의 시도 횟수와 마지막 오류로 남긴다.
 - 새 배치 작업과 환경 변수 `DART_API_KEY`, `SEC_USER_AGENT`, `ECOS_API_KEY`, `UPDATE_LLM_MODEL`이 생긴다([data-pipeline.md](../design/data-pipeline.md#etf-소식-수집)). 값은 `.env`에만 두고 코드·문서·로그에 남기지 않는다.
 - 해설 생성·검사 크레딧이 임베딩·자연어 검색과 같은 GMS 키에서 나간다. 조사 시험에서 해설 1번은 약 27크레딧이었다. 크레딧 3만으로 충분한지는 비공개 기록의 공시 건수와 곱해 해설 배치를 구현할 때 정한다(미정). 하루 해설 한도 값도 그때 정한다.
 - 프롬프트와 금지 표현 목록은 코드 밖 리소스로 두고 버전을 붙인다. 버전이 바뀌면 옛 버전 해설만 다시 만든다.
