@@ -2,7 +2,7 @@
 
 > 원본: 노션 「시스템 설계 · ERD · API」 (2026-12-03 내보내기에서 이전)
 
-> **작성 중.** 스키마의 원본은 Flyway 마이그레이션 파일(`backend/src/main/resources/db/migration/`)이 생기면 그쪽으로 옮긴다. 인증 테이블(1절)은 `V1__create_member_auth_tables.sql`(Issue #11), ETF 데이터 테이블(7절)과 `publish_state`(8절)는 `V5__create_etf_data_tables.sql`(Issue #28)에 있다.
+> **작성 중.** 스키마의 원본은 Flyway 마이그레이션 파일(`backend/src/main/resources/db/migration/`)이 생기면 그쪽으로 옮긴다. 인증 테이블(1절)은 `V1__create_member_auth_tables.sql`(Issue #11), ETF 데이터 테이블(7절)과 `publish_state`(8절)는 `V5__create_etf_data_tables.sql`(Issue #28), ETF 소식 테이블(9절)은 `V18__create_update_tables.sql`(Issue #346)에 있다.
 
 - 절마다 상태를 적는다. **확정**은 팀이 정했거나 마이그레이션이 있는 테이블이다. **초안**은 2026-12-07에 요구사항·설계 문서를 바탕으로 만든 안이고, [미결 목록](../../etf-docs-open-items.md#2-미결-목록) A16에서 묶음별로 확인한 뒤 확정으로 바꾼다.
 - 칼럼 타입과 인덱스는 마이그레이션을 만들 때 확정한다. 이 문서는 키·유니크·FK·삭제 동작·보관 기간을 정한다.
@@ -187,9 +187,9 @@ erDiagram
 | `market_holiday` | `holiday_date`(PK), `name` | KRX 휴장일 시드. 초기 적재 시작일부터 시연 기간까지. **확정**: `V12__create_batch_tables.sql`에 있다(시드는 따로 넣는다) |
 | `publish_state` | `id`(한 행), `published_base_date`, `published_at` | 공개 기준일. `id = 1` 한 행만 둔다(CHECK). 전체 공개가 성공하면 공개 트랜잭션 안에서 upsert한다([ADR 0030](../adr/0030-published-data-split-hybrid.md)). **확정**: `V5__create_etf_data_tables.sql`에 있다 |
 
-## 9. ETF 소식 (초안)
+## 9. ETF 소식 (확정)
 
-규칙은 [requirements/updates.md](../requirements/updates.md)(UPD-01~07), 해설 방식은 [ADR 0038](../adr/0038-update-explanation-batch-llm.md), 수집 작업은 [data-pipeline.md](data-pipeline.md#etf-소식-수집)가 기준이다. 이 절의 테이블은 모두 공시 수집 배치 이슈(초안 03)의 마이그레이션 하나에서 만든다. 그때 칼럼 타입과 인덱스를 정하고 **확정**으로 바꾼다.
+규칙은 [requirements/updates.md](../requirements/updates.md)(UPD-01~07), 해설 방식은 [ADR 0038](../adr/0038-update-explanation-batch-llm.md), 수집 작업은 [data-pipeline.md](data-pipeline.md#etf-소식-수집)가 기준이다. 이 절의 테이블은 모두 `V18__create_update_tables.sql`([Issue #346](https://github.com/Yejin0O0/ssafy-etf/issues/346))에서 만든다. 칼럼 타입과 인덱스는 그 파일이 원본이다. 이 기능의 다른 이슈는 같은 테이블용 마이그레이션 버전을 따로 만들지 않는다.
 
 | 테이블 | 칼럼 | 제약 |
 | --- | --- | --- |

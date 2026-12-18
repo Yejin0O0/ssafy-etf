@@ -84,6 +84,7 @@
 | ETF 평가 | `evaluation` | `evaluation` | MVP-D08·D09 |
 | 커뮤니티 | `community` | `community` | 게시글·댓글·작성자 캐릭터 (MVP-C01~C10), 회원 페이지 글 목록·팔로잉 탭 (MVP-C17·C20의 글 목록) |
 | 데이터 수집 | `datacollect` | (없음) | KRX·ETFro 수집 배치, 분류 계산 |
+| ETF 소식 | `updates` | `updates` | 소식 수집·해설 배치, 소식 조회 (UPD-01~07) |
 | 공통 | `global` | `shared` | 설정·예외·API 클라이언트 |
 
 - Java 패키지 이름에는 하이픈을 쓸 수 없어 BE는 붙여 쓰고, FE 폴더는 케밥 표기를 쓴다.
