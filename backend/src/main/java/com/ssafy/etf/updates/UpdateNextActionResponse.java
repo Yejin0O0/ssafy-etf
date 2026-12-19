@@ -8,7 +8,13 @@ import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
  *
  * @param etf 이어 갈 ETF. BASE_RATE_CONCEPT는 null
  */
+// @formatter:off (필드 명세가 한 줄 120자를 넘는다)
 public record UpdateNextActionResponse(
-	@Schema(requiredMode = RequiredMode.REQUIRED, description = "종류") UpdateNextActionType type,
-	@Schema(requiredMode = RequiredMode.REQUIRED, nullable = true, description = "이어 갈 ETF. BASE_RATE_CONCEPT는 null") UpdateEtfResponse etf) {
+	@Schema(requiredMode = RequiredMode.REQUIRED,
+		description = "종류")
+	UpdateNextActionType type,
+	@Schema(requiredMode = RequiredMode.REQUIRED, nullable = true,
+		description = "이어 갈 ETF. BASE_RATE_CONCEPT는 null")
+	UpdateEtfResponse etf) {
+// @formatter:on
 }
