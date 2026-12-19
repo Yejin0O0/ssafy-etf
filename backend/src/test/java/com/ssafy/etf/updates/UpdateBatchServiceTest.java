@@ -107,6 +107,19 @@ class UpdateBatchServiceTest {
 		order.verify(sec, timeout(5000)).collect();
 	}
 
+	@Test
+	@DisplayName("DART 이력 기록이 실패해도 SEC 수집은 돌고, 열린 DART 시도는 실패로 남는다")
+	void dartLogFailureDoesNotStopSec() {
+		given(dart.collect()).willReturn(BatchResult.success(1, 1, 0));
+		given(sec.collect()).willReturn(BatchResult.success(1, 1, 0));
+		BatchRunLogStubs.stubFinishFails(logService, BatchJob.DART_COLLECT);
+
+		service.startDisclosureCollection();
+
+		verify(sec, timeout(5000)).collect();
+		BatchRunLogStubs.verifyFailed(logService, BatchJob.DART_COLLECT);
+	}
+
 	private static void await(CountDownLatch latch) {
 		try {
 			if (!latch.await(5, TimeUnit.SECONDS)) {

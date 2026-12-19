@@ -93,6 +93,21 @@ class SecCollectServiceTest {
 	}
 
 	@Test
+	@DisplayName("2.02에 EX-99.1이 없으면 8-K 본문으로 대신하지 않고 발췌 없이 저장한다")
+	void earningsWithoutEx991HasNoExcerpt() {
+		sec.filings.put(CIK, List.of(filing("0001000001-26-000011", "8-K", "2.02,9.01", "2026-12-17T21:20:51Z")));
+		sec.files.put("0001000001-26-000011-index-headers.html", "<TYPE>8-K\n<FILENAME>p.htm\n");
+		sec.files.put("p.htm", "<html><body><p>See Exhibit 99.1</p></body></html>");
+
+		assertThat(service.collect().status()).isEqualTo(BatchStatus.SUCCESS);
+
+		FakeUpdateItemMapper.Row row = items.find(UpdateSource.SEC, "0001000001-26-000011");
+		assertThat(row.item().status()).isEqualTo(UpdateStatus.COLLECTED);
+		assertThat(items.texts).doesNotContainKey(row.id());
+		assertThat(sec.calls).doesNotContain("archive:p.htm");
+	}
+
+	@Test
 	@DisplayName("published_at은 UTC 접수 시각이고 published_date는 한국 날짜다. 한국 날짜가 하루 넘어가면 다음 날이다")
 	void publishedAtIsUtcAndDateIsKorean() {
 		sec.filings.put(CIK, List.of(filing("0001000001-26-000011", "8-K", "1.03", "2026-12-16T16:30:00Z"),

@@ -52,8 +52,25 @@ public class UpdateBatchService {
 	/** 공시 수집. DART 다음 SEC를 돈다. 한쪽이 실패해도 다른 쪽은 돈다(출처가 다르다). 수집 중 예외도 각 수집이 실패 결과로 바꾼다 */
 	public BatchStartResult startDisclosureCollection() {
 		return start(BatchJob.DART_COLLECT, context -> {
-			record(context, BatchJob.DART_COLLECT, dartService::collect);
-			record(context, BatchJob.SEC_COLLECT, secService::collect);
+			// DART 이력 기록이 실패해도 SEC는 돈다. 그 예외는 SEC 뒤에 다시 던져 실행기가 열린 DART 시도를 실패로 남기게 한다
+			RuntimeException dartFailure = null;
+			try {
+				record(context, BatchJob.DART_COLLECT, dartService::collect);
+			} catch (RuntimeException e) {
+				log.error("DART 공시 수집 이력을 남기지 못했다. SEC 수집은 이어 간다", e);
+				dartFailure = e;
+			}
+			try {
+				record(context, BatchJob.SEC_COLLECT, secService::collect);
+			} catch (RuntimeException e) {
+				if (dartFailure != null) {
+					e.addSuppressed(dartFailure);
+				}
+				throw e;
+			}
+			if (dartFailure != null) {
+				throw dartFailure;
+			}
 		});
 	}
 

@@ -27,6 +27,17 @@ public final class BatchRunLogStubs {
 		order.verify(logService, timeout(5000)).start(job, baseDate);
 	}
 
+	/** 그 작업의 이력을 끝내려 하면 DB 오류처럼 예외를 던지게 한다 */
+	public static void stubFinishFails(BatchRunLogService logService, BatchJob job) {
+		willThrow(new IllegalStateException("가짜 이력 기록 실패")).given(logService)
+			.finish(argThat(attempt -> attempt != null && attempt.job() == job), any());
+	}
+
+	/** 끝내지 못한 그 작업의 시도가 실패로 남았는지 */
+	public static void verifyFailed(BatchRunLogService logService, BatchJob job) {
+		verify(logService, timeout(5000)).fail(argThat(attempt -> attempt != null && attempt.job() == job), any());
+	}
+
 	/** 그 작업의 시도가 이 결과로 끝났는지 */
 	public static void verifyFinished(InOrder order, BatchRunLogService logService, BatchJob job, BatchResult result) {
 		order.verify(logService, timeout(5000)).finish(argThat(attempt -> attempt.job() == job), eq(result));

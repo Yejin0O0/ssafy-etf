@@ -29,7 +29,7 @@ import com.ssafy.etf.datacollect.BatchStatus;
  *   <li>대상 CIK마다 submissions JSON에서 8-K·8-K/A이고 항목에 2.02·2.01·1.03이 있는 공시만 남긴다.
  *   발표일(접수 시각의 한국 날짜)이 받을 구간 안이거나, 거슬러 받을 기업이면 최근 7일 안인 공시다.</li>
  *   <li>2.02는 공시 색인({@code -index-headers.html})에서 문서 유형이 EX-99.1인 파일의 앞 5,000자를, 2.01·1.03은 8-K 본문의 앞
- *   5,000자를 발췌한다. EX-99.1이 없으면 8-K 본문을 쓴다.</li>
+ *   5,000자를 발췌한다. EX-99.1이 없으면 다른 문서로 대신하지 않고 발췌 없이 저장한다(updates-content.md 해설 입력).</li>
  *   <li>8-K/A는 원 공시와 잇지 않고 정정 표시만 단다.</li>
  *   <li>모두 성공하면 거슬러 받기 플래그를 끄고 출처 상태를 갱신한다. 첫 수집은 거슬러 받지 않고 미국 기업의 플래그만 끈다.</li>
  * </ol>
@@ -198,7 +198,8 @@ public class SecCollectService {
 		if (type == UpdateType.SEC_EARNINGS) {
 			String headers = caller.call("index-headers",
 				() -> client.archive(cik, filing.accessionNumber(), filing.accessionNumber() + "-index-headers.html"));
-			fileName = SecResponses.fileOfType(headers, EARNINGS_EXHIBIT).orElse(fileName);
+			// 실적 해설의 근거는 EX-99.1뿐이다. 8-K 본문은 '첨부 참조'뿐이라 대신 쓰지 않는다
+			fileName = SecResponses.fileOfType(headers, EARNINGS_EXHIBIT).orElse(null);
 		}
 		if (fileName == null || fileName.isBlank()) {
 			return null;
