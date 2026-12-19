@@ -18,6 +18,15 @@
 		ON DUPLICATE KEY UPDATE statement_url = COALESCE(new.statement_url, bok_rate_meeting.statement_url)
 	</insert>
 
+	<delete id="deleteFutureExcept">
+		DELETE FROM bok_rate_meeting
+		WHERE meeting_date &gt; #{today}
+			AND meeting_date NOT IN
+			<foreach collection="meetings" item="meeting" open="(" separator="," close=")">
+				#{meeting.meetingDate}
+			</foreach>
+	</delete>
+
 	<!-- 기준금리 소식의 source_key는 결정일(YYYY-MM-DD)이다 -->
 	<update id="syncStatementUrls">
 		UPDATE update_item u

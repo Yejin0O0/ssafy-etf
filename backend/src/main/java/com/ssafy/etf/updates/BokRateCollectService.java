@@ -80,9 +80,13 @@ public class BokRateCollectService {
 				: state.lastSuccessDate().plusDays(1);
 			List<EcosResponses.BaseRate> rates = caller.call("StatisticSearch",
 				() -> EcosResponses.parseBaseRates(client.baseRates(from, today)));
+			LocalDate lastDate = judgedUntil(rates, meetings, scanFrom);
 			for (int i = 1; i < rates.size(); i++) {
 				EcosResponses.BaseRate previous = rates.get(i - 1);
 				EcosResponses.BaseRate current = rates.get(i);
+				if (current.date().isAfter(lastDate)) {
+					break;
+				}
 				if (current.date().isBefore(scanFrom)) {
 					continue;
 				}
@@ -102,7 +106,6 @@ public class BokRateCollectService {
 					}
 				}
 			}
-			LocalDate lastDate = rates.isEmpty() ? null : rates.getLast().date();
 			if (lastDate == null && state == null) {
 				return BatchResult.failed(BatchErrorType.NOT_REFLECTED, "ECOS 기준금리 값이 없다");
 			}
@@ -126,6 +129,27 @@ public class BokRateCollectService {
 			return new BatchResult(BatchStatus.FAILED, found, saved, null, null,
 				UNEXPECTED_FAILURE + e.getClass().getSimpleName());
 		}
+	}
+
+	/**
+	 * 빠짐없이 판정할 수 있는 마지막 날짜. 받은 값의 마지막 날짜이되, 그 사이 값이 빠진 결정일이 있으면 그 전날까지다. 빠진 결정일을 지나 출처 상태를 옮기면 다음
+	 * 실행의 판정 범위에서 벗어나 그 결정이 영영 소식이 되지 않는다. 받은 값이 없으면 {@code null}
+	 */
+	static LocalDate judgedUntil(List<EcosResponses.BaseRate> rates, List<BokRateMeeting> meetings,
+		LocalDate scanFrom) {
+		if (rates.isEmpty()) {
+			return null;
+		}
+		LocalDate last = rates.getLast().date();
+		java.util.Set<LocalDate> received = rates.stream().map(EcosResponses.BaseRate::date)
+			.collect(Collectors.toSet());
+		for (BokRateMeeting meeting : meetings) {
+			LocalDate date = meeting.meetingDate();
+			if (!date.isBefore(scanFrom) && !date.isAfter(last) && !received.contains(date)) {
+				return date.minusDays(1);
+			}
+		}
+		return last;
 	}
 
 	private LocalDateTime now() {

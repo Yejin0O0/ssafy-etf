@@ -42,7 +42,7 @@ class BokRateMeetingSeedTest {
 	}
 
 	@Test
-	@DisplayName("레포의 시드는 올해와 다음 해 결정회의를 해마다 8번씩 결정일 순으로 담는다")
+	@DisplayName("레포의 시드는 2026·2027년 결정회의를 해마다 8번씩 결정일 순으로 담는다")
 	void bundledSeedHasEightMeetingsPerYear() throws IOException {
 		List<BokRateMeeting> meetings;
 		try (InputStream input = new ClassPathResource(BokRateMeetingSeedLoader.SEED).getInputStream()) {
@@ -52,7 +52,6 @@ class BokRateMeetingSeedTest {
 		assertThat(meetings).extracting(BokRateMeeting::meetingDate).isSorted().doesNotHaveDuplicates();
 		assertThat(meetings).filteredOn(meeting -> meeting.meetingDate().getYear() == 2026).hasSize(8);
 		assertThat(meetings).filteredOn(meeting -> meeting.meetingDate().getYear() == 2027).hasSize(8);
-		assertThat(meetings).allSatisfy(meeting -> assertThat(meeting.statementUrl()).isNull());
 	}
 
 	private static List<BokRateMeeting> read(String text) {

@@ -6,6 +6,7 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -43,6 +44,15 @@ public class TemplateUpdateWriter {
 		long id = itemMapper.findId(item.source(), item.sourceKey());
 		templateMapper.insertExplanation(id, JSON.writeValueAsString(update.explanation()), now);
 		return true;
+	}
+
+	/**
+	 * 바깥 트랜잭션 안의 savepoint에서 돈다. 예외가 나면 이 안에서 쓴 것만 되돌리고 예외를 그대로 던진다(바깥 트랜잭션은 롤백 표시가 남지 않는다).
+	 * 공개 트랜잭션 안에서 소식 하나가 실패해도 공개 전체를 막지 않게 쓴다.
+	 */
+	@Transactional(propagation = Propagation.NESTED)
+	public void inSavepoint(Runnable work) {
+		work.run();
 	}
 
 	/** 그 ETF의 상장폐지 소식을 숨긴다(상장폐지를 되돌린 ETF). 숨긴 수 */

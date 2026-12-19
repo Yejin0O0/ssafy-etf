@@ -2,10 +2,12 @@ package com.ssafy.etf.updates;
 
 import java.math.BigDecimal;
 import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import tools.jackson.databind.JsonNode;
@@ -128,7 +130,7 @@ final class EtfChangeTemplate {
 	}
 
 	private static String won(BigDecimal amount) {
-		return new DecimalFormat("#,##0.##").format(amount);
+		return new DecimalFormat("#,##0.##", DecimalFormatSymbols.getInstance(Locale.KOREA)).format(amount);
 	}
 
 	/** 총보수 밖에서 이전·이후 값이 모두 있고 서로 다른 항목. 값 배열은 [이전, 이후]다 */

@@ -14,8 +14,11 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -92,6 +95,43 @@ class DailyPublishEtfUpdateTest {
 		assertThat(jdbc.queryForObject("""
 			SELECT last_success_date FROM update_source_state WHERE source = 'ETF'
 			""", LocalDate.class)).isEqualTo(TARGET);
+	}
+
+	@Test
+	@ExtendWith(OutputCaptureExtension.class)
+	@DisplayName("소식 하나를 만들다 실패해도 그 소식만 건너뛰고 공개와 다른 소식은 그대로 커밋된다")
+	void skipsFailedUpdateWithoutStoppingPublish(CapturedOutput output) {
+		published(KEPT, "가짜 ETF", null);
+		staged(KEPT, "가짜 ETF", null, "LISTED");
+		publishedFee(KEPT, "0.500000", "0.600000");
+		stagedFee(KEPT, "0.450000", "0.600000");
+		published(OTHER, "깨진 보수 ETF", null);
+		staged(OTHER, "깨진 보수 ETF", null, "LISTED");
+		jdbc.update("""
+			INSERT INTO etf_fee_change (ticker, base_date, before_value, after_value, created_at)
+			VALUES (?, ?, '{"total_fee": "숫자 아님"}', '{"total_fee": 0.1}', ?)
+			""", OTHER, TARGET, CREATED);
+
+		publishTarget();
+
+		assertThat(items("FEE_CHANGE")).singleElement()
+			.satisfies(item -> assertThat(item).containsEntry("etf_ticker", KEPT));
+		assertThat(jdbc.queryForObject("SELECT published_base_date FROM publish_state WHERE id = 1", LocalDate.class))
+			.isEqualTo(TARGET);
+		assertThat(output).contains("ERROR").contains("type=FEE_CHANGE").contains("ticker=" + OTHER)
+			.doesNotContain("숫자 아님");
+	}
+
+	@Test
+	@DisplayName("대소문자만 바뀐 이름은 이름 변경이다")
+	void treatsCaseOnlyChangeAsNameChange() {
+		published(KEPT, "KODEX 가짜", null);
+		staged(KEPT, "Kodex 가짜", null, "LISTED");
+
+		publishTarget();
+
+		assertThat(items("NAME_CHANGE")).singleElement()
+			.satisfies(item -> assertThat(item).containsEntry("summary", "'KODEX 가짜'의 이름이 'Kodex 가짜'로 바뀌었어요."));
 	}
 
 	@Test

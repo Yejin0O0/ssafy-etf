@@ -8,6 +8,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,9 +22,14 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>{@link #record(EtfChanges, LocalDate)}: 옮긴 뒤(보수 변경 기록 포함)에 이력과 소식을 쓰고 출처 상태 {@code ETF}를 갱신한다.</li>
  * </ol>
  * 공개본이 없던 DB의 첫 공개는 기준본이라 소식을 만들지 않는다(모든 ETF가 처음 나타나 신규 상장·분배금으로 잘못 잡힌다).
+ * <p>
+ * 소식은 부가 기능이라 핵심인 공개를 막지 않는다. 소식 하나(이력 포함)를 savepoint 안에서 쓰고, 실패하면 그것만 되돌려 오류 로그를 남기고 넘어간다. 공개
+ * 트랜잭션 자체가 롤백되면 소식도 함께 롤백된다.
  */
 @Service
 public class EtfChangeUpdateService {
+
+	private static final Logger log = LoggerFactory.getLogger(EtfChangeUpdateService.class);
 
 	private final EtfChangeMapper mapper;
 	private final TemplateUpdateWriter writer;
@@ -56,14 +63,30 @@ public class EtfChangeUpdateService {
 	public void record(EtfChanges changes, LocalDate baseDate) {
 		LocalDateTime now = LocalDateTime.ofInstant(clock.instant().truncatedTo(ChronoUnit.MICROS), ZoneOffset.UTC);
 		if (!changes.baseline()) {
-			mapper.findFeeChanges(baseDate).forEach(row -> writer.save(EtfChangeTemplate.feeChange(row, baseDate)));
-			changes.infos().forEach(row -> recordInfo(row, baseDate, now));
-			changes.distributions().forEach(row -> writer.save(EtfChangeTemplate.distribution(row, baseDate)));
-			changes.listings().forEach(row -> writer.save(EtfChangeTemplate.listing(row, baseDate)));
-			changes.delistings().forEach(row -> writer.save(EtfChangeTemplate.delisting(row)));
-			changes.relisted().forEach(writer::hideDelisting);
+			mapper.findFeeChanges(baseDate).forEach(row -> isolated(UpdateType.FEE_CHANGE, row.ticker(),
+				() -> writer.save(EtfChangeTemplate.feeChange(row, baseDate))));
+			changes.infos().forEach(row -> isolated(UpdateType.NAME_CHANGE, row.ticker(),
+				() -> recordInfo(row, baseDate, now)));
+			changes.distributions().forEach(row -> isolated(UpdateType.DISTRIBUTION, row.ticker(),
+				() -> writer.save(EtfChangeTemplate.distribution(row, baseDate))));
+			changes.listings().forEach(row -> isolated(UpdateType.LISTING, row.ticker(),
+				() -> writer.save(EtfChangeTemplate.listing(row, baseDate))));
+			changes.delistings().forEach(row -> isolated(UpdateType.DELISTING, row.ticker(),
+				() -> writer.save(EtfChangeTemplate.delisting(row))));
+			changes.relisted().forEach(ticker -> isolated(UpdateType.DELISTING, ticker,
+				() -> writer.hideDelisting(ticker)));
 		}
 		stateMapper.upsert(UpdateSource.ETF, now, baseDate);
+	}
+
+	/** 소식 하나를 savepoint 안에서 쓴다. 실패하면 그것만 되돌리고 넘어간다. 로그에는 값 없이 유형·종목·예외 종류만 남긴다 */
+	private void isolated(UpdateType type, String ticker, Runnable work) {
+		try {
+			writer.inSavepoint(work);
+		} catch (RuntimeException e) {
+			log.error("ETF 자체 변화 소식을 만들지 못해 건너뛴다. 공개는 이어 간다: type={}, ticker={}, error={}", type, ticker,
+				e.getClass().getSimpleName());
+		}
 	}
 
 	private void recordInfo(EtfChangeRows.Info row, LocalDate baseDate, LocalDateTime now) {

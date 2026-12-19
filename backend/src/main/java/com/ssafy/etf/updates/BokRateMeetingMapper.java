@@ -1,5 +1,6 @@
 package com.ssafy.etf.updates;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -17,6 +18,17 @@ public interface BokRateMeetingMapper {
 
 	/** 시드를 넣는다. 이미 있는 결정일은 시드에 결정문 링크가 있을 때만 그 링크로 바꾼다 */
 	void upsertAll(
+		@Param("meetings")
+		List<BokRateMeeting> meetings);
+
+	/**
+	 * 오늘 뒤의 결정일 중 시드에 없는 것을 지운다(취소되거나 옮겨진 회의). 지난 결정일은 이미 만든 소식이 기대므로 지우지 않는다.
+	 *
+	 * @return 지운 수
+	 */
+	int deleteFutureExcept(
+		@Param("today")
+		LocalDate today,
 		@Param("meetings")
 		List<BokRateMeeting> meetings);
 

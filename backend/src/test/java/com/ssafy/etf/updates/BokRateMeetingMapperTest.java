@@ -55,4 +55,17 @@ class BokRateMeetingMapperTest {
 		assertThat(jdbc.queryForObject("SELECT source_url FROM update_item WHERE source = 'BOK' AND source_key = ?",
 			String.class, FIRST.toString())).isEqualTo(URL);
 	}
+
+	@Test
+	@DisplayName("시드에서 뺀 앞으로의 결정일은 지우고, 지난 결정일은 시드에 없어도 남긴다")
+	void deletesOnlyFutureMeetingsMissingFromSeed() {
+		mapper.upsertAll(List.of(new BokRateMeeting(FIRST, null), new BokRateMeeting(SECOND, null)));
+
+		assertThat(mapper.deleteFutureExcept(FIRST, List.of(new BokRateMeeting(SECOND.plusDays(1), null))))
+			.isEqualTo(1);
+		assertThat(mapper.deleteFutureExcept(FIRST.minusDays(1), List.of(new BokRateMeeting(FIRST, null)))).isZero();
+
+		assertThat(mapper.findAll()).filteredOn(meeting -> meeting.meetingDate().getYear() == 2097)
+			.containsExactly(new BokRateMeeting(FIRST, null));
+	}
 }

@@ -58,6 +58,11 @@ class BokRateCollectServiceTest {
 			}
 
 			@Override
+			public int deleteFutureExcept(LocalDate today, List<BokRateMeeting> seed) {
+				throw new UnsupportedOperationException();
+			}
+
+			@Override
 			public int syncStatementUrls(java.time.LocalDateTime now) {
 				syncCalls++;
 				return 0;
@@ -141,6 +146,24 @@ class BokRateCollectServiceTest {
 		service.collect();
 
 		assertThat(items.find(UpdateSource.BOK, "2097-02-25").item().title()).contains("인상");
+	}
+
+	@Test
+	@DisplayName("결정일 값만 빠지고 뒤 날짜 값이 오면 결정일 전날까지만 판정하고, 결정일 값이 들어온 다음 실행에서 소식이 생긴다")
+	void stopsBeforeMissingMeetingValue() {
+		ecos.rates.remove(RAISE_DAY);
+
+		service.collect();
+
+		assertThat(items.find(UpdateSource.BOK, "2097-02-25")).isNull();
+		assertThat(items.find(UpdateSource.BOK, "2097-02-26")).isNull();
+		assertThat(states.find(UpdateSource.BOK).lastSuccessDate()).isEqualTo(RAISE_DAY.minusDays(1));
+
+		ecos.fill(RAISE_DAY, RAISE_DAY, "2.75");
+		service.collect();
+
+		assertThat(items.find(UpdateSource.BOK, "2097-02-25").item().title()).contains("인상");
+		assertThat(states.find(UpdateSource.BOK).lastSuccessDate()).isEqualTo(TODAY);
 	}
 
 	@Test

@@ -12,13 +12,17 @@
 		SELECT EXISTS (SELECT 1 FROM publish_state WHERE id = 1)
 	</select>
 
-	<!-- 공백 정리 비교와 NULL 처리는 EtfChangeUpdateService가 한다 -->
+	<!--
+		공백 정리 비교와 NULL 처리는 EtfChangeUpdateService가 한다. 기본 정렬(utf8mb4_0900_ai_ci)은 대소문자를 같게 보므로
+		이진 정렬로 비교해 대소문자만 바뀐 이름도 변경으로 잡는다
+	-->
 	<select id="findInfoPairs" resultType="com.ssafy.etf.updates.EtfChangeRows$Info">
 		SELECT s.ticker, p.name AS before_name, s.name AS after_name, p.index_name_krx AS before_index,
 			s.index_name_krx AS after_index
 		FROM etf_staging s
 		JOIN etf p ON p.ticker = s.ticker
-		WHERE NOT (p.name &lt;=&gt; s.name AND p.index_name_krx &lt;=&gt; s.index_name_krx)
+		WHERE NOT (p.name COLLATE utf8mb4_bin &lt;=&gt; s.name COLLATE utf8mb4_bin
+			AND p.index_name_krx COLLATE utf8mb4_bin &lt;=&gt; s.index_name_krx COLLATE utf8mb4_bin)
 		ORDER BY s.ticker
 	</select>
 
