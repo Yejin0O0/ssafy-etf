@@ -16,6 +16,8 @@ public enum UpdateCheck {
 	LANGUAGE,
 	/** 6. 검사용 LLM이 금지 표현이나 숫자 대상 불일치가 있다고 답했다 */
 	REVIEW,
+	/** GMS가 이 소식의 요청을 거절했다(HTTP 400: 입력 길이, 내용 필터 등). 다른 소식은 이어서 시도한다 */
+	REJECTED,
 	/** 원문 발췌가 없어 LLM을 부르지 않고 기본 문구로 둔다 */
 	NO_SOURCE_TEXT,
 	/** 수집하고 24시간이 지나도 해설하지 못했다 */

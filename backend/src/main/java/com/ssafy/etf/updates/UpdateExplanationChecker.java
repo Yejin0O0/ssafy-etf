@@ -37,11 +37,12 @@ public class UpdateExplanationChecker {
 	private static final Set<String> TERM_FIELDS = Set.of("term", "description");
 	private static final Pattern IGNORED_IN_EVIDENCE = Pattern.compile("[\\s|:]+");
 	/** 숫자 하나. 천 단위 쉼표와 소수점을 포함한다 */
-	private static final Pattern NUMBER = Pattern.compile("(?<![\\d.,])\\d+(?:[.,]\\d+)*");
+	private static final Pattern NUMBER = Pattern.compile("(?<![\\d.])\\d+(?:[.,]\\d+)*");
 	/** 숫자 바로 뒤(공백 하나까지)의 배수 단위. 긴 것부터 맞춘다 */
 	private static final Pattern SCALE = Pattern.compile(
 		"^\\s?(천억|백억|십억|천만|백만|십만|조|억|만|천|trillion|billion|million|thousand|bn|mn)"
-			+ "|^([BMKT])(?![A-Za-z])", Pattern.CASE_INSENSITIVE);
+			+ "|^([BMKT])(?![A-Za-z])",
+		Pattern.CASE_INSENSITIVE);
 	private static final Pattern HANGUL = Pattern.compile("\\p{IsHangul}");
 	private static final Pattern LATIN_RUN = Pattern.compile("[A-Za-z][A-Za-z'’-]*(?:[ \\t]+[A-Za-z][A-Za-z'’-]*)*");
 	private static final Set<String> UNIT_WORDS = Set.of("trillion", "billion", "million", "thousand", "bn", "mn");

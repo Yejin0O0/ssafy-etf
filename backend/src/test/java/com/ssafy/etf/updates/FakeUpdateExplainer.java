@@ -18,6 +18,8 @@ class FakeUpdateExplainer implements UpdateExplainer {
 	int reviewCalls;
 	/** 참이면 호출할 때 GMS 오류를 던진다 */
 	boolean unavailable;
+	/** 참이면 호출할 때 GMS가 이 요청을 거절한다(HTTP 400) */
+	boolean rejected;
 	private String lastResponse;
 
 	FakeUpdateExplainer respond(String... values) {
@@ -29,6 +31,9 @@ class FakeUpdateExplainer implements UpdateExplainer {
 	public String explain(String llmInput, UpdateExplanationRules rules) {
 		if (unavailable) {
 			throw new UpdateExplainerUnavailableException(BatchErrorType.AUTH_REQUEST, "가짜 GMS 오류 status=401");
+		}
+		if (rejected) {
+			throw new UpdateExplainerRejectedException("가짜 GMS 거절 status=400", null);
 		}
 		inputs.add(llmInput);
 		if (!responses.isEmpty()) {

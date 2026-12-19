@@ -88,6 +88,10 @@ class GmsUpdateExplainerTest {
 				assertThat(e.getMessage()).contains("401").doesNotContain(API_KEY).doesNotContain("제3자배정증자");
 			});
 
+		status = 400;
+		assertThatThrownBy(() -> explainer(true).explain(INPUT, RULES))
+			.isInstanceOf(UpdateExplainerRejectedException.class);
+
 		status = 429;
 		assertThatThrownBy(() -> explainer(true).explain(INPUT, RULES))
 			.isInstanceOfSatisfying(UpdateExplainerUnavailableException.class,

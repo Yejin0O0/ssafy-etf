@@ -161,6 +161,21 @@ class UpdateExplainServiceTest {
 	}
 
 	@Test
+	@DisplayName("GMS가 한 소식의 요청을 거절(400)하면 그 소식만 시도 실패로 세고 다음 소식은 이어서 시도한다")
+	void rejectedRequestCountsAsAttemptAndContinues() {
+		Row first = collected(SOURCE);
+		Row second = collected(SOURCE);
+		explainer.rejected = true;
+
+		BatchResult result = service().explainCollected();
+
+		assertThat(result.status()).isEqualTo(BatchStatus.SUCCESS);
+		assertThat(first.attemptCount).isEqualTo(1);
+		assertThat(first.lastError).isEqualTo("REJECTED");
+		assertThat(second.attemptCount).isEqualTo(1);
+	}
+
+	@Test
 	@DisplayName("하루 해설 호출 한도가 모자라면 시도 횟수를 올리지 않고 다음 실행으로 미룬다")
 	void dailyLimitDefersRestWithoutCounting() {
 		Row first = collected(SOURCE);

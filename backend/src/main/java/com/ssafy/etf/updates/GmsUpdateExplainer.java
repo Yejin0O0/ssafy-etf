@@ -114,6 +114,10 @@ public class GmsUpdateExplainer implements UpdateExplainer {
 		} catch (RestClientResponseException ex) {
 			// 응답 본문, 요청 헤더(API 키), 요청 주소, 원문은 남기지 않는다
 			int status = ex.getStatusCode().value();
+			if (status == 400) {
+				// 키·한도 문제가 아니라 이 요청의 문제다. 시도로 세어 한 소식이 실행 전체를 막지 않게 한다
+				throw new UpdateExplainerRejectedException("GMS 요청 거절 status=400", ex);
+			}
 			throw new UpdateExplainerUnavailableException(errorType(status), "GMS 오류 응답 status=" + status, ex);
 		} catch (RestClientException ex) {
 			throw new UpdateExplainerUnavailableException(BatchErrorType.TRANSIENT_CALL,
@@ -125,9 +129,9 @@ public class GmsUpdateExplainer implements UpdateExplainer {
 		return content == null ? "" : content;
 	}
 
-	/** 400·401·403은 ③ 인증·요청 오류, 그 밖(429 한도, 5xx)은 ① 일시적 호출 실패 */
+	/** 401·403은 ③ 인증·요청 오류, 그 밖(429 한도, 5xx)은 ① 일시적 호출 실패 */
 	private static BatchErrorType errorType(int status) {
-		return status == 400 || status == 401 || status == 403 ? BatchErrorType.AUTH_REQUEST
+		return status == 401 || status == 403 ? BatchErrorType.AUTH_REQUEST
 			: BatchErrorType.TRANSIENT_CALL;
 	}
 

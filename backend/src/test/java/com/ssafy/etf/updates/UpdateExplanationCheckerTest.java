@@ -84,6 +84,12 @@ class UpdateExplanationCheckerTest {
 	}
 
 	@Test
+	@DisplayName("쉼표 바로 뒤에 붙은 숫자도 숫자 대조에서 빠지지 않는다")
+	void checksNumberRightAfterComma() {
+		assertThat(UpdateExplanationChecker.numbers("보통주,2,760,690주")).containsExactly("2,760,690 ");
+	}
+
+	@Test
 	@DisplayName("단위를 바꾼 숫자(billion → 억)는 숫자 대조 실패다")
 	void dropsItemWithConvertedUnit() {
 		String evidence = "Acme Corp reported revenue of $15.3 billion for the third quarter.";

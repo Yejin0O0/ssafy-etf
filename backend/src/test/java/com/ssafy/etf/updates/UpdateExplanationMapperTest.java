@@ -99,6 +99,19 @@ class UpdateExplanationMapperTest {
 	}
 
 	@Test
+	@DisplayName("해설 중에 숨긴 소식은 해설 저장·실패 기록이 상태를 바꾸지 않는다")
+	void keepsHiddenStatus() {
+		long id = item(DAY, UpdateStatus.HIDDEN, NOW);
+
+		mapper.markExplained(id, NOW);
+		mapper.recordFailure(id, "FORBIDDEN", true, NOW);
+		mapper.markFallback(id, "NO_SOURCE_TEXT", NOW);
+		mapper.resetAttempts(id, NOW);
+
+		assertThat(status(id)).containsEntry("status", "HIDDEN").containsEntry("attempt_count", 0);
+	}
+
+	@Test
 	@DisplayName("다시 만들기 대상은 옛 프롬프트 버전 LLM 해설과 FALLBACK 기업 공시뿐이다. HIDDEN·SKIPPED·템플릿 해설은 아니다")
 	void findsRegenerationTargets() {
 		long oldVersion = item(DAY, UpdateStatus.EXPLAINED, NOW);

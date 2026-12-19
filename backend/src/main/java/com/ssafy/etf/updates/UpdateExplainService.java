@@ -133,6 +133,14 @@ public class UpdateExplainService {
 
 	/** 한 번 시도한다. 통과하면 저장까지 한다 */
 	private Attempt attempt(UpdateExplainTarget target) {
+		try {
+			return tryOnce(target);
+		} catch (UpdateExplainerRejectedException e) {
+			return failedAttempt(target, UpdateCheck.REJECTED);
+		}
+	}
+
+	private Attempt tryOnce(UpdateExplainTarget target) {
 		counter.record();
 		String response = explainer.explain(SourceTablePreprocessor.toLlmInput(target.sourceText()), rules);
 		UpdateExplanationChecker.CheckOutcome outcome = checker.check(response, target.sourceText());
@@ -155,9 +163,10 @@ public class UpdateExplainService {
 		return new Attempt(check);
 	}
 
-	private BatchResult unavailable(UpdateExplainerUnavailableException e, int deferred) {
-		log.warn("해설 LLM을 부를 수 없어 남은 소식을 미룬다: deferred={}, reason={}", deferred, e.getMessage());
-		return BatchResult.failed(e.errorType(), "해설 LLM 호출 불가: " + e.getMessage() + ", 미룬 소식 " + deferred + "건");
+	private BatchResult unavailable(UpdateExplainerUnavailableException failure, int deferred) {
+		log.warn("해설 LLM을 부를 수 없어 남은 소식을 미룬다: deferred={}, reason={}", deferred, failure.getMessage());
+		return BatchResult.failed(failure.errorType(),
+			"해설 LLM 호출 불가: " + failure.getMessage() + ", 미룬 소식 " + deferred + "건");
 	}
 
 	private static boolean hasSourceText(UpdateExplainTarget target) {

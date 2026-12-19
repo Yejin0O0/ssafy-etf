@@ -8,6 +8,8 @@
 		WHERE status = 'COLLECTED' AND created_at &lt;= #{collectedBefore}
 	</update>
 
+	<!-- 아래 상태 변경은 HIDDEN을 건드리지 않는다. 해설 중(GMS 응답 대기)에 운영자가 숨긴 소식이 다시 보이지 않게 한다 -->
+
 	<!-- 칼럼 순서는 UpdateExplainTarget 생성자 순서와 같다 -->
 	<sql id="targetColumns">
 		SELECT i.id, i.attempt_count, t.text
@@ -45,15 +47,17 @@
 		SET attempt_count = attempt_count + 1, last_error = #{lastError},
 			<if test="fallback">status = 'FALLBACK',</if>
 			updated_at = #{now}
-		WHERE id = #{id}
+		WHERE id = #{id} AND status &lt;&gt; 'HIDDEN'
 	</update>
 
 	<update id="markFallback">
-		UPDATE update_item SET status = 'FALLBACK', last_error = #{lastError}, updated_at = #{now} WHERE id = #{id}
+		UPDATE update_item SET status = 'FALLBACK', last_error = #{lastError}, updated_at = #{now}
+		WHERE id = #{id} AND status &lt;&gt; 'HIDDEN'
 	</update>
 
 	<update id="resetAttempts">
-		UPDATE update_item SET attempt_count = 0, last_error = NULL, updated_at = #{now} WHERE id = #{id}
+		UPDATE update_item SET attempt_count = 0, last_error = NULL, updated_at = #{now}
+		WHERE id = #{id} AND status &lt;&gt; 'HIDDEN'
 	</update>
 
 	<!-- 다시 만들면 덮어쓴다(ERD 9절) -->
@@ -67,7 +71,8 @@
 	</insert>
 
 	<update id="markExplained">
-		UPDATE update_item SET status = 'EXPLAINED', last_error = NULL, updated_at = #{now} WHERE id = #{id}
+		UPDATE update_item SET status = 'EXPLAINED', last_error = NULL, updated_at = #{now}
+		WHERE id = #{id} AND status &lt;&gt; 'HIDDEN'
 	</update>
 
 	<delete id="deleteExplanation">
