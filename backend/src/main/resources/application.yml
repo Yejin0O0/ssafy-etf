@@ -74,6 +74,22 @@ etf:
   etfro:
     base-url: ${ETFRO_BASE_URL:https://etfro.com}
     call-interval: ${ETFRO_CALL_INTERVAL:200ms}
+  # ETF 소식 공시 수집 (data-pipeline.md 'ETF 소식 수집', Issue #346). 키와 User-Agent 연락처는 환경변수로만 넣는다.
+  # 비워 두면 그 출처의 수집이 부르지 않고 ③ 인증·요청 오류로 기록된다
+  updates:
+    # ① 일시적 호출 실패 재시도의 첫 간격. 재시도마다 두 배로 늘린다
+    retry-backoff: 1s
+    dart:
+      base-url: https://opendart.fss.or.kr/api
+      api-key: ${DART_API_KEY:}
+      call-interval: 200ms
+    sec:
+      data-base-url: https://data.sec.gov
+      www-base-url: https://www.sec.gov
+      # 형식 'ETF Start Guide <연락처>'. SEC는 연락처가 없으면 403을 준다
+      user-agent: ${SEC_USER_AGENT:}
+      # 초당 10건 미만
+      call-interval: 150ms
   # 휴장일 CSV (data-pipeline.md '휴장일'). KRX에서 받은 자료라 Git에 올리지 않는다. 경로는 작업 폴더(backend/) 기준이고, 없으면 넣지 않고 넘어간다
   market-holiday:
     seed-file: ${MARKET_HOLIDAY_SEED_FILE:market-holiday.csv}

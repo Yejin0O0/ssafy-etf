@@ -11,6 +11,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.context.annotation.Primary;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.stereotype.Component;
 
@@ -24,7 +25,9 @@ import org.springframework.stereotype.Component;
  *   <li>실행 중에는 1분마다 이 실행이 시작한 {@code RUNNING} 이력의 heartbeat를 갱신한다. 예외로 끝나면 그 이력만 FAILED로 남긴다.</li>
  * </ul>
  * 단일 Spring Boot 인스턴스 전제다. 서버를 여러 대로 늘리면 인스턴스 간 잠금을 따로 정한다.
+ * ETF 소식 작업은 같은 클래스의 다른 인스턴스(잠금)를 쓴다({@code UpdateConfig}). 이름 없이 주입하면 이 공통 잠금이다.
  */
+@Primary
 @Component
 public class BatchRunner {
 

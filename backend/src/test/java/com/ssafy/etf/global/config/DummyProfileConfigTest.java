@@ -83,6 +83,18 @@ class DummyProfileConfigTest {
 	}
 
 	@Test
+	@DisplayName("dummy 프로필은 .env에 DART 키·SEC 연락처가 있어도 비워 ETF 소식 수집이 외부를 부르지 않게 한다")
+	void dummyProfileBlanksUpdateSources() throws IOException {
+		Binder binder = binder(Map.of("DART_API_KEY", "fake-key", "SEC_USER_AGENT", "Fake contact"), "application.yml",
+			"application-dummy.yml");
+
+		assertThat(binder.bind("etf.updates.dart.api-key", String.class).orElse("")).isEmpty();
+		assertThat(binder.bind("etf.updates.sec.user-agent", String.class).orElse("")).isEmpty();
+		assertThat(binder(Map.of("DART_API_KEY", "fake-key"), "application.yml")
+			.bind("etf.updates.dart.api-key", String.class).get()).isEqualTo("fake-key");
+	}
+
+	@Test
 	@DisplayName("dummy 프로필은 운영과 같은 마이그레이션에 더미 데이터 위치를 더한다")
 	void dummyProfileAddsDummyDataToMigrations() throws IOException {
 		Binder binder = binder(Map.of(), "application.yml", "application-dummy.yml");

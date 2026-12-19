@@ -1,0 +1,132 @@
+package com.ssafy.etf.updates;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.BDDMockito.*;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
+import org.springframework.scheduling.TaskScheduler;
+
+import com.ssafy.etf.datacollect.BatchErrorType;
+import com.ssafy.etf.datacollect.BatchJob;
+import com.ssafy.etf.datacollect.BatchResult;
+import com.ssafy.etf.datacollect.BatchRunLogService;
+import com.ssafy.etf.datacollect.BatchRunLogStubs;
+import com.ssafy.etf.datacollect.BatchRunner;
+import com.ssafy.etf.datacollect.BatchStartResult;
+import com.ssafy.etf.datacollect.BatchStatus;
+import com.ssafy.etf.support.MutableClock;
+
+/**
+ * ETF 소식 작업 실행 (data-pipeline.md 'ETF 소식 수집', Issue #346). 지금은 2026-12-18 07:00(한국 시각)이다.
+ */
+class UpdateBatchServiceTest {
+
+	private static final LocalDate TODAY = LocalDate.of(2026, 12, 18);
+
+	private final MutableClock clock = new MutableClock(Instant.parse("2026-12-17T22:00:00Z"));
+	private final BatchRunLogService logService = mock(BatchRunLogService.class);
+	private final TaskScheduler scheduler = mock(TaskScheduler.class);
+	private final DartCollectService dart = mock(DartCollectService.class);
+	private final SecCollectService sec = mock(SecCollectService.class);
+	private final UpdateCompanySyncService sync = mock(UpdateCompanySyncService.class);
+	private ExecutorService etfExecutor;
+	private ExecutorService updateExecutor;
+	private BatchRunner etfRunner;
+	private UpdateBatchService service;
+
+	@BeforeEach
+	void setUp() {
+		etfExecutor = Executors.newSingleThreadExecutor();
+		updateExecutor = Executors.newSingleThreadExecutor();
+		ScheduledFuture<?> heartbeat = mock(ScheduledFuture.class);
+		doReturn(heartbeat).when(scheduler).scheduleAtFixedRate(any(Runnable.class), any(Instant.class),
+			any(Duration.class));
+		BatchRunLogStubs.stubStart(logService, LocalDateTime.of(2026, 12, 18, 7, 0));
+		etfRunner = new BatchRunner(etfExecutor, scheduler, logService, clock);
+		service = new UpdateBatchService(new BatchRunner(updateExecutor, scheduler, logService, clock), sync, dart,
+			sec, clock);
+	}
+
+	@AfterEach
+	void tearDown() {
+		etfExecutor.shutdownNow();
+		updateExecutor.shutdownNow();
+	}
+
+	@Test
+	@DisplayName("ETF 데이터 작업이 돌고 있어도 소식 수집은 따로 잠금을 잡아 시작한다. 소식 작업끼리는 하나만 돈다")
+	void usesSeparateLock() throws InterruptedException {
+		CountDownLatch release = new CountDownLatch(1);
+		CountDownLatch updateRelease = new CountDownLatch(1);
+		given(dart.collect()).willAnswer(invocation -> {
+			updateRelease.await(5, TimeUnit.SECONDS);
+			return BatchResult.success(0, 0, 0);
+		});
+		given(sec.collect()).willReturn(BatchResult.success(0, 0, 0));
+		etfRunner.start(BatchJob.DAILY_PUBLISH, TODAY, context -> await(release));
+
+		BatchStartResult first = service.startDisclosureCollection();
+		BatchStartResult second = service.startCompanySync();
+
+		assertThat(first).isInstanceOf(BatchStartResult.Started.class);
+		assertThat(second).isInstanceOfSatisfying(BatchStartResult.AlreadyRunning.class,
+			running -> assertThat(running.running().job()).isEqualTo(BatchJob.DART_COLLECT));
+		updateRelease.countDown();
+		release.countDown();
+	}
+
+	@Test
+	@DisplayName("공시 수집은 DART 다음 SEC를 돌고, DART가 실패해도 SEC는 돈다. 이력의 기준일은 한국 날짜다")
+	void runsDartThenSec() {
+		BatchResult failed = new BatchResult(BatchStatus.FAILED, 0, 0, null, BatchErrorType.AUTH_REQUEST, "x");
+		given(dart.collect()).willReturn(failed);
+		given(sec.collect()).willReturn(BatchResult.success(1, 1, 0));
+
+		service.startDisclosureCollection();
+
+		InOrder order = inOrder(logService, dart, sec);
+		BatchRunLogStubs.verifyStarted(order, logService, BatchJob.DART_COLLECT, TODAY);
+		order.verify(dart, timeout(5000)).collect();
+		BatchRunLogStubs.verifyFinished(order, logService, BatchJob.DART_COLLECT, failed);
+		BatchRunLogStubs.verifyStarted(order, logService, BatchJob.SEC_COLLECT, TODAY);
+		order.verify(sec, timeout(5000)).collect();
+	}
+
+	@Test
+	@DisplayName("DART 이력 기록이 실패해도 SEC 수집은 돌고, 열린 DART 시도는 실패로 남는다")
+	void dartLogFailureDoesNotStopSec() {
+		given(dart.collect()).willReturn(BatchResult.success(1, 1, 0));
+		given(sec.collect()).willReturn(BatchResult.success(1, 1, 0));
+		BatchRunLogStubs.stubFinishFails(logService, BatchJob.DART_COLLECT);
+
+		service.startDisclosureCollection();
+
+		verify(sec, timeout(5000)).collect();
+		BatchRunLogStubs.verifyFailed(logService, BatchJob.DART_COLLECT);
+	}
+
+	private static void await(CountDownLatch latch) {
+		try {
+			if (!latch.await(5, TimeUnit.SECONDS)) {
+				throw new IllegalStateException("테스트 대기 시간 초과");
+			}
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		}
+	}
+}

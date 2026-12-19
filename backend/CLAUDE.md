@@ -16,7 +16,7 @@ Spring Boot 4 + Java 25 + MyBatis + MySQL BE다. 규칙 원본은 [BE 컨벤션]
 
 ## 패키지 (컨벤션 3번)
 
-- 루트는 `com.ssafy.etf`. 도메인 패키지(`auth`, `member`, `etf`, `recommendation`, `interestetf`, `riskprofile`, `evaluation`, `datacollect`)에 Controller·Service·Repository·DTO를 함께 둔다. 공통 설정·예외는 `global`.
+- 루트는 `com.ssafy.etf`. 도메인 패키지(`auth`, `member`, `etf`, `recommendation`, `interestetf`, `riskprofile`, `evaluation`, `datacollect`, `updates`)에 Controller·Service·Repository·DTO를 함께 둔다. 공통 설정·예외는 `global`.
 - 도메인 패키지는 그 기능을 처음 만들 때 만든다. 빈 패키지를 미리 만들지 않는다.
 - 요청 DTO는 `Request`, 응답 DTO는 `Response`로 끝낸다. 도메인끼리 같은 이름의 DTO를 두지 않는다.
 - 테이블은 Flyway 마이그레이션(`src/main/resources/db/migration/`), SQL은 Mapper XML(`src/main/resources/mapper/`)에만 쓴다.

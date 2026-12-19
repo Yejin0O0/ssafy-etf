@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.etf.updates.UpdateCompanyMapper">
+
+	<!-- 칼럼 순서는 UpdateCompany 생성자 순서와 같다 -->
+	<sql id="columns">
+		id, market, company_key, corp_code, cik, name, is_target, needs_backfill
+	</sql>
+
+	<select id="findByMarket" resultType="com.ssafy.etf.updates.UpdateCompany">
+		SELECT <include refid="columns"/> FROM update_company WHERE market = #{market}
+	</select>
+
+	<select id="findTargets" resultType="com.ssafy.etf.updates.UpdateCompany">
+		SELECT <include refid="columns"/> FROM update_company
+		WHERE market = #{market} AND is_target = TRUE
+		ORDER BY id
+	</select>
+
+	<select id="findBackfillTargets" resultType="com.ssafy.etf.updates.UpdateCompany">
+		SELECT <include refid="columns"/> FROM update_company
+		WHERE market = #{market} AND is_target = TRUE AND needs_backfill = TRUE
+		ORDER BY id
+	</select>
+
+	<!-- 플래그는 대상 판정만 바꾼다. 새 행은 대상이 아니다 -->
+	<insert id="upsertAll">
+		INSERT INTO update_company (market, company_key, corp_code, cik, name, is_target, needs_backfill, synced_at)
+		VALUES
+		<foreach collection="entries" item="e" separator=",">
+			(#{e.market}, #{e.companyKey}, #{e.corpCode}, #{e.cik}, #{e.name}, FALSE, FALSE, #{syncedAt})
+		</foreach>
+		AS new
+		ON DUPLICATE KEY UPDATE
+			corp_code = new.corp_code,
+			cik = new.cik,
+			name = new.name,
+			synced_at = new.synced_at
+	</insert>
+
+	<update id="updateFlags">
+		UPDATE update_company SET is_target = #{isTarget}, needs_backfill = #{needsBackfill}
+		WHERE id IN
+		<foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+	</update>
+
+	<update id="clearBackfill">
+		UPDATE update_company SET needs_backfill = FALSE WHERE id = #{id}
+	</update>
+
+	<update id="clearBackfillByMarket">
+		UPDATE update_company SET needs_backfill = FALSE WHERE market = #{market} AND needs_backfill = TRUE
+	</update>
+</mapper>

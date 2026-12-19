@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.etf.updates.UpdateItemMapper">
+
+	<select id="exists" resultType="boolean">
+		SELECT EXISTS (SELECT 1 FROM update_item WHERE source = #{source} AND source_key = #{sourceKey})
+	</select>
+
+	<!-- UNIQUE(source, source_key)라 다시 받아도 행이 늘지 않는다(ERD 9절). 기업 공시만 넣는다.
+	     INSERT IGNORE는 FK 위반 같은 다른 오류도 경고로 바꿔 넘기므로 쓰지 않는다. 중복은 UpdateItemWriter가 거른다 -->
+	<insert id="insert">
+		INSERT INTO update_item (source, source_key, update_type, title, published_date, published_at,
+			source_url, target_kind, company_id, corrects_item_id, is_correction, status, attempt_count,
+			created_at, updated_at)
+		VALUES (#{item.source}, #{item.sourceKey}, #{item.updateType}, #{item.title}, #{item.publishedDate},
+			#{item.publishedAt}, #{item.sourceUrl}, 'COMPANY', #{item.companyId}, #{item.correctsItemId},
+			#{item.isCorrection}, #{item.status}, 0, #{now}, #{now})
+	</insert>
+
+	<select id="findId" resultType="long">
+		SELECT id FROM update_item WHERE source = #{source} AND source_key = #{sourceKey}
+	</select>
+
+	<insert id="insertSourceText">
+		INSERT INTO update_source_text (update_item_id, text, text_hash, created_at)
+		VALUES (#{itemId}, #{text}, #{textHash}, #{now})
+	</insert>
+
+	<!-- 칼럼 순서는 UpdateItemRef 생성자 순서와 같다 -->
+	<select id="findDartItemsOn" resultType="com.ssafy.etf.updates.UpdateItemRef">
+		SELECT id, title, is_correction FROM update_item
+		WHERE source = 'DART' AND company_id = #{companyId} AND published_date = #{publishedDate}
+		ORDER BY id
+	</select>
+</mapper>

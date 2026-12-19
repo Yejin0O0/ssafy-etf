@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.etf.updates.UpdateHoldingMapper">
+
+	<!-- 대상 판정(UPD-07 보충 '대상 기업'). 상장 중인 ETF의 공개된 구성종목에서 현금·파생 행을 뺀다.
+	     칼럼 순서는 UpdateHoldingRow 생성자 순서와 같다 -->
+	<select id="findListedHoldings" resultType="com.ssafy.etf.updates.UpdateHoldingRow">
+		SELECT h.ticker AS etf_ticker, h.code, h.market, h.weight
+		FROM etf_holding h
+		JOIN etf e ON e.ticker = h.ticker
+		WHERE e.listing_status = 'LISTED'
+		  AND h.is_cash_or_derivative = FALSE
+		  AND h.code IS NOT NULL
+	</select>
+
+	<select id="findEtfTickers" resultType="string">
+		SELECT ticker FROM etf
+	</select>
+</mapper>
