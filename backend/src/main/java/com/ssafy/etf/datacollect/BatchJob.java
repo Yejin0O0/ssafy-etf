@@ -20,5 +20,9 @@ public enum BatchJob {
 	/** ETF 소식: SEC 공시 수집. DART 공시 수집 바로 뒤에 돈다 */
 	SEC_COLLECT,
 	/** ETF 소식: 기준금리(ECOS). 18:00 공시 수집 바로 뒤에 돈다 */
-	BOK_RATE
+	BOK_RATE,
+	/** ETF 소식: 소식 해설 생성·검사. 공시 수집 바로 뒤와 수동 다시 만들기에서 돈다 */
+	UPDATE_EXPLAIN,
+	/** ETF 소식: 보관 정리(매일 03:00). 발표일에서 90일이 지난 원문 발췌와 해설을 지운다 */
+	UPDATE_CLEANUP
 }

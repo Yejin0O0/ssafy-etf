@@ -45,6 +45,8 @@ class UpdateBatchServiceTest {
 	private final SecCollectService sec = mock(SecCollectService.class);
 	private final UpdateCompanySyncService sync = mock(UpdateCompanySyncService.class);
 	private final BokRateCollectService bok = mock(BokRateCollectService.class);
+	private final UpdateExplainService explain = mock(UpdateExplainService.class);
+	private final UpdateCleanupService cleanup = mock(UpdateCleanupService.class);
 	private ExecutorService etfExecutor;
 	private ExecutorService updateExecutor;
 	private BatchRunner etfRunner;
@@ -60,7 +62,7 @@ class UpdateBatchServiceTest {
 		BatchRunLogStubs.stubStart(logService, LocalDateTime.of(2026, 12, 18, 7, 0));
 		etfRunner = new BatchRunner(etfExecutor, scheduler, logService, clock);
 		service = new UpdateBatchService(new BatchRunner(updateExecutor, scheduler, logService, clock), sync, dart,
-			sec, bok, clock);
+			sec, bok, explain, cleanup, clock);
 	}
 
 	@AfterEach
@@ -97,15 +99,55 @@ class UpdateBatchServiceTest {
 		BatchResult failed = new BatchResult(BatchStatus.FAILED, 0, 0, null, BatchErrorType.AUTH_REQUEST, "x");
 		given(dart.collect()).willReturn(failed);
 		given(sec.collect()).willReturn(BatchResult.success(1, 1, 0));
+		given(explain.explainCollected()).willReturn(BatchResult.success(1, 1, 0));
 
 		service.startDisclosureCollection();
 
-		InOrder order = inOrder(logService, dart, sec);
+		InOrder order = inOrder(logService, dart, sec, explain);
 		BatchRunLogStubs.verifyStarted(order, logService, BatchJob.DART_COLLECT, TODAY);
 		order.verify(dart, timeout(5000)).collect();
 		BatchRunLogStubs.verifyFinished(order, logService, BatchJob.DART_COLLECT, failed);
 		BatchRunLogStubs.verifyStarted(order, logService, BatchJob.SEC_COLLECT, TODAY);
 		order.verify(sec, timeout(5000)).collect();
+		BatchRunLogStubs.verifyStarted(order, logService, BatchJob.UPDATE_EXPLAIN, TODAY);
+		order.verify(explain, timeout(5000)).explainCollected();
+	}
+
+	@Test
+	@DisplayName("SEC 이력 기록이 실패해도 수집 바로 뒤 소식 해설은 돈다")
+	void secLogFailureDoesNotStopExplanation() {
+		given(dart.collect()).willReturn(BatchResult.success(1, 1, 0));
+		given(sec.collect()).willReturn(BatchResult.success(1, 1, 0));
+		given(explain.explainCollected()).willReturn(BatchResult.success(0, 0, 0));
+		BatchRunLogStubs.stubFinishFails(logService, BatchJob.SEC_COLLECT);
+
+		service.startDisclosureCollection();
+
+		verify(explain, timeout(5000)).explainCollected();
+	}
+
+	@Test
+	@DisplayName("소식 해설 수동 실행은 대상이 없으면 COLLECTED 소식을, 있으면 그 대상을 다시 만든다. 보관 정리도 소식 잠금으로 돈다")
+	void startsExplanationAndCleanup() throws InterruptedException {
+		given(explain.regenerate(UpdateRegeneration.FALLBACK)).willReturn(BatchResult.success(0, 0, 0));
+		given(explain.explainCollected()).willReturn(BatchResult.success(0, 0, 0));
+		given(cleanup.cleanup()).willReturn(BatchResult.success(0, 0, 0));
+
+		assertThat(service.startExplanation(UpdateRegeneration.FALLBACK)).isInstanceOf(BatchStartResult.Started.class);
+		verify(explain, timeout(5000)).regenerate(UpdateRegeneration.FALLBACK);
+		awaitIdle();
+		service.startExplanation(null);
+		verify(explain, timeout(5000)).explainCollected();
+		awaitIdle();
+		service.startCleanup();
+		verify(cleanup, timeout(5000)).cleanup();
+	}
+
+	/** 앞 작업이 잠금을 풀 때까지 기다린다 */
+	private void awaitIdle() throws InterruptedException {
+		CountDownLatch idle = new CountDownLatch(1);
+		updateExecutor.submit(idle::countDown);
+		idle.await(5, TimeUnit.SECONDS);
 	}
 
 	@Test

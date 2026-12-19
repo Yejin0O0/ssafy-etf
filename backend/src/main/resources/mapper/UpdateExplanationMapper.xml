@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.etf.updates.UpdateExplanationMapper">
+
+	<!-- 해설 대기 시간은 수집 시각(created_at)부터 잰다(data-pipeline.md '해설') -->
+	<update id="expireCollected">
+		UPDATE update_item SET status = 'FALLBACK', last_error = 'EXPIRED', updated_at = #{now}
+		WHERE status = 'COLLECTED' AND created_at &lt;= #{collectedBefore}
+	</update>
+
+	<!-- 아래 상태 변경은 HIDDEN을 건드리지 않는다. 해설 중(GMS 응답 대기)에 운영자가 숨긴 소식이 다시 보이지 않게 한다 -->
+
+	<!-- 칼럼 순서는 UpdateExplainTarget 생성자 순서와 같다 -->
+	<sql id="targetColumns">
+		SELECT i.id, i.attempt_count, t.text
+		FROM update_item i
+		LEFT JOIN update_source_text t ON t.update_item_id = i.id
+	</sql>
+
+	<sql id="latestFirst">
+		ORDER BY i.published_date DESC, i.published_at DESC, i.id DESC
+	</sql>
+
+	<select id="findCollected" resultType="com.ssafy.etf.updates.UpdateExplainTarget">
+		<include refid="targetColumns"/>
+		WHERE i.status = 'COLLECTED'
+		<include refid="latestFirst"/>
+	</select>
+
+	<!-- 템플릿 해설(ETF 변화·기준금리)과 HIDDEN·SKIPPED는 대상이 아니다 -->
+	<select id="findRegenerationTargets" resultType="com.ssafy.etf.updates.UpdateExplainTarget">
+		<include refid="targetColumns"/>
+		<choose>
+			<when test="target.name() == 'FALLBACK'">
+				WHERE i.status = 'FALLBACK' AND i.source IN ('DART', 'SEC')
+			</when>
+			<otherwise>
+				JOIN update_explanation e ON e.update_item_id = i.id
+				WHERE i.status = 'EXPLAINED' AND e.generator = 'LLM' AND e.prompt_version &lt;&gt; #{promptVersion}
+			</otherwise>
+		</choose>
+		<!-- 실패한 대상(updated_at이 바뀜)은 뒤로 가서, 같은 요청을 다시 부르면 아직 시도하지 않은 대상부터 만든다 -->
+		ORDER BY i.updated_at, i.id
+	</select>
+
+	<update id="recordFailure">
+		UPDATE update_item
+		SET attempt_count = attempt_count + 1, last_error = #{lastError},
+			<if test="fallback">status = 'FALLBACK',</if>
+			updated_at = #{now}
+		WHERE id = #{id} AND status &lt;&gt; 'HIDDEN'
+	</update>
+
+	<update id="markFallback">
+		UPDATE update_item SET status = 'FALLBACK', last_error = #{lastError}, updated_at = #{now}
+		WHERE id = #{id} AND status &lt;&gt; 'HIDDEN'
+	</update>
+
+	<update id="resetAttempts">
+		UPDATE update_item SET attempt_count = 0, last_error = NULL, updated_at = #{now}
+		WHERE id = #{id} AND status &lt;&gt; 'HIDDEN'
+	</update>
+
+	<!-- 다시 만들면 덮어쓴다(ERD 9절) -->
+	<insert id="upsertExplanation">
+		INSERT INTO update_explanation (update_item_id, content, generator, model, prompt_version, check_result,
+			created_at)
+		VALUES (#{id}, #{content}, 'LLM', #{model}, #{promptVersion}, #{checkResult}, #{now})
+		ON DUPLICATE KEY UPDATE content = VALUES(content), generator = VALUES(generator), model = VALUES(model),
+			prompt_version = VALUES(prompt_version), check_result = VALUES(check_result),
+			created_at = VALUES(created_at)
+	</insert>
+
+	<update id="markExplained">
+		UPDATE update_item SET status = 'EXPLAINED', last_error = NULL, updated_at = #{now}
+		WHERE id = #{id} AND status &lt;&gt; 'HIDDEN'
+	</update>
+
+	<!-- 보관 정리(UPDATE_CLEANUP). 소식 원본(update_item)은 지우지 않는다 -->
+	<delete id="deleteSourceTextsPublishedOnOrBefore">
+		DELETE t FROM update_source_text t JOIN update_item i ON i.id = t.update_item_id
+		WHERE i.published_date &lt;= #{date}
+	</delete>
+
+	<delete id="deleteExplanationsPublishedOnOrBefore">
+		DELETE e FROM update_explanation e JOIN update_item i ON i.id = e.update_item_id
+		WHERE i.published_date &lt;= #{date}
+	</delete>
+</mapper>

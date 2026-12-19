@@ -95,6 +95,13 @@ etf:
       api-key: ${ECOS_API_KEY:}
       # 한도 숫자는 공개되지 않았다(과다 호출 시 602). 기준금리는 한 번에 한 번만 부른다
       call-interval: 200ms
+    # 소식 해설 (data-pipeline.md '해설 (UPDATE_EXPLAIN)', Issue #348). GMS 주소와 키는 위 embedding 설정을 같이 쓴다
+    explain:
+      model: ${UPDATE_LLM_MODEL:gpt-4.1-mini}
+      # 프롬프트·금지 표현 리소스(resources/updates/*-v1.txt) 버전. 올리면 다시 만들기로 옛 버전 해설을 다시 만든다
+      prompt-version: v1
+      # 하루(한국 날짜) 해설 LLM 호출 한도. 생성과 검사용 LLM 호출을 함께 센다
+      daily-call-limit: 120
   # 휴장일 CSV (data-pipeline.md '휴장일'). KRX에서 받은 자료라 Git에 올리지 않는다. 경로는 작업 폴더(backend/) 기준이고, 없으면 넣지 않고 넘어간다
   market-holiday:
     seed-file: ${MARKET_HOLIDAY_SEED_FILE:market-holiday.csv}
