@@ -47,6 +47,17 @@ class UpdateExplanationCheckerTest {
 	}
 
 	@Test
+	@DisplayName("통과한 근거는 LLM이 낸 글이 아니라 원문에서 맞춘 구간으로 저장한다(표 구분자는 '항목: 값' 꼴)")
+	void storesEvidenceAsSourceSpan() {
+		CheckOutcome.Passed passed = (CheckOutcome.Passed)checker.check(json("기타주식을 발행해요.",
+			item("기타주식 2,760,691주를 발행해요.", "기타주식(주):2,760,691"),
+			item("증자 방식은 제3자배정증자예요.", "증자방식 : 제3자 배정증자")), SOURCE);
+
+		assertThat(passed.explanation().items()).extracting(UpdateExplanation.Item::evidence)
+			.containsExactly("기타주식 (주): 2,760,691", "증자방식: 제3자배정증자");
+	}
+
+	@Test
 	@DisplayName("근거문장이 원문 발췌에 없는 항목은 버린다")
 	void dropsItemWhoseEvidenceIsNotInSourceText() {
 		CheckOutcome.Passed passed = (CheckOutcome.Passed)checker.check(json("증자 방식이 정해졌어요.",
@@ -198,6 +209,9 @@ class UpdateExplanationCheckerTest {
 		assertThat(checker.check(json("lululemon athletica inc.의 실적이 나왔어요.",
 			item("Acme Corp의 매출은 $15.3 billion이에요.", evidence)), SOURCE))
 			.as("법인 표시(inc 등)로 끝나는 구간은 소문자 회사명으로 본다").isInstanceOf(CheckOutcome.Passed.class);
+		assertThat(checker.check(json("Sales are increasing at lululemon athletica inc.라고 발표했어요.",
+			item("Acme Corp의 매출은 $15.3 billion이에요.", evidence)), SOURCE))
+			.as("회사명 앞의 영문 문장은 그대로 검사한다").isEqualTo(new CheckOutcome.Failed(UpdateCheck.LANGUAGE));
 		assertThat(checker.check(json("회사는 I am a CEO.라고 밝혔어요.",
 			item("Acme Corp의 매출은 $15.3 billion이에요.", evidence)), SOURCE))
 			.isEqualTo(new CheckOutcome.Failed(UpdateCheck.LANGUAGE));

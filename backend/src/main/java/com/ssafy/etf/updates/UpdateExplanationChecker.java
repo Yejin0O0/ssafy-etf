@@ -36,7 +36,6 @@ public class UpdateExplanationChecker {
 	private static final Set<String> ROOT_FIELDS = Set.of("summary", "items", "terms");
 	private static final Set<String> ITEM_FIELDS = Set.of("sentence", "evidence");
 	private static final Set<String> TERM_FIELDS = Set.of("term", "description");
-	private static final Pattern IGNORED_IN_EVIDENCE = Pattern.compile("[\\s|:]+");
 	/** 숫자 하나. 천 단위 쉼표와 소수점을 포함한다 */
 	private static final Pattern NUMBER = Pattern.compile("(?<![\\d.])\\d+(?:[.,]\\d+)*");
 	/** 날짜 하나. 숫자로 쪼개지 않고 표기 그대로 대조한다(예: {@code 2026-01-02}, {@code 2026년 1월 2일}) */
@@ -65,6 +64,8 @@ public class UpdateExplanationChecker {
 	/** 회사명 끝에 붙는 법인 표시. 이것으로 끝나는 영문 구간은 소문자 회사명(예: {@code lululemon athletica inc})까지 회사명으로 본다 */
 	private static final Set<String> COMPANY_SUFFIXES = Set.of("inc", "corp", "corporation", "co", "company", "ltd",
 		"llc", "plc", "holdings", "group", "ag", "sa", "nv", "se");
+	/** 법인 표시 앞에서 회사명으로 보는 낱말 수(예: {@code lululemon athletica inc}의 두 낱말보다 넉넉히) */
+	private static final int COMPANY_NAME_WORDS = 3;
 	private static final Set<String> NAME_CONNECTORS = Set.of("of", "the", "and", "in", "for", "on", "at", "de",
 		"la", "a", "an");
 	private static final int ENGLISH_RUN_WORDS = 3;
@@ -99,14 +100,16 @@ public class UpdateExplanationChecker {
 		if (explanation == null) {
 			return new CheckOutcome.Failed(UpdateCheck.SCHEMA);
 		}
-		String normalizedSource = normalizeEvidence(sourceText);
+		SourceIndex source = new SourceIndex(sourceText);
 		List<UpdateExplanation.Item> kept = new ArrayList<>();
 		boolean evidenceDropped = false;
 		for (UpdateExplanation.Item item : explanation.items()) {
-			if (!evidenceFound(item.evidence(), normalizedSource)) {
+			String quoted = source.quote(item.evidence());
+			if (quoted == null) {
 				evidenceDropped = true;
-			} else if (numbersFound(item.sentence(), List.of(item.evidence()))) {
-				kept.add(item);
+			} else if (numbersFound(item.sentence(), List.of(quoted))) {
+				// 저장하는 근거는 LLM이 낸 글이 아니라 원문에서 맞춘 구간이다. 화면에는 원문 그대로만 보인다
+				kept.add(new UpdateExplanation.Item(item.sentence(), quoted));
 			}
 		}
 		if (kept.isEmpty()) {
@@ -185,16 +188,53 @@ public class UpdateExplanationChecker {
 		return value != null && value.isString() && !value.asString().isBlank() ? value.asString() : null;
 	}
 
-	private static boolean evidenceFound(String evidence, String normalizedSource) {
-		if (evidence.contains("...") || evidence.contains("…")) {
-			return false;
-		}
-		String normalized = normalizeEvidence(evidence);
-		return !normalized.isEmpty() && normalizedSource.contains(normalized);
+	/** 근거 대조에서 빼는 글자: 공백, 표 구분자 {@code |}, 전처리가 붙인 {@code :} */
+	private static boolean ignoredInEvidence(char character) {
+		return Character.isWhitespace(character) || character == '|' || character == ':';
 	}
 
-	private static String normalizeEvidence(String text) {
-		return IGNORED_IN_EVIDENCE.matcher(text).replaceAll("");
+	/** 원문 발췌에서 대조에서 빼는 글자를 지운 글과, 남은 글자마다 원문 위치 */
+	private static final class SourceIndex {
+
+		private final String source;
+		private final String kept;
+		private final int[] positions;
+
+		SourceIndex(String source) {
+			this.source = source;
+			StringBuilder builder = new StringBuilder();
+			int[] at = new int[source.length()];
+			for (int index = 0; index < source.length(); index++) {
+				if (!ignoredInEvidence(source.charAt(index))) {
+					at[builder.length()] = index;
+					builder.append(source.charAt(index));
+				}
+			}
+			this.kept = builder.toString();
+			this.positions = at;
+		}
+
+		/**
+		 * 근거문장과 맞는 원문 구간. 표 구분자는 LLM에 보낸 꼴('항목: 값')로, 공백은 한 칸으로 바꾼다. 없거나 {@code ...}로 이은
+		 * 근거면 {@code null}
+		 */
+		String quote(String evidence) {
+			if (evidence.contains("...") || evidence.contains("…")) {
+				return null;
+			}
+			StringBuilder normalized = new StringBuilder();
+			for (int index = 0; index < evidence.length(); index++) {
+				if (!ignoredInEvidence(evidence.charAt(index))) {
+					normalized.append(evidence.charAt(index));
+				}
+			}
+			int start = normalized.isEmpty() ? -1 : kept.indexOf(normalized.toString());
+			if (start < 0) {
+				return null;
+			}
+			String span = source.substring(positions[start], positions[start + normalized.length() - 1] + 1);
+			return SourceTablePreprocessor.toLlmInput(span).replaceAll("\\s+", " ").strip();
+		}
 	}
 
 	/**
@@ -289,7 +329,11 @@ public class UpdateExplanationChecker {
 		while (run.find()) {
 			String[] words = run.group().split("[ \\t]+");
 			if (COMPANY_SUFFIXES.contains(words[words.length - 1].toLowerCase(Locale.ROOT))) {
-				continue;
+				// 법인 표시와 그 앞 낱말 몇 개만 회사명으로 보고, 그 앞은 그대로 검사한다
+				words = java.util.Arrays.copyOf(words, Math.max(0, words.length - 1 - COMPANY_NAME_WORDS));
+				if (words.length == 0) {
+					continue;
+				}
 			}
 			long lowercase = 0;
 			for (int index = 0; index < words.length; index++) {
