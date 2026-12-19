@@ -192,6 +192,12 @@ class UpdateExplanationCheckerTest {
 		assertThat(checker.check(json("Jack in the Box Inc.의 실적이 나왔어요.",
 			item("Acme Corp의 매출은 $15.3 billion이에요.", evidence)), SOURCE))
 			.as("회사명 안의 소문자 연결어(in, the)는 영문 문장으로 세지 않는다").isInstanceOf(CheckOutcome.Passed.class);
+		assertThat(checker.check(json("Sales are in the US라고 발표했어요.",
+			item("Acme Corp의 매출은 $15.3 billion이에요.", evidence)), SOURCE))
+			.as("대문자 낱말 사이가 아닌 연결어는 센다").isEqualTo(new CheckOutcome.Failed(UpdateCheck.LANGUAGE));
+		assertThat(checker.check(json("회사는 I am a CEO.라고 밝혔어요.",
+			item("Acme Corp의 매출은 $15.3 billion이에요.", evidence)), SOURCE))
+			.isEqualTo(new CheckOutcome.Failed(UpdateCheck.LANGUAGE));
 	}
 
 	@Test

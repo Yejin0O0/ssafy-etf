@@ -191,6 +191,22 @@ class UpdateExplainServiceTest {
 	}
 
 	@Test
+	@DisplayName("하루 호출 한도에 닿아도 원문 발췌가 없는 소식은 LLM 없이 FALLBACK으로 둔다")
+	void noSourceTextHandledAfterDailyLimit() {
+		Row first = collected(SOURCE);
+		Row second = collected(SOURCE);
+		Row noText = collected(null);
+		explainer.respond(VALID);
+
+		service(2, "v1").explainCollected();
+
+		assertThat(first.status).isEqualTo(UpdateStatus.EXPLAINED);
+		assertThat(second.status).isEqualTo(UpdateStatus.COLLECTED);
+		assertThat(noText.status).isEqualTo(UpdateStatus.FALLBACK);
+		assertThat(noText.lastError).isEqualTo("NO_SOURCE_TEXT");
+	}
+
+	@Test
 	@DisplayName("GMS가 거절(400)한 호출도 GMS로 나간 요청이라 하루 호출 수에 센다")
 	void rejectedCallCountsTowardDailyLimit() {
 		Row first = collected(SOURCE);

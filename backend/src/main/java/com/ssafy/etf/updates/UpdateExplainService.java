@@ -66,6 +66,7 @@ public class UpdateExplainService {
 		}
 		List<UpdateExplainTarget> targets = mapper.findCollected();
 		Tally tally = new Tally();
+		int deferred = 0;
 		for (int index = 0; index < targets.size(); index++) {
 			UpdateExplainTarget target = targets.get(index);
 			if (!hasSourceText(target)) {
@@ -74,9 +75,10 @@ public class UpdateExplainService {
 				tally.noSourceText++;
 				continue;
 			}
-			if (!counter.hasRoom(CALLS_PER_ATTEMPT)) {
-				log.info("하루 해설 호출 한도에 닿아 남은 소식을 미룬다: deferred={}", targets.size() - index);
-				break;
+			if (deferred > 0 || !counter.hasRoom(CALLS_PER_ATTEMPT)) {
+				// 한도에 닿아도 원문 발췌가 없는 소식은 LLM 없이 처리하도록 끝까지 돈다
+				deferred++;
+				continue;
 			}
 			Attempt attempt;
 			try {
@@ -91,6 +93,9 @@ public class UpdateExplainService {
 				mapper.recordFailure(target.id(), attempt.failedCheck().name(), fallback, now());
 				tally.failed++;
 			}
+		}
+		if (deferred > 0) {
+			log.info("하루 해설 호출 한도에 닿아 남은 소식을 미룬다: deferred={}", deferred);
 		}
 		return BatchResult.success(targets.size(), tally.explained, tally.failed + tally.noSourceText);
 	}
@@ -120,15 +125,19 @@ public class UpdateExplainService {
 				} catch (UpdateExplainerUnavailableException e) {
 					return unavailable(e, targets.size() - index);
 				}
-				if (attempts == 0) {
-					// 첫 시도가 끝난 뒤에 0으로 되돌린다. 한도·GMS 오류로 시도하지 못하면 옛 실패 기록이 남는다
-					mapper.resetAttempts(target.id(), now());
-				}
+				// 시도 횟수는 첫 시도가 끝난 뒤에 0부터 다시 센다. 한도·GMS 오류로 시도하지 못하면 옛 실패 기록이 남는다
 				if (attempt.passed()) {
+					if (attempts == 0) {
+						mapper.resetAttempts(target.id(), now());
+					}
 					tally.explained++;
 					break;
 				}
-				mapper.recordFailure(target.id(), attempt.failedCheck().name(), false, now());
+				if (attempts == 0) {
+					store.restartFailures(target.id(), attempt.failedCheck(), now());
+				} else {
+					mapper.recordFailure(target.id(), attempt.failedCheck().name(), false, now());
+				}
 				if (attempts + 1 == MAX_ATTEMPTS) {
 					tally.failed++;
 				}

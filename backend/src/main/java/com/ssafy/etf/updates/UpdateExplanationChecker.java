@@ -61,7 +61,7 @@ public class UpdateExplanationChecker {
 	private static final Pattern HANGUL = Pattern.compile("\\p{IsHangul}");
 	private static final Pattern LATIN_RUN = Pattern.compile("[A-Za-z][A-Za-z'’-]*(?:[ \\t]+[A-Za-z][A-Za-z'’-]*)*");
 	private static final Set<String> UNIT_WORDS = Set.of("trillion", "billion", "million", "thousand", "bn", "mn");
-	/** 회사명·제품명 안에 흔한 소문자 연결어(예: {@code Jack in the Box}). 영문 문장 판정에서 세지 않는다 */
+	/** 회사명·제품명 안에 흔한 소문자 연결어(예: {@code Jack in the Box}). 대문자 낱말 사이에 있을 때만 세지 않는다 */
 	private static final Set<String> NAME_CONNECTORS = Set.of("of", "the", "and", "in", "for", "on", "at", "de",
 		"la", "a", "an");
 	private static final int ENGLISH_RUN_WORDS = 3;
@@ -258,6 +258,26 @@ public class UpdateExplanationChecker {
 		return rules.forbidden().stream().anyMatch(forbidden -> checked.contains(forbidden.expression()));
 	}
 
+	/**
+	 * 대문자로 시작하는 두 낱말 사이에 연결어만 이어진 자리인가(예: {@code Jack in the Box}의 {@code in}·{@code the}).
+	 * 회사명 목록이 없어서, 연결어는 이렇게 대문자 낱말 사이에 있을 때만 회사명 안으로 본다.
+	 */
+	private static boolean insideName(String[] words, int index) {
+		if (!NAME_CONNECTORS.contains(words[index])) {
+			return false;
+		}
+		int before = index - 1;
+		while (before >= 0 && NAME_CONNECTORS.contains(words[before])) {
+			before--;
+		}
+		int after = index + 1;
+		while (after < words.length && NAME_CONNECTORS.contains(words[after])) {
+			after++;
+		}
+		return before >= 0 && after < words.length && Character.isUpperCase(words[before].charAt(0))
+			&& Character.isUpperCase(words[after].charAt(0));
+	}
+
 	private static boolean isEnglishSentence(String text) {
 		if (!HANGUL.matcher(text).find()) {
 			return true;
@@ -265,10 +285,14 @@ public class UpdateExplanationChecker {
 		Matcher run = LATIN_RUN.matcher(text);
 		while (run.find()) {
 			String[] words = run.group().split("[ \\t]+");
-			long lowercase = java.util.Arrays.stream(words)
-				.filter(word -> Character.isLowerCase(word.charAt(0)))
-				.filter(word -> !UNIT_WORDS.contains(word.toLowerCase(Locale.ROOT)))
-				.filter(word -> !NAME_CONNECTORS.contains(word)).count();
+			long lowercase = 0;
+			for (int index = 0; index < words.length; index++) {
+				String word = words[index];
+				if (Character.isLowerCase(word.charAt(0)) && !UNIT_WORDS.contains(word.toLowerCase(Locale.ROOT))
+					&& !insideName(words, index)) {
+					lowercase++;
+				}
+			}
 			if (words.length >= ENGLISH_RUN_WORDS && lowercase >= ENGLISH_RUN_LOWERCASE_WORDS) {
 				return true;
 			}
