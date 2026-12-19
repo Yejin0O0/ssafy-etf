@@ -66,8 +66,7 @@ class UpdateItemMapperTest {
 	@Test
 	@DisplayName("출처 상태는 출처마다 한 행이고 다시 쓰면 바뀐다")
 	void upsertsSourceState() {
-		assertThat(stateMapper.find(UpdateSource.DART)).isNull();
-
+		// 기존 상태 유무에 기대지 않는다(TEST_DB=local은 개발 DB를 쓴다)
 		stateMapper.upsert(UpdateSource.DART, NOW, DAY);
 		stateMapper.upsert(UpdateSource.DART, NOW.plusHours(5), DAY.plusDays(1));
 

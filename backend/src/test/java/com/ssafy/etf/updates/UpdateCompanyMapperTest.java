@@ -23,6 +23,7 @@ import com.ssafy.etf.support.DbTest;
 class UpdateCompanyMapperTest {
 
 	private static final LocalDateTime NOW = LocalDateTime.of(2097, 1, 5, 0, 0);
+	private static final java.util.Set<String> TEST_KEYS = java.util.Set.of("900000", "900010", "ZZZZ");
 
 	@Autowired
 	private UpdateCompanyMapper companyMapper;
@@ -42,12 +43,12 @@ class UpdateCompanyMapperTest {
 	@DisplayName("upsert는 같은 (시장, 키)를 한 행으로 두고, 이름·식별자만 바꾸며 대상·거슬러 받기 플래그는 남긴다")
 	void upsertKeepsFlags() {
 		companyMapper.upsertAll(List.of(kr("900000", "99000001", "가짜 기업")), NOW);
-		long id = companyMapper.findByMarket(CompanyMarket.KR).getFirst().id();
+		long id = mine(companyMapper.findByMarket(CompanyMarket.KR)).getFirst().id();
 		companyMapper.updateFlags(List.of(id), true, true);
 
 		companyMapper.upsertAll(List.of(kr("900000", "99000009", "가짜 기업 새 이름")), NOW.plusDays(7));
 
-		assertThat(companyMapper.findByMarket(CompanyMarket.KR)).singleElement().satisfies(company -> {
+		assertThat(mine(companyMapper.findByMarket(CompanyMarket.KR))).singleElement().satisfies(company -> {
 			assertThat(company.id()).isEqualTo(id);
 			assertThat(company.corpCode()).isEqualTo("99000009");
 			assertThat(company.name()).isEqualTo("가짜 기업 새 이름");
@@ -61,22 +62,22 @@ class UpdateCompanyMapperTest {
 	void flagsByMarket() {
 		companyMapper.upsertAll(List.of(kr("900000", "99000001", "가"), kr("900010", "99000002", "나"),
 			new UpdateCompanyEntry(CompanyMarket.US, "ZZZZ", null, "9999999", "다")), NOW);
-		List<UpdateCompany> rows = companyMapper.findByMarket(CompanyMarket.KR);
+		List<UpdateCompany> rows = mine(companyMapper.findByMarket(CompanyMarket.KR));
 		companyMapper.updateFlags(List.of(rows.get(0).id()), true, true);
 		companyMapper.updateFlags(List.of(rows.get(1).id()), true, false);
-		long usId = companyMapper.findByMarket(CompanyMarket.US).getFirst().id();
+		long usId = mine(companyMapper.findByMarket(CompanyMarket.US)).getFirst().id();
 		companyMapper.updateFlags(List.of(usId), true, true);
 
-		assertThat(companyMapper.findTargets(CompanyMarket.KR)).hasSize(2);
-		assertThat(companyMapper.findBackfillTargets(CompanyMarket.KR)).extracting(UpdateCompany::companyKey)
+		assertThat(mine(companyMapper.findTargets(CompanyMarket.KR))).hasSize(2);
+		assertThat(mine(companyMapper.findBackfillTargets(CompanyMarket.KR))).extracting(UpdateCompany::companyKey)
 			.containsExactly("900000");
 
 		companyMapper.clearBackfillByMarket(CompanyMarket.KR);
 
-		assertThat(companyMapper.findBackfillTargets(CompanyMarket.KR)).isEmpty();
-		assertThat(companyMapper.findBackfillTargets(CompanyMarket.US)).hasSize(1);
+		assertThat(mine(companyMapper.findBackfillTargets(CompanyMarket.KR))).isEmpty();
+		assertThat(mine(companyMapper.findBackfillTargets(CompanyMarket.US))).hasSize(1);
 		companyMapper.clearBackfill(usId);
-		assertThat(companyMapper.findBackfillTargets(CompanyMarket.US)).isEmpty();
+		assertThat(mine(companyMapper.findBackfillTargets(CompanyMarket.US))).isEmpty();
 	}
 
 	@Test
@@ -91,6 +92,11 @@ class UpdateCompanyMapperTest {
 		assertThat(holdingMapper.findListedHoldings()).filteredOn(row -> row.etfTicker().startsWith("Q0000"))
 			.containsExactly(new UpdateHoldingRow("Q00001", "900000", "코스피", new BigDecimal("6.500000")));
 		assertThat(holdingMapper.findEtfTickers()).contains("Q00001", "Q00002");
+	}
+
+	/** 이 테스트가 넣은 행만. TEST_DB=local이면 개발 DB의 기존 행이 함께 읽힌다 */
+	private static List<UpdateCompany> mine(List<UpdateCompany> rows) {
+		return rows.stream().filter(row -> TEST_KEYS.contains(row.companyKey())).toList();
 	}
 
 	private static UpdateCompanyEntry kr(String key, String corpCode, String name) {
