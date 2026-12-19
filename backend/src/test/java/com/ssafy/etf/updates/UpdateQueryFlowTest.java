@@ -102,6 +102,22 @@ class UpdateQueryFlowTest {
 	}
 
 	@Test
+	@DisplayName("정정본이 모두 원 공시를 가리켜도(DART 수집 방식) 목록에는 가장 늦은 정정본만 있고, 앞 정정본 상세도 그것을 가리킨다")
+	void siblingCorrections() {
+		long company = insertCompany("KR", "970010", null, "가짜회사");
+		insertHolding("Q49001", 1, "970010", "코스피", "10");
+		long original = insertDart("29970108000001", company, TODAY.minusDays(2), null, false, "EXPLAINED");
+		long first = insertDart("29970109000001", company, TODAY.minusDays(1), original, true, "EXPLAINED");
+		long second = insertDart("29970110000001", company, TODAY, original, true, "EXPLAINED");
+		long sameDay = insertDart("29970110000002", company, TODAY, original, true, "HIDDEN");
+
+		assertThat(marketIds(service.getUpdates(null))).contains(second).doesNotContain(original, first, sameDay);
+		assertThat(service.getUpdate(original, null).correctedBy()).isEqualTo(second);
+		assertThat(service.getUpdate(first, null).correctedBy()).isEqualTo(second);
+		assertThat(service.getUpdate(second, null).correctedBy()).isNull();
+	}
+
+	@Test
 	@DisplayName("숨긴 정정본은 원 공시를 가리지 않는다")
 	void hiddenCorrectionKeepsOriginal() {
 		long company = insertCompany("KR", "970010", null, "가짜회사");
@@ -136,6 +152,16 @@ class UpdateQueryFlowTest {
 		upsertState("ETF", "2097-01-09T23:00:00");
 
 		assertThat(service.getUpdates(null).asOf()).hasToString("2097-01-10T05:00+09:00");
+	}
+
+	@Test
+	@DisplayName("한 번도 성공하지 않은 출처가 있으면 기준 시각을 정하지 않는다")
+	void asOfNullUntilEverySourceSucceeds() {
+		upsertState("DART", "2097-01-10T01:00:00");
+		upsertState("SEC", "2097-01-09T20:00:00");
+		upsertState("ETF", "2097-01-09T23:00:00");
+
+		assertThat(service.getUpdates(null).asOf()).isNull();
 	}
 
 	@Test

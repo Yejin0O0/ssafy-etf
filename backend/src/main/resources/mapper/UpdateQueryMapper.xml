@@ -6,14 +6,19 @@
 	<sql id="visibleStatus">('EXPLAINED', 'FALLBACK')</sql>
 
 	<!-- 칼럼 순서는 UpdateViewRow 생성자 순서와 같다.
-	     superseded: 화면에 보일 수 있는 정정본이 이 소식을 정정했으면 목록에서 뺀다(최신 정정본만 보인다) -->
+	     superseded: 더 새 정정본이 화면에 보일 수 있으면 목록에서 뺀다(최신 정정본만 보인다). DART 정정본은 모두 원 공시를 가리키므로
+	     원 공시는 그 정정본이 있을 때, 정정본은 같은 원 공시의 더 늦은(발표일 → ID) 정정본이 있을 때다 -->
 	<sql id="viewColumns">
 		i.id, i.source, i.update_type, i.title, i.published_date, i.published_at, i.source_url, i.target_kind,
 		i.company_id, c.name AS company_name, c.market AS company_market, c.company_key, c.cik AS company_cik,
 		i.etf_ticker, e.name AS etf_name, IF(e.ticker IS NULL, NULL, e.listing_status = 'LISTED') AS etf_listed,
 		i.corrects_item_id, i.is_correction, i.status, x.content AS explanation_content, x.generator,
 		EXISTS (SELECT 1 FROM update_item k
-		        WHERE k.corrects_item_id = i.id AND k.status IN <include refid="visibleStatus"/>) AS superseded
+		        WHERE k.status IN <include refid="visibleStatus"/>
+		          AND (k.corrects_item_id = i.id
+		               OR (k.corrects_item_id = i.corrects_item_id
+		                   AND (k.published_date > i.published_date
+		                        OR (k.published_date = i.published_date AND k.id > i.id))))) AS superseded
 		FROM update_item i
 		LEFT JOIN update_company c ON c.id = i.company_id
 		LEFT JOIN etf e ON e.ticker = i.etf_ticker
@@ -97,8 +102,10 @@
 		ORDER BY i.created_at DESC, i.etf_ticker
 	</select>
 
-	<!-- 기준 시각(UPD-01): 가장 늦은 출처에 맞춘다 -->
+	<!-- 기준 시각(UPD-01): 가장 늦은 출처에 맞춘다. 한 번도 성공하지 않은 출처가 있으면 정하지 않는다(null) -->
 	<select id="findOldestLastSuccessAt" resultType="java.time.LocalDateTime">
-		SELECT MIN(last_success_at) FROM update_source_state
+		SELECT IF(COUNT(DISTINCT source) = #{sourceCount}, MIN(last_success_at), NULL)
+		FROM update_source_state
+		WHERE last_success_at IS NOT NULL
 	</select>
 </mapper>

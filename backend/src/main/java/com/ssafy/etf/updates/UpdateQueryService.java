@@ -63,17 +63,19 @@ public class UpdateQueryService {
 		List<UpdateInterestEtfRow> interestEtfs = memberId == null ? null : mapper.findInterestEtfs(memberId);
 		UpdateBoard board = new UpdateBoard(today(), index(List.of(row), interestEtfs), interestEtfs,
 			explanationReader);
-		return board.detail(row, row.superseded() ? latestCorrection(updateId) : null);
+		return board.detail(row, row.superseded() ? latestCorrection(row) : null);
 	}
 
-	private Long latestCorrection(long updateId) {
+	/** 이 소식을 대신하는 최신 정정본. 정정본이면 같은 원 공시의 정정본 중에서 찾는다(DART 정정본은 모두 원 공시를 가리킨다) */
+	private Long latestCorrection(UpdateViewRow row) {
+		long root = row.correctsItemId() == null ? row.id() : row.correctsItemId();
 		Long latest = null;
-		Long next = mapper.findLatestCorrectionId(updateId);
+		Long next = mapper.findLatestCorrectionId(root);
 		for (int depth = 0; next != null && depth < MAX_CORRECTION_DEPTH; depth++) {
 			latest = next;
 			next = mapper.findLatestCorrectionId(latest);
 		}
-		return latest;
+		return latest == null || latest == row.id() ? null : latest;
 	}
 
 	/** 소식의 기업과 상장 중인 관심 ETF에 필요한 구성종목만 읽어 비중을 센다 */
@@ -111,7 +113,7 @@ public class UpdateQueryService {
 	}
 
 	private OffsetDateTime asOf() {
-		LocalDateTime oldest = mapper.findOldestLastSuccessAt();
+		LocalDateTime oldest = mapper.findOldestLastSuccessAt(UpdateSource.values().length);
 		return oldest == null ? null : oldest.atOffset(ZoneOffset.UTC).withOffsetSameInstant(KOREA_OFFSET);
 	}
 

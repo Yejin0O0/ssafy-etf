@@ -12,7 +12,8 @@ import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 // @formatter:off (필드 명세가 한 줄 120자를 넘는다)
 public record UpdatesResponse(
 	@Schema(requiredMode = RequiredMode.REQUIRED, nullable = true,
-		description = "기준 시각(+09:00). 출처별 마지막 성공 수집 시각 중 가장 오래된 것. 수집한 적이 없으면 null")
+		description = "기준 시각(+09:00). 출처별(DART, SEC, BOK, ETF 공개) 마지막 성공 수집 시각 중 가장 오래된 것. "
+			+ "한 번도 성공하지 않은 출처가 있으면 null")
 	OffsetDateTime asOf,
 	@Schema(requiredMode = RequiredMode.REQUIRED,
 		description = "상단 카드")

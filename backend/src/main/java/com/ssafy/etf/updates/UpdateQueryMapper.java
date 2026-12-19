@@ -65,6 +65,12 @@ public interface UpdateQueryMapper {
 		@Param("memberId")
 		long memberId);
 
-	/** 출처별 마지막 성공 수집 시각(UTC) 중 가장 오래된 것. 수집한 적이 없으면 {@code null} */
-	LocalDateTime findOldestLastSuccessAt();
+	/**
+	 * 출처별 마지막 성공 수집 시각(UTC) 중 가장 오래된 것. 한 번도 성공하지 않은 출처가 있으면 {@code null}
+	 *
+	 * @param sourceCount 출처 수({@link UpdateSource})
+	 */
+	LocalDateTime findOldestLastSuccessAt(
+		@Param("sourceCount")
+		int sourceCount);
 }
