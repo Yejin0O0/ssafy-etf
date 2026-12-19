@@ -76,7 +76,10 @@ public class BokRateCollectService {
 			UpdateSourceState state = stateMapper.find(UpdateSource.BOK);
 			LocalDate today = clock.instant().atZone(UpdateWindow.KOREA).toLocalDate();
 			LocalDate from = state == null ? ECOS_FIRST_DATE : state.lastSuccessDate().minusDays(LOOKBACK_DAYS);
-			LocalDate scanFrom = state == null ? meetings.getFirst().meetingDate()
+			// 판정은 시드의 가장 이른 결정일보다 앞으로 가지 않는다(첫 실행이 그보다 앞 날짜로 상태를 남겨도)
+			LocalDate firstMeeting = meetings.getFirst().meetingDate();
+			LocalDate scanFrom = state == null || state.lastSuccessDate().isBefore(firstMeeting)
+				? firstMeeting
 				: state.lastSuccessDate().plusDays(1);
 			List<EcosResponses.BaseRate> rates = caller.call("StatisticSearch",
 				() -> EcosResponses.parseBaseRates(client.baseRates(from, today)));

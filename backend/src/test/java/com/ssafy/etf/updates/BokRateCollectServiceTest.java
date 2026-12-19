@@ -187,6 +187,19 @@ class BokRateCollectServiceTest {
 	}
 
 	@Test
+	@DisplayName("출처 상태가 시드의 첫 결정일보다 앞이어도 그 앞의 금리 변동은 판정하지 않는다")
+	void neverJudgesBeforeFirstSeededMeeting() {
+		ecos.fill(LocalDate.of(2096, 12, 20), HOLD_DAY.minusDays(1), "2.25");
+		ecos.fill(LocalDate.of(2096, 12, 1), LocalDate.of(2096, 12, 19), "2.0");
+		states.upsert(UpdateSource.BOK, LocalDateTime.of(2096, 12, 2, 0, 0), LocalDate.of(2096, 12, 10));
+
+		service.collect();
+
+		assertThat(items.find(UpdateSource.BOK, "2096-12-20")).isNull();
+		assertThat(items.find(UpdateSource.BOK, "2097-01-15")).isNotNull();
+	}
+
+	@Test
 	@DisplayName("결정일 전날 값만 빠지면 더 오래된 값으로 판정하지 않고 그 앞날까지만 판정한다")
 	void stopsBeforeMissingPreviousDayValue() {
 		ecos.rates.remove(RAISE_DAY.minusDays(1));
