@@ -6,15 +6,15 @@
 		SELECT EXISTS (SELECT 1 FROM update_item WHERE source = #{source} AND source_key = #{sourceKey})
 	</select>
 
-	<!-- UNIQUE(source, source_key)라 다시 받아도 행이 늘지 않는다(ERD 9절). 기업 공시만 넣는다.
-	     INSERT IGNORE는 FK 위반 같은 다른 오류도 경고로 바꿔 넘기므로 쓰지 않는다. 중복은 UpdateItemWriter가 거른다 -->
+	<!-- UNIQUE(source, source_key)라 다시 받아도 행이 늘지 않는다(ERD 9절). 기업 공시·ETF 자체 변화·기준금리를 넣는다.
+	     INSERT IGNORE는 FK 위반 같은 다른 오류도 경고로 바꿔 넘기므로 쓰지 않는다. 중복은 저장하는 쪽이 거른다 -->
 	<insert id="insert">
 		INSERT INTO update_item (source, source_key, update_type, title, published_date, published_at,
-			source_url, target_kind, company_id, corrects_item_id, is_correction, status, attempt_count,
-			created_at, updated_at)
+			source_url, target_kind, company_id, etf_ticker, corrects_item_id, is_correction, payload, status,
+			attempt_count, created_at, updated_at)
 		VALUES (#{item.source}, #{item.sourceKey}, #{item.updateType}, #{item.title}, #{item.publishedDate},
-			#{item.publishedAt}, #{item.sourceUrl}, 'COMPANY', #{item.companyId}, #{item.correctsItemId},
-			#{item.isCorrection}, #{item.status}, 0, #{now}, #{now})
+			#{item.publishedAt}, #{item.sourceUrl}, #{item.targetKind}, #{item.companyId}, #{item.etfTicker},
+			#{item.correctsItemId}, #{item.isCorrection}, #{item.payload}, #{item.status}, 0, #{now}, #{now})
 	</insert>
 
 	<select id="findId" resultType="long">
