@@ -363,19 +363,23 @@ SELECT e.ticker,
        h.holding_name,
        NULL,
        h.holding_code,
-       IF(h.is_cash, NULL, IF(e.region IS NULL OR e.region = 'DOMESTIC', '국내', '해외')),
+       -- 미국 ETF는 미국 거래소 시장 값을 줘 ETF 소식의 미국 기업(SEC)으로 이어진다(UPD-07 보충 '대상 기업', Issue #349)
+       IF(h.is_cash, NULL, CASE WHEN e.region IS NULL OR e.region = 'DOMESTIC' THEN '국내'
+                                WHEN e.region = 'US' THEN '해외(뉴욕)'
+                                ELSE '해외' END),
        IF(e.ticker = 'D00030', NULL, h.weight),
        IF(e.ticker = 'D00030', NULL, ROUND(m.net_assets_eok * 100000000 * IFNULL(h.weight, 2) / 100 * 0.98, 2)),
        IF(h.is_cash, NULL, 120 - h.holding_rank * 9),
        h.is_cash
 FROM etf e
 JOIN dummy_etf_market_seed m ON m.ticker = e.ticker
--- 코드는 종목명마다 하나다. 종목명 순서로 'DM'과 숫자 4자리를 매겨 같은 종목명은 어느 묶음에서나 같은 코드다. 현금은 코드가 없다
+-- 코드는 종목명마다 하나다. 종목명 순서로 'DM'과 숫자 3자리, 끝에 '0'을 매겨 같은 종목명은 어느 묶음에서나 같은 코드다. 현금은 코드가 없다
+-- 끝을 '0'으로 두는 것은 ETF 소식이 우선주를 앞 5자리 + '0'인 본주로 잇기 때문이다. 끝이 달라도 앞 5자리가 같으면 한 기업이 된다(Issue #349)
 -- 종목명을 더하거나 바꾸면 뒤 순서의 코드가 다시 매겨진다. 그래서 테스트·문서에 코드 값을 적지 않고 종목명으로 가리킨다
 JOIN (SELECT g.holding_group, n.holding_rank, n.holding_name, w.weight, n.holding_rank = 12 AS is_cash,
              IF(n.holding_rank = 12, NULL,
                 CONCAT('DM', LPAD(DENSE_RANK() OVER (PARTITION BY n.holding_rank = 12
-                                                     ORDER BY n.holding_name COLLATE utf8mb4_bin), 4, '0'))) AS holding_code
+                                                     ORDER BY n.holding_name COLLATE utf8mb4_bin), 3, '0'), '0')) AS holding_code
       FROM dummy_holding_group_seed g
       CROSS JOIN JSON_TABLE(JSON_ARRAY_APPEND(g.names, '$', '원화예금'), '$[*]'
                             COLUMNS (holding_rank FOR ORDINALITY, holding_name VARCHAR(100) PATH '$')) AS n
