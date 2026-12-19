@@ -17,4 +17,12 @@
 		AS new
 		ON DUPLICATE KEY UPDATE statement_url = COALESCE(new.statement_url, bok_rate_meeting.statement_url)
 	</insert>
+
+	<!-- 기준금리 소식의 source_key는 결정일(YYYY-MM-DD)이다 -->
+	<update id="syncStatementUrls">
+		UPDATE update_item u
+		JOIN bok_rate_meeting m ON u.source = 'BOK' AND u.source_key = DATE_FORMAT(m.meeting_date, '%Y-%m-%d')
+		SET u.source_url = m.statement_url, u.updated_at = #{now}
+		WHERE m.statement_url IS NOT NULL AND u.source_url &lt;&gt; m.statement_url
+	</update>
 </mapper>

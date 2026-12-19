@@ -155,6 +155,20 @@ class DailyPublishEtfUpdateTest {
 	}
 
 	@Test
+	@DisplayName("금액 없이 먼저 공개된 지급기준일은 금액이 채워지는 날 분배금 소식이 된다")
+	void createsDistributionUpdateWhenAmountIsFilledLater() {
+		published(KEPT, "가짜 ETF", null);
+		staged(KEPT, "가짜 ETF", null, "LISTED");
+		publishedDistribution(KEPT, LocalDate.of(2097, 3, 3), null, null);
+		stagedDistribution(KEPT, LocalDate.of(2097, 3, 3), "120.00", null);
+
+		publishTarget();
+
+		assertThat(items("DISTRIBUTION")).singleElement()
+			.satisfies(item -> assertThat(item).containsEntry("title", "가짜 ETF 분배금 120원"));
+	}
+
+	@Test
 	@DisplayName("신규 상장 ETF가 4개면 신규 상장 소식이 ETF마다 하나씩 4개 생긴다")
 	void createsOneListingUpdatePerEtf() {
 		for (int i = 1; i <= 4; i++) {
@@ -287,7 +301,7 @@ class DailyPublishEtfUpdateTest {
 		jdbc.update("""
 			INSERT INTO etf_distribution (ticker, record_date, pay_date, amount_per_share, updated_at)
 			VALUES (?, ?, ?, ?, ?)
-			""", ticker, recordDate, payDate, new BigDecimal(amount), CREATED);
+			""", ticker, recordDate, payDate, amount == null ? null : new BigDecimal(amount), CREATED);
 	}
 
 	private void stagedDistribution(String ticker, LocalDate recordDate, String amount, LocalDate payDate) {

@@ -40,6 +40,7 @@ class BokRateCollectServiceTest {
 	private final MutableClock clock = new MutableClock(Instant.parse("2097-03-06T01:00:00Z"));
 
 	private BokRateCollectService service;
+	private int syncCalls;
 
 	@BeforeEach
 	void setUp() {
@@ -53,6 +54,12 @@ class BokRateCollectServiceTest {
 			@Override
 			public void upsertAll(List<BokRateMeeting> seed) {
 				throw new UnsupportedOperationException();
+			}
+
+			@Override
+			public int syncStatementUrls(java.time.LocalDateTime now) {
+				syncCalls++;
+				return 0;
 			}
 		};
 		service = new BokRateCollectService(ecos, caller, meetingMapper,
@@ -87,6 +94,14 @@ class BokRateCollectServiceTest {
 			.contains("한국은행이 기준금리를 연 2.50%에서 연 2.75%로 올렸어요.");
 		assertThat(items.rows).hasSize(2);
 		assertThat(states.find(UpdateSource.BOK).lastSuccessDate()).isEqualTo(TODAY);
+	}
+
+	@Test
+	@DisplayName("성공한 실행은 나중에 채운 결정문 링크를 기존 소식에 맞춘다")
+	void syncsStatementUrlsOnSuccess() {
+		service.collect();
+
+		assertThat(syncCalls).isEqualTo(1);
 	}
 
 	@Test

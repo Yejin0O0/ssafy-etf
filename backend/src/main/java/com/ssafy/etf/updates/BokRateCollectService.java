@@ -109,6 +109,10 @@ public class BokRateCollectService {
 			LocalDate lastSuccessDate = state == null || (lastDate != null && lastDate.isAfter(state.lastSuccessDate()))
 				? lastDate
 				: state.lastSuccessDate();
+			int relinked = meetingMapper.syncStatementUrls(now());
+			if (relinked > 0) {
+				log.info("나중에 채운 결정문 링크로 기준금리 소식 원문 링크를 바꿨습니다: count={}", relinked);
+			}
 			stateMapper.upsert(UpdateSource.BOK, now(), lastSuccessDate);
 			log.info("기준금리 수집 성공: from={}, to={}, lastDate={}, found={}, saved={}", from, today, lastSuccessDate,
 				found, saved);

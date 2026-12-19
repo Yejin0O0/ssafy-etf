@@ -46,14 +46,17 @@
 		ORDER BY s.ticker
 	</select>
 
-	<!-- 처음 공개되는 종목의 분배금은 지난 분배금이 한꺼번에 나타난 것이라 넣지 않는다(공개 테이블 etf에 있는 종목만) -->
+	<!--
+		처음 공개되는 종목의 분배금은 지난 분배금이 한꺼번에 나타난 것이라 넣지 않는다(공개 테이블 etf에 있는 종목만).
+		금액 없이 먼저 공개된 지급기준일은 금액이 채워지는 날 새 분배금으로 본다(금액 없는 행은 소식이 되지 않았다)
+	-->
 	<select id="findNewDistributions" resultType="com.ssafy.etf.updates.EtfChangeRows$Distribution">
 		SELECT d.ticker, s.name, d.record_date, d.pay_date, d.amount_per_share
 		FROM etf_distribution_staging d
 		JOIN etf_staging s ON s.ticker = d.ticker
 		JOIN etf p ON p.ticker = d.ticker
 		LEFT JOIN etf_distribution pd ON pd.ticker = d.ticker AND pd.record_date = d.record_date
-		WHERE pd.ticker IS NULL AND d.amount_per_share IS NOT NULL
+		WHERE (pd.ticker IS NULL OR pd.amount_per_share IS NULL) AND d.amount_per_share IS NOT NULL
 		ORDER BY d.ticker, d.record_date
 	</select>
 

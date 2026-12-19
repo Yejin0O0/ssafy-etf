@@ -1,5 +1,6 @@
 package com.ssafy.etf.updates;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 import org.apache.ibatis.annotations.Mapper;
@@ -18,4 +19,13 @@ public interface BokRateMeetingMapper {
 	void upsertAll(
 		@Param("meetings")
 		List<BokRateMeeting> meetings);
+
+	/**
+	 * 결정문 링크를 나중에 채운 결정일의 기준금리 소식 원문 링크를 그 링크로 바꾼다. 소식은 다시 수집해도 새로 쓰지 않으므로(UNIQUE) 따로 맞춘다.
+	 *
+	 * @return 바꾼 소식 수
+	 */
+	int syncStatementUrls(
+		@Param("now")
+		LocalDateTime now);
 }
