@@ -294,12 +294,12 @@ ETF 소식(UPD-01~07)의 수집·해설 작업이다. 해설 방식은 [ADR 0038
 | `DART_COLLECT` | 07:00, 12:00, 18:00 | 날짜별 공시 목록(`list.json`, `corp_code` 없이, 페이지당 100건)을 공시 유형 `pblntf_ty` `B`(주요사항보고)와 `I`(거래소공시)로 나눠 받아 대상 기업과 받는 유형만 남긴다. 원문(`document.xml`)에서 발췌를 만든다 |
 | `SEC_COLLECT` | `DART_COLLECT` 바로 뒤 | 대상 CIK마다(같은 CIK의 티커가 여럿이면 한 번) submissions JSON의 `filings.recent`에서 `form`이 `8-K`·`8-K/A`이고 `items`에 `2.02`·`2.01`·`1.03`이 있는 공시만 남긴다. 2.02는 공시의 `-index-headers.html`에서 `<TYPE>EX-99.1`인 파일을 찾아 앞 5,000자를 발췌한다(파일 이름으로 찾지 않는다). EX-99.1이 없는 2.02는 다른 문서로 대신하지 않고 발췌 없이 저장한다(해설 입력은 EX-99.1뿐이다, [updates-content.md](updates-content.md)). 2.01·1.03은 8-K 본문(`primaryDocument`)의 앞 5,000자를 쓴다. 한 공시에 항목이 여럿이면 1.03 → 2.01 → 2.02 순으로 유형을 하나 고른다. 제목은 `<form> <items>`(예: `8-K 2.02, 9.01`)다 |
 | `BOK_RATE` | 18:00 수집 뒤 | ECOS 통계표 `722Y001`, 항목 `0101000`(한국은행 기준금리) 일별 값으로 `bok_rate_meeting`의 결정일 소식을 만든다. 처음 한 번은 전체 일별 값을 받고, 그 뒤로는 최근 구간만 받는다 |
-| `UPDATE_EXPLAIN` | 각 수집 바로 뒤 | `COLLECTED` 소식의 해설을 만들고 검사한다(UPD-06) |
+| `UPDATE_EXPLAIN` | 공시 수집 바로 뒤 | `COLLECTED` 소식의 해설을 만들고 검사한다(UPD-06). 기준금리·ETF 변화는 템플릿 해설과 함께 `EXPLAINED`로 쓰므로 이 작업이 필요 없다 |
 | `UPDATE_CLEANUP` | 매일 03:00 | 발표일에서 90일이 지난 원문 발췌와 해설을 지운다. 소식 원본은 남긴다 |
 
 - ETF 자체 변화 소식은 따로 작업을 두지 않고 `DAILY_PUBLISH` 공개 트랜잭션 안에서 만든다. 보수 변경은 그 트랜잭션에서 쓴 `etf_fee_change`(`before_value IS NOT NULL`), 기초지수·이름 변경은 `etf_info_change`, 분배금은 새로 생긴 (종목코드, 지급기준일) 행, 신규 상장은 처음 공개되는 `etf` 행, 상장폐지는 이번 공개로 `DELISTED`가 된 행에서 만든다. 공개본이 없던 DB의 첫 공개(`publish_state` 행 없음)는 기준본이라 ETF 자체 변화 소식을 만들지 않는다. 템플릿 해설과 함께 `EXPLAINED`로 쓴다. 보수 변경은 바뀐 항목으로 문구를 고른다([소식 콘텐츠](updates-content.md#3-etf-변화-템플릿)). 이번 공개로 상장폐지에서 상장으로 되돌린 종목(위 '신규 상장·상장폐지'의 되돌리기)은 그 종목의 상장폐지 소식을 같은 트랜잭션에서 `HIDDEN`으로 바꾼다. 공개가 롤백되면 소식도 남지 않는다.
 - 소식 작업은 ETF 데이터 작업의 공통 실행 잠금과 다른 잠금을 쓴다. 쓰는 테이블이 겹치지 않고, 일상 수집의 재시도(12:30까지)가 12:00 소식 수집을 막지 않게 하기 위해서다. 소식 작업끼리는 한 번에 하나씩 돈다.
-- 자동 실행은 ETF 데이터 배치와 같은 설정(`etf.batch.enabled`)으로 켜고 끈다. dummy 프로필은 끄고 외부 API·LLM을 부르지 않는다. 수동 실행은 ADMIN만 부르는 `POST /api/v1/admin/batch/update-company-syncs`(기업 연결표 동기화)와 `POST /api/v1/admin/batch/disclosure-runs`(공시 수집: DART 다음 SEC)다. 접수하면 202, 다른 소식 작업이 돌고 있으면 200에 `accepted=false`와 그 작업을 준다(#346).
+- 자동 실행은 ETF 데이터 배치와 같은 설정(`etf.batch.enabled`)으로 켜고 끈다. dummy 프로필은 끄고 외부 API·LLM을 부르지 않는다(해설은 `etf.updates.explain.enabled: false`). 수동 실행은 ADMIN만 부르는 `POST /api/v1/admin/batch/update-company-syncs`(기업 연결표 동기화), `POST /api/v1/admin/batch/disclosure-runs`(공시 수집: DART 다음 SEC, 그 뒤 해설), `POST /api/v1/admin/batch/update-explanation-runs`(해설. 인자 `regeneration`으로 다시 만들기, #348)다. 접수하면 202, 다른 소식 작업이 돌고 있으면 200에 `accepted=false`와 그 작업을 준다(#346).
 - 공시 수집은 DART가 실패해도 SEC를 돈다. 출처가 달라 한쪽 실패가 다른 쪽을 막을 이유가 없다.
 - `batch_run_log`의 `base_date`는 실행한 한국 날짜다. 하루 세 번 실행은 같은 행을 갱신한다(`retry_count`). 그래서 같은 날 뒤 실행이 실패하면 앞 실행의 성공이 이 행에서 사라진다. 이어 받기와 화면의 기준 시각(UPD-01)은 이 행이 아니라 출처별 마지막 성공을 적는 `update_source_state`를 읽는다. 성공한 실행만 그 행을 갱신한다.
 
@@ -335,11 +335,27 @@ ETF 소식(UPD-01~07)의 수집·해설 작업이다. 해설 방식은 [ADR 0038
 
 ### 해설 (`UPDATE_EXPLAIN`)
 
-- 대상: `COLLECTED` 소식. 발표일이 늦은 순으로 하루 해설 호출 한도(설정, 값은 해설 배치 이슈에서 정한다, [미결 N1](../../etf-docs-open-items.md#2-4-next라서-지금-정하지-않는-것))까지 처리한다.
+- 대상: `COLLECTED` 소식. 발표일이 늦은 순으로 하루 해설 호출 한도까지 처리한다.
+- 하루 해설 호출 한도: 120회(`etf.updates.explain.daily-call-limit`). 생성과 검사용 LLM 호출을 한국 날짜마다 함께 센다. 시도 한 번에 2회가 남아 있어야 시작한다. 테이블을 늘리지 않으려고 메모리에 세므로 서버를 다시 켜면 그날 센 수가 0부터 다시 시작한다(#348).
+  - 근거: 비공개 기록의 하루 최대 공시 건수에서도 첫 시도(생성+검사 2회)를 모두 부를 수 있는 값이다. 건수는 KRX·ETFro로 고른 대상 기업의 값이라 여기 적지 않는다. 해설 1번은 약 27크레딧이다([조사 기록](../data/updates-sources.md#6-gms-해설) 6절). 한도를 다 쓰는 날은 약 3,200크레딧이고, GMS 크레딧 3만은 임베딩·자연어 검색과 같이 쓴다. 평일 대부분은 한도에 한참 못 미치지만 실적 시즌이 이어지면 크레딧이 빠르게 준다.
+  - 크레딧을 아끼는 정책: 규칙 검사(1~5)에 걸린 시도는 검사용 LLM을 부르지 않는다. 원문 발췌가 없는 소식은 부르지 않는다. 시도는 소식마다 3번까지다. 크레딧이 모자라면 한도를 낮추고, 남은 소식은 24시간 뒤 `FALLBACK`이 되어 크레딧이 돌아온 뒤 다시 만들기로 채운다. GMS가 크레딧·한도 오류를 주면 시도로 세지 않고 미룬다.
 - 한 실행에서 소식마다 한 번 시도한다. 시도는 생성 1번과 검사용 LLM 1번이다. 검사(UPD-06 보충)에 실패하면 `attempt_count`를 올리고 `last_error`에 실패한 검사 이름을 남긴다. 3번 실패하면 `FALLBACK`이다.
-- GMS 오류(키·한도·크레딧)나 하루 한도 초과는 시도로 세지 않고 남은 소식을 다음 실행으로 미룬다. 수집하고 24시간이 지나도 `COLLECTED`인 소식은 `FALLBACK`으로 바꿔 제목·원문 링크만 보이게 한다.
-- 다시 만들기: 프롬프트 버전이 바뀌면 옛 버전 해설만, 또는 `FALLBACK` 소식을 골라 다시 만든다. 수동 실행의 인자로 고르고, 다시 만들 때 `attempt_count`를 0부터 센다. `HIDDEN`·`SKIPPED`는 대상이 아니다.
-- 숨김: 운영자가 소식 ID로 `status`를 `HIDDEN`으로 바꾼다. 방법(수동 실행 인자 또는 문서화한 SQL)은 해설 배치 이슈에서 정한다.
+  - `last_error` 값: 검사 이름 `SCHEMA`·`EVIDENCE`·`NUMBER`·`FORBIDDEN`·`LANGUAGE`·`REVIEW`(검사용 LLM), 원문 발췌가 없으면 `NO_SOURCE_TEXT`, 24시간이 지나면 `EXPIRED`다. 2·3 뒤 남은 항목이 없으면 근거 대조에 걸린 항목이 있을 때 `EVIDENCE`, 아니면 `NUMBER`다.
+  - 검사 구현: 근거 대조는 공백과 `|`, 전처리가 붙인 `:`를 빼고 비교한다. 숫자 대조는 숫자 표기(쉼표·소수점 포함)와 바로 뒤 배수 단위(억·만·조·billion·million 등)가 함께 같아야 한다. 언어 검사는 한글이 없는 글, 또는 소문자로 시작하는 영문 낱말 둘 이상을 포함해 영문 낱말 셋 이상이 이어진 글을 영문 문장으로 본다. 그래서 회사명(`Bank of America`)·티커·통화 기호·단위 약어는 통과한다.
+- 원문 발췌가 없는 `COLLECTED` 소식(`[첨부정정]`, 원문을 읽지 못한 공시, EX-99.1이 없는 2.02)은 LLM을 부르지 않고 `FALLBACK`(`NO_SOURCE_TEXT`)으로 둔다.
+- GMS 오류(키·한도·크레딧, 네트워크)나 하루 한도 초과는 시도로 세지 않고 남은 소식을 다음 실행으로 미룬다. GMS 오류면 그 실행을 실패로 기록한다. 수집하고 24시간(`created_at` 기준)이 지나도 `COLLECTED`인 소식은 다음 해설 실행 처음에 `FALLBACK`으로 바꿔 제목·원문 링크만 보이게 한다.
+- 다시 만들기: `update-explanation-runs`의 `regeneration=OLD_PROMPT_VERSION`(지금 `prompt-version`과 다른 버전의 LLM 해설) 또는 `regeneration=FALLBACK`(기본 문구로 둔 DART·SEC 소식)으로 고른다. 템플릿 해설, `HIDDEN`·`SKIPPED`는 대상이 아니다. 대상마다 `attempt_count`를 0부터 세어 그 실행에서 최대 3번 시도한다. `COLLECTED`로 되돌리지 않는다. 되돌리면 옛 해설이 화면에서 사라지고 24시간 판정에 바로 걸리기 때문이다. 성공하면 해설을 덮어쓰고 `EXPLAINED`, 3번 실패하면 옛 해설을 지우고 `FALLBACK`이다. 원문 발췌가 없는 소식(90일이 지나 지운 것 포함)은 건너뛴다. 한도나 GMS 오류로 멈추면 남은 대상은 그대로 두고, 같은 요청을 다시 부르면 이어서 만든다.
+- 숨김: 운영자가 DB에서 소식 ID로 바꾼다. 코드와 API는 두지 않는다(#348). 되돌릴 때는 해설이 있으면 `EXPLAINED`, 없으면 `FALLBACK`으로 둔다.
+
+  ```sql
+  -- 숨기기
+  UPDATE update_item SET status = 'HIDDEN', updated_at = UTC_TIMESTAMP(6) WHERE id = ?;
+  -- 되돌리기
+  UPDATE update_item i SET i.status = IF(EXISTS (SELECT 1 FROM update_explanation e WHERE e.update_item_id = i.id),
+    'EXPLAINED', 'FALLBACK'), i.updated_at = UTC_TIMESTAMP(6) WHERE i.id = ? AND i.status = 'HIDDEN';
+  ```
+
+- 보관 정리(`UPDATE_CLEANUP`): 발표일 ≤ 오늘(한국 날짜) − 90일인 소식의 원문 발췌와 해설을 지운다. 소식 원본은 남긴다. 템플릿 해설도 같이 지운다.
 - 로그에 원문 발췌·해설 본문·프롬프트를 남기지 않는다. 소식 ID와 검사 이름만 남긴다.
 
 ## 남은 확인·결정
