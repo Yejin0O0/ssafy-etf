@@ -1,0 +1,45 @@
+package com.ssafy.etf.updates;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
+
+import com.ssafy.etf.datacollect.BatchErrorType;
+
+/**
+ * 정해 둔 응답을 차례로 돌려주는 가짜 해설 LLM. 응답이 비면 마지막 응답을 되풀이한다.
+ */
+class FakeUpdateExplainer implements UpdateExplainer {
+
+	final Deque<String> responses = new ArrayDeque<>();
+	final Deque<ReviewVerdict> verdicts = new ArrayDeque<>();
+	final List<String> inputs = new ArrayList<>();
+	int reviewCalls;
+	/** 참이면 호출할 때 GMS 오류를 던진다 */
+	boolean unavailable;
+	private String lastResponse;
+
+	FakeUpdateExplainer respond(String... values) {
+		responses.addAll(List.of(values));
+		return this;
+	}
+
+	@Override
+	public String explain(String llmInput, UpdateExplanationRules rules) {
+		if (unavailable) {
+			throw new UpdateExplainerUnavailableException(BatchErrorType.AUTH_REQUEST, "가짜 GMS 오류 status=401");
+		}
+		inputs.add(llmInput);
+		if (!responses.isEmpty()) {
+			lastResponse = responses.poll();
+		}
+		return lastResponse;
+	}
+
+	@Override
+	public ReviewVerdict review(UpdateExplanation explanation, UpdateExplanationRules rules) {
+		reviewCalls++;
+		return verdicts.isEmpty() ? new ReviewVerdict(false, false) : verdicts.poll();
+	}
+}
