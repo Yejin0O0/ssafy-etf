@@ -104,6 +104,7 @@ JWT_SECRET=32자 이상 무작위 값
 
     Windows PowerShell은 `.\mvnw.cmd spring-boot:run "-Dspring-boot.run.arguments=--batch.initial-load=true"`이다.
 - 로그 마지막의 `초기 적재 결과: status=SUCCESS`를 확인한다. `FAILED`면 `SELECT base_date, status, error_type, error_message FROM batch_run_log WHERE job_name = 'KRX_BACKFILL' AND status = 'FAILED' ORDER BY base_date;`로 실패한 날을 보고, 원인(키, 휴장일 누락 등)을 고친 뒤 같은 명령을 다시 돌린다. 성공한 날은 건너뛴다.
+- 초기 적재 뒤 첫 일상 수집(ADMIN 수동 API 또는 `ETF_BATCH_ENABLED=true` 자동 실행)은 거래일 08:30~16:00에 돌린다. 초기 적재를 이 시간대에 마쳤으면 그날 바로 수동으로 돌린다. 다음 거래일로 미루면 목표 거래일이 바뀌어 그날의 ETFro 스냅샷은 소급 수집하지 않는다. 시간대가 지났으면 다음 거래일에 돌린다. 저녁에 돌리면 ETFro가 이미 다음 날 스냅샷이라 공개까지 가지 않는다([데이터 수집 배치](../design/data-pipeline.md#실행-방식과-일상-수집)).
 - ADMIN 수동 API(7절)로 초기 적재를 돌리는 기능은 아직 없다(etf-data/09 예정). 지금은 위 명령만 쓴다.
 - 적재한 데이터는 Git에 올리지 않는다. DB 덤프를 주고받지 않고 각자 적재한다([ADR 0029](../adr/0029-no-db-dump-restore.md)).
 
