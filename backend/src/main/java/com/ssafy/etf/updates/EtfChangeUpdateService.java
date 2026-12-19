@@ -107,7 +107,7 @@ public class EtfChangeUpdateService {
 		}
 	}
 
-	/** 이전·이후 값이 모두 있고 공백을 모두 지워도 다르면 변경이다(UPD-07 보충 '받는 유형') */
+	/** 이전·이후 값이 모두 있고 공백(유니코드 공백 포함)을 모두 지워도 다르면 변경이다(UPD-07 보충 '받는 유형') */
 	static boolean changed(String before, String after) {
 		if (before == null || after == null) {
 			return false;
@@ -116,7 +116,8 @@ public class EtfChangeUpdateService {
 	}
 
 	private static String withoutSpaces(String value) {
-		return value.replaceAll("\\s+", "");
+		// NBSP·전각 공백 같은 유니코드 공백도 공백으로 본다
+		return value.replaceAll("[\\s\\p{Z}]+", "");
 	}
 
 	/**

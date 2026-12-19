@@ -134,7 +134,7 @@ public class BokRateCollectService {
 	/**
 	 * 빠짐없이 판정할 수 있는 마지막 날짜. ECOS 기준금리 일별 값은 주말·휴일도 날마다 있으므로, 판정 범위에서 날짜가 처음 끊기는 곳의 바로 앞 날짜까지다(결정일 값이나
 	 * 그 전날 값이 빠진 경우 모두). 끊긴 곳을 지나 출처 상태를 옮기면 다음 실행의 판정 범위에서 벗어나 그 날이 영영 소식이 되지 않거나 엉뚱한 전날 값으로 판정된다.
-	 * 끊긴 곳이 없으면 받은 마지막 날짜다. 받은 값이 없으면 {@code null}
+	 * 판정 시작일 앞 값이 없으면 판정 시작일 전날이다. 끊긴 곳이 없으면 받은 마지막 날짜다. 받은 값이 없으면 {@code null}
 	 */
 	static LocalDate judgedUntil(List<EcosResponses.BaseRate> rates, LocalDate scanFrom) {
 		if (rates.isEmpty()) {
@@ -146,7 +146,8 @@ public class BokRateCollectService {
 				continue;
 			}
 			if (i == 0) {
-				return date.minusDays(1);
+				// 판정 시작일 앞 값이 하나도 없으면(응답 앞부분이 빠짐) 아무 날도 판정하지 않는다
+				return scanFrom.minusDays(1);
 			}
 			LocalDate previous = rates.get(i - 1).date();
 			if (!previous.plusDays(1).equals(date)) {

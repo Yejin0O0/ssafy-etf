@@ -167,6 +167,26 @@ class BokRateCollectServiceTest {
 	}
 
 	@Test
+	@DisplayName("이어 받은 응답의 앞부분이 빠지면 아무 날도 판정하지 않고 출처 상태를 그대로 둔다")
+	void keepsStateWhenLeadingValuesAreMissing() {
+		ecos.rates.headMap(RAISE_DAY, true).clear();
+		ecos.fill(LocalDate.of(2096, 12, 1), RAISE_DAY.minusDays(1), "2.5");
+		ecos.rates.tailMap(RAISE_DAY, true).clear();
+		service.collect();
+		LocalDate saved = states.find(UpdateSource.BOK).lastSuccessDate();
+		ecos.rates.clear();
+		ecos.fill(RAISE_DAY.plusDays(2), TODAY, "2.75");
+
+		service.collect();
+
+		assertThat(states.find(UpdateSource.BOK).lastSuccessDate()).isEqualTo(saved);
+		ecos.fill(LocalDate.of(2096, 12, 1), RAISE_DAY.minusDays(1), "2.5");
+		ecos.fill(RAISE_DAY, RAISE_DAY.plusDays(1), "2.75");
+		service.collect();
+		assertThat(items.find(UpdateSource.BOK, "2097-02-25").item().title()).contains("인상");
+	}
+
+	@Test
 	@DisplayName("결정일 전날 값만 빠지면 더 오래된 값으로 판정하지 않고 그 앞날까지만 판정한다")
 	void stopsBeforeMissingPreviousDayValue() {
 		ecos.rates.remove(RAISE_DAY.minusDays(1));
