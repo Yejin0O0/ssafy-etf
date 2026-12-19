@@ -58,6 +58,15 @@ class DartDocumentExtractorTest {
 	}
 
 	@Test
+	@DisplayName("최초제출일 칸이 비어 있으면 다음 항목의 날짜를 읽지 않는다")
+	void doesNotReadNextItemDate() {
+		String html = "<html><body><table><tr><td>정정대상 공시서류의 최초제출일</td><td></td></tr>"
+			+ "<tr><td>정정일</td><td>2026-12-18</td></tr></table></body></html>";
+
+		assertThat(DartDocumentExtractor.extract(zip(html, StandardCharsets.UTF_8)).originalFilingDate()).isEmpty();
+	}
+
+	@Test
 	@DisplayName("항목 이름과 날짜 사이에 줄이 바뀌어도 최초제출일을 읽는다")
 	void readsOriginalFilingDateOnNextLine() {
 		String html = "<html><body><p>정정대상 공시서류의 최초제출일</p><p>2026-12-15</p></body></html>";

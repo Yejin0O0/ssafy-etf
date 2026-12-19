@@ -19,11 +19,11 @@ class SourceTextFormatterTest {
 	}
 
 	@Test
-	@DisplayName("표의 행은 줄로, 셀은 ' | '로 잇는다. 빈 셀은 '-'로 자리를 지키고 행 끝의 빈 셀만 뺀다")
+	@DisplayName("표의 행은 줄로, 셀은 ' | '로 잇는다. 빈 셀은 마지막 칸이어도 '-'로 자리를 지킨다")
 	void tableCells() {
 		assertThat(SourceTextFormatter.toText("<table><tr><td>항목</td><td>당기</td><td>전기</td></tr>"
 			+ "<tr><td>매출</td><td></td><td>100</td></tr><tr><td></td><td>x</td><td></td></tr></table>"))
-			.isEqualTo("항목 | 당기 | 전기\n매출 | - | 100\n- | x");
+			.isEqualTo("항목 | 당기 | 전기\n매출 | - | 100\n- | x | -");
 	}
 
 	@Test

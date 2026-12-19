@@ -59,6 +59,10 @@ public final class DartResponses {
 			return new DartListPage(List.of(), 0);
 		}
 		checkStatus(status, "공시검색");
+		// 성공 응답인데 목록·쪽수가 없으면 빈 결과로 보지 않는다. 빈 결과로 넘기면 상태가 넘어가 그 구간을 다시 받지 않는다
+		if (!root.path("list").isArray() || !root.path("total_page").isIntegralNumber()) {
+			throw new UpdateCallException(BatchErrorType.VALIDATION, "DART 공시검색 응답에 목록이나 쪽수가 없다");
+		}
 		List<DartDisclosure> disclosures = new ArrayList<>();
 		for (JsonNode node : root.path("list")) {
 			// 접수일·접수번호가 이상한 한 건은 건너뛴다. 목록 전체를 실패로 두면 다음 실행도 같은 곳에서 멈춘다
@@ -69,7 +73,7 @@ public final class DartResponses {
 					node.path("report_nm").asString(""), receiptNo, date.get()));
 			}
 		}
-		return new DartListPage(disclosures, root.path("total_page").asInt(0));
+		return new DartListPage(disclosures, root.path("total_page").asInt());
 	}
 
 	/** 원문 Zip. 파일이 없는 공시({@code 014})는 비어 있다 */

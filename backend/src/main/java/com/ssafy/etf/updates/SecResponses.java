@@ -23,6 +23,8 @@ import tools.jackson.databind.json.JsonMapper;
 public final class SecResponses {
 
 	private static final JsonMapper JSON = JsonMapper.builder().build();
+	private static final List<String> SUBMISSION_COLUMNS = List.of("accessionNumber", "form", "items",
+		"acceptanceDateTime", "primaryDocument");
 	/** -index-headers.html의 문서 하나: TYPE 뒤에 FILENAME이 온다. 꺾쇠가 HTML 엔터티로 올 수 있다 */
 	private static final Pattern DOCUMENT = Pattern.compile(
 		"<TYPE>\\s*([^\\s<]+)[\\s\\S]*?<FILENAME>\\s*([^\\s<]+)");
@@ -55,8 +57,12 @@ public final class SecResponses {
 	public static List<SecFiling> parseSubmissions(String body) {
 		JsonNode recent = read(body, "submissions").path("filings").path("recent");
 		JsonNode accession = recent.path("accessionNumber");
-		if (!accession.isArray()) {
-			throw new UpdateCallException(BatchErrorType.VALIDATION, "SEC submissions에 공시 목록이 없다");
+		// 판정에 쓰는 열이 하나라도 없거나 길이가 다르면 목록을 읽지 못한 것이다. 빈 값으로 읽으면 공시를 모두 빼고 상태를 넘긴다
+		for (String column : SUBMISSION_COLUMNS) {
+			JsonNode values = recent.path(column);
+			if (!values.isArray() || values.size() != accession.size()) {
+				throw new UpdateCallException(BatchErrorType.VALIDATION, "SEC submissions 공시 목록 열이 맞지 않는다: " + column);
+			}
 		}
 		List<SecFiling> filings = new ArrayList<>();
 		for (int i = 0; i < accession.size(); i++) {

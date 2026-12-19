@@ -51,12 +51,14 @@ public class DartCollectService {
 	private final UpdateItemMapper itemMapper;
 	private final UpdateItemWriter writer;
 	private final UpdateSourceStateMapper stateMapper;
+	private final UpdateCollectCompletion completion;
 	private final Clock clock;
 
 	public DartCollectService(DartClient client,
 		@Qualifier(UpdateConfig.DART_CALLER)
 		UpdateCaller caller, UpdateTargetService targetService, UpdateCompanyMapper companyMapper,
-		UpdateItemMapper itemMapper, UpdateItemWriter writer, UpdateSourceStateMapper stateMapper, Clock clock) {
+		UpdateItemMapper itemMapper, UpdateItemWriter writer, UpdateSourceStateMapper stateMapper,
+		UpdateCollectCompletion completion, Clock clock) {
 		this.client = client;
 		this.caller = caller;
 		this.targetService = targetService;
@@ -64,6 +66,7 @@ public class DartCollectService {
 		this.itemMapper = itemMapper;
 		this.writer = writer;
 		this.stateMapper = stateMapper;
+		this.completion = completion;
 		this.clock = clock;
 	}
 
@@ -77,13 +80,9 @@ public class DartCollectService {
 				.filter(company -> company.corpCode() != null)
 				.collect(Collectors.toMap(UpdateCompany::corpCode, Function.identity(), (a, b) -> a));
 			process(fetch(window.from(), window.to(), null), targets, window, counter);
-			if (state == null) {
-				companyMapper.clearBackfillByMarket(CompanyMarket.KR);
-			} else {
-				// 플래그는 수집 전체가 성공한 뒤에 끈다. 중간에 실패하면 다음 실행이 다시 거슬러 받는다
-				backfill(targets, window, counter).forEach(companyMapper::clearBackfill);
-			}
-			stateMapper.upsert(UpdateSource.DART, now(), window.to());
+			// 첫 수집은 날짜별로 7일을 받으므로 거슬러 받지 않는다. 플래그는 수집 전체가 성공한 뒤 출처 상태와 함께 끈다
+			List<Long> backfilled = state == null ? List.of() : backfill(targets, window, counter);
+			completion.complete(UpdateSource.DART, CompanyMarket.KR, state == null, backfilled, now(), window.to());
 			log.info("DART 공시 수집 성공: from={}, to={}, matched={}, saved={}", window.from(), window.to(),
 				counter.matched, counter.saved);
 			return BatchResult.success(counter.matched, counter.saved, 0);

@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
  * 공시 원문(DART XML, HTML)을 원문 발췌용 글로 바꾼다. 글자는 고치지 않고 태그만 뺀다.
  * <ul>
  *   <li>표의 행은 한 줄, 칸은 {@code " | "}로 잇는다. 해설 배치(UPD-06)가 이 구분자로 표를 '항목: 값' 줄로 바꾼다.</li>
- *   <li>빈 칸은 {@code -}로 남겨 칸의 자리를 지킨다. 행 끝에 남는 빈 칸만 뺀다.</li>
+ *   <li>빈 칸은 {@code -}로 남겨 칸의 자리를 지킨다. 칸마다 붙는 구분자 때문에 행 끝에 생기는 빈 항목만 뺀다.</li>
  *   <li>문단·줄바꿈 태그는 줄을 나눈다. 칸 안의 문단은 공백으로 이어 행을 나누지 않는다. 줄 안의 연속 공백은 하나로 줄이고 빈 줄은 뺀다.</li>
  *   <li>스크립트·스타일은 뺀다. HTML 엔터티는 풀어 쓴다.</li>
  * </ul>
@@ -77,17 +77,15 @@ public final class SourceTextFormatter {
 
 	private static String cleanLine(String line) {
 		String collapsed = SPACES.matcher(line).replaceAll(" ").strip();
-		String[] cells = collapsed.split("\\s*\\|\\s*", -1);
-		int last = cells.length - 1;
-		while (last >= 0 && cells[last].isBlank()) {
-			last--;
+		List<String> cells = new ArrayList<>(List.of(collapsed.split("\\s*\\|\\s*", -1)));
+		// 칸 끝마다 구분자가 붙으므로 행 끝의 구분자 하나가 만든 빈 항목만 뺀다. 나머지 빈 칸은 자리를 지키려고 '-'로 남긴다
+		if (collapsed.endsWith("|")) {
+			cells.removeLast();
 		}
-		// 칸 끝마다 붙는 구분자 때문에 행 끝에는 빈 칸이 남는다. 그 앞의 빈 칸은 자리를 지키려고 '-'로 남긴다
-		List<String> kept = new ArrayList<>();
-		for (int i = 0; i <= last; i++) {
-			kept.add(cells[i].isBlank() ? "-" : cells[i].strip());
+		if (cells.stream().allMatch(String::isBlank)) {
+			return "";
 		}
-		return String.join(CELL, kept);
+		return String.join(CELL, cells.stream().map(cell -> cell.isBlank() ? "-" : cell.strip()).toList());
 	}
 
 	private static String unescape(String text) {

@@ -51,12 +51,14 @@ public class SecCollectService {
 	private final UpdateItemMapper itemMapper;
 	private final UpdateItemWriter writer;
 	private final UpdateSourceStateMapper stateMapper;
+	private final UpdateCollectCompletion completion;
 	private final Clock clock;
 
 	public SecCollectService(SecClient client,
 		@Qualifier(UpdateConfig.SEC_CALLER)
 		UpdateCaller caller, UpdateTargetService targetService, UpdateCompanyMapper companyMapper,
-		UpdateItemMapper itemMapper, UpdateItemWriter writer, UpdateSourceStateMapper stateMapper, Clock clock) {
+		UpdateItemMapper itemMapper, UpdateItemWriter writer, UpdateSourceStateMapper stateMapper,
+		UpdateCollectCompletion completion, Clock clock) {
 		this.client = client;
 		this.caller = caller;
 		this.targetService = targetService;
@@ -64,6 +66,7 @@ public class SecCollectService {
 		this.itemMapper = itemMapper;
 		this.writer = writer;
 		this.stateMapper = stateMapper;
+		this.completion = completion;
 		this.clock = clock;
 	}
 
@@ -100,13 +103,8 @@ public class SecCollectService {
 					}
 				}
 			}
-			// 플래그는 수집 전체가 성공한 뒤에 끈다. 첫 수집은 받은 구간이 거슬러 받기 구간을 덮으므로 모두 끈다
-			if (state == null) {
-				companyMapper.clearBackfillByMarket(CompanyMarket.US);
-			} else {
-				backfill.forEach(companyMapper::clearBackfill);
-			}
-			stateMapper.upsert(UpdateSource.SEC, now(), window.to());
+			// 플래그는 수집 전체가 성공한 뒤 출처 상태와 함께 끈다
+			completion.complete(UpdateSource.SEC, CompanyMarket.US, state == null, backfill, now(), window.to());
 			log.info("SEC 공시 수집 성공: from={}, to={}, matched={}, saved={}", window.from(), window.to(), matched,
 				saved);
 			return BatchResult.success(matched, saved, 0);

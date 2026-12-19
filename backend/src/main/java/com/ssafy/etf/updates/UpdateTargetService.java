@@ -83,8 +83,8 @@ public class UpdateTargetService {
 		if (!linked.containsAll(candidates)) {
 			return true;
 		}
-		return market == CompanyMarket.US && UpdateTargetJudge.mayBecomeCandidate(rows, etfTickers,
-			sameCompany(companies), ref -> ref.market() == CompanyMarket.US && !linked.contains(ref.companyKey()));
+		return market == CompanyMarket.US && UpdateTargetJudge.mayBecomeCandidate(rows, etfTickers, CompanyMarket.US,
+			sameCompany(companies), ref -> !linked.contains(ref.companyKey()));
 	}
 
 	private int applyFlags(Set<String> candidates, List<UpdateCompany> companies) {

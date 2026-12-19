@@ -169,6 +169,18 @@ class UpdateTargetServiceTest {
 		assertThat(directory.fetchCount).isZero();
 	}
 
+	@Test
+	@DisplayName("국내 기업 비중은 미국 목록 재수신 판단에 더하지 않는다. 연결 안 된 미국 티커 0.1%만 있으면 다시 받지 않는다")
+	void domesticWeightDoesNotTriggerUsRefetch() {
+		companies.put(CompanyMarket.KR, "100000", "00000001", null, true, false);
+		holdings.add(row("E1", "100000", "6.0"));
+		holdings.add(new UpdateHoldingRow("E1", "DDD", "해외(나스닥)", new BigDecimal("0.1")));
+
+		service.judge(CompanyMarket.US, true);
+
+		assertThat(directory.fetchCount).isZero();
+	}
+
 	private static UpdateHoldingRow row(String etf, String code, String weight) {
 		return new UpdateHoldingRow(etf, code, "코스피", new BigDecimal(weight));
 	}

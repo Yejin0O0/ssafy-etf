@@ -43,18 +43,19 @@ class UpdateCompanyMapperTest {
 	@DisplayName("upsert는 같은 (시장, 키)를 한 행으로 두고, 이름·식별자만 바꾸며 대상·거슬러 받기 플래그는 남긴다")
 	void upsertKeepsFlags() {
 		companyMapper.upsertAll(List.of(kr("900000", "99000001", "가짜 기업")), NOW);
-		long id = mine(companyMapper.findByMarket(CompanyMarket.KR)).getFirst().id();
+		long id = byKey(companyMapper.findByMarket(CompanyMarket.KR), "900000").id();
 		companyMapper.updateFlags(List.of(id), true, true);
 
 		companyMapper.upsertAll(List.of(kr("900000", "99000009", "가짜 기업 새 이름")), NOW.plusDays(7));
 
-		assertThat(mine(companyMapper.findByMarket(CompanyMarket.KR))).singleElement().satisfies(company -> {
-			assertThat(company.id()).isEqualTo(id);
-			assertThat(company.corpCode()).isEqualTo("99000009");
-			assertThat(company.name()).isEqualTo("가짜 기업 새 이름");
-			assertThat(company.isTarget()).isTrue();
-			assertThat(company.needsBackfill()).isTrue();
-		});
+		assertThat(companyMapper.findByMarket(CompanyMarket.KR)).filteredOn(row -> row.companyKey().equals("900000"))
+			.singleElement().satisfies(company -> {
+				assertThat(company.id()).isEqualTo(id);
+				assertThat(company.corpCode()).isEqualTo("99000009");
+				assertThat(company.name()).isEqualTo("가짜 기업 새 이름");
+				assertThat(company.isTarget()).isTrue();
+				assertThat(company.needsBackfill()).isTrue();
+			});
 	}
 
 	@Test
@@ -62,10 +63,10 @@ class UpdateCompanyMapperTest {
 	void flagsByMarket() {
 		companyMapper.upsertAll(List.of(kr("900000", "99000001", "가"), kr("900010", "99000002", "나"),
 			new UpdateCompanyEntry(CompanyMarket.US, "ZZZZ", null, "9999999", "다")), NOW);
-		List<UpdateCompany> rows = mine(companyMapper.findByMarket(CompanyMarket.KR));
-		companyMapper.updateFlags(List.of(rows.get(0).id()), true, true);
-		companyMapper.updateFlags(List.of(rows.get(1).id()), true, false);
-		long usId = mine(companyMapper.findByMarket(CompanyMarket.US)).getFirst().id();
+		List<UpdateCompany> rows = companyMapper.findByMarket(CompanyMarket.KR);
+		companyMapper.updateFlags(List.of(byKey(rows, "900000").id()), true, true);
+		companyMapper.updateFlags(List.of(byKey(rows, "900010").id()), true, false);
+		long usId = byKey(companyMapper.findByMarket(CompanyMarket.US), "ZZZZ").id();
 		companyMapper.updateFlags(List.of(usId), true, true);
 
 		assertThat(mine(companyMapper.findTargets(CompanyMarket.KR))).hasSize(2);
@@ -97,6 +98,11 @@ class UpdateCompanyMapperTest {
 	/** 이 테스트가 넣은 행만. TEST_DB=local이면 개발 DB의 기존 행이 함께 읽힌다 */
 	private static List<UpdateCompany> mine(List<UpdateCompany> rows) {
 		return rows.stream().filter(row -> TEST_KEYS.contains(row.companyKey())).toList();
+	}
+
+	/** 정렬 조건이 없는 조회에서 위치 대신 키로 이 테스트의 행을 찾는다 */
+	private static UpdateCompany byKey(List<UpdateCompany> rows, String key) {
+		return rows.stream().filter(row -> row.companyKey().equals(key)).findFirst().orElseThrow();
 	}
 
 	private static UpdateCompanyEntry kr(String key, String corpCode, String name) {

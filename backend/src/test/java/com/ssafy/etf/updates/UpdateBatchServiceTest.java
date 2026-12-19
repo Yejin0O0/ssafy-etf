@@ -102,6 +102,7 @@ class UpdateBatchServiceTest {
 		InOrder order = inOrder(logService, dart, sec);
 		BatchRunLogStubs.verifyStarted(order, logService, BatchJob.DART_COLLECT, TODAY);
 		order.verify(dart, timeout(5000)).collect();
+		BatchRunLogStubs.verifyFinished(order, logService, BatchJob.DART_COLLECT, failed);
 		BatchRunLogStubs.verifyStarted(order, logService, BatchJob.SEC_COLLECT, TODAY);
 		order.verify(sec, timeout(5000)).collect();
 	}

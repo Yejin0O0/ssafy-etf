@@ -26,4 +26,9 @@ public final class BatchRunLogStubs {
 	public static void verifyStarted(InOrder order, BatchRunLogService logService, BatchJob job, LocalDate baseDate) {
 		order.verify(logService, timeout(5000)).start(job, baseDate);
 	}
+
+	/** 그 작업의 시도가 이 결과로 끝났는지 */
+	public static void verifyFinished(InOrder order, BatchRunLogService logService, BatchJob job, BatchResult result) {
+		order.verify(logService, timeout(5000)).finish(argThat(attempt -> attempt.job() == job), eq(result));
+	}
 }

@@ -36,7 +36,7 @@ public final class DartDocumentExtractor {
 	private static final String SUBHEADING = "【";
 	private static final String DART_XML_ROOT = "<DOCUMENT";
 	private static final Pattern ORIGINAL_FILING_DATE = Pattern.compile(
-		"(최초\\s*제출일|정정관련\\s*공시서류\\s*제출일)[^0-9]{0,20}(\\d{4})\\s*[-.년/]\\s*(\\d{1,2})\\s*[-.월/]\\s*(\\d{1,2})");
+		"(최초\\s*제출일|정정관련\\s*공시서류\\s*제출일)[\\s|:：]{0,20}(\\d{4})\\s*[-.년/]\\s*(\\d{1,2})\\s*[-.월/]\\s*(\\d{1,2})");
 
 	private DartDocumentExtractor() {
 		// 인스턴스를 만들지 않는다

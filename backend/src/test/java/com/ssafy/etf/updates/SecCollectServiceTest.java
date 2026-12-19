@@ -53,7 +53,7 @@ class SecCollectServiceTest {
 			new UpdateCompanyDirectoryService(market -> List.of(), companies, clock));
 		UpdateCaller caller = new UpdateCaller("SEC", Duration.ZERO, Duration.ZERO, Duration::isZero);
 		service = new SecCollectService(sec, caller, targetService, companies, items,
-			new UpdateItemWriter(items, clock), states, clock);
+			new UpdateItemWriter(items, clock), states, new UpdateCollectCompletion(companies, states), clock);
 		companies.put(CompanyMarket.US, "AAA", null, CIK, true, false);
 		holdings.add(new UpdateHoldingRow("E1", "AAA", "해외(나스닥)", new BigDecimal("8.0")));
 		states.upsert(UpdateSource.SEC, LocalDateTime.of(2026, 12, 15, 0, 0), TODAY.minusDays(3));

@@ -56,6 +56,19 @@ class SecResponsesTest {
 	}
 
 	@Test
+	@DisplayName("판정에 쓰는 열(items 등)이 없거나 길이가 다르면 검증 실패(④)다")
+	void submissionsWithMissingColumnIsValidationFailure() {
+		String body = """
+			{"filings":{"recent":{"accessionNumber":["0001000001-26-000010"],"form":["8-K"],
+				"acceptanceDateTime":["2026-11-17T21:20:51.000Z"],"primaryDocument":["a8k.htm"]}}}
+			""";
+
+		assertThatThrownBy(() -> SecResponses.parseSubmissions(body))
+			.isInstanceOfSatisfying(UpdateCallException.class,
+				e -> assertThat(e.errorType()).isEqualTo(BatchErrorType.VALIDATION));
+	}
+
+	@Test
 	@DisplayName("공시 색인에서 문서 유형이 EX-99.1인 파일을 찾는다. 파일 이름이 달라도, 꺾쇠가 엔터티로 와도 찾는다")
 	void findsExhibitByType() {
 		String headers = """
