@@ -64,7 +64,7 @@ public class UpdateExplanationChecker {
 	/** 회사명 끝에 붙는 법인 표시. 이것으로 끝나는 영문 구간은 소문자 회사명(예: {@code lululemon athletica inc})까지 회사명으로 본다 */
 	private static final Set<String> COMPANY_SUFFIXES = Set.of("inc", "corp", "corporation", "co", "company", "ltd",
 		"llc", "plc", "holdings", "group", "ag", "sa", "nv", "se");
-	/** 법인 표시 앞에서 회사명으로 보는 낱말 수(예: {@code lululemon athletica inc}의 두 낱말보다 넉넉히) */
+	/** 법인 표시 앞에서 회사명으로 보는 낱말 수(연결어는 세지 않는다) */
 	private static final int COMPANY_NAME_WORDS = 3;
 	private static final Set<String> NAME_CONNECTORS = Set.of("of", "the", "and", "in", "for", "on", "at", "de",
 		"la", "a", "an");
@@ -321,6 +321,41 @@ public class UpdateExplanationChecker {
 			&& Character.isUpperCase(words[after].charAt(0));
 	}
 
+	/**
+	 * 법인 표시(마지막 낱말) 앞 회사명이 시작하는 자리. 법인 표시 바로 앞 낱말과 대소문자 꼴이 같은 낱말을 최대
+	 * {@link #COMPANY_NAME_WORDS}개까지 회사명으로 본다. 연결어는 대문자 회사명 안(앞뒤가 대문자 낱말)일 때만 넘는다.
+	 * 예: {@code Sales are rising at Acme Inc}는 {@code Acme}만, {@code lululemon athletica inc}는 두 낱말 모두,
+	 * {@code Jack in the Box Inc}는 {@code Jack in the Box}가 회사명이다.
+	 */
+	private static int companyNameStart(String[] words) {
+		int start = words.length - 1;
+		if (start == 0) {
+			return 0;
+		}
+		boolean upper = Character.isUpperCase(words[start - 1].charAt(0));
+		int nameWords = 0;
+		while (start > 0 && nameWords < COMPANY_NAME_WORDS) {
+			String word = words[start - 1];
+			if (NAME_CONNECTORS.contains(word)) {
+				int before = start - 1;
+				while (before > 0 && NAME_CONNECTORS.contains(words[before - 1])) {
+					before--;
+				}
+				if (!upper || nameWords == 0 || before == 0 || !Character.isUpperCase(words[before - 1].charAt(0))) {
+					break;
+				}
+				start = before;
+				continue;
+			}
+			if (Character.isUpperCase(word.charAt(0)) != upper) {
+				break;
+			}
+			start--;
+			nameWords++;
+		}
+		return start;
+	}
+
 	private static boolean isEnglishSentence(String text) {
 		if (!HANGUL.matcher(text).find()) {
 			return true;
@@ -329,8 +364,8 @@ public class UpdateExplanationChecker {
 		while (run.find()) {
 			String[] words = run.group().split("[ \\t]+");
 			if (COMPANY_SUFFIXES.contains(words[words.length - 1].toLowerCase(Locale.ROOT))) {
-				// 법인 표시와 그 앞 낱말 몇 개만 회사명으로 보고, 그 앞은 그대로 검사한다
-				words = java.util.Arrays.copyOf(words, Math.max(0, words.length - 1 - COMPANY_NAME_WORDS));
+				// 법인 표시와 그 앞 회사명만 빼고, 그 앞은 그대로 검사한다
+				words = java.util.Arrays.copyOf(words, companyNameStart(words));
 				if (words.length == 0) {
 					continue;
 				}

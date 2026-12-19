@@ -212,6 +212,15 @@ class UpdateExplanationCheckerTest {
 		assertThat(checker.check(json("Sales are increasing at lululemon athletica inc.라고 발표했어요.",
 			item("Acme Corp의 매출은 $15.3 billion이에요.", evidence)), SOURCE))
 			.as("회사명 앞의 영문 문장은 그대로 검사한다").isEqualTo(new CheckOutcome.Failed(UpdateCheck.LANGUAGE));
+		assertThat(checker.check(json("Sales are rising at Acme inc.라고 발표했어요.",
+			item("Acme Corp의 매출은 $15.3 billion이에요.", evidence)), SOURCE))
+			.as("짧은 회사명 앞의 영문 문장도 검사한다").isEqualTo(new CheckOutcome.Failed(UpdateCheck.LANGUAGE));
+		assertThat(checker.check(json("Sales are at lululemon athletica inc.라고 발표했어요.",
+			item("Acme Corp의 매출은 $15.3 billion이에요.", evidence)), SOURCE))
+			.isEqualTo(new CheckOutcome.Failed(UpdateCheck.LANGUAGE));
+		assertThat(checker.check(json("Jack in the Box Inc.의 실적이 나왔어요.",
+			item("Acme Corp의 매출은 $15.3 billion이에요.", evidence)), SOURCE))
+			.isInstanceOf(CheckOutcome.Passed.class);
 		assertThat(checker.check(json("회사는 I am a CEO.라고 밝혔어요.",
 			item("Acme Corp의 매출은 $15.3 billion이에요.", evidence)), SOURCE))
 			.isEqualTo(new CheckOutcome.Failed(UpdateCheck.LANGUAGE));
