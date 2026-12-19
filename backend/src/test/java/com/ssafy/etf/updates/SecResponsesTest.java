@@ -8,6 +8,8 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import com.ssafy.etf.datacollect.BatchErrorType;
+
 /**
  * SEC EDGAR 응답 해석 (updates-sources.md 3절, Issue #346). 응답은 실제 형식을 흉내 낸 가짜 값이다.
  */
@@ -43,6 +45,14 @@ class SecResponsesTest {
 				Instant.parse("2026-11-17T21:20:51Z"), "a8k.htm"),
 			new SecFiling("0001000001-26-000009", "10-Q", List.of(), Instant.parse("2026-11-10T12:00:00Z"),
 				"q.htm"));
+	}
+
+	@Test
+	@DisplayName("submissions에 공시 목록 배열이 없으면 빈 목록이 아니라 검증 실패(④)다")
+	void submissionsWithoutFilingsIsValidationFailure() {
+		assertThatThrownBy(() -> SecResponses.parseSubmissions("{\"cik\":\"1000001\"}"))
+			.isInstanceOfSatisfying(UpdateCallException.class,
+				e -> assertThat(e.errorType()).isEqualTo(BatchErrorType.VALIDATION));
 	}
 
 	@Test

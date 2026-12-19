@@ -19,6 +19,8 @@ class FakeUpdateItemMapper implements UpdateItemMapper {
 
 	final List<Row> rows = new ArrayList<>();
 	final Map<Long, String> texts = new HashMap<>();
+	/** 이 소식 키를 저장하려 하면 DB 오류처럼 예외를 던진다 */
+	String failOnInsert;
 
 	@Override
 	public boolean exists(UpdateSource source, String sourceKey) {
@@ -27,6 +29,9 @@ class FakeUpdateItemMapper implements UpdateItemMapper {
 
 	@Override
 	public void insert(NewUpdateItem item, LocalDateTime now) {
+		if (item.sourceKey().equals(failOnInsert)) {
+			throw new IllegalStateException("가짜 DB 오류");
+		}
 		if (exists(item.source(), item.sourceKey())) {
 			throw new DuplicateKeyException("가짜 중복 키");
 		}

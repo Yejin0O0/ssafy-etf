@@ -18,6 +18,8 @@ class FakeSecClient implements SecClient {
 	BatchErrorType failure;
 	/** SEC에 없는 CIK(404 → ④) */
 	final java.util.Set<String> missingCiks = new java.util.HashSet<>();
+	/** 이 CIK는 읽을 수 없는 목록(JSON이 아님)을 준다 */
+	final java.util.Set<String> malformedCiks = new java.util.HashSet<>();
 
 	@Override
 	public String companyTickers() {
@@ -32,6 +34,9 @@ class FakeSecClient implements SecClient {
 		}
 		if (missingCiks.contains(cik)) {
 			throw new UpdateCallException(BatchErrorType.VALIDATION, "가짜 SEC 404");
+		}
+		if (malformedCiks.contains(cik)) {
+			return "<html>Service Unavailable</html>";
 		}
 		StringBuilder accession = new StringBuilder();
 		StringBuilder form = new StringBuilder();

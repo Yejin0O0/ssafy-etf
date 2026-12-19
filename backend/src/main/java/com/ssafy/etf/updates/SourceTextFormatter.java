@@ -10,7 +10,8 @@ import java.util.regex.Pattern;
  * 공시 원문(DART XML, HTML)을 원문 발췌용 글로 바꾼다. 글자는 고치지 않고 태그만 뺀다.
  * <ul>
  *   <li>표의 행은 한 줄, 칸은 {@code " | "}로 잇는다. 해설 배치(UPD-06)가 이 구분자로 표를 '항목: 값' 줄로 바꾼다.</li>
- *   <li>문단·줄바꿈 태그는 줄을 나눈다. 줄 안의 연속 공백은 하나로 줄이고 빈 줄은 뺀다.</li>
+ *   <li>빈 칸은 {@code -}로 남겨 칸의 자리를 지킨다. 행 끝에 남는 빈 칸만 뺀다.</li>
+ *   <li>문단·줄바꿈 태그는 줄을 나눈다. 칸 안의 문단은 공백으로 이어 행을 나누지 않는다. 줄 안의 연속 공백은 하나로 줄이고 빈 줄은 뺀다.</li>
  *   <li>스크립트·스타일은 뺀다. HTML 엔터티는 풀어 쓴다.</li>
  * </ul>
  */
@@ -22,6 +23,9 @@ public final class SourceTextFormatter {
 	private static final String CELL = " | ";
 	private static final Pattern DROPPED = Pattern.compile("(?is)<(script|style)[^>]*>.*?</\\1\\s*>");
 	private static final Pattern COMMENT = Pattern.compile("(?s)<!--.*?-->");
+	/** 칸 하나. 닫는 태그가 빠진 칸이 다음 행까지 먹지 않게 칸·행·표 태그를 넘지 않는다 */
+	private static final Pattern CELL_CONTENT = Pattern.compile(
+		"(?is)(<(td|th|te|tu)\\b[^>]*>)((?:(?!</?(?:td|th|te|tu|tr|table)\\b).)*?)(</\\2\\s*>)");
 	private static final Pattern CELL_END = Pattern.compile("(?i)</(td|th|te|tu)\\s*>");
 	private static final Pattern LINE_BREAK = Pattern.compile(
 		"(?i)<br\\s*/?>|</?(tr|p|div|table|title|h[1-6]|li|pre|section|body|document-name)\\b[^>]*>");
@@ -38,6 +42,7 @@ public final class SourceTextFormatter {
 	public static String toText(String markup) {
 		String text = DROPPED.matcher(markup).replaceAll(" ");
 		text = COMMENT.matcher(text).replaceAll(" ");
+		text = joinCellParagraphs(text);
 		text = CELL_END.matcher(text).replaceAll(CELL);
 		text = LINE_BREAK.matcher(text).replaceAll("\n");
 		text = TAG.matcher(text).replaceAll(" ");
@@ -57,15 +62,30 @@ public final class SourceTextFormatter {
 		return text.length() <= MAX_EXCERPT ? text : text.substring(0, MAX_EXCERPT);
 	}
 
+	/** 칸 안의 문단·줄바꿈 태그를 공백으로 바꾼다. 행 경계({@code <tr>})만 줄을 나누게 한다 */
+	private static String joinCellParagraphs(String text) {
+		Matcher matcher = CELL_CONTENT.matcher(text);
+		StringBuilder builder = new StringBuilder();
+		while (matcher.find()) {
+			String content = LINE_BREAK.matcher(matcher.group(3)).replaceAll(" ");
+			matcher.appendReplacement(builder,
+				Matcher.quoteReplacement(matcher.group(1) + content + matcher.group(4)));
+		}
+		matcher.appendTail(builder);
+		return builder.toString();
+	}
+
 	private static String cleanLine(String line) {
 		String collapsed = SPACES.matcher(line).replaceAll(" ").strip();
-		// 빈 칸이 남긴 구분자를 정리한다: 앞뒤 구분자와 연달아 붙은 구분자
 		String[] cells = collapsed.split("\\s*\\|\\s*", -1);
+		int last = cells.length - 1;
+		while (last >= 0 && cells[last].isBlank()) {
+			last--;
+		}
+		// 칸 끝마다 붙는 구분자 때문에 행 끝에는 빈 칸이 남는다. 그 앞의 빈 칸은 자리를 지키려고 '-'로 남긴다
 		List<String> kept = new ArrayList<>();
-		for (String cell : cells) {
-			if (!cell.isBlank()) {
-				kept.add(cell.strip());
-			}
+		for (int i = 0; i <= last; i++) {
+			kept.add(cells[i].isBlank() ? "-" : cells[i].strip());
 		}
 		return String.join(CELL, kept);
 	}

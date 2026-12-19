@@ -74,9 +74,6 @@ public class SecCollectService {
 			targetService.judge(CompanyMarket.US, true);
 			UpdateSourceState state = stateMapper.find(UpdateSource.SEC);
 			UpdateWindow window = UpdateWindow.of(clock, state);
-			if (state == null) {
-				companyMapper.clearBackfillByMarket(CompanyMarket.US);
-			}
 			Set<Long> backfill = companyMapper.findBackfillTargets(CompanyMarket.US).stream().map(UpdateCompany::id)
 				.collect(Collectors.toCollection(HashSet::new));
 			// 주식 종류만 다른 티커(같은 CIK)는 한 기업이다. 공시는 CIK마다 한 번 받고, 먼저 만든 연결 행에 단다
@@ -103,7 +100,12 @@ public class SecCollectService {
 					}
 				}
 			}
-			backfill.forEach(companyMapper::clearBackfill);
+			// 플래그는 수집 전체가 성공한 뒤에 끈다. 첫 수집은 받은 구간이 거슬러 받기 구간을 덮으므로 모두 끈다
+			if (state == null) {
+				companyMapper.clearBackfillByMarket(CompanyMarket.US);
+			} else {
+				backfill.forEach(companyMapper::clearBackfill);
+			}
 			stateMapper.upsert(UpdateSource.SEC, now(), window.to());
 			log.info("SEC 공시 수집 성공: from={}, to={}, matched={}, saved={}", window.from(), window.to(), matched,
 				saved);
@@ -111,21 +113,30 @@ public class SecCollectService {
 		} catch (UpdateCallException e) {
 			log.warn("SEC 공시 수집 실패: type={}, reason={}", e.errorType(), e.getMessage());
 			return new BatchResult(BatchStatus.FAILED, matched, saved, null, e.errorType(), e.getMessage());
+		} catch (RuntimeException e) {
+			// 사유에는 예외 종류만 남긴다(메시지에 DB 원본 값이 있을 수 있다, Issue #240)
+			log.error("SEC 공시 수집 예외로 중단", e);
+			return new BatchResult(BatchStatus.FAILED, matched, saved, null, null,
+				DartCollectService.UNEXPECTED_FAILURE + e.getClass().getSimpleName());
 		}
 	}
 
-	/** 그 CIK의 공시 목록. SEC에 그 CIK가 없으면(④) 그 기업만 건너뛴다 */
+	/**
+	 * 그 CIK의 공시 목록. SEC에 그 CIK가 없으면(404·410, ④) 그 기업만 건너뛴다. 받은 목록을 읽지 못한 것은 건너뛰지 않고 작업을 실패로
+	 * 둔다. 건너뛰고 상태를 넘기면 그 사이 공시를 다시 받지 않기 때문이다.
+	 */
 	private Optional<List<SecFiling>> submissions(String cik) {
+		String body;
 		try {
-			return Optional
-				.of(caller.call("submissions", () -> SecResponses.parseSubmissions(client.submissions(cik))));
+			body = caller.call("submissions", () -> client.submissions(cik));
 		} catch (UpdateCallException e) {
 			if (e.errorType() != BatchErrorType.VALIDATION) {
 				throw e;
 			}
-			log.warn("SEC 공시 목록을 읽지 못해 이 기업을 건너뛴다: cik={}, reason={}", cik, e.getMessage());
+			log.warn("SEC에 없는 CIK라 이 기업을 건너뛴다: cik={}, reason={}", cik, e.getMessage());
 			return Optional.empty();
 		}
+		return Optional.of(SecResponses.parseSubmissions(body));
 	}
 
 	/** 받는 8-K 항목. 한 공시에 여럿이면 파산 → 인수·처분 → 실적 순으로 고른다 */

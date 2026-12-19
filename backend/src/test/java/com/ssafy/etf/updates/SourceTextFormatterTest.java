@@ -19,9 +19,17 @@ class SourceTextFormatterTest {
 	}
 
 	@Test
-	@DisplayName("표의 행은 줄로, 셀은 ' | '로 잇는다")
+	@DisplayName("표의 행은 줄로, 셀은 ' | '로 잇는다. 빈 셀은 '-'로 자리를 지키고 행 끝의 빈 셀만 뺀다")
 	void tableCells() {
-		assertThat(SourceTextFormatter.toText("<table><tr><td>매출액</td><td>100</td></tr><tr><td></td><td>x</td></tr>"
-			+ "</table>")).isEqualTo("매출액 | 100\nx");
+		assertThat(SourceTextFormatter.toText("<table><tr><td>항목</td><td>당기</td><td>전기</td></tr>"
+			+ "<tr><td>매출</td><td></td><td>100</td></tr><tr><td></td><td>x</td><td></td></tr></table>"))
+			.isEqualTo("항목 | 당기 | 전기\n매출 | - | 100\n- | x");
+	}
+
+	@Test
+	@DisplayName("셀 안의 문단과 줄바꿈은 행을 나누지 않는다")
+	void paragraphsInsideCell() {
+		assertThat(SourceTextFormatter.toText("<table><tr><td><p>매출</p></td><td><p>100</p><br/>억원</td>"
+			+ "<td><p>90</p></td></tr></table>")).isEqualTo("매출 | 100 억원 | 90");
 	}
 }

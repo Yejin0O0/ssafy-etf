@@ -29,6 +29,7 @@ class DartCollectServiceTest {
 	private static final LocalDate TODAY = LocalDate.of(2026, 12, 18);
 	private static final String CORP_A = "00000001";
 	private static final String CORP_B = "00000002";
+	private static final String CORP_C = "00000003";
 	private static final String RIGHTS = "주요사항보고서(유상증자결정)";
 
 	private final FakeUpdateCompanyMapper companies = new FakeUpdateCompanyMapper();
@@ -288,6 +289,72 @@ class DartCollectServiceTest {
 		assertThat(items.texts).doesNotContainKey(broken.id());
 		assertThat(items.texts.get(items.find(UpdateSource.DART, "20261218000002").id())).contains("매출액");
 		assertThat(states.find(UpdateSource.DART).lastSuccessAt()).isEqualTo(LocalDateTime.of(2026, 12, 18, 3, 0));
+	}
+
+	@Test
+	@DisplayName("거슬러 받기가 한 기업에서 실패하면 앞서 마친 기업의 플래그도 켜 둔다. 수집 전체가 성공해야 끈다")
+	void backfillFlagsStayUntilWholeRunSucceeds() {
+		states.upsert(UpdateSource.DART, LocalDateTime.of(2026, 12, 17, 9, 0), TODAY);
+		companies.put(CompanyMarket.KR, "200000", CORP_B, null, false, false);
+		companies.put(CompanyMarket.KR, "300000", CORP_C, null, false, false);
+		holdings.add(holding("200000", "7.0"));
+		holdings.add(holding("300000", "8.0"));
+		dart.failures.put("list-corp:" + CORP_C, BatchErrorType.TRANSIENT_CALL);
+
+		assertThat(service.collect().status()).isEqualTo(BatchStatus.FAILED);
+
+		assertThat(dart.listCalls).anyMatch(query -> CORP_B.equals(query.corpCode()));
+		assertThat(companies.find(CompanyMarket.KR, "200000").orElseThrow().needsBackfill()).isTrue();
+		assertThat(companies.find(CompanyMarket.KR, "300000").orElseThrow().needsBackfill()).isTrue();
+	}
+
+	@Test
+	@DisplayName("같은 응답에서 정정 공시가 두 원 공시 사이에 접수돼도 원 공시를 모두 본 뒤 판정해 후보 2건이면 잇지 않는다")
+	void judgesCorrectionAfterAllOriginals() {
+		states.upsert(UpdateSource.DART, LocalDateTime.of(2026, 12, 17, 9, 0), TODAY);
+		dart.add(CORP_A, RIGHTS, "20261218000001", TODAY, "B");
+		dart.add(CORP_A, "[기재정정]" + RIGHTS, "20261218000002", TODAY, "B");
+		dart.add(CORP_A, RIGHTS, "20261218000003", TODAY, "B");
+		dart.documents.put("20261218000001", decisionXml(""));
+		dart.documents.put("20261218000002", decisionXml("2026-12-18"));
+		dart.documents.put("20261218000003", decisionXml(""));
+
+		service.collect();
+
+		assertThat(items.find(UpdateSource.DART, "20261218000002").item().correctsItemId()).isNull();
+	}
+
+	@Test
+	@DisplayName("상태 코드도 없는 원문 응답(HTML)은 그 공시만 발췌 없이 저장하고 수집은 성공한다")
+	void statuslessDocumentIsSavedWithoutExcerpt() {
+		states.upsert(UpdateSource.DART, LocalDateTime.of(2026, 12, 17, 9, 0), TODAY);
+		dart.add(CORP_A, RIGHTS, "20261218000001", TODAY, "B");
+		dart.documents.put("20261218000001", "<html>점검 중</html>".getBytes(StandardCharsets.UTF_8));
+
+		assertThat(service.collect().status()).isEqualTo(BatchStatus.SUCCESS);
+
+		assertThat(items.texts).doesNotContainKey(items.find(UpdateSource.DART, "20261218000001").id());
+	}
+
+	@Test
+	@DisplayName("DB 오류 같은 예외도 그때까지 센 건수와 예외 종류만 담은 실패 결과로 바꾸고 출처 상태는 그대로 둔다")
+	void unexpectedExceptionBecomesFailedResult() {
+		states.upsert(UpdateSource.DART, LocalDateTime.of(2026, 12, 17, 9, 0), TODAY);
+		UpdateSourceState before = states.find(UpdateSource.DART);
+		dart.add(CORP_A, RIGHTS, "20261218000001", TODAY, "B");
+		dart.add(CORP_A, RIGHTS, "20261218000002", TODAY, "B");
+		dart.documents.put("20261218000001", decisionXml(""));
+		dart.documents.put("20261218000002", decisionXml(""));
+		items.failOnInsert = "20261218000002";
+
+		BatchResult result = service.collect();
+
+		assertThat(result.status()).isEqualTo(BatchStatus.FAILED);
+		assertThat(result.totalCount()).isEqualTo(2);
+		assertThat(result.successCount()).isEqualTo(1);
+		assertThat(result.errorType()).isNull();
+		assertThat(result.errorMessage()).isEqualTo("작업 예외로 중단: IllegalStateException");
+		assertThat(states.find(UpdateSource.DART)).isEqualTo(before);
 	}
 
 	/** 'PK'로 시작해 Zip으로 보이지만 항목이 없는 원문 */

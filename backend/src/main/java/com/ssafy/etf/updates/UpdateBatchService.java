@@ -49,7 +49,7 @@ public class UpdateBatchService {
 			syncService::sync));
 	}
 
-	/** 공시 수집. DART 다음 SEC를 돈다. 한쪽이 실패해도 다른 쪽은 돈다(출처가 다르다) */
+	/** 공시 수집. DART 다음 SEC를 돈다. 한쪽이 실패해도 다른 쪽은 돈다(출처가 다르다). 수집 중 예외도 각 수집이 실패 결과로 바꾼다 */
 	public BatchStartResult startDisclosureCollection() {
 		return start(BatchJob.DART_COLLECT, context -> {
 			record(context, BatchJob.DART_COLLECT, dartService::collect);

@@ -41,7 +41,7 @@ class DartDocumentExtractorTest {
 
 		assertThat(document.excerpt()).isEqualTo("""
 			1. 신주의 종류와 수 | 보통주식 (주) | -
-			기타주식 (주) | 1,000,000
+			- | 기타주식 (주) | 1,000,000
 			2. 1주당 액면가액 (원) | 500""");
 	}
 
@@ -55,6 +55,15 @@ class DartDocumentExtractorTest {
 			+ "<p>본문</p></body></html>";
 		assertThat(DartDocumentExtractor.extract(zip(html, StandardCharsets.UTF_8)).originalFilingDate())
 			.contains(LocalDate.of(2026, 10, 30));
+	}
+
+	@Test
+	@DisplayName("항목 이름과 날짜 사이에 줄이 바뀌어도 최초제출일을 읽는다")
+	void readsOriginalFilingDateOnNextLine() {
+		String html = "<html><body><p>정정대상 공시서류의 최초제출일</p><p>2026-12-15</p></body></html>";
+
+		assertThat(DartDocumentExtractor.extract(zip(html, StandardCharsets.UTF_8)).originalFilingDate())
+			.contains(LocalDate.of(2026, 12, 15));
 	}
 
 	@Test

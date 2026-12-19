@@ -81,7 +81,10 @@ public final class DartResponses {
 		if ("014".equals(status)) {
 			return Optional.empty();
 		}
-		checkStatus(status, "원문");
+		if (!status.isEmpty()) {
+			checkStatus(status, "원문");
+		}
+		// 상태 코드도 없는 응답(빈 본문·HTML)은 이 원문 하나가 읽히지 않는 것으로 본다
 		throw new UpdateCallException(BatchErrorType.VALIDATION, "DART 원문 응답이 Zip이 아니다");
 	}
 

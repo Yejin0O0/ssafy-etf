@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 /**
@@ -17,7 +18,7 @@ import java.util.regex.Pattern;
  *   <li>국내: 미국 거래소·해외가 아닌 행의 6자리 종목코드. 우선주는 앞 5자리 + '0'인 본주 코드로 잇는다.</li>
  *   <li>미국: 시장이 미국 거래소인 행의 티커. '.'은 '-'로 바꾼다.</li>
  *   <li>뺀다: ETF가 담은 국내 ETF, ISIN만 있는 종목, 미국 밖 해외 기업. 이름으로 맞추지 않는다. 미국 상장 ETF는 표시하는 값이 없어
- *   여기서 거르지 못하고, SEC 티커 목록에 없어 연결되지 않는 것으로 빠진다.</li>
+ *   여기서 거르지 못한다. SEC 티커 목록에 없는 ETF는 연결되지 않아 빠지고, 목록에 CIK가 있는 신탁형 ETF는 대상이 될 수 있다(data-pipeline.md 구현 메모).</li>
  *   <li>같은 ETF 안에서 같은 기업으로 이어지는 행의 비중을 더해 5% 이상이면 후보다. ETF끼리는 더하지 않는다. 미국은 같은 CIK의 티커(주식 종류만 다른 것)를
  *   한 기업으로 더한다(CIK는 연결표에서 찾는다, {@link UpdateTargetService}).</li>
  * </ul>
@@ -67,6 +68,34 @@ public final class UpdateTargetJudge {
 			}
 		}));
 		return candidates;
+	}
+
+	/**
+	 * 연결표에 없는 종목({@code unlinked})이 연결된 뒤 후보가 될 수 있는지. 연결 전에는 어느 기업과 같은지 모르므로 가장 크게 잡는다: 한 ETF 안의
+	 * 연결 안 된 종목 비중을 모두 더하고, 같은 ETF에서 가장 큰 연결된 기업의 비중을 더해 5% 이상이면 그렇다.
+	 */
+	public static boolean mayBecomeCandidate(List<UpdateHoldingRow> rows, Set<String> etfTickers,
+		Function<UpdateCompanyRef, ?> sameCompany, Predicate<UpdateCompanyRef> unlinked) {
+		Map<String, BigDecimal> unlinkedSums = new HashMap<>();
+		Map<String, Map<Object, BigDecimal>> linkedWeights = new HashMap<>();
+		for (UpdateHoldingRow row : rows) {
+			if (row.weight() == null) {
+				continue;
+			}
+			toCompany(row.code(), row.market(), etfTickers).ifPresent(company -> {
+				if (unlinked.test(company)) {
+					unlinkedSums.merge(row.etfTicker(), row.weight(), BigDecimal::add);
+				} else {
+					linkedWeights.computeIfAbsent(row.etfTicker(), etf -> new HashMap<>())
+						.merge(sameCompany.apply(company), row.weight(), BigDecimal::add);
+				}
+			});
+		}
+		return unlinkedSums.entrySet().stream().anyMatch(entry -> {
+			BigDecimal largestLinked = linkedWeights.getOrDefault(entry.getKey(), Map.of()).values().stream()
+				.max(BigDecimal::compareTo).orElse(BigDecimal.ZERO);
+			return entry.getValue().add(largestLinked).compareTo(TARGET_WEIGHT) >= 0;
+		});
 	}
 
 	/** 구성종목 한 행이 이어지는 기업. 뺄 종목이면 비어 있다 */

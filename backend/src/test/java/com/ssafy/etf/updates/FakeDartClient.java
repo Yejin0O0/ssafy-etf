@@ -22,7 +22,7 @@ class FakeDartClient implements DartClient {
 	final Map<String, byte[]> documents = new HashMap<>();
 	final List<DartListQuery> listCalls = new ArrayList<>();
 	final List<String> documentCalls = new ArrayList<>();
-	/** 이 호출 이름(list, list-corp, document)이 오면 실패한다 */
+	/** 이 호출 이름(list, list-corp, list-corp:고유번호, document)이 오면 실패한다 */
 	final Map<String, BatchErrorType> failures = new HashMap<>();
 
 	void add(String corpCode, String reportName, String receiptNo, LocalDate date, String type) {
@@ -38,6 +38,7 @@ class FakeDartClient implements DartClient {
 	public String list(DartListQuery query) {
 		listCalls.add(query);
 		failIf(query.corpCode() == null ? "list" : "list-corp");
+		failIf("list-corp:" + query.corpCode());
 		List<Filing> matched = filings.stream()
 			.filter(filing -> filing.type().equals(query.disclosureType()))
 			.filter(filing -> !filing.date().isBefore(query.from()) && !filing.date().isAfter(query.to()))

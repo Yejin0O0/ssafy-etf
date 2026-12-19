@@ -144,6 +144,31 @@ class UpdateTargetServiceTest {
 		assertThat(companies.find(CompanyMarket.US, "BBB").orElseThrow().isTarget()).isFalse();
 	}
 
+	@Test
+	@DisplayName("연결 행이 없는 미국 티커 둘이 각각 3%여도 목록을 다시 받아 같은 CIK면 더해 대상으로 판정한다")
+	void refetchesForUnlinkedUsShareClasses() {
+		holdings.add(new UpdateHoldingRow("E1", "CCCA", "해외(나스닥)", new BigDecimal("3.0")));
+		holdings.add(new UpdateHoldingRow("E1", "CCCB", "해외(나스닥)", new BigDecimal("3.0")));
+		directory.entries.add(new UpdateCompanyEntry(CompanyMarket.US, "CCCA", null, "1000003", "Fake C Inc."));
+		directory.entries.add(new UpdateCompanyEntry(CompanyMarket.US, "CCCB", null, "1000003", "Fake C Inc."));
+
+		assertThat(service.judge(CompanyMarket.US, true)).isEqualTo(2);
+
+		assertThat(directory.fetchCount).isEqualTo(1);
+		assertThat(companies.find(CompanyMarket.US, "CCCA").orElseThrow().isTarget()).isTrue();
+	}
+
+	@Test
+	@DisplayName("연결된 미국 기업 4.9%만 있고 연결 안 된 티커가 없으면 목록을 다시 받지 않고 대상도 아니다")
+	void linkedUsBelowThresholdDoesNotRefetch() {
+		companies.put(CompanyMarket.US, "BBB", null, "1000002", false, false);
+		holdings.add(new UpdateHoldingRow("E1", "BBB", "해외(뉴욕)", new BigDecimal("4.9")));
+
+		assertThat(service.judge(CompanyMarket.US, true)).isZero();
+
+		assertThat(directory.fetchCount).isZero();
+	}
+
 	private static UpdateHoldingRow row(String etf, String code, String weight) {
 		return new UpdateHoldingRow(etf, code, "코스피", new BigDecimal(weight));
 	}

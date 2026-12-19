@@ -55,6 +55,9 @@ public final class SecResponses {
 	public static List<SecFiling> parseSubmissions(String body) {
 		JsonNode recent = read(body, "submissions").path("filings").path("recent");
 		JsonNode accession = recent.path("accessionNumber");
+		if (!accession.isArray()) {
+			throw new UpdateCallException(BatchErrorType.VALIDATION, "SEC submissions에 공시 목록이 없다");
+		}
 		List<SecFiling> filings = new ArrayList<>();
 		for (int i = 0; i < accession.size(); i++) {
 			// 접수 시각이나 접수번호가 이상한 한 건은 건너뛴다. 전체를 실패로 두면 다음 실행도 같은 곳에서 멈춘다

@@ -176,6 +176,32 @@ class SecCollectServiceTest {
 	}
 
 	@Test
+	@DisplayName("첫 수집이 실패하면 미국 기업의 거슬러 받기 플래그를 끄지 않는다")
+	void failedFirstRunKeepsUsBackfill() {
+		states.rows.clear();
+		companies.put(CompanyMarket.US, "BBB", null, "1000002", true, true);
+		holdings.add(new UpdateHoldingRow("E1", "BBB", "해외(뉴욕)", new BigDecimal("6.0")));
+		sec.failure = BatchErrorType.TRANSIENT_CALL;
+
+		assertThat(service.collect().status()).isEqualTo(BatchStatus.FAILED);
+
+		assertThat(companies.find(CompanyMarket.US, "BBB").orElseThrow().needsBackfill()).isTrue();
+		assertThat(states.find(UpdateSource.SEC)).isNull();
+	}
+
+	@Test
+	@DisplayName("받은 공시 목록을 읽지 못하면 그 기업을 건너뛰지 않고 실패로 두어 출처 상태를 넘기지 않는다")
+	void unreadableSubmissionsFailsRun() {
+		sec.malformedCiks.add(CIK);
+
+		BatchResult result = service.collect();
+
+		assertThat(result.status()).isEqualTo(BatchStatus.FAILED);
+		assertThat(result.errorType()).isEqualTo(BatchErrorType.VALIDATION);
+		assertThat(states.find(UpdateSource.SEC).lastSuccessDate()).isEqualTo(TODAY.minusDays(3));
+	}
+
+	@Test
 	@DisplayName("다시 받아도 같은 공시는 한 행이다")
 	void collectingTwiceKeepsOneRow() {
 		sec.filings.put(CIK, List.of(filing("0001000001-26-000040", "8-K", "1.03", "2026-12-17T01:00:00Z")));

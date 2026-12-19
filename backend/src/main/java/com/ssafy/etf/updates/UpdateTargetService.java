@@ -48,7 +48,7 @@ public class UpdateTargetService {
 		Set<String> etfTickers = new HashSet<>(holdingMapper.findEtfTickers());
 		List<UpdateCompany> companies = companyMapper.findByMarket(market);
 		Set<String> candidates = candidates(market, rows, etfTickers, companies);
-		if (refetchMissing && hasMissing(candidates, companies)) {
+		if (refetchMissing && hasMissing(market, rows, etfTickers, candidates, companies)) {
 			log.info("연결 행이 없는 대상 후보가 있어 기업 목록을 다시 받는다: market={}", market);
 			directoryService.sync(market);
 			companies = companyMapper.findByMarket(market);
@@ -60,19 +60,31 @@ public class UpdateTargetService {
 	/** 그 시장의 후보 키. 미국은 연결표의 CIK가 같은 티커를 한 기업으로 더한다(UPD-07 보충 '대상 기업') */
 	private static Set<String> candidates(CompanyMarket market, List<UpdateHoldingRow> rows, Set<String> etfTickers,
 		List<UpdateCompany> companies) {
-		Map<String, String> cikByKey = companies.stream().filter(company -> company.cik() != null)
-			.collect(Collectors.toMap(UpdateCompany::companyKey, UpdateCompany::cik, (a, b) -> a));
-		Function<UpdateCompanyRef, Object> sameCompany = ref -> ref.market() == CompanyMarket.US
-			&& cikByKey.containsKey(ref.companyKey()) ? "CIK:" + cikByKey.get(ref.companyKey()) : ref;
-		return UpdateTargetJudge.candidates(rows, etfTickers, sameCompany).stream()
+		return UpdateTargetJudge.candidates(rows, etfTickers, sameCompany(companies)).stream()
 			.filter(ref -> ref.market() == market)
 			.map(UpdateCompanyRef::companyKey)
 			.collect(Collectors.toSet());
 	}
 
-	private static boolean hasMissing(Set<String> candidates, List<UpdateCompany> companies) {
+	private static Function<UpdateCompanyRef, Object> sameCompany(List<UpdateCompany> companies) {
+		Map<String, String> cikByKey = companies.stream().filter(company -> company.cik() != null)
+			.collect(Collectors.toMap(UpdateCompany::companyKey, UpdateCompany::cik, (a, b) -> a));
+		return ref -> ref.market() == CompanyMarket.US && cikByKey.containsKey(ref.companyKey())
+			? "CIK:" + cikByKey.get(ref.companyKey()) : ref;
+	}
+
+	/**
+	 * 목록을 다시 받아야 하는지. 연결 행이 없는 후보가 있으면 그렇다. 미국은 연결 행이 없는 티커가 연결된 뒤 같은 CIK로 더해져 5%를 넘을 수 있어
+	 * 그 가능성까지 본다(새 주식 종류 티커 두 개가 각각 3%인 경우 등).
+	 */
+	private static boolean hasMissing(CompanyMarket market, List<UpdateHoldingRow> rows, Set<String> etfTickers,
+		Set<String> candidates, List<UpdateCompany> companies) {
 		Set<String> linked = companies.stream().map(UpdateCompany::companyKey).collect(Collectors.toSet());
-		return !linked.containsAll(candidates);
+		if (!linked.containsAll(candidates)) {
+			return true;
+		}
+		return market == CompanyMarket.US && UpdateTargetJudge.mayBecomeCandidate(rows, etfTickers,
+			sameCompany(companies), ref -> ref.market() == CompanyMarket.US && !linked.contains(ref.companyKey()));
 	}
 
 	private int applyFlags(Set<String> candidates, List<UpdateCompany> companies) {
