@@ -71,8 +71,9 @@ public final class UpdateTargetJudge {
 	}
 
 	/**
-	 * 그 시장({@code market})에서 연결표에 없는 종목({@code unlinked})이 연결된 뒤 후보가 될 수 있는지. 연결 전에는 어느 기업과 같은지 모르므로 가장 크게 잡는다: 한 ETF 안의
-	 * 연결 안 된 종목 비중을 모두 더하고, 같은 ETF에서 가장 큰 연결된 기업의 비중을 더해 5% 이상이면 그렇다.
+	 * 그 시장({@code market})에서 연결표에 없는 종목({@code unlinked})이 연결된 뒤 후보가 될 수 있는지. 연결 전에는 어느 기업과
+	 * 같은지 모르므로 가장 크게 잡는다: 한 ETF 안의 연결 안 된 종목 비중을 모두 더하고, 같은 ETF에서 가장 큰 연결된 기업의 비중을 더해 5%
+	 * 이상이면 그렇다.
 	 */
 	public static boolean mayBecomeCandidate(List<UpdateHoldingRow> rows, Set<String> etfTickers, CompanyMarket market,
 		Function<UpdateCompanyRef, ?> sameCompany, Predicate<UpdateCompanyRef> unlinked) {
