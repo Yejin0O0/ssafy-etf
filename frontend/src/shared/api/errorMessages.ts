@@ -71,6 +71,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   POST_NOT_FOUND: '찾을 수 없는 글이에요',
   // 댓글 수정·삭제 (MVP-C08·C09). 화면은 안내 뒤 댓글 목록을 다시 불러오고 글에 남는다
   COMMENT_NOT_FOUND: '찾을 수 없는 댓글이에요',
+  // ETF 소식 상세 (UPD-05). 없는 ID·숨김·해설 대기를 구분하지 않는다. 화면은 [ETF 소식으로] 버튼을 함께 보인다
+  UPDATE_NOT_FOUND: '찾을 수 없는 소식이에요',
 }
 
 // 같은 코드라도 화면에 따라 기능 명세의 문구가 다른 경우. 여기에 없는 코드는 위 공통 표를 쓴다

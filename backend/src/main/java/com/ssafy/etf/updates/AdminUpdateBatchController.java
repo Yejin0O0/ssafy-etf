@@ -35,6 +35,8 @@ public class AdminUpdateBatchController {
 		+ "마지막 성공 날짜부터 이어 받는다. 수집 바로 뒤에 소식 해설을 돈다." + RUN_NOTE;
 	private static final String EXPLAIN_DESCRIPTION = "소식 해설을 뒤에서 실행한다. regeneration이 없으면 해설 대기(COLLECTED) 소식을 "
 		+ "해설하고, 있으면 그 대상을 시도 횟수 0부터 세어 이 실행에서 최대 3번 다시 만든다. 하루 해설 호출 한도 안에서만 부른다." + RUN_NOTE;
+	private static final String BASE_RATE_DESCRIPTION = "ECOS 기준금리 일별 값을 받아 금통위 결정일의 인상·인하·동결 소식을 만든다. "
+		+ "처음 한 번은 전체, 그 뒤로는 마지막 성공 날짜부터 이어 받는다." + RUN_NOTE;
 
 	private final UpdateBatchService batchService;
 
@@ -70,6 +72,21 @@ public class AdminUpdateBatchController {
 	@PostMapping("/api/v1/admin/batch/disclosure-runs")
 	public ResponseEntity<UpdateRunRequestResponse> requestDisclosureCollection() {
 		return toResponse(UpdateRunRequestResponse.of(batchService.startDisclosureCollection()));
+	}
+
+	@Operation(operationId = "requestBaseRateCollection", summary = "기준금리 수동 수집", description = BASE_RATE_DESCRIPTION)
+	@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
+	// @formatter:off (오류 응답 명세가 한 줄 120자를 넘는다)
+	@ApiResponse(responseCode = "202", description = "접수. 실행은 뒤에서 진행된다")
+	@ApiResponse(responseCode = "200", description = "다른 ETF 소식 작업이 실행 중이라 시작하지 않음(accepted=false)")
+	@ApiResponse(responseCode = "401", description = "UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID",
+		content = @Content(mediaType = MEDIA_TYPE, schema = @Schema(implementation = ProblemResponse.class)))
+	@ApiResponse(responseCode = "403", description = "FORBIDDEN",
+		content = @Content(mediaType = MEDIA_TYPE, schema = @Schema(implementation = ProblemResponse.class)))
+	// @formatter:on
+	@PostMapping("/api/v1/admin/batch/base-rate-runs")
+	public ResponseEntity<UpdateRunRequestResponse> requestBaseRateCollection() {
+		return toResponse(UpdateRunRequestResponse.of(batchService.startBaseRateCollection()));
 	}
 
 	@Operation(operationId = "requestUpdateExplanation", summary = "소식 해설 수동 실행", description = EXPLAIN_DESCRIPTION)

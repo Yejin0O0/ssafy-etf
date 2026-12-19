@@ -50,9 +50,9 @@ class AdminUpdateBatchControllerTest {
 	}
 
 	@Test
-	@DisplayName("두 API 모두 토큰이 없으면 401 UNAUTHORIZED, USER면 403 FORBIDDEN이고 실행하지 않는다")
+	@DisplayName("세 API 모두 토큰이 없으면 401 UNAUTHORIZED, USER면 403 FORBIDDEN이고 실행하지 않는다")
 	void onlyAdmin() throws Exception {
-		for (String path : List.of(SYNCS, RUNS)) {
+		for (String path : List.of(SYNCS, RUNS, "/api/v1/admin/batch/base-rate-runs")) {
 			mvc.perform(post(path)).andExpect(status().isUnauthorized())
 				.andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
 			mvc.perform(post(path).header(HttpHeaders.AUTHORIZATION, "Bearer user"))
@@ -73,6 +73,18 @@ class AdminUpdateBatchControllerTest {
 			.andExpect(jsonPath("$.accepted").value(true))
 			.andExpect(jsonPath("$.job").value("DART_COLLECT"))
 			.andExpect(jsonPath("$.startedAt").value("2097-03-11T07:00:00+09:00"));
+	}
+
+	@Test
+	@DisplayName("ADMIN이 기준금리 수집을 요청하면 202와 BOK_RATE를 받는다")
+	void acceptsBaseRateRun() throws Exception {
+		given(batchService.startBaseRateCollection()).willReturn(new BatchStartResult.Started(
+			new BatchRun(BatchJob.BOK_RATE, LocalDate.of(2097, 3, 11), STARTED)));
+
+		mvc.perform(post("/api/v1/admin/batch/base-rate-runs").header(HttpHeaders.AUTHORIZATION, "Bearer admin"))
+			.andExpect(status().isAccepted())
+			.andExpect(jsonPath("$.accepted").value(true))
+			.andExpect(jsonPath("$.job").value("BOK_RATE"));
 	}
 
 	@Test

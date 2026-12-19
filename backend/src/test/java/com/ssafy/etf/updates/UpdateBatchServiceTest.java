@@ -44,6 +44,7 @@ class UpdateBatchServiceTest {
 	private final DartCollectService dart = mock(DartCollectService.class);
 	private final SecCollectService sec = mock(SecCollectService.class);
 	private final UpdateCompanySyncService sync = mock(UpdateCompanySyncService.class);
+	private final BokRateCollectService bok = mock(BokRateCollectService.class);
 	private final UpdateExplainService explain = mock(UpdateExplainService.class);
 	private final UpdateCleanupService cleanup = mock(UpdateCleanupService.class);
 	private ExecutorService etfExecutor;
@@ -61,7 +62,7 @@ class UpdateBatchServiceTest {
 		BatchRunLogStubs.stubStart(logService, LocalDateTime.of(2026, 12, 18, 7, 0));
 		etfRunner = new BatchRunner(etfExecutor, scheduler, logService, clock);
 		service = new UpdateBatchService(new BatchRunner(updateExecutor, scheduler, logService, clock), sync, dart,
-			sec, explain, cleanup, clock);
+			sec, bok, explain, cleanup, clock);
 	}
 
 	@AfterEach
@@ -147,6 +148,43 @@ class UpdateBatchServiceTest {
 		CountDownLatch idle = new CountDownLatch(1);
 		updateExecutor.submit(idle::countDown);
 		idle.await(5, TimeUnit.SECONDS);
+	}
+
+	@Test
+	@DisplayName("18:00 실행은 DART·SEC 다음 기준금리(BOK_RATE)를 한 잠금 안에서 돌고, 공시 수집이 실패해도 기준금리는 돈다")
+	void eveningRunsBaseRateAfterDisclosures() {
+		BatchResult failed = new BatchResult(BatchStatus.FAILED, 0, 0, null, BatchErrorType.AUTH_REQUEST, "x");
+		given(dart.collect()).willReturn(failed);
+		given(sec.collect()).willReturn(failed);
+		given(bok.collect()).willReturn(BatchResult.success(1, 1, 0));
+
+		service.startEveningCollection();
+
+		InOrder order = inOrder(logService, dart, sec, bok);
+		order.verify(dart, timeout(5000)).collect();
+		order.verify(sec, timeout(5000)).collect();
+		BatchRunLogStubs.verifyStarted(order, logService, BatchJob.BOK_RATE, TODAY);
+		order.verify(bok, timeout(5000)).collect();
+	}
+
+	@Test
+	@DisplayName("기준금리 수집만 따로 돌릴 수 있고, 다른 소식 작업이 돌고 있으면 시작하지 않는다")
+	void runsBaseRateAlone() throws InterruptedException {
+		CountDownLatch release = new CountDownLatch(1);
+		given(bok.collect()).willAnswer(invocation -> {
+			release.await(5, TimeUnit.SECONDS);
+			return BatchResult.success(0, 0, 0);
+		});
+
+		BatchStartResult first = service.startBaseRateCollection();
+		BatchStartResult second = service.startDisclosureCollection();
+
+		assertThat(first).isInstanceOf(BatchStartResult.Started.class);
+		assertThat(second).isInstanceOfSatisfying(BatchStartResult.AlreadyRunning.class,
+			running -> assertThat(running.running().job()).isEqualTo(BatchJob.BOK_RATE));
+		release.countDown();
+		verify(bok, timeout(5000)).collect();
+		verifyNoInteractions(dart);
 	}
 
 	@Test

@@ -36,6 +36,8 @@ import com.ssafy.etf.etf.EtfSearchMatch;
 import com.ssafy.etf.etf.SearchMatchType;
 import com.ssafy.etf.support.DbTest;
 import com.ssafy.etf.support.MutableClock;
+import com.ssafy.etf.updates.EtfChangeUpdateService;
+import com.ssafy.etf.updates.TemplateUpdateWriter;
 
 /**
  * 공개본 전환 (Issue #231, ADR 0030, MVP-L01·D07). 같은 목표 거래일의 KRX·ETFro·위험 수준 계산이 모두 성공하면 준비 테이블을 한 트랜잭션으로
@@ -43,7 +45,8 @@ import com.ssafy.etf.support.MutableClock;
  */
 @DbTest
 @Import({DailyPublishService.class, DailyPublishWriter.class, ClosingPriceSnapshotService.class,
-	BatchRunLogService.class, DailyPublishServiceTest.Config.class})
+	BatchRunLogService.class, EtfChangeUpdateService.class, TemplateUpdateWriter.class,
+	DailyPublishServiceTest.Config.class})
 class DailyPublishServiceTest {
 
 	private static final LocalDate TARGET = LocalDate.of(2097, 3, 6);
@@ -379,9 +382,11 @@ class DailyPublishServiceTest {
 
 	@Test
 	@Transactional(propagation = Propagation.NOT_SUPPORTED)
-	@DisplayName("공개 트랜잭션 중간에 오류가 나면 공개 테이블과 공개 기준일이 하나도 바뀌지 않고 DAILY_PUBLISH는 FAILED로 남는다")
+	@DisplayName("공개 트랜잭션 중간에 오류가 나면 공개 테이블·공개 기준일·ETF 소식·기본 정보 변경 이력·ETF 출처 상태가 하나도 바뀌지 않고 "
+		+ "DAILY_PUBLISH는 FAILED로 남는다")
 	void rollsBackEverythingWhenPublishFails() {
 		Map<String, Object> publishState = currentPublishState();
+		Map<String, Object> etfSourceState = currentEtfSourceState();
 		try {
 			publishedKeptEtf(PREVIOUS);
 			publishedHolding(KEPT, 1, "옛 구성종목1");
@@ -408,9 +413,15 @@ class DailyPublishServiceTest {
 				KEPT)).isZero();
 			assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM etf_fee_change WHERE ticker = ?", Integer.class,
 				KEPT)).isZero();
+			assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM update_item WHERE etf_ticker = ?", Integer.class,
+				KEPT)).isZero();
+			assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM etf_info_change WHERE ticker = ?", Integer.class,
+				KEPT)).isZero();
+			assertThat(currentEtfSourceState()).isEqualTo(etfSourceState);
 			assertThat(historyStatus(BatchJob.DAILY_PUBLISH, TARGET)).isEqualTo("FAILED");
 		} finally {
 			cleanUp(publishState);
+			restoreEtfSourceState(etfSourceState);
 		}
 	}
 
@@ -548,9 +559,30 @@ class DailyPublishServiceTest {
 			.findFirst().orElse(null);
 	}
 
+	private Map<String, Object> currentEtfSourceState() {
+		return jdbc
+			.queryForList("SELECT last_success_at, last_success_date FROM update_source_state WHERE source = 'ETF'")
+			.stream().findFirst().orElse(null);
+	}
+
+	private void restoreEtfSourceState(Map<String, Object> state) {
+		if (state == null) {
+			jdbc.update("DELETE FROM update_source_state WHERE source = 'ETF'");
+		} else {
+			jdbc.update(
+				"UPDATE update_source_state SET last_success_at = ?, last_success_date = ? WHERE source = 'ETF'",
+				state.get("last_success_at"), state.get("last_success_date"));
+		}
+	}
+
 	/** 커밋하는 테스트가 남긴 가짜 종목 행과 이력을 지우고, 공개 기준일을 테스트 전으로 되돌린다 */
 	private void cleanUp(Map<String, Object> publishState) {
-		for (String table : List.of("etf_fee_change", "etf_holding", "etf_fee", "etf_current_price",
+		jdbc.update("""
+			DELETE e FROM update_explanation e JOIN update_item i ON i.id = e.update_item_id
+			WHERE i.etf_ticker BETWEEN '908000' AND '908999'
+			""");
+		jdbc.update("DELETE FROM update_item WHERE etf_ticker BETWEEN '908000' AND '908999'");
+		for (String table : List.of("etf_info_change", "etf_fee_change", "etf_holding", "etf_fee", "etf_current_price",
 			"etf_distribution", "etf_risk_level", "etf_holding_staging", "etf_fee_staging",
 			"etf_current_price_staging", "etf_distribution_staging", "etf_risk_level_staging", "etf_price_daily",
 			"etf", "etf_staging")) {

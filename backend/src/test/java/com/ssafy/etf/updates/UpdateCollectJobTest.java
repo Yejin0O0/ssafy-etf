@@ -37,12 +37,14 @@ class UpdateCollectJobTest {
 	}
 
 	@Test
-	@DisplayName("한국 시각 월요일 06:30에 기업 연결표를 동기화하고, 매일 07:00·12:00·18:00에 공시를 수집하고, 매일 03:00에 보관 정리를 한다")
+	@DisplayName("한국 시각 월요일 06:30에 기업 연결표를 동기화하고, 매일 07:00·12:00에 공시를, 18:00에 공시와 기준금리를 수집하고, 매일 03:00에 보관 정리를 한다")
 	void schedules() throws NoSuchMethodException {
 		Scheduled sync = UpdateCollectJob.class.getMethod("syncCompanies").getAnnotation(Scheduled.class);
 		Scheduled collect = UpdateCollectJob.class.getMethod("collectDisclosures").getAnnotation(Scheduled.class);
+		Scheduled evening = UpdateCollectJob.class.getMethod("collectEvening").getAnnotation(Scheduled.class);
 		assertThat(sync.zone()).isEqualTo("Asia/Seoul");
 		assertThat(collect.zone()).isEqualTo("Asia/Seoul");
+		assertThat(evening.zone()).isEqualTo("Asia/Seoul");
 
 		LocalDateTime syncNext = CronExpression.parse(sync.cron()).next(LocalDateTime.of(2097, 3, 12, 0, 0));
 		assertThat(syncNext.getDayOfWeek()).isEqualTo(DayOfWeek.MONDAY);
@@ -53,7 +55,10 @@ class UpdateCollectJobTest {
 		LocalDateTime third = cron.next(second);
 		assertThat(first.getHour()).isEqualTo(7);
 		assertThat(second.getHour()).isEqualTo(12);
-		assertThat(third.getHour()).isEqualTo(18);
+		assertThat(third.getHour()).isEqualTo(7);
+		LocalDateTime eveningNext = CronExpression.parse(evening.cron()).next(LocalDateTime.of(2097, 3, 16, 0, 0));
+		assertThat(eveningNext.toLocalTime()).hasToString("18:00");
+		assertThat(CronExpression.parse(evening.cron()).next(eveningNext).toLocalTime()).hasToString("18:00");
 		Scheduled cleanup = UpdateCollectJob.class.getMethod("cleanupExpired").getAnnotation(Scheduled.class);
 		assertThat(cleanup.zone()).isEqualTo("Asia/Seoul");
 		assertThat(CronExpression.parse(cleanup.cron()).next(LocalDateTime.of(2097, 3, 16, 0, 0)))
@@ -92,6 +97,7 @@ class UpdateCollectJobTest {
 
 		job.syncCompanies();
 		job.collectDisclosures();
+		job.collectEvening();
 
 		verifyNoInteractions(batchService);
 	}

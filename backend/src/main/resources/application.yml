@@ -90,6 +90,11 @@ etf:
       user-agent: ${SEC_USER_AGENT:}
       # 초당 10건 미만
       call-interval: 150ms
+    ecos:
+      base-url: https://ecos.bok.or.kr/api
+      api-key: ${ECOS_API_KEY:}
+      # 한도 숫자는 공개되지 않았다(과다 호출 시 602). 기준금리는 한 번에 한 번만 부른다
+      call-interval: 200ms
     # 소식 해설 (data-pipeline.md '해설 (UPDATE_EXPLAIN)', Issue #348). GMS 주소와 키는 위 embedding 설정을 같이 쓴다
     explain:
       model: ${UPDATE_LLM_MODEL:gpt-4.1-mini}

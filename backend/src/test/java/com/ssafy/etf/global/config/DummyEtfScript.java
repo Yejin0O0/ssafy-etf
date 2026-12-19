@@ -16,7 +16,7 @@ import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
 import com.ssafy.etf.datacollect.TradingCalendar;
 
-/** Flyway 없이 더미 ETF SQL을 실행하는 테스트와 생성기가 거래일 치환을 공유한다. */
+/** Flyway 없이 더미 SQL을 실행하는 테스트와 생성기가 거래일 치환을 공유한다. */
 public final class DummyEtfScript {
 
 	static final Path PATH = Path.of("dummy-data", "R__etf.sql");
@@ -26,9 +26,14 @@ public final class DummyEtfScript {
 	}
 
 	public static void apply(DataSource dataSource, TradingCalendar calendar, Instant now) {
+		apply(dataSource, calendar, now, PATH);
+	}
+
+	/** dummy-data의 다른 스크립트(R__updates.sql 등)를 같은 거래일 치환으로 실행한다 */
+	public static void apply(DataSource dataSource, TradingCalendar calendar, Instant now, Path script) {
 		String sql;
 		try {
-			sql = Files.readString(PATH, StandardCharsets.UTF_8);
+			sql = Files.readString(script, StandardCharsets.UTF_8);
 		} catch (IOException e) {
 			throw new UncheckedIOException(e);
 		}

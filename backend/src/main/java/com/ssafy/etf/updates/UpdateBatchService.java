@@ -30,6 +30,7 @@ public class UpdateBatchService {
 	private final UpdateCompanySyncService syncService;
 	private final DartCollectService dartService;
 	private final SecCollectService secService;
+	private final BokRateCollectService bokService;
 	private final UpdateExplainService explainService;
 	private final UpdateCleanupService cleanupService;
 	private final Clock clock;
@@ -37,12 +38,13 @@ public class UpdateBatchService {
 	public UpdateBatchService(
 		@Qualifier(UpdateConfig.RUNNER)
 		BatchRunner runner, UpdateCompanySyncService syncService, DartCollectService dartService,
-		SecCollectService secService, UpdateExplainService explainService, UpdateCleanupService cleanupService,
-		Clock clock) {
+		SecCollectService secService, BokRateCollectService bokService, UpdateExplainService explainService,
+		UpdateCleanupService cleanupService, Clock clock) {
 		this.runner = runner;
 		this.syncService = syncService;
 		this.dartService = dartService;
 		this.secService = secService;
+		this.bokService = bokService;
 		this.explainService = explainService;
 		this.cleanupService = cleanupService;
 		this.clock = clock;
@@ -59,23 +61,29 @@ public class UpdateBatchService {
 	 * 저장한 소식은 해설한다. 수집 중 예외도 각 수집이 실패 결과로 바꾼다
 	 */
 	public BatchStartResult startDisclosureCollection() {
+		return start(BatchJob.DART_COLLECT, this::collectAndExplain);
+	}
+
+	/** 기준금리 수집(ECOS) */
+	public BatchStartResult startBaseRateCollection() {
+		return start(BatchJob.BOK_RATE, context -> record(context, BatchJob.BOK_RATE, bokService::collect));
+	}
+
+	/**
+	 * 18:00 실행. 공시 수집과 소식 해설 다음 기준금리 수집을 한 잠금 안에서 돈다. 공시 수집·해설 이력 기록이 실패해도 기준금리는 돈다(출처가
+	 * 다르다). 기준금리 소식은 템플릿 해설과 함께 쓰므로 해설 뒤에 돌아도 된다
+	 */
+	public BatchStartResult startEveningCollection() {
 		return start(BatchJob.DART_COLLECT, context -> {
-			// 이력 기록이 실패해도 다음 작업은 돈다. 첫 예외는 끝에 다시 던져 실행기가 열린 시도를 실패로 남기게 한다
 			RuntimeException failure = null;
 			try {
-				record(context, BatchJob.DART_COLLECT, dartService::collect);
+				collectAndExplain(context);
 			} catch (RuntimeException e) {
-				log.error("DART 공시 수집 이력을 남기지 못했다. SEC 수집은 이어 간다", e);
+				log.error("공시 수집·해설 이력을 남기지 못했다. 기준금리 수집은 이어 간다", e);
 				failure = e;
 			}
 			try {
-				record(context, BatchJob.SEC_COLLECT, secService::collect);
-			} catch (RuntimeException e) {
-				log.error("SEC 공시 수집 이력을 남기지 못했다. 소식 해설은 이어 간다", e);
-				failure = merge(failure, e);
-			}
-			try {
-				record(context, BatchJob.UPDATE_EXPLAIN, explainService::explainCollected);
+				record(context, BatchJob.BOK_RATE, bokService::collect);
 			} catch (RuntimeException e) {
 				failure = merge(failure, e);
 			}
@@ -99,6 +107,31 @@ public class UpdateBatchService {
 	public BatchStartResult startCleanup() {
 		return start(BatchJob.UPDATE_CLEANUP, context -> record(context, BatchJob.UPDATE_CLEANUP,
 			cleanupService::cleanup));
+	}
+
+	/** DART 다음 SEC, 그 뒤 소식 해설. 이력 기록이 실패해도 다음 작업은 돈다. 첫 예외는 끝에 다시 던져 실행기가 열린 시도를 실패로 남기게 한다 */
+	private void collectAndExplain(BatchRunContext context) {
+		RuntimeException failure = null;
+		try {
+			record(context, BatchJob.DART_COLLECT, dartService::collect);
+		} catch (RuntimeException e) {
+			log.error("DART 공시 수집 이력을 남기지 못했다. SEC 수집은 이어 간다", e);
+			failure = e;
+		}
+		try {
+			record(context, BatchJob.SEC_COLLECT, secService::collect);
+		} catch (RuntimeException e) {
+			log.error("SEC 공시 수집 이력을 남기지 못했다. 소식 해설은 이어 간다", e);
+			failure = merge(failure, e);
+		}
+		try {
+			record(context, BatchJob.UPDATE_EXPLAIN, explainService::explainCollected);
+		} catch (RuntimeException e) {
+			failure = merge(failure, e);
+		}
+		if (failure != null) {
+			throw failure;
+		}
 	}
 
 	private static RuntimeException merge(RuntimeException first, RuntimeException next) {

@@ -49,11 +49,12 @@ class TradingDayPlaceholdersTest {
 	}
 
 	@Test
-	@DisplayName("Flyway placeholder 이름은 trading_day_<거래일 전 수>이고 값은 yyyy-MM-dd다")
+	@DisplayName("Flyway placeholder 이름은 trading_day_<거래일 전 수>와 korea_today(서버를 켠 한국 날짜)이고 값은 yyyy-MM-dd다")
 	void exposesTradingDaysAsPlaceholders() {
 		TradingDayPlaceholders dates = TradingDayPlaceholders.at(NO_HOLIDAY, korea("2026-12-15T14:00"));
 
 		assertThat(dates.placeholders()).containsExactlyInAnyOrderEntriesOf(Map.of(
+			"korea_today", "2026-12-15",
 			"trading_day_0", "2026-12-14",
 			"trading_day_1", "2026-12-11",
 			"trading_day_2", "2026-12-10",

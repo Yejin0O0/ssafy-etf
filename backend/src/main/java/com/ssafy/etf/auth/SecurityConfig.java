@@ -35,6 +35,8 @@ import com.ssafy.etf.global.exception.ErrorCode;
  *   <li>인증 선택: AI 추천 카드 조회 {@code GET /api/v1/etf-recommendations}</li>
  *   <li>인증 필수: ETF 평가 남기기 {@code PUT /api/v1/etfs/{ticker}/rating}</li>
  *   <li>인증 선택: ETF 평가 결과 조회 {@code GET /api/v1/etfs/{ticker}/rating}. 내 평가가 로그인에 따라 달라진다</li>
+ *   <li>인증 선택: ETF 소식 {@code GET /api/v1/updates}, 소식 상세 {@code GET /api/v1/updates/{updateId}}. 내 관심 ETF 소식과
+ *       관련 ETF 정보가 로그인에 따라 달라진다</li>
  *   <li>공개: 테스트 결과 유형 기반 후보 {@code GET /api/v1/etf-recommendations/test-result}. 보낸 결과 값으로만 고르고 토큰을 읽지
  *       않는다. 위 AI 추천 카드 규칙은 이 경로에 걸리지 않는다</li>
  *   <li>ADMIN만: {@code /api/v1/admin/**}</li>
@@ -56,6 +58,8 @@ public class SecurityConfig {
 	private static final String RISK_PROFILE_RESULT_PATH = "/api/v1/risk-profiles/results";
 	private static final String AI_RECOMMENDATION_CARD_PATH = "/api/v1/etf-recommendations";
 	private static final String ETF_RATING_PATH = "/api/v1/etfs/*/rating";
+	private static final String UPDATES_PATH = "/api/v1/updates";
+	private static final String UPDATE_DETAIL_PATH = "/api/v1/updates/*";
 
 	// 초기 적재 명령(Issue #225)은 웹 서버 없이 켜져 HttpSecurity가 없다. 요청 보안 체인은 서블릿 웹에서만 만든다
 	@Bean
@@ -101,6 +105,8 @@ public class SecurityConfig {
 				// ETF 평가는 회원 전용(MVP-D08). 결과 조회는 내 평가가 로그인에 따라 달라 인증 선택이다(MVP-D09)
 				.requestMatchers(HttpMethod.PUT, ETF_RATING_PATH).authenticated()
 				.requestMatchers(HttpMethod.GET, ETF_RATING_PATH).access(optionalAuthentication())
+				// ETF 소식은 내 관심 ETF 소식과 관련 ETF 정보가 로그인에 따라 달라 인증 선택이다(UPD-01~05, API 규약 9절)
+				.requestMatchers(HttpMethod.GET, UPDATES_PATH, UPDATE_DETAIL_PATH).access(optionalAuthentication())
 				.requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
 				.anyRequest().permitAll())
 			.exceptionHandling(handling -> handling
