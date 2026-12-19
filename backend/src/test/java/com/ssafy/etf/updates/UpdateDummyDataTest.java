@@ -121,12 +121,29 @@ class UpdateDummyDataTest {
 	}
 
 	@Test
-	@DisplayName("다시 적용해도 더미 소식이 늘지 않는다")
-	void reapplyKeepsCount() {
+	@DisplayName("다시 적용해도 더미 소식이 늘지 않고 소식 ID가 그대로다")
+	void reapplyKeepsCountAndIds() {
 		int before = count();
+		long earnings = id("DUMMY-DART-0001");
+		long correction = id("DUMMY-DART-0003");
 		DummyEtfScript.apply(dataSource, CALENDAR, NOW, Path.of("dummy-data", "R__updates.sql"));
 
 		assertThat(count()).isEqualTo(before).isPositive();
+		assertThat(id("DUMMY-DART-0001")).isEqualTo(earnings);
+		assertThat(service.getUpdate(id("DUMMY-DART-0002"), null).correctedBy()).isEqualTo(correction);
+	}
+
+	@Test
+	@DisplayName("구성종목 코드가 바뀐 뒤 다시 적용해도 소식은 새 코드의 기업에 잇고 예전 더미 기업은 지운다")
+	void reapplyAfterHoldingCodeChange() {
+		// 예전 코드로 만든 기업 행이 남아 있고 소식이 그 행을 가리키는 상태를 만든다
+		jdbc.update("UPDATE update_company SET company_key = 'OLD001' WHERE market = 'US' AND cik = '9900001'");
+		DummyEtfScript.apply(dataSource, CALENDAR, NOW, Path.of("dummy-data", "R__updates.sql"));
+
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM update_company WHERE cik = '9900001'", Integer.class))
+			.isEqualTo(1);
+		assertThat(jdbc.queryForObject("SELECT c.company_key FROM update_item i JOIN update_company c "
+			+ "ON c.id = i.company_id WHERE i.source_key = 'DUMMY-SEC-0001'", String.class)).isNotEqualTo("OLD001");
 	}
 
 	private int count() {
