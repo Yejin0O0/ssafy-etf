@@ -70,7 +70,7 @@ public class AdminUpdateBatchController {
 		return toResponse(UpdateRunRequestResponse.of(batchService.startDisclosureCollection()));
 	}
 
-	@Operation(operationId = "requestBaseRateCollection", summary = "기준금리 수집 수동 실행", description = BASE_RATE_DESCRIPTION)
+	@Operation(operationId = "requestBaseRateCollection", summary = "기준금리 수동 수집", description = BASE_RATE_DESCRIPTION)
 	@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 	// @formatter:off (오류 응답 명세가 한 줄 120자를 넘는다)
 	@ApiResponse(responseCode = "202", description = "접수. 실행은 뒤에서 진행된다")

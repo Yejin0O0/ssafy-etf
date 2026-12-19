@@ -30,7 +30,9 @@ final class BokRateTemplate {
 		HOLD
 	}
 
-	private BokRateTemplate() {}
+	private BokRateTemplate() {
+		// 인스턴스를 만들지 않는다
+	}
 
 	/**
 	 * @param statementUrl 결정문 링크. 없으면 기준금리 추이 페이지

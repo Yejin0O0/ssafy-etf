@@ -19,8 +19,10 @@ class EtfChangeTemplateTest {
 	@DisplayName("총보수가 바뀌면 이전·이후 총보수 문장을 쓰고, 다른 바뀐 항목만 항목으로 쓴다")
 	void totalFeeChanged() {
 		TemplateUpdate update = EtfChangeTemplate.feeChange(fee(
-			"{\"total_fee\": 0.500000, \"ter\": 0.600000, \"trading_cost\": 0.010000, \"components\": {\"운용보수\": 0.400000}}",
-			"{\"total_fee\": 0.450000, \"ter\": 0.600000, \"trading_cost\": 0.020000, \"components\": {\"운용보수\": 0.350000}}"),
+			"{\"total_fee\": 0.500000, \"ter\": 0.600000, \"trading_cost\": 0.010000, "
+				+ "\"components\": {\"운용보수\": 0.400000}}",
+			"{\"total_fee\": 0.450000, \"ter\": 0.600000, \"trading_cost\": 0.020000, "
+				+ "\"components\": {\"운용보수\": 0.350000}}"),
 			DAY);
 
 		assertThat(update.explanation().summary()).isEqualTo("가짜 ETF의 총보수가 연 0.5%에서 연 0.45%로 바뀌었어요.");

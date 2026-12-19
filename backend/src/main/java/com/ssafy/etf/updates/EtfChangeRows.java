@@ -9,7 +9,9 @@ import java.time.LocalDate;
  */
 final class EtfChangeRows {
 
-	private EtfChangeRows() {}
+	private EtfChangeRows() {
+		// 인스턴스를 만들지 않는다
+	}
 
 	/** 공개 테이블에도 있는 종목의 이름·KRX 지수명 이전(공개)·이후(준비) 값 */
 	record Info(String ticker, String beforeName, String afterName, String beforeIndex, String afterIndex) {

@@ -19,7 +19,9 @@ final class KoreanParticle {
 	/** 알파벳 이름의 끝소리가 ㄹ인 글자: L(엘), R(알) */
 	private static final String LETTERS_WITH_RIEUL = "LR";
 
-	private KoreanParticle() {}
+	private KoreanParticle() {
+		// 인스턴스를 만들지 않는다
+	}
 
 	/** 주격 조사 '이' 또는 '가' */
 	static String subject(String word) {

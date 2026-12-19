@@ -29,7 +29,9 @@ final class EcosResponses {
 	private static final Set<String> TRANSIENT_CODES = Set.of("ERROR-400", "ERROR-500", "ERROR-600", "ERROR-601",
 		"ERROR-602");
 
-	private EcosResponses() {}
+	private EcosResponses() {
+		// 인스턴스를 만들지 않는다
+	}
 
 	/** 하루의 기준금리(연 %) */
 	record BaseRate(LocalDate date, BigDecimal value) {

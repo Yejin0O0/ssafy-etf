@@ -28,7 +28,9 @@ final class EtfChangeTemplate {
 	/** 보수 JSON({@code etf_fee_change})에서 총보수 밖의 항목과 화면 이름. 세부 보수({@code components})는 키 이름 그대로 쓴다 */
 	private static final Map<String, String> FEE_ITEMS = Map.of("ter", "합성총보수", "trading_cost", "매매비용");
 
-	private EtfChangeTemplate() {}
+	private EtfChangeTemplate() {
+		// 인스턴스를 만들지 않는다
+	}
 
 	static TemplateUpdate feeChange(EtfChangeRows.FeeChange row, LocalDate baseDate) {
 		JsonNode before = JSON.readTree(row.beforeValue());

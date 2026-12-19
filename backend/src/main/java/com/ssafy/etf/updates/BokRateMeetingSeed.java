@@ -17,7 +17,9 @@ import java.util.List;
  */
 final class BokRateMeetingSeed {
 
-	private BokRateMeetingSeed() {}
+	private BokRateMeetingSeed() {
+		// 인스턴스를 만들지 않는다
+	}
 
 	static List<BokRateMeeting> read(InputStream input) {
 		List<BokRateMeeting> meetings = new ArrayList<>();

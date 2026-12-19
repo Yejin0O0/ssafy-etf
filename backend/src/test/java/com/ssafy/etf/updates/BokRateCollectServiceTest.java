@@ -22,7 +22,8 @@ import com.ssafy.etf.datacollect.BatchStatus;
 import com.ssafy.etf.support.MutableClock;
 
 /**
- * 기준금리 소식 수집 ({@code BOK_RATE}, data-pipeline.md 'ETF 소식 수집', updates-content.md 2절, Issue #350). ECOS는 가짜 응답이고 날짜(2097년)와
+ * 기준금리 소식 수집 ({@code BOK_RATE}, data-pipeline.md 'ETF 소식 수집', updates-content.md 2절, Issue #350).
+ * ECOS는 가짜 응답이고 날짜(2097년)와
  * 금리 값은 가짜다.
  */
 class BokRateCollectServiceTest {
