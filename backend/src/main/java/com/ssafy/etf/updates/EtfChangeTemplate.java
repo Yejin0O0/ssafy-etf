@@ -138,11 +138,11 @@ final class EtfChangeTemplate {
 		JsonNode beforeComponents = before.get("components");
 		JsonNode afterComponents = after.get("components");
 		if (afterComponents != null && afterComponents.isObject()) {
-			for (String key : afterComponents.propertyNames()) {
+			for (Map.Entry<String, JsonNode> entry : afterComponents.properties()) {
 				BigDecimal previous = beforeComponents != null && beforeComponents.isObject()
-					? decimal(beforeComponents.get(key))
+					? decimal(beforeComponents.get(entry.getKey()))
 					: null;
-				putIfChanged(changed, key, previous, decimal(afterComponents.get(key)));
+				putIfChanged(changed, entry.getKey(), previous, decimal(entry.getValue()));
 			}
 		}
 		return changed;
