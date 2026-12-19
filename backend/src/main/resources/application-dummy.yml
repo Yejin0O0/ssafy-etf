@@ -27,3 +27,6 @@ etf:
       api-key: ""
     sec:
       user-agent: ""
+    # 더미 실행에서는 해설 LLM을 부르지 않는다. 해설 대기 소식은 GMS를 부를 수 없을 때처럼 미룬다
+    explain:
+      enabled: false

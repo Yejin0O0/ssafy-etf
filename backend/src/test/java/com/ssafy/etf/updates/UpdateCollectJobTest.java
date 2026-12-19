@@ -32,7 +32,7 @@ class UpdateCollectJobTest {
 	}
 
 	@Test
-	@DisplayName("한국 시각 월요일 06:30에 기업 연결표를 동기화하고, 매일 07:00·12:00·18:00에 공시를 수집한다")
+	@DisplayName("한국 시각 월요일 06:30에 기업 연결표를 동기화하고, 매일 07:00·12:00·18:00에 공시를 수집하고, 매일 03:00에 보관 정리를 한다")
 	void schedules() throws NoSuchMethodException {
 		Scheduled sync = UpdateCollectJob.class.getMethod("syncCompanies").getAnnotation(Scheduled.class);
 		Scheduled collect = UpdateCollectJob.class.getMethod("collectDisclosures").getAnnotation(Scheduled.class);
@@ -49,6 +49,10 @@ class UpdateCollectJobTest {
 		assertThat(first.getHour()).isEqualTo(7);
 		assertThat(second.getHour()).isEqualTo(12);
 		assertThat(third.getHour()).isEqualTo(18);
+		Scheduled cleanup = UpdateCollectJob.class.getMethod("cleanupExpired").getAnnotation(Scheduled.class);
+		assertThat(cleanup.zone()).isEqualTo("Asia/Seoul");
+		assertThat(CronExpression.parse(cleanup.cron()).next(LocalDateTime.of(2097, 3, 16, 0, 0)))
+			.isEqualTo(LocalDateTime.of(2097, 3, 16, 3, 0));
 	}
 
 	@Test

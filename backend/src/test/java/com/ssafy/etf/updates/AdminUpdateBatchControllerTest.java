@@ -32,6 +32,7 @@ class AdminUpdateBatchControllerTest {
 
 	private static final String SYNCS = "/api/v1/admin/batch/update-company-syncs";
 	private static final String RUNS = "/api/v1/admin/batch/disclosure-runs";
+	private static final String EXPLAIN = "/api/v1/admin/batch/update-explanation-runs";
 	/** 2097-03-11 07:00 한국 시각 */
 	private static final Instant STARTED = Instant.parse("2097-03-10T22:00:00Z");
 
@@ -84,5 +85,20 @@ class AdminUpdateBatchControllerTest {
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.accepted").value(false))
 			.andExpect(jsonPath("$.job").value("DART_COLLECT"));
+	}
+
+	@Test
+	@DisplayName("ADMIN이 소식 해설 다시 만들기를 요청하면 그 대상으로 시작하고, 허용값 밖 대상은 400 MALFORMED_REQUEST다")
+	void acceptsExplanationRun() throws Exception {
+		given(batchService.startExplanation(UpdateRegeneration.FALLBACK)).willReturn(new BatchStartResult.Started(
+			new BatchRun(BatchJob.UPDATE_EXPLAIN, LocalDate.of(2097, 3, 11), STARTED)));
+
+		mvc.perform(post(EXPLAIN).param("regeneration", "FALLBACK").header(HttpHeaders.AUTHORIZATION, "Bearer admin"))
+			.andExpect(status().isAccepted())
+			.andExpect(jsonPath("$.job").value("UPDATE_EXPLAIN"));
+		mvc.perform(post(EXPLAIN).param("regeneration", "ALL").header(HttpHeaders.AUTHORIZATION, "Bearer admin"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
+		mvc.perform(post(EXPLAIN).header(HttpHeaders.AUTHORIZATION, "Bearer user")).andExpect(status().isForbidden());
 	}
 }

@@ -13,7 +13,8 @@ import com.ssafy.etf.datacollect.InitialLoadCommand;
  * ETF 소식 자동 실행 (data-pipeline.md 'ETF 소식 수집' 작업 표). 한국 시각 기준이다.
  * <ul>
  *   <li>기업 연결표 동기화: 매주 월요일 06:30.</li>
- *   <li>공시 수집: 07:00, 12:00, 18:00. DART 다음 SEC를 돈다.</li>
+ *   <li>공시 수집: 07:00, 12:00, 18:00. DART 다음 SEC를 돌고 바로 뒤에 소식 해설을 돈다.</li>
+ *   <li>보관 정리: 매일 03:00.</li>
  *   <li>{@code etf.batch.enabled}가 false면 등록하지 않는다(BE 컨벤션 9절). 수동 실행은 관리 API로 한다.</li>
  *   <li>초기 적재 명령으로 켠 프로세스에서는 돌지 않는다.</li>
  * </ul>
@@ -46,6 +47,14 @@ public class UpdateCollectJob {
 			return;
 		}
 		batchService.startDisclosureCollection();
+	}
+
+	@Scheduled(cron = "0 0 3 * * *", zone = "Asia/Seoul")
+	public void cleanupExpired() {
+		if (skip()) {
+			return;
+		}
+		batchService.startCleanup();
 	}
 
 	private boolean skip() {
