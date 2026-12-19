@@ -191,6 +191,21 @@ class UpdateExplainServiceTest {
 	}
 
 	@Test
+	@DisplayName("GMS가 거절(400)한 호출도 GMS로 나간 요청이라 하루 호출 수에 센다")
+	void rejectedCallCountsTowardDailyLimit() {
+		Row first = collected(SOURCE);
+		Row second = collected(SOURCE);
+		Row third = collected(SOURCE);
+		explainer.rejected = true;
+
+		service(3, "v1").explainCollected();
+
+		assertThat(first.attemptCount).isEqualTo(1);
+		assertThat(second.attemptCount).isEqualTo(1);
+		assertThat(third.attemptCount).as("거절 2번으로 남은 1회로는 시작하지 않는다").isZero();
+	}
+
+	@Test
 	@DisplayName("하루 해설 호출 한도가 모자라면 시도 횟수를 올리지 않고 다음 실행으로 미룬다")
 	void dailyLimitDefersRestWithoutCounting() {
 		Row first = collected(SOURCE);
@@ -276,6 +291,39 @@ class UpdateExplainServiceTest {
 		assertThat(old.promptVersion).as("옛 버전 그대로라 다음 다시 만들기에서 또 대상이 된다").isEqualTo("v1");
 		assertThat(old.attemptCount).isEqualTo(3);
 		assertThat(old.lastError).isEqualTo("FORBIDDEN");
+	}
+
+	@Test
+	@DisplayName("다시 만들기에서 실패한 대상은 뒤로 가서, 같은 요청을 다시 부르면 아직 시도하지 않은 대상부터 만든다")
+	void regenerationMovesFailedTargetBack() {
+		Row failing = mapper.add(UpdateSource.DART, DAY, NOW_UTC.minusHours(2), UpdateStatus.EXPLAINED, SOURCE);
+		failing.promptVersion = "v1";
+		Row waiting = mapper.add(UpdateSource.DART, DAY, NOW_UTC.minusHours(1), UpdateStatus.EXPLAINED, SOURCE);
+		waiting.promptVersion = "v1";
+		explainer.respond(FORBIDDEN, FORBIDDEN, FORBIDDEN);
+
+		service(4, "v2").regenerate(UpdateRegeneration.OLD_PROMPT_VERSION);
+		explainer.respond(VALID);
+		service(2, "v2").regenerate(UpdateRegeneration.OLD_PROMPT_VERSION);
+
+		assertThat(failing.promptVersion).isEqualTo("v1");
+		assertThat(failing.attemptCount).isEqualTo(3);
+		assertThat(waiting.promptVersion).as("다음 요청은 실패한 대상이 아니라 기다리던 대상부터 만든다").isEqualTo("v2");
+		assertThat(waiting.status).isEqualTo(UpdateStatus.EXPLAINED);
+	}
+
+	@Test
+	@DisplayName("다시 만들기를 한도 때문에 시작하지 못한 대상은 옛 시도 횟수와 실패 이유를 그대로 둔다")
+	void regenerationKeepsFailureRecordWhenNotAttempted() {
+		Row fallback = mapper.add(UpdateSource.SEC, DAY, NOW_UTC, UpdateStatus.FALLBACK, SOURCE);
+		fallback.attemptCount = 3;
+		fallback.lastError = "FORBIDDEN";
+
+		service(1, "v1").regenerate(UpdateRegeneration.FALLBACK);
+
+		assertThat(explainer.inputs).isEmpty();
+		assertThat(fallback.attemptCount).isEqualTo(3);
+		assertThat(fallback.lastError).isEqualTo("FORBIDDEN");
 	}
 
 	@Test

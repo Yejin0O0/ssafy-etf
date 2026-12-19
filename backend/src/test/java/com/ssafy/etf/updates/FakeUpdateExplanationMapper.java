@@ -24,6 +24,7 @@ class FakeUpdateExplanationMapper implements UpdateExplanationMapper {
 		String explanation;
 		String promptVersion;
 		String checkResult;
+		LocalDateTime updatedAt;
 
 		Row(long id, UpdateSource source, LocalDate publishedDate, LocalDateTime createdAt, UpdateStatus status,
 			String sourceText) {
@@ -33,6 +34,7 @@ class FakeUpdateExplanationMapper implements UpdateExplanationMapper {
 			this.createdAt = createdAt;
 			this.status = status;
 			this.sourceText = sourceText;
+			this.updatedAt = createdAt;
 		}
 	}
 
@@ -65,11 +67,12 @@ class FakeUpdateExplanationMapper implements UpdateExplanationMapper {
 
 	@Override
 	public List<UpdateExplainTarget> findRegenerationTargets(UpdateRegeneration target, String promptVersion) {
-		return sorted(rows.values().stream().filter(row -> switch (target) {
+		return rows.values().stream().filter(row -> switch (target) {
 			case OLD_PROMPT_VERSION -> row.status == UpdateStatus.EXPLAINED && row.promptVersion != null
 				&& !row.promptVersion.equals(promptVersion);
 			case FALLBACK -> row.status == UpdateStatus.FALLBACK;
-		}).toList());
+		}).sorted(Comparator.comparing((Row row) -> row.updatedAt).thenComparing(row -> row.id))
+			.map(row -> new UpdateExplainTarget(row.id, row.attemptCount, row.sourceText)).toList();
 	}
 
 	private static List<UpdateExplainTarget> sorted(List<Row> rows) {
@@ -82,6 +85,7 @@ class FakeUpdateExplanationMapper implements UpdateExplanationMapper {
 		Row row = rows.get(id);
 		row.attemptCount++;
 		row.lastError = lastError;
+		row.updatedAt = now;
 		if (fallback) {
 			row.status = UpdateStatus.FALLBACK;
 		}
@@ -91,12 +95,14 @@ class FakeUpdateExplanationMapper implements UpdateExplanationMapper {
 	public void markFallback(long id, String lastError, LocalDateTime now) {
 		rows.get(id).status = UpdateStatus.FALLBACK;
 		rows.get(id).lastError = lastError;
+		rows.get(id).updatedAt = now;
 	}
 
 	@Override
 	public void resetAttempts(long id, LocalDateTime now) {
 		rows.get(id).attemptCount = 0;
 		rows.get(id).lastError = null;
+		rows.get(id).updatedAt = now;
 	}
 
 	@Override
@@ -112,6 +118,7 @@ class FakeUpdateExplanationMapper implements UpdateExplanationMapper {
 	public void markExplained(long id, LocalDateTime now) {
 		rows.get(id).status = UpdateStatus.EXPLAINED;
 		rows.get(id).lastError = null;
+		rows.get(id).updatedAt = now;
 	}
 
 	@Override

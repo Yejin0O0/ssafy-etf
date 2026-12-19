@@ -3,6 +3,7 @@ package com.ssafy.etf.updates;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -38,14 +39,31 @@ public class UpdateExplanationChecker {
 	private static final Pattern IGNORED_IN_EVIDENCE = Pattern.compile("[\\s|:]+");
 	/** 숫자 하나. 천 단위 쉼표와 소수점을 포함한다 */
 	private static final Pattern NUMBER = Pattern.compile("(?<![\\d.])\\d+(?:[.,]\\d+)*");
+	/** 날짜 하나. 숫자로 쪼개지 않고 표기 그대로 대조한다(예: {@code 2026-01-02}, {@code 2026년 1월 2일}) */
+	private static final Pattern DATE = Pattern.compile(
+		"(?<!\\d)\\d{4}(?:[-./]\\d{1,2}[-./]\\d{1,2}|년\\s?\\d{1,2}월\\s?\\d{1,2}일)(?!\\d)");
 	/** 숫자 바로 뒤(공백 하나까지)의 배수 단위. 긴 것부터 맞춘다 */
 	private static final Pattern SCALE = Pattern.compile(
-		"^\\s?(천억|백억|십억|천만|백만|십만|조|억|만|천|trillion|billion|million|thousand|bn|mn)"
-			+ "|^([BMKT])(?![A-Za-z])",
+		"^\\s?(?:(천억|백억|십억|천만|백만|십만|조|억|만|천|trillion|billion|million|thousand|bn|mn)"
+			+ "|([BMKT])(?![A-Za-z]))",
 		Pattern.CASE_INSENSITIVE);
+	/** 숫자(와 배수 단위) 뒤의 통화·비율 표시 */
+	private static final Pattern SUFFIX_MARK = Pattern.compile(
+		"^\\s?(%p|%|퍼센트|원|달러|유로|엔|위안|파운드|USD|KRW|EUR|JPY|CNY|GBP)");
+	/** 숫자 앞의 통화 표시 */
+	private static final Pattern PREFIX_MARK = Pattern.compile("(US\\$|\\$|₩|€|£|¥|USD|KRW|EUR|JPY|CNY|GBP)\\s?$");
+	private static final Map<String, String> MARK_KINDS = Map.ofEntries(Map.entry("US$", "USD"),
+		Map.entry("$", "USD"), Map.entry("달러", "USD"), Map.entry("USD", "USD"), Map.entry("₩", "KRW"),
+		Map.entry("원", "KRW"), Map.entry("KRW", "KRW"), Map.entry("€", "EUR"), Map.entry("유로", "EUR"),
+		Map.entry("EUR", "EUR"), Map.entry("¥", "JPY"), Map.entry("엔", "JPY"), Map.entry("JPY", "JPY"),
+		Map.entry("위안", "CNY"), Map.entry("CNY", "CNY"), Map.entry("£", "GBP"), Map.entry("파운드", "GBP"),
+		Map.entry("GBP", "GBP"), Map.entry("%", "%"), Map.entry("퍼센트", "%"), Map.entry("%p", "%p"));
 	private static final Pattern HANGUL = Pattern.compile("\\p{IsHangul}");
 	private static final Pattern LATIN_RUN = Pattern.compile("[A-Za-z][A-Za-z'’-]*(?:[ \\t]+[A-Za-z][A-Za-z'’-]*)*");
 	private static final Set<String> UNIT_WORDS = Set.of("trillion", "billion", "million", "thousand", "bn", "mn");
+	/** 회사명·제품명 안에 흔한 소문자 연결어(예: {@code Jack in the Box}). 영문 문장 판정에서 세지 않는다 */
+	private static final Set<String> NAME_CONNECTORS = Set.of("of", "the", "and", "in", "for", "on", "at", "de",
+		"la", "a", "an");
 	private static final int ENGLISH_RUN_WORDS = 3;
 	private static final int ENGLISH_RUN_LOWERCASE_WORDS = 2;
 
@@ -176,23 +194,57 @@ public class UpdateExplanationChecker {
 		return IGNORED_IN_EVIDENCE.matcher(text).replaceAll("");
 	}
 
-	/** 문장의 숫자마다 근거문장 중 하나에 같은 숫자 표기와 같은 배수 단위가 있는가 */
+	/**
+	 * 문장의 숫자·날짜마다 근거문장 중 하나에 같은 것이 있는가. 숫자는 표기와 배수 단위가 같아야 하고, 통화·비율 표시는
+	 * 양쪽에 다 있을 때만 같아야 한다(표 칸처럼 근거에 표시가 없는 숫자가 많아서다).
+	 */
 	private static boolean numbersFound(String sentence, List<String> evidences) {
-		List<String> evidenceNumbers = evidences.stream().flatMap(evidence -> numbers(evidence).stream()).toList();
-		return evidenceNumbers.containsAll(numbers(sentence));
+		List<NumberToken> evidenceNumbers = evidences.stream().flatMap(evidence -> numbers(evidence).stream()).toList();
+		return numbers(sentence).stream().allMatch(number -> evidenceNumbers.stream().anyMatch(number::matches));
 	}
 
-	/** 글에 나온 숫자. '숫자 배수단위' 꼴로 센다(예: {@code 15.3 billion}, {@code 2,760,691}) */
-	static List<String> numbers(String text) {
-		List<String> numbers = new ArrayList<>();
-		Matcher matcher = NUMBER.matcher(text);
+	/**
+	 * 글에 나온 숫자와 날짜.
+	 * @param value 숫자 표기(예: {@code 15.3}, {@code 2,760,691}) 또는 공백을 뺀 날짜 표기
+	 * @param scale 배수 단위(소문자). 없으면 빈 글
+	 * @param mark 통화·비율 종류(예: {@code USD}, {@code %}). 없으면 빈 글
+	 */
+	record NumberToken(String value, String scale, String mark) {
+
+		boolean matches(NumberToken evidence) {
+			return value.equals(evidence.value) && scale.equals(evidence.scale)
+				&& (mark.isEmpty() || evidence.mark.isEmpty() || mark.equals(evidence.mark));
+		}
+	}
+
+	static List<NumberToken> numbers(String text) {
+		List<NumberToken> numbers = new ArrayList<>();
+		Matcher date = DATE.matcher(text);
+		StringBuilder rest = new StringBuilder();
+		while (date.find()) {
+			numbers.add(new NumberToken(date.group().replaceAll("\\s", ""), "", "date"));
+			date.appendReplacement(rest, " ");
+		}
+		date.appendTail(rest);
+		String withoutDates = rest.toString();
+		Matcher matcher = NUMBER.matcher(withoutDates);
 		while (matcher.find()) {
-			Matcher scale = SCALE.matcher(text.substring(matcher.end()));
+			String after = withoutDates.substring(matcher.end());
+			Matcher scale = SCALE.matcher(after);
 			String unit = "";
 			if (scale.find()) {
 				unit = (scale.group(1) != null ? scale.group(1) : scale.group(2)).toLowerCase(Locale.ROOT);
+				after = after.substring(scale.end());
 			}
-			numbers.add(matcher.group() + " " + unit);
+			Matcher suffix = SUFFIX_MARK.matcher(after);
+			Matcher prefix = PREFIX_MARK.matcher(withoutDates.substring(0, matcher.start()));
+			String mark = "";
+			if (suffix.find()) {
+				mark = MARK_KINDS.get(suffix.group(1));
+			} else if (prefix.find()) {
+				mark = MARK_KINDS.get(prefix.group(1));
+			}
+			numbers.add(new NumberToken(matcher.group(), unit, mark));
 		}
 		return numbers;
 	}
@@ -215,7 +267,8 @@ public class UpdateExplanationChecker {
 			String[] words = run.group().split("[ \\t]+");
 			long lowercase = java.util.Arrays.stream(words)
 				.filter(word -> Character.isLowerCase(word.charAt(0)))
-				.filter(word -> !UNIT_WORDS.contains(word.toLowerCase(Locale.ROOT))).count();
+				.filter(word -> !UNIT_WORDS.contains(word.toLowerCase(Locale.ROOT)))
+				.filter(word -> !NAME_CONNECTORS.contains(word)).count();
 			if (words.length >= ENGLISH_RUN_WORDS && lowercase >= ENGLISH_RUN_LOWERCASE_WORDS) {
 				return true;
 			}

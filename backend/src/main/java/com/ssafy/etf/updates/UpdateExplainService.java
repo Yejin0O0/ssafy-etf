@@ -97,7 +97,8 @@ public class UpdateExplainService {
 
 	/**
 	 * 수동 다시 만들기: 대상마다 시도 횟수를 0부터 세어 이 실행에서 최대 3번 시도한다.
-	 * 3번 실패해도 상태와 옛 해설은 그대로 두고 시도 횟수와 검사 이름만 남긴다.
+	 * 3번 실패해도 상태와 옛 해설은 그대로 두고 시도 횟수와 검사 이름만 남긴다. 대상은 마지막으로 바뀐 때가 이른 것부터라,
+	 * 실패한 대상은 뒤로 가고 다음 요청은 아직 시도하지 않은 대상부터 만든다.
 	 */
 	public BatchResult regenerate(UpdateRegeneration regeneration) {
 		List<UpdateExplainTarget> targets = mapper.findRegenerationTargets(regeneration, rules.promptVersion());
@@ -108,7 +109,6 @@ public class UpdateExplainService {
 				log.info("원문 발췌가 없어 다시 만들지 않는다: updateId={}", target.id());
 				continue;
 			}
-			mapper.resetAttempts(target.id(), now());
 			for (int attempts = 0; attempts < MAX_ATTEMPTS; attempts++) {
 				if (!counter.hasRoom(CALLS_PER_ATTEMPT)) {
 					log.info("하루 해설 호출 한도에 닿아 다시 만들기를 멈춘다: deferred={}", targets.size() - index);
@@ -119,6 +119,10 @@ public class UpdateExplainService {
 					attempt = attempt(target);
 				} catch (UpdateExplainerUnavailableException e) {
 					return unavailable(e, targets.size() - index);
+				}
+				if (attempts == 0) {
+					// 첫 시도가 끝난 뒤에 0으로 되돌린다. 한도·GMS 오류로 시도하지 못하면 옛 실패 기록이 남는다
+					mapper.resetAttempts(target.id(), now());
 				}
 				if (attempt.passed()) {
 					tally.explained++;
@@ -138,6 +142,8 @@ public class UpdateExplainService {
 		try {
 			return tryOnce(target);
 		} catch (UpdateExplainerRejectedException e) {
+			// 거절도 GMS로 나간 요청이라 하루 호출 수에 센다
+			counter.record();
 			return failedAttempt(target, UpdateCheck.REJECTED);
 		}
 	}

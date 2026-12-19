@@ -17,7 +17,10 @@ class UpdateExplanationCheckerTest {
 		"보통주식 (주) | -",
 		"기타주식 (주) | 2,760,691",
 		"Acme Corp reported revenue of $15.3 billion for the third quarter.",
-		"2. 증자방식: 제3자배정증자");
+		"2. 증자방식: 제3자배정증자",
+		"Acme Corp reported revenue of $15.3 B for the third quarter.",
+		"The announcement date is 2026-01-02.",
+		"발행가액 | 5,000");
 
 	private final UpdateExplanationChecker checker = new UpdateExplanationChecker(
 		UpdateExplanationRules.load("v1"));
@@ -86,7 +89,45 @@ class UpdateExplanationCheckerTest {
 	@Test
 	@DisplayName("쉼표 바로 뒤에 붙은 숫자도 숫자 대조에서 빠지지 않는다")
 	void checksNumberRightAfterComma() {
-		assertThat(UpdateExplanationChecker.numbers("보통주,2,760,690주")).containsExactly("2,760,690 ");
+		assertThat(UpdateExplanationChecker.numbers("보통주,2,760,690주"))
+			.containsExactly(new UpdateExplanationChecker.NumberToken("2,760,690", "", ""));
+	}
+
+	@Test
+	@DisplayName("배수 단위 약어는 숫자와 띄어 써도 같은 단위로 대조한다")
+	void readsScaleAbbreviationAfterSpace() {
+		String evidence = "Acme Corp reported revenue of $15.3 B for the third quarter.";
+
+		assertThat(checker.check(json("Acme Corp가 매출을 발표했어요.", item("매출은 $15.3이에요.", evidence)), SOURCE))
+			.isEqualTo(new CheckOutcome.Failed(UpdateCheck.NUMBER));
+		assertThat(checker.check(json("Acme Corp가 매출을 발표했어요.", item("매출은 $15.3B예요.", evidence)), SOURCE))
+			.isInstanceOf(CheckOutcome.Passed.class);
+	}
+
+	@Test
+	@DisplayName("날짜는 숫자로 쪼개지 않고 표기 그대로 대조해, 월·일을 바꾼 날짜는 실패다")
+	void comparesDateAsWhole() {
+		String evidence = "The announcement date is 2026-01-02.";
+
+		assertThat(checker.check(json("Acme Corp가 발표했어요.", item("발표일은 2026-02-01이에요.", evidence)), SOURCE))
+			.isEqualTo(new CheckOutcome.Failed(UpdateCheck.NUMBER));
+		assertThat(checker.check(json("Acme Corp가 발표했어요.", item("발표일은 2026-01-02예요.", evidence)), SOURCE))
+			.isInstanceOf(CheckOutcome.Passed.class);
+	}
+
+	@Test
+	@DisplayName("통화·비율 표시가 양쪽에 있으면 같아야 한다. 근거에 표시가 없는 숫자(표 칸)는 표시를 붙여도 된다")
+	void comparesCurrencyAndPercentMarks() {
+		String evidence = "Acme Corp reported revenue of $15.3 billion for the third quarter.";
+
+		assertThat(checker.check(json("Acme Corp가 매출을 발표했어요.", item("매출은 15.3 billion원이에요.", evidence)),
+			SOURCE)).isEqualTo(new CheckOutcome.Failed(UpdateCheck.NUMBER));
+		assertThat(checker.check(json("Acme Corp가 매출을 발표했어요.", item("매출은 15.3% 늘었어요.", evidence)),
+			SOURCE)).isEqualTo(new CheckOutcome.Failed(UpdateCheck.NUMBER));
+		assertThat(checker.check(json("Acme Corp가 매출을 발표했어요.", item("매출은 15.3 billion달러예요.", evidence)),
+			SOURCE)).isInstanceOf(CheckOutcome.Passed.class);
+		assertThat(checker.check(json("보통주를 발행해요.", item("발행가는 5,000원이에요.", "발행가액 | 5,000")), SOURCE))
+			.isInstanceOf(CheckOutcome.Passed.class);
 	}
 
 	@Test
@@ -148,6 +189,9 @@ class UpdateExplanationCheckerTest {
 		assertThat(checker.check(json("Bank of America Corp(ACME)의 실적이 나왔어요.",
 			item("Acme Corp의 매출은 $15.3 billion이에요.", evidence)), SOURCE))
 			.isInstanceOf(CheckOutcome.Passed.class);
+		assertThat(checker.check(json("Jack in the Box Inc.의 실적이 나왔어요.",
+			item("Acme Corp의 매출은 $15.3 billion이에요.", evidence)), SOURCE))
+			.as("회사명 안의 소문자 연결어(in, the)는 영문 문장으로 세지 않는다").isInstanceOf(CheckOutcome.Passed.class);
 	}
 
 	@Test
