@@ -167,6 +167,22 @@ class BokRateCollectServiceTest {
 	}
 
 	@Test
+	@DisplayName("결정일 전날 값만 빠지면 더 오래된 값으로 판정하지 않고 그 앞날까지만 판정한다")
+	void stopsBeforeMissingPreviousDayValue() {
+		ecos.rates.remove(RAISE_DAY.minusDays(1));
+
+		service.collect();
+
+		assertThat(items.find(UpdateSource.BOK, "2097-02-25")).isNull();
+		assertThat(states.find(UpdateSource.BOK).lastSuccessDate()).isEqualTo(RAISE_DAY.minusDays(2));
+
+		ecos.fill(RAISE_DAY.minusDays(1), RAISE_DAY.minusDays(1), "2.5");
+		service.collect();
+
+		assertThat(items.find(UpdateSource.BOK, "2097-02-25").item().title()).contains("인상");
+	}
+
+	@Test
 	@ExtendWith(OutputCaptureExtension.class)
 	@DisplayName("일정에 없는 날 값이 바뀌면 그날로 소식을 만들고 일정 시드를 고치라는 오류 로그를 남긴다")
 	void createsUpdateAndErrorLogForOffScheduleChange(CapturedOutput output) {

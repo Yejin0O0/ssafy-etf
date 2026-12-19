@@ -80,7 +80,7 @@ public class BokRateCollectService {
 				: state.lastSuccessDate().plusDays(1);
 			List<EcosResponses.BaseRate> rates = caller.call("StatisticSearch",
 				() -> EcosResponses.parseBaseRates(client.baseRates(from, today)));
-			LocalDate lastDate = judgedUntil(rates, meetings, scanFrom);
+			LocalDate lastDate = judgedUntil(rates, scanFrom);
 			for (int i = 1; i < rates.size(); i++) {
 				EcosResponses.BaseRate previous = rates.get(i - 1);
 				EcosResponses.BaseRate current = rates.get(i);
@@ -132,24 +132,28 @@ public class BokRateCollectService {
 	}
 
 	/**
-	 * 빠짐없이 판정할 수 있는 마지막 날짜. 받은 값의 마지막 날짜이되, 그 사이 값이 빠진 결정일이 있으면 그 전날까지다. 빠진 결정일을 지나 출처 상태를 옮기면 다음
-	 * 실행의 판정 범위에서 벗어나 그 결정이 영영 소식이 되지 않는다. 받은 값이 없으면 {@code null}
+	 * 빠짐없이 판정할 수 있는 마지막 날짜. ECOS 기준금리 일별 값은 주말·휴일도 날마다 있으므로, 판정 범위에서 날짜가 처음 끊기는 곳의 바로 앞 날짜까지다(결정일 값이나
+	 * 그 전날 값이 빠진 경우 모두). 끊긴 곳을 지나 출처 상태를 옮기면 다음 실행의 판정 범위에서 벗어나 그 날이 영영 소식이 되지 않거나 엉뚱한 전날 값으로 판정된다.
+	 * 끊긴 곳이 없으면 받은 마지막 날짜다. 받은 값이 없으면 {@code null}
 	 */
-	static LocalDate judgedUntil(List<EcosResponses.BaseRate> rates, List<BokRateMeeting> meetings,
-		LocalDate scanFrom) {
+	static LocalDate judgedUntil(List<EcosResponses.BaseRate> rates, LocalDate scanFrom) {
 		if (rates.isEmpty()) {
 			return null;
 		}
-		LocalDate last = rates.getLast().date();
-		java.util.Set<LocalDate> received = rates.stream().map(EcosResponses.BaseRate::date)
-			.collect(Collectors.toSet());
-		for (BokRateMeeting meeting : meetings) {
-			LocalDate date = meeting.meetingDate();
-			if (!date.isBefore(scanFrom) && !date.isAfter(last) && !received.contains(date)) {
+		for (int i = 0; i < rates.size(); i++) {
+			LocalDate date = rates.get(i).date();
+			if (date.isBefore(scanFrom)) {
+				continue;
+			}
+			if (i == 0) {
 				return date.minusDays(1);
 			}
+			LocalDate previous = rates.get(i - 1).date();
+			if (!previous.plusDays(1).equals(date)) {
+				return previous;
+			}
 		}
-		return last;
+		return rates.getLast().date();
 	}
 
 	private LocalDateTime now() {

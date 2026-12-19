@@ -65,16 +65,18 @@ public class EtfChangeUpdateService {
 		if (!changes.baseline()) {
 			mapper.findFeeChanges(baseDate).forEach(row -> isolated(UpdateType.FEE_CHANGE, row.ticker(),
 				() -> writer.save(EtfChangeTemplate.feeChange(row, baseDate))));
-			changes.infos().forEach(row -> isolated(UpdateType.NAME_CHANGE, row.ticker(),
-				() -> recordInfo(row, baseDate, now)));
+			changes.infos().forEach(row -> {
+				isolated(UpdateType.INDEX_CHANGE, row.ticker(), () -> recordIndex(row, baseDate, now));
+				isolated(UpdateType.NAME_CHANGE, row.ticker(), () -> recordName(row, baseDate, now));
+			});
 			changes.distributions().forEach(row -> isolated(UpdateType.DISTRIBUTION, row.ticker(),
 				() -> writer.save(EtfChangeTemplate.distribution(row, baseDate))));
 			changes.listings().forEach(row -> isolated(UpdateType.LISTING, row.ticker(),
 				() -> writer.save(EtfChangeTemplate.listing(row, baseDate))));
 			changes.delistings().forEach(row -> isolated(UpdateType.DELISTING, row.ticker(),
 				() -> writer.save(EtfChangeTemplate.delisting(row))));
-			changes.relisted().forEach(ticker -> isolated(UpdateType.DELISTING, ticker,
-				() -> writer.hideDelisting(ticker)));
+			// 이미 보이는 상장폐지 소식을 숨기는 정정이라 건너뛰지 않는다. 실패하면 공개를 롤백해 다음 실행이 다시 감지하게 한다
+			changes.relisted().forEach(writer::hideDelisting);
 		}
 		stateMapper.upsert(UpdateSource.ETF, now, baseDate);
 	}
@@ -89,13 +91,16 @@ public class EtfChangeUpdateService {
 		}
 	}
 
-	private void recordInfo(EtfChangeRows.Info row, LocalDate baseDate, LocalDateTime now) {
+	private void recordIndex(EtfChangeRows.Info row, LocalDate baseDate, LocalDateTime now) {
 		if (changed(row.beforeIndex(), row.afterIndex())) {
 			mapper.insertInfoChange(row.ticker(), baseDate, EtfInfoField.INDEX_NAME, row.beforeIndex(),
 				row.afterIndex(), now);
 			writer.save(EtfChangeTemplate.indexChange(row.ticker(), row.afterName(), row.beforeIndex(),
 				row.afterIndex(), baseDate));
 		}
+	}
+
+	private void recordName(EtfChangeRows.Info row, LocalDate baseDate, LocalDateTime now) {
 		if (changed(row.beforeName(), row.afterName())) {
 			mapper.insertInfoChange(row.ticker(), baseDate, EtfInfoField.NAME, row.beforeName(), row.afterName(), now);
 			writer.save(EtfChangeTemplate.nameChange(row.ticker(), row.beforeName(), row.afterName(), baseDate));
