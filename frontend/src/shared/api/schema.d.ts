@@ -409,6 +409,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/batch/update-company-syncs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 기업 연결표 동기화 수동 실행
+         * @description DART 고유번호 목록과 SEC 티커–CIK 목록을 받아 기업 연결표를 upsert하고 대상 기업을 판정한다. 다른 ETF 소식 작업이 돌고 있으면 시작하지 않고 200에 accepted=false와 지금 돌고 있는 작업을 준다. 결과는 batch_run_log에 남는다. ADMIN만 부른다
+         */
+        post: operations["requestUpdateCompanySync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/batch/initial-loads": {
         parameters: {
             query?: never;
@@ -429,6 +449,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/batch/disclosure-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 공시 수집 수동 실행
+         * @description 대상 기업을 다시 판정하고 DART 공시 수집 다음 SEC 공시 수집을 뒤에서 실행한다. 마지막 성공 날짜부터 이어 받는다. 다른 ETF 소식 작업이 돌고 있으면 시작하지 않고 200에 accepted=false와 지금 돌고 있는 작업을 준다. 결과는 batch_run_log에 남는다. ADMIN만 부른다
+         */
+        post: operations["requestDisclosureCollection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/batch/daily-runs": {
         parameters: {
             query?: never;
@@ -443,6 +483,26 @@ export interface paths {
          * @description 누락분 채우기 → KRX → ETFro → 위험 수준 계산 → 공개를 뒤에서 실행한다. 이미 성공한 수집은 건너뛰고, 위험 수준은 공개 전이면 다시 계산한다. 목표 거래일은 받지 않고 요청 시점(한국 시각)의 직전 거래일로 정한다. 다른 배치가 돌고 있으면 시작하지 않고 200에 accepted=false와 지금 돌고 있는 실행을 준다. ADMIN만 부른다
          */
         post: operations["requestDailyCollection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/batch/base-rate-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 기준금리 수동 수집
+         * @description ECOS 기준금리 일별 값을 받아 금통위 결정일의 인상·인하·동결 소식을 만든다. 처음 한 번은 전체, 그 뒤로는 마지막 성공 날짜부터 이어 받는다. 다른 ETF 소식 작업이 돌고 있으면 시작하지 않고 200에 accepted=false와 지금 돌고 있는 작업을 준다. 결과는 batch_run_log에 남는다. ADMIN만 부른다
+         */
+        post: operations["requestBaseRateCollection"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1305,6 +1365,26 @@ export interface components {
             /** @description 인증 증표. 30분 동안 한 번 가입에 쓸 수 있다 */
             verificationProof?: string;
         };
+        /** @description ETF 소식 작업 수동 실행 요청 결과 */
+        UpdateRunRequestResponse: {
+            /**
+             * @description 이번 요청으로 실행을 시작했는지. false면 다른 ETF 소식 작업이 돌고 있어 시작하지 않았다
+             * @example true
+             */
+            accepted?: boolean;
+            /**
+             * @description accepted가 true면 이번에 시작한 작업, false면 지금 돌고 있는 작업. UPDATE_COMPANY_SYNC(기업 연결표 동기화), DART_COLLECT(공시 수집: DART 다음 SEC)
+             * @example DART_COLLECT
+             * @enum {string}
+             */
+            job?: "KRX_DAILY" | "ETFRO_DAILY" | "KRX_BACKFILL" | "INITIAL_LOAD" | "RISK_CALC" | "DAILY_PUBLISH" | "EMBEDDING" | "UPDATE_COMPANY_SYNC" | "DART_COLLECT" | "SEC_COLLECT" | "BOK_RATE";
+            /**
+             * Format: date-time
+             * @description 그 작업의 시작 시각(한국 시각)
+             * @example 2026-12-18T07:00:00+09:00
+             */
+            startedAt?: string;
+        };
         /** @description 배치 수동 실행 요청 결과 */
         BatchRunRequestResponse: {
             /**
@@ -1964,7 +2044,7 @@ export interface components {
              * @example KRX_DAILY
              * @enum {string}
              */
-            job?: "KRX_DAILY" | "ETFRO_DAILY" | "KRX_BACKFILL" | "INITIAL_LOAD" | "RISK_CALC" | "DAILY_PUBLISH" | "EMBEDDING";
+            job?: "KRX_DAILY" | "ETFRO_DAILY" | "KRX_BACKFILL" | "INITIAL_LOAD" | "RISK_CALC" | "DAILY_PUBLISH" | "EMBEDDING" | "UPDATE_COMPANY_SYNC" | "DART_COLLECT" | "SEC_COLLECT" | "BOK_RATE";
             /**
              * Format: date
              * @description 기준일. 초기 적재는 적재 시작일
@@ -3192,6 +3272,53 @@ export interface operations {
             };
         };
     };
+    requestUpdateCompanySync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 다른 ETF 소식 작업이 실행 중이라 시작하지 않음(accepted=false) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UpdateRunRequestResponse"];
+                };
+            };
+            /** @description 접수. 실행은 뒤에서 진행된다 */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UpdateRunRequestResponse"];
+                };
+            };
+            /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
     requestInitialLoad: {
         parameters: {
             query?: never;
@@ -3239,6 +3366,53 @@ export interface operations {
             };
         };
     };
+    requestDisclosureCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 다른 ETF 소식 작업이 실행 중이라 시작하지 않음(accepted=false) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UpdateRunRequestResponse"];
+                };
+            };
+            /** @description 접수. 실행은 뒤에서 진행된다 */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UpdateRunRequestResponse"];
+                };
+            };
+            /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
     requestDailyCollection: {
         parameters: {
             query?: never;
@@ -3264,6 +3438,53 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["BatchRunRequestResponse"];
+                };
+            };
+            /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    requestBaseRateCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 다른 ETF 소식 작업이 실행 중이라 시작하지 않음(accepted=false) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UpdateRunRequestResponse"];
+                };
+            };
+            /** @description 접수. 실행은 뒤에서 진행된다 */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UpdateRunRequestResponse"];
                 };
             };
             /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
