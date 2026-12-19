@@ -86,22 +86,6 @@ class UpdateQueryFlowTest {
 	}
 
 	@Test
-	@DisplayName("정정된 공시는 목록에 최신 정정본만 있고, 원 공시 상세는 이어진 정정의 최신본 ID를 준다")
-	void correctionChain() {
-		long company = insertCompany("KR", "970010", null, "가짜회사");
-		insertHolding("Q49001", 1, "970010", "코스피", "10");
-		long original = insertDart("29970108000001", company, TODAY.minusDays(2), null, false, "EXPLAINED");
-		long first = insertDart("29970109000001", company, TODAY.minusDays(1), original, true, "EXPLAINED");
-		long second = insertDart("29970110000001", company, TODAY, first, true, "EXPLAINED");
-
-		assertThat(marketIds(service.getUpdates(null))).contains(second).doesNotContain(original, first);
-		UpdateDetailResponse detail = service.getUpdate(original, null);
-		assertThat(detail.correctedBy()).isEqualTo(second);
-		assertThat(service.getUpdate(second, null).correctedBy()).isNull();
-		assertThat(service.getUpdate(second, null).isCorrection()).isTrue();
-	}
-
-	@Test
 	@DisplayName("정정본이 모두 원 공시를 가리켜도(DART 수집 방식) 목록에는 가장 늦은 정정본만 있고, 앞 정정본 상세도 그것을 가리킨다")
 	void siblingCorrections() {
 		long company = insertCompany("KR", "970010", null, "가짜회사");
@@ -115,6 +99,7 @@ class UpdateQueryFlowTest {
 		assertThat(service.getUpdate(original, null).correctedBy()).isEqualTo(second);
 		assertThat(service.getUpdate(first, null).correctedBy()).isEqualTo(second);
 		assertThat(service.getUpdate(second, null).correctedBy()).isNull();
+		assertThat(service.getUpdate(second, null).isCorrection()).isTrue();
 	}
 
 	@Test
@@ -157,6 +142,8 @@ class UpdateQueryFlowTest {
 	@Test
 	@DisplayName("한 번도 성공하지 않은 출처가 있으면 기준 시각을 정하지 않는다")
 	void asOfNullUntilEverySourceSucceeds() {
+		// TEST_DB=local은 개발 DB를 쓰므로 BOK 행이 이미 있을 수 있다. 테스트 트랜잭션 안에서 지우고 롤백한다
+		jdbc.update("DELETE FROM update_source_state WHERE source = 'BOK'");
 		upsertState("DART", "2097-01-10T01:00:00");
 		upsertState("SEC", "2097-01-09T20:00:00");
 		upsertState("ETF", "2097-01-09T23:00:00");

@@ -24,9 +24,6 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 public class UpdateQueryService {
 
-	/** 정정본을 거꾸로 따라가는 최대 단계. 정정이 이보다 길게 이어지지 않는다 */
-	static final int MAX_CORRECTION_DEPTH = 10;
-
 	private static final ZoneOffset KOREA_OFFSET = ZoneOffset.ofHours(9);
 
 	private final UpdateQueryMapper mapper;
@@ -66,15 +63,13 @@ public class UpdateQueryService {
 		return board.detail(row, row.superseded() ? latestCorrection(row) : null);
 	}
 
-	/** 이 소식을 대신하는 최신 정정본. 정정본이면 같은 원 공시의 정정본 중에서 찾는다(DART 정정본은 모두 원 공시를 가리킨다) */
+	/**
+	 * 이 소식을 대신하는 최신 정정본. 정정을 잇는 것은 DART뿐이고 정정본은 모두 원 공시를 가리키므로(정정본을 가리키는 정정본은 없다),
+	 * 원 공시의 정정본 중에서 한 번 찾는다. SEC 8-K/A는 원 공시와 잇지 않는다.
+	 */
 	private Long latestCorrection(UpdateViewRow row) {
-		long root = row.correctsItemId() == null ? row.id() : row.correctsItemId();
-		Long latest = null;
-		Long next = mapper.findLatestCorrectionId(root);
-		for (int depth = 0; next != null && depth < MAX_CORRECTION_DEPTH; depth++) {
-			latest = next;
-			next = mapper.findLatestCorrectionId(latest);
-		}
+		long original = row.correctsItemId() == null ? row.id() : row.correctsItemId();
+		Long latest = mapper.findLatestCorrectionId(original);
 		return latest == null || latest == row.id() ? null : latest;
 	}
 

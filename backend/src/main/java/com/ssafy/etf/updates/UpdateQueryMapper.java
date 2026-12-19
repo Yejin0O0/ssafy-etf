@@ -27,7 +27,7 @@ public interface UpdateQueryMapper {
 		@Param("id")
 		long id);
 
-	/** 그 소식을 바로 정정한 화면에 보일 수 있는 정정본 중 가장 새 것. 없으면 {@code null} */
+	/** 그 원 공시를 정정한 화면에 보일 수 있는 정정본 중 가장 늦은 것(발표일 → ID). 없으면 {@code null} */
 	Long findLatestCorrectionId(
 		@Param("id")
 		long id);
