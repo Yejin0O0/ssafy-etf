@@ -64,12 +64,17 @@ final class UpdateHoldingIndex {
 		return new UpdateHoldingIndex(weights, etfNames);
 	}
 
-	/** 기업 묶음 키. 미국은 CIK가 같으면 한 기업이다 */
+	/** 기업 묶음 키. 미국은 CIK가 같으면 한 기업이다. CIK는 앞의 0을 떼고 쓴다({@link #normalizeCik}) */
 	static String group(CompanyMarket market, String companyKey, String cik) {
-		if (market == CompanyMarket.US && cik != null) {
-			return "CIK:" + cik;
+		if (market == CompanyMarket.US && cik != null && !cik.isBlank()) {
+			return "CIK:" + normalizeCik(cik);
 		}
 		return market + ":" + companyKey;
+	}
+
+	/** CIK를 비교할 수 있게 앞의 0을 뗀다({@code 0000320193} → {@code 320193}). SEC 목록과 원문 링크의 자릿수가 달라도 같게 본다 */
+	static String normalizeCik(String cik) {
+		return cik.strip().replaceFirst("^0+(?=\\d)", "");
 	}
 
 	/** 그 ETF 안 그 기업의 비중(퍼센트). 담지 않았으면 0 */

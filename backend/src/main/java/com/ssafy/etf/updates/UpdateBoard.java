@@ -34,8 +34,6 @@ final class UpdateBoard {
 	static final int RECENT_DAYS = 7;
 	/** 해설과 원문 발췌는 발표일에서 90일 뒤 지운다 */
 	static final int RETENTION_DAYS = 90;
-	/** 내 관심 ETF 소식 묶음에 먼저 보이는 소식 수 */
-	static final int INTEREST_PREVIEW = 3;
 
 	private static final ZoneOffset KOREA_OFFSET = ZoneOffset.ofHours(9);
 	private static final String LLM = "LLM";
@@ -45,6 +43,11 @@ final class UpdateBoard {
 	static final Comparator<UpdateViewRow> LATEST_FIRST = Comparator
 		.comparing(UpdateViewRow::publishedDate, Comparator.reverseOrder())
 		.thenComparing(UpdateViewRow::publishedAt, Comparator.nullsLast(Comparator.reverseOrder()))
+		.thenComparing(UpdateViewRow::id, Comparator.reverseOrder());
+
+	/** 상단 카드에서 순위 값이 같을 때: 발표일 늦은 순 → ID 큰 순 (UPD-02 보충). 발표 시각은 보지 않는다 */
+	static final Comparator<UpdateViewRow> HEADLINE_TIE = Comparator
+		.comparing(UpdateViewRow::publishedDate, Comparator.reverseOrder())
 		.thenComparing(UpdateViewRow::id, Comparator.reverseOrder());
 
 	/** 관심 ETF 묶음에 들어가는 ETF 자체 변화(UPD-03 보충). 신규 상장은 넣지 않는다 */
@@ -93,10 +96,10 @@ final class UpdateBoard {
 				return null;
 			}
 			String filedCik = filedCik(row.sourceUrl());
-			if (filedCik != null && !filedCik.equals(stripZeros(row.companyCik()))) {
+			if (filedCik != null && !filedCik.equals(UpdateHoldingIndex.normalizeCik(row.companyCik()))) {
 				return null;
 			}
-			return UpdateHoldingIndex.group(CompanyMarket.US, row.companyKey(), stripZeros(row.companyCik()));
+			return UpdateHoldingIndex.group(CompanyMarket.US, row.companyKey(), row.companyCik());
 		}
 		return UpdateHoldingIndex.group(row.companyMarket(), row.companyKey(), null);
 	}
@@ -107,11 +110,7 @@ final class UpdateBoard {
 			return null;
 		}
 		Matcher matcher = SEC_CIK.matcher(sourceUrl);
-		return matcher.find() ? stripZeros(matcher.group(1)) : null;
-	}
-
-	private static String stripZeros(String cik) {
-		return cik.strip().replaceFirst("^0+(?=\\d)", "");
+		return matcher.find() ? UpdateHoldingIndex.normalizeCik(matcher.group(1)) : null;
 	}
 
 	// ---------------------------------------------------------------- 상단 카드 (UPD-02)
@@ -129,7 +128,7 @@ final class UpdateBoard {
 		Optional<UpdateViewRow> etfChange = current.stream()
 			.filter(row -> row.targetKind() == UpdateTargetKind.ETF && HEADLINE_ETF_TYPES.contains(row.updateType())
 				&& interestTickers.contains(row.etfTicker()))
-			.min(LATEST_FIRST);
+			.min(HEADLINE_TIE);
 		if (etfChange.isPresent()) {
 			return etfChange;
 		}
@@ -143,7 +142,7 @@ final class UpdateBoard {
 			Comparator.reverseOrder());
 		return current.stream()
 			.filter(row -> companyGroup(row) != null && !index.holdersAmong(companyGroup(row), listed).isEmpty())
-			.min(heaviest.thenComparing(LATEST_FIRST));
+			.min(heaviest.thenComparing(HEADLINE_TIE));
 	}
 
 	private Optional<UpdateViewRow> guestHeadline(List<UpdateViewRow> current) {
@@ -155,11 +154,11 @@ final class UpdateBoard {
 			(UpdateViewRow row) -> index.holdingEtfCount(companyGroup(row)), Comparator.reverseOrder());
 		return current.stream()
 			.filter(row -> holdingEtfCount(row) > 0)
-			.min(mostHeld.thenComparing(LATEST_FIRST));
+			.min(mostHeld.thenComparing(HEADLINE_TIE));
 	}
 
 	private static Optional<UpdateViewRow> latestBaseRate(List<UpdateViewRow> current) {
-		return current.stream().filter(row -> row.updateType() == UpdateType.BASE_RATE).min(LATEST_FIRST);
+		return current.stream().filter(row -> row.updateType() == UpdateType.BASE_RATE).min(HEADLINE_TIE);
 	}
 
 	// ---------------------------------------------------------------- 내 관심 ETF 소식 (UPD-03)
@@ -186,8 +185,7 @@ final class UpdateBoard {
 		List<UpdateInterestGroupResponse> groups = drafts.stream()
 			.sorted(Comparator.comparing(draft -> draft.updates().getFirst(), LATEST_FIRST))
 			.map(draft -> new UpdateInterestGroupResponse(new UpdateEtfResponse(draft.etf().ticker(),
-				draft.etf().name()), draft.updates().size(),
-				draft.updates().stream().limit(INTEREST_PREVIEW).map(this::listItem).toList(),
+				draft.etf().name()), draft.updates().stream().map(row -> listItem(row, draft.etf().ticker())).toList(),
 				draft.etfChangesOnly()))
 			.toList();
 		return new UpdateInterestResponse(!interestEtfs.isEmpty(), groups, List.copyOf(quiet));
@@ -254,10 +252,19 @@ final class UpdateBoard {
 	// ---------------------------------------------------------------- 소식 한 건 (UPD-05)
 
 	UpdateListItemResponse listItem(UpdateViewRow row) {
+		return listItem(row, null);
+	}
+
+	/**
+	 * @param groupEtf 내 관심 ETF 소식 묶음의 관심 ETF. 기업 공시의 비중을 그 ETF 안 비중으로 준다(UPD-03 보충). 묶음 밖은 {@code null}
+	 */
+	private UpdateListItemResponse listItem(UpdateViewRow row, String groupEtf) {
 		UpdateExplanationResponse explanation = explanation(row);
+		RelatedEtfInfoResponse related = row.targetKind() == UpdateTargetKind.COMPANY ? companyInfo(row, groupEtf)
+			: relatedEtfInfo(row);
 		return new UpdateListItemResponse(row.id(), row.source(), row.updateType(), title(row), row.publishedDate(),
 			publishedAt(row), aiExplained(row, explanation), explanation == null ? null : explanation.summary(),
-			row.isCorrection(), relatedEtfInfo(row));
+			row.isCorrection(), related);
 	}
 
 	/**
@@ -279,16 +286,20 @@ final class UpdateBoard {
 			case ETF -> new RelatedEtfInfoResponse(RelatedEtfInfoType.ETF,
 				new UpdateEtfResponse(row.etfTicker(), row.etfName()), null, null, null,
 				interestEtfs != null && interestTickers(false).contains(row.etfTicker()));
-			case COMPANY -> companyInfo(row);
+			case COMPANY -> companyInfo(row, null);
 		};
 	}
 
-	private RelatedEtfInfoResponse companyInfo(UpdateViewRow row) {
+	/**
+	 * @param groupEtf 이 관심 ETF 안 비중을 준다. {@code null}이면 비중이 가장 큰 관심 ETF다(상단 카드·전체 소식·상세)
+	 */
+	private RelatedEtfInfoResponse companyInfo(UpdateViewRow row, String groupEtf) {
 		String group = companyGroup(row);
 		int holdingEtfCount = group == null ? 0 : index.holdingEtfCount(group);
 		List<UpdateHoldingIndex.EtfWeight> holders = interestHolders(group);
 		if (!holders.isEmpty()) {
-			UpdateHoldingIndex.EtfWeight top = holders.getFirst();
+			UpdateHoldingIndex.EtfWeight top = holders.stream().filter(holder -> holder.ticker().equals(groupEtf))
+				.findFirst().orElse(holders.getFirst());
 			return new RelatedEtfInfoResponse(RelatedEtfInfoType.INTEREST_HOLDING,
 				new UpdateEtfResponse(top.ticker(), top.name()), top.weight().movePointLeft(2), holders.size(),
 				holdingEtfCount, null);

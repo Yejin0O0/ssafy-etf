@@ -81,6 +81,20 @@ class UpdateBoardTest {
 		}
 
 		@Test
+		@DisplayName("순위 값과 발표일이 같으면 발표 시각이 아니라 소식 ID가 큰 것을 고른다")
+		void tieBreaksByIdNotTime() {
+			UpdateCompany first = fx.usCompany("FAKE-C", "9999931", "Fake First");
+			UpdateCompany second = fx.usCompany("FAKE-D", "9999932", "Fake Second");
+			fx.hold("E00001", "FAKE-C", "해외(뉴욕)", "6").hold("E00002", "FAKE-D", "해외(뉴욕)", "6");
+			UpdateViewRow laterTime = sec(10, first, "9999931", "8-K 2.02", daysAgo(0),
+				LocalDateTime.of(2026, 12, 17, 3, 0));
+			UpdateViewRow largerId = sec(11, second, "9999932", "8-K 2.02", daysAgo(0),
+				LocalDateTime.of(2026, 12, 17, 2, 0));
+
+			assertThat(fx.board(null).headline(List.of(laterTime, largerId)).update().id()).isEqualTo(11);
+		}
+
+		@Test
 		@DisplayName("소식이 없으면 이번 주 기본 개념 카드다")
 		void conceptWhenEmpty() {
 			UpdateHeadlineResponse headline = fx.board(null).headline(List.of());
@@ -141,7 +155,7 @@ class UpdateBoardTest {
 		}
 
 		@Test
-		@DisplayName("ETF별 최신 3건과 전체 수를 주고, 기준금리는 넣지 않으며, 묶음은 최근 발표일 순이다")
+		@DisplayName("ETF별 최근 7일 소식을 모두 주고('+N건 더'로 펼친다), 기준금리는 넣지 않으며, 묶음은 최근 발표일 순이다")
 		void previewAndOrder() {
 			List<UpdateViewRow> rows = List.of(etf(1, UpdateType.FEE_CHANGE, "E00001", daysAgo(6)),
 				etf(2, UpdateType.INDEX_CHANGE, "E00001", daysAgo(5)),
@@ -155,10 +169,28 @@ class UpdateBoardTest {
 			assertThat(interest.groups()).extracting(group -> group.etf().ticker()).containsExactly("E00002",
 				"E00001");
 			UpdateInterestGroupResponse first = interest.groups().get(1);
-			assertThat(first.totalCount()).isEqualTo(4);
-			assertThat(first.updates()).extracting(UpdateListItemResponse::id).containsExactly(4L, 3L, 2L);
+			assertThat(first.updates()).extracting(UpdateListItemResponse::id).containsExactly(4L, 3L, 2L, 1L);
 			assertThat(interest.groups()).flatExtracting(UpdateInterestGroupResponse::updates)
 				.extracting(UpdateListItemResponse::updateType).doesNotContain(UpdateType.BASE_RATE);
+		}
+
+		@Test
+		@DisplayName("한 공시가 관심 ETF 여러 묶음에 들면 묶음마다 그 ETF 안 비중을 준다")
+		void groupWeightIsWithinThatEtf() {
+			UpdateCompany company = fx.krCompany("000010", "가짜회사");
+			fx.holdKr("E00001", "000010", "6").holdKr("E00002", "000010", "8");
+
+			UpdateInterestResponse interest = fx.board(List.of(interest("E00001"), interest("E00002")))
+				.interest(List.of(dart(1, company, daysAgo(0))));
+
+			assertThat(interest.groups()).extracting(group -> group.etf().ticker(),
+				group -> group.updates().getFirst().relatedEtfInfo().etf().ticker(),
+				group -> group.updates().getFirst().relatedEtfInfo().weight())
+				.containsExactlyInAnyOrder(tuple("E00001", "E00001", new BigDecimal("0.06")),
+					tuple("E00002", "E00002", new BigDecimal("0.08")));
+			assertThat(fx.board(List.of(interest("E00001"), interest("E00002")))
+				.market(List.of(dart(1, company, daysAgo(0)))).getFirst().update().relatedEtfInfo().etf().ticker())
+				.isEqualTo("E00002");
 		}
 
 		@Test
@@ -289,6 +321,19 @@ class UpdateBoardTest {
 				.getFirst().update();
 
 			assertThat(item.relatedEtfInfo().holdingEtfCount()).isEqualTo(2);
+		}
+
+		@Test
+		@DisplayName("연결표 CIK에 앞의 0이 붙어 있어도 원문 링크의 CIK와 같은 기업으로 센다")
+		void zeroPaddedCikStillLinks() {
+			UpdateCompany padded = fx.usCompany("FAKE-E", "0009999933", "Fake Padded");
+			fx.hold("E00001", "FAKE-E", "해외(뉴욕)", "7");
+
+			List<UpdateMarketRowResponse> market = fx.board(null).market(List.of(
+				sec(1, padded, "9999933", "8-K 2.02", daysAgo(0), LocalDateTime.of(2026, 12, 16, 21, 0))));
+
+			assertThat(market).singleElement()
+				.satisfies(row -> assertThat(row.update().relatedEtfInfo().holdingEtfCount()).isEqualTo(1));
 		}
 
 		@Test
