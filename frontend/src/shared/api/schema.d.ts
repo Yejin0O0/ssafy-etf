@@ -586,6 +586,46 @@ export interface paths {
         patch: operations["changeNickname"];
         trace?: never;
     };
+    "/api/v1/updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * ETF 소식 화면
+         * @description 인증 선택이다(UPD-01~04). 기준 시각, 상단 카드, 내 관심 ETF 소식(비회원은 null), 최근 7일 전체 소식을 한 번에 준다. 전체 소식은 페이지가 없고 FE가 받은 줄을 10줄씩 펼친다(API 규약 3절). 요청 중에 외부 API와 LLM을 부르지 않는다
+         */
+        get: operations["getUpdates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/updates/{updateId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 소식 상세
+         * @description 인증 선택이다(UPD-05). 관련 ETF 정보의 관심 ETF 부분만 회원에 따라 달라진다. 7일이 지난 소식과 정정된 원 공시도 ID로 열 수 있다. 근거 펼치기에는 근거문장만 주고 원문 발췌는 주지 않는다
+         */
+        get: operations["getUpdate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/risk-profiles/questions": {
         parameters: {
             query?: never;
@@ -1447,6 +1487,230 @@ export interface components {
             followerCount: number;
             /** Format: int64 */
             followingCount: number;
+        };
+        RelatedEtfInfoResponse: {
+            /**
+             * @description 종류
+             * @enum {string}
+             */
+            type: "INTEREST_HOLDING" | "HOLDING_ETF_COUNT" | "ETF";
+            /** @description ETF. INTEREST_HOLDING은 비중이 가장 큰 관심 ETF, ETF는 그 소식의 ETF */
+            etf: components["schemas"]["UpdateEtfResponse"] | null;
+            /** @description INTEREST_HOLDING만. 그 관심 ETF 안 기업 비중(소수) */
+            weight: number | null;
+            /**
+             * Format: int32
+             * @description INTEREST_HOLDING만. 그 기업 비중이 5% 이상인 상장 중인 관심 ETF 수
+             */
+            interestEtfCount: number | null;
+            /**
+             * Format: int32
+             * @description 기업 공시만. 그 기업 비중이 5% 이상인 상장 중인 국내 ETF 수(담은 ETF 수)
+             */
+            holdingEtfCount: number | null;
+            /** @description ETF만. 내 관심 ETF인지. 비회원은 false */
+            isInterestEtf: boolean | null;
+        };
+        UpdateDetailResponse: {
+            /**
+             * Format: int64
+             * @description 소식 ID
+             */
+            id: number;
+            /**
+             * @description 출처. 출처 문구는 FE가 이 값으로 고른다
+             * @enum {string}
+             */
+            source: "DART" | "SEC" | "ETF" | "BOK";
+            /**
+             * @description 소식 유형
+             * @enum {string}
+             */
+            updateType: "EARNINGS" | "RIGHTS_OFFERING" | "MERGER_SPLIT" | "TRADING_HALT" | "SEC_EARNINGS" | "SEC_ACQUISITION" | "SEC_BANKRUPTCY" | "FEE_CHANGE" | "INDEX_CHANGE" | "NAME_CHANGE" | "DISTRIBUTION" | "LISTING" | "DELISTING" | "BASE_RATE";
+            /** @description 화면용 제목. 기업 공시는 회사명과 유형 이름으로 만든다 */
+            title: string;
+            /**
+             * Format: date
+             * @description 발표일(한국 날짜)
+             */
+            publishedDate: string;
+            /**
+             * Format: date-time
+             * @description 발표 시각(+09:00). SEC만 있고 다른 출처는 null
+             */
+            publishedAt: string | null;
+            /** @description AI 정리 배지를 붙이는지. LLM 해설이 있을 때만 true */
+            aiExplained: boolean;
+            /** @description 원문 링크. ETF 자체 변화는 서비스의 ETF 상세 경로 */
+            sourceUrl: string;
+            /** @description 정정 공시인지('정정' 표시) */
+            isCorrection: boolean;
+            /**
+             * Format: int64
+             * @description 이 소식을 정정한 최신 정정본 ID. 정정되지 않았으면 null
+             */
+            correctedBy: number | null;
+            /** @description 해설에 실패해 기본 문구를 보이는지 */
+            fallback: boolean;
+            /** @description 보관 기간(발표일에서 90일)이 지났는지. 지났으면 해설·관련 ETF 정보·다음 행동이 없다 */
+            expired: boolean;
+            /** @description 해설. 기본 문구·보관 기간 지남이면 null */
+            explanation: components["schemas"]["UpdateExplanationResponse"] | null;
+            /** @description 관련 ETF 정보. 기준금리·보관 기간 지남은 null */
+            relatedEtfInfo: components["schemas"]["RelatedEtfInfoResponse"] | null;
+            /** @description 다음 행동. 담은 ETF 수 0인 기업 공시·기본 문구·보관 기간 지남은 null */
+            nextAction: components["schemas"]["UpdateNextActionResponse"] | null;
+        };
+        UpdateEtfResponse: {
+            /** @description 종목코드 */
+            ticker: string;
+            /** @description ETF 이름 */
+            name: string;
+        };
+        UpdateExplanationItemResponse: {
+            /** @description 원문 사실을 풀어 쓴 한 문장 */
+            sentence: string;
+            /** @description 근거문장. 원문 그대로 */
+            evidence: string;
+        };
+        UpdateExplanationResponse: {
+            /** @description 한줄요약 */
+            summary: string;
+            /** @description 항목 최대 3개 */
+            items: components["schemas"]["UpdateExplanationItemResponse"][];
+            /** @description 용어 풀이 최대 2개 */
+            terms: components["schemas"]["UpdateExplanationTermResponse"][];
+        };
+        UpdateExplanationTermResponse: {
+            /** @description 용어 */
+            term: string;
+            /** @description 초보자용 풀이 */
+            description: string;
+        };
+        UpdateHeadlineResponse: {
+            /**
+             * @description UPDATE(고른 소식) 또는 CONCEPT(기본 개념 카드)
+             * @enum {string}
+             */
+            type: "UPDATE" | "CONCEPT";
+            /** @description UPDATE만. 소식 상세와 같은 모양 */
+            update: components["schemas"]["UpdateDetailResponse"] | null;
+            /**
+             * @description CONCEPT만. 이번 주 기본 개념 카드 키
+             * @enum {string|null}
+             */
+            conceptKey: "DISTRIBUTION" | "TOTAL_FEE" | "INDEX" | "CURRENCY_HEDGE" | "DELISTING_MONEY" | null;
+        };
+        UpdateInterestGroupResponse: {
+            /** @description 관심 ETF */
+            etf: components["schemas"]["UpdateEtfResponse"];
+            /** @description 이 관심 ETF의 최근 7일 소식 전체. 발표일이 늦은 순. 화면은 처음 3건만 보이고 나머지는 '+N건 더'로 펼친다. 기업 공시의 관련 ETF 정보는 이 관심 ETF 안 비중이다 */
+            updates: components["schemas"]["UpdateListItemResponse"][];
+            /** @description 'ETF 변경 소식만 보여요'를 붙이는지. 5% 이상 공시 대상 기업이 없거나 상장폐지된 ETF */
+            etfChangesOnly: boolean;
+        };
+        UpdateInterestResponse: {
+            /** @description 관심 ETF가 하나라도 있는지. false면 '관심 ETF를 등록해 보세요' */
+            hasInterestEtfs: boolean;
+            /** @description 소식이 있는 관심 ETF 묶음. 가장 최근 소식의 발표일이 늦은 순 */
+            groups: components["schemas"]["UpdateInterestGroupResponse"][];
+            /** @description 최근 7일 변화 없는 상장 중인 관심 ETF. 관심 ETF로 담은 순(최근 순) */
+            quietEtfs: components["schemas"]["UpdateQuietEtfResponse"][];
+        };
+        UpdateListItemResponse: {
+            /**
+             * Format: int64
+             * @description 소식 ID
+             */
+            id: number;
+            /**
+             * @description 출처. 출처 문구는 FE가 이 값으로 고른다
+             * @enum {string}
+             */
+            source: "DART" | "SEC" | "ETF" | "BOK";
+            /**
+             * @description 소식 유형
+             * @enum {string}
+             */
+            updateType: "EARNINGS" | "RIGHTS_OFFERING" | "MERGER_SPLIT" | "TRADING_HALT" | "SEC_EARNINGS" | "SEC_ACQUISITION" | "SEC_BANKRUPTCY" | "FEE_CHANGE" | "INDEX_CHANGE" | "NAME_CHANGE" | "DISTRIBUTION" | "LISTING" | "DELISTING" | "BASE_RATE";
+            /** @description 화면용 제목. 기업 공시는 회사명과 유형 이름으로 만든다 */
+            title: string;
+            /**
+             * Format: date
+             * @description 발표일(한국 날짜)
+             */
+            publishedDate: string;
+            /**
+             * Format: date-time
+             * @description 발표 시각(+09:00). SEC만 있고 다른 출처는 null
+             */
+            publishedAt: string | null;
+            /** @description AI 정리 배지를 붙이는지. LLM 해설이 있을 때만 true */
+            aiExplained: boolean;
+            /** @description 한줄요약. 해설이 없으면(기본 문구) null */
+            summary: string | null;
+            /** @description 정정 공시인지('정정' 표시) */
+            isCorrection: boolean;
+            /** @description 관련 ETF 정보. 기준금리는 null */
+            relatedEtfInfo: components["schemas"]["RelatedEtfInfoResponse"] | null;
+        };
+        UpdateMarketRowResponse: {
+            /**
+             * @description 줄 종류
+             * @enum {string}
+             */
+            type: "UPDATE" | "WEEK_GROUP";
+            /** @description UPDATE만 */
+            update: components["schemas"]["UpdateListItemResponse"] | null;
+            /** @description WEEK_GROUP만 */
+            weekGroup: components["schemas"]["UpdateWeekGroupResponse"] | null;
+        };
+        UpdateNextActionResponse: {
+            /**
+             * @description 종류
+             * @enum {string}
+             */
+            type: "ETF_HOLDINGS" | "ETF_DETAIL" | "DELISTING_GUIDE" | "BASE_RATE_CONCEPT";
+            /** @description 이어 갈 ETF. BASE_RATE_CONCEPT는 null */
+            etf: components["schemas"]["UpdateEtfResponse"] | null;
+        };
+        UpdateQuietEtfResponse: {
+            /** @description 관심 ETF */
+            etf: components["schemas"]["UpdateEtfResponse"];
+            /** @description 'ETF 변경 소식만 보여요'를 붙이는지 */
+            etfChangesOnly: boolean;
+        };
+        UpdateWeekGroupResponse: {
+            /**
+             * @description LISTING 또는 DELISTING
+             * @enum {string}
+             */
+            updateType: "EARNINGS" | "RIGHTS_OFFERING" | "MERGER_SPLIT" | "TRADING_HALT" | "SEC_EARNINGS" | "SEC_ACQUISITION" | "SEC_BANKRUPTCY" | "FEE_CHANGE" | "INDEX_CHANGE" | "NAME_CHANGE" | "DISTRIBUTION" | "LISTING" | "DELISTING" | "BASE_RATE";
+            /**
+             * Format: date
+             * @description 그 주 월요일. '이번 주'인지는 FE가 정한다
+             */
+            weekStart: string;
+            /**
+             * Format: date
+             * @description 그 주 소식 중 가장 늦은 발표일. 줄의 날짜와 정렬에 쓴다
+             */
+            latestPublishedDate: string;
+            /** @description ETF 목록. 이름은 ETF 상세로 간다 */
+            etfs: components["schemas"]["UpdateEtfResponse"][];
+        };
+        UpdatesResponse: {
+            /**
+             * Format: date-time
+             * @description 기준 시각(+09:00). 출처별(DART, SEC, BOK, ETF 공개) 마지막 성공 수집 시각 중 가장 오래된 것. 한 번도 성공하지 않은 출처가 있으면 null
+             */
+            asOf: string | null;
+            /** @description 상단 카드 */
+            headline: components["schemas"]["UpdateHeadlineResponse"];
+            /** @description 내 관심 ETF 소식. 비회원은 null */
+            interest: components["schemas"]["UpdateInterestResponse"] | null;
+            /** @description 전체 소식 줄. 정렬된 순서 그대로 보인다 */
+            market: components["schemas"]["UpdateMarketRowResponse"][];
         };
         RiskProfileOptionItem: {
             /** @example q01-1 */
@@ -3914,6 +4178,79 @@ export interface operations {
             };
             /** @description MEMBER_NICKNAME_DUPLICATED */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    getUpdates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 조회 성공 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UpdatesResponse"];
+                };
+            };
+            /** @description AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID(토큰을 보냈을 때만) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    getUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 소식 ID
+                 * @example 1
+                 */
+                updateId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 조회 성공 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UpdateDetailResponse"];
+                };
+            };
+            /** @description AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID(토큰을 보냈을 때만) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description UPDATE_NOT_FOUND(없는 ID, 숨김, 해설 대기, 지난 수집. 이유를 구분하지 않는다) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
