@@ -12,6 +12,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import com.ssafy.etf.datacollect.BatchResult;
+import com.ssafy.etf.datacollect.BatchStatus;
 
 /**
  * 소식 해설을 만들고 검사해 저장한다 (UPD-06, data-pipeline.md '해설 ({@code UPDATE_EXPLAIN})', ADR 0038).
@@ -67,6 +68,7 @@ public class UpdateExplainService {
 		List<UpdateExplainTarget> targets = mapper.findCollected();
 		Tally tally = new Tally();
 		int deferred = 0;
+		UpdateExplainerUnavailableException unavailable = null;
 		for (int index = 0; index < targets.size(); index++) {
 			UpdateExplainTarget target = targets.get(index);
 			if (!hasSourceText(target)) {
@@ -76,7 +78,7 @@ public class UpdateExplainService {
 				continue;
 			}
 			if (deferred > 0 || !counter.hasRoom(CALLS_PER_ATTEMPT)) {
-				// 한도에 닿아도 원문 발췌가 없는 소식은 LLM 없이 처리하도록 끝까지 돈다
+				// 한도에 닿거나 GMS를 부를 수 없어도, 원문 발췌가 없는 소식은 LLM 없이 처리하도록 끝까지 돈다
 				deferred++;
 				continue;
 			}
@@ -84,7 +86,9 @@ public class UpdateExplainService {
 			try {
 				attempt = attempt(target);
 			} catch (UpdateExplainerUnavailableException e) {
-				return unavailable(e, targets.size() - index);
+				unavailable = e;
+				deferred++;
+				continue;
 			}
 			if (attempt.passed()) {
 				tally.explained++;
@@ -93,6 +97,10 @@ public class UpdateExplainService {
 				mapper.recordFailure(target.id(), attempt.failedCheck().name(), fallback, now());
 				tally.failed++;
 			}
+		}
+		if (unavailable != null) {
+			return unavailable(unavailable, targets.size(), tally.explained, tally.failed + tally.noSourceText,
+				deferred);
 		}
 		if (deferred > 0) {
 			log.info("하루 해설 호출 한도에 닿아 남은 소식을 미룬다: deferred={}", deferred);
@@ -123,7 +131,7 @@ public class UpdateExplainService {
 				try {
 					attempt = attempt(target);
 				} catch (UpdateExplainerUnavailableException e) {
-					return unavailable(e, targets.size() - index);
+					return unavailable(e, targets.size(), tally.explained, tally.failed, targets.size() - index);
 				}
 				// 시도 횟수는 첫 시도가 끝난 뒤에 0부터 다시 센다. 한도·GMS 오류로 시도하지 못하면 옛 실패 기록이 남는다
 				if (attempt.passed()) {
@@ -181,9 +189,11 @@ public class UpdateExplainService {
 		return new Attempt(check);
 	}
 
-	private BatchResult unavailable(UpdateExplainerUnavailableException failure, int deferred) {
+	/** 실패로 기록하되 그 전까지 처리한 건수는 남긴다 */
+	private BatchResult unavailable(UpdateExplainerUnavailableException failure, int total, int explained, int failed,
+		int deferred) {
 		log.warn("해설 LLM을 부를 수 없어 남은 소식을 미룬다: deferred={}, reason={}", deferred, failure.getMessage());
-		return BatchResult.failed(failure.errorType(),
+		return new BatchResult(BatchStatus.FAILED, total, explained, failed, failure.errorType(),
 			"해설 LLM 호출 불가: " + failure.getMessage() + ", 미룬 소식 " + deferred + "건");
 	}
 

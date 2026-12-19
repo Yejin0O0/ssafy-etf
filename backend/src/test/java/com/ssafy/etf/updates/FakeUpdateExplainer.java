@@ -18,6 +18,8 @@ class FakeUpdateExplainer implements UpdateExplainer {
 	int reviewCalls;
 	/** 참이면 호출할 때 GMS 오류를 던진다 */
 	boolean unavailable;
+	/** 0보다 크면 생성 호출을 이 횟수만큼 받은 뒤부터 GMS 오류를 던진다 */
+	int unavailableAfter;
 	/** 참이면 호출할 때 GMS가 이 요청을 거절한다(HTTP 400) */
 	boolean rejected;
 	private String lastResponse;
@@ -29,7 +31,7 @@ class FakeUpdateExplainer implements UpdateExplainer {
 
 	@Override
 	public String explain(String llmInput, UpdateExplanationRules rules) {
-		if (unavailable) {
+		if (unavailable || unavailableAfter > 0 && inputs.size() >= unavailableAfter) {
 			throw new UpdateExplainerUnavailableException(BatchErrorType.AUTH_REQUEST, "가짜 GMS 오류 status=401");
 		}
 		if (rejected) {

@@ -62,6 +62,9 @@ public class UpdateExplanationChecker {
 	private static final Pattern LATIN_RUN = Pattern.compile("[A-Za-z][A-Za-z'’-]*(?:[ \\t]+[A-Za-z][A-Za-z'’-]*)*");
 	private static final Set<String> UNIT_WORDS = Set.of("trillion", "billion", "million", "thousand", "bn", "mn");
 	/** 회사명·제품명 안에 흔한 소문자 연결어(예: {@code Jack in the Box}). 대문자 낱말 사이에 있을 때만 세지 않는다 */
+	/** 회사명 끝에 붙는 법인 표시. 이것으로 끝나는 영문 구간은 소문자 회사명(예: {@code lululemon athletica inc})까지 회사명으로 본다 */
+	private static final Set<String> COMPANY_SUFFIXES = Set.of("inc", "corp", "corporation", "co", "company", "ltd",
+		"llc", "plc", "holdings", "group", "ag", "sa", "nv", "se");
 	private static final Set<String> NAME_CONNECTORS = Set.of("of", "the", "and", "in", "for", "on", "at", "de",
 		"la", "a", "an");
 	private static final int ENGLISH_RUN_WORDS = 3;
@@ -285,6 +288,9 @@ public class UpdateExplanationChecker {
 		Matcher run = LATIN_RUN.matcher(text);
 		while (run.find()) {
 			String[] words = run.group().split("[ \\t]+");
+			if (COMPANY_SUFFIXES.contains(words[words.length - 1].toLowerCase(Locale.ROOT))) {
+				continue;
+			}
 			long lowercase = 0;
 			for (int index = 0; index < words.length; index++) {
 				String word = words[index];

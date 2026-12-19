@@ -176,6 +176,27 @@ class UpdateExplainServiceTest {
 	}
 
 	@Test
+	@DisplayName("GMS를 부를 수 없어도 원문 발췌가 없는 소식은 FALLBACK으로 두고, 실패 결과에 그때까지 센 건수를 남긴다")
+	void gmsErrorStillHandlesNoSourceTextAndKeepsCounts() {
+		Row explained = collected(SOURCE);
+		Row blocked = collected(SOURCE);
+		Row noText = collected(null);
+		UpdateExplainService service = service();
+		explainer.respond(VALID);
+		explainer.unavailableAfter = 1;
+
+		BatchResult result = service.explainCollected();
+
+		assertThat(result.status()).isEqualTo(BatchStatus.FAILED);
+		assertThat(result.totalCount()).isEqualTo(3);
+		assertThat(result.successCount()).isEqualTo(1);
+		assertThat(result.failCount()).as("발췌 없는 소식").isEqualTo(1);
+		assertThat(explained.status).isEqualTo(UpdateStatus.EXPLAINED);
+		assertThat(blocked.status).isEqualTo(UpdateStatus.COLLECTED);
+		assertThat(noText.status).isEqualTo(UpdateStatus.FALLBACK);
+	}
+
+	@Test
 	@DisplayName("GMS가 한 소식의 요청을 거절(400)하면 그 소식만 시도 실패로 세고 다음 소식은 이어서 시도한다")
 	void rejectedRequestCountsAsAttemptAndContinues() {
 		Row first = collected(SOURCE);
