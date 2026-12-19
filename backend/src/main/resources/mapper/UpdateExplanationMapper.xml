@@ -75,10 +75,6 @@
 		WHERE id = #{id} AND status &lt;&gt; 'HIDDEN'
 	</update>
 
-	<delete id="deleteExplanation">
-		DELETE FROM update_explanation WHERE update_item_id = #{id}
-	</delete>
-
 	<!-- 보관 정리(UPDATE_CLEANUP). 소식 원본(update_item)은 지우지 않는다 -->
 	<delete id="deleteSourceTextsPublishedOnOrBefore">
 		DELETE t FROM update_source_text t JOIN update_item i ON i.id = t.update_item_id

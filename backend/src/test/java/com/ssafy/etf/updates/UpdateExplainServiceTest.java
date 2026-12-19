@@ -161,6 +161,21 @@ class UpdateExplainServiceTest {
 	}
 
 	@Test
+	@DisplayName("GMS를 부를 수 없어 끝난 호출은 하루 호출 수에 세지 않는다")
+	void unavailableCallIsNotCounted() {
+		Row row = collected(SOURCE);
+		UpdateExplainService service = service(2, "v1");
+		explainer.unavailable = true;
+		service.explainCollected();
+
+		explainer.unavailable = false;
+		explainer.respond(VALID);
+		service.explainCollected();
+
+		assertThat(row.status).as("한도 2회가 그대로 남아 있어 시도할 수 있다").isEqualTo(UpdateStatus.EXPLAINED);
+	}
+
+	@Test
 	@DisplayName("GMS가 한 소식의 요청을 거절(400)하면 그 소식만 시도 실패로 세고 다음 소식은 이어서 시도한다")
 	void rejectedRequestCountsAsAttemptAndContinues() {
 		Row first = collected(SOURCE);
@@ -247,8 +262,8 @@ class UpdateExplainServiceTest {
 	}
 
 	@Test
-	@DisplayName("다시 만들기에서 3번 실패한 옛 해설은 지우고 FALLBACK이 된다")
-	void regenerateFailureRemovesOldExplanation() {
+	@DisplayName("다시 만들기에서 3번 실패해도 옛 해설과 EXPLAINED를 그대로 두고 실패 기록만 남긴다")
+	void regenerateFailureKeepsOldExplanation() {
 		Row old = mapper.add(UpdateSource.DART, DAY, NOW_UTC, UpdateStatus.EXPLAINED, SOURCE);
 		old.promptVersion = "v1";
 		old.explanation = "{}";
@@ -256,8 +271,9 @@ class UpdateExplainServiceTest {
 
 		service(120, "v2").regenerate(UpdateRegeneration.OLD_PROMPT_VERSION);
 
-		assertThat(old.status).isEqualTo(UpdateStatus.FALLBACK);
-		assertThat(old.explanation).isNull();
+		assertThat(old.status).isEqualTo(UpdateStatus.EXPLAINED);
+		assertThat(old.explanation).isEqualTo("{}");
+		assertThat(old.promptVersion).as("옛 버전 그대로라 다음 다시 만들기에서 또 대상이 된다").isEqualTo("v1");
 		assertThat(old.attemptCount).isEqualTo(3);
 		assertThat(old.lastError).isEqualTo("FORBIDDEN");
 	}

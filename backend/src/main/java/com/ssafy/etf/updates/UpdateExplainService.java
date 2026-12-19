@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 import org.slf4j.Logger;
@@ -94,7 +95,10 @@ public class UpdateExplainService {
 		return BatchResult.success(targets.size(), tally.explained, tally.failed + tally.noSourceText);
 	}
 
-	/** 수동 다시 만들기: 대상마다 시도 횟수를 0부터 세어 이 실행에서 최대 3번 시도한다 */
+	/**
+	 * 수동 다시 만들기: 대상마다 시도 횟수를 0부터 세어 이 실행에서 최대 3번 시도한다.
+	 * 3번 실패해도 상태와 옛 해설은 그대로 두고 시도 횟수와 검사 이름만 남긴다.
+	 */
 	public BatchResult regenerate(UpdateRegeneration regeneration) {
 		List<UpdateExplainTarget> targets = mapper.findRegenerationTargets(regeneration, rules.promptVersion());
 		Tally tally = new Tally();
@@ -120,11 +124,9 @@ public class UpdateExplainService {
 					tally.explained++;
 					break;
 				}
+				mapper.recordFailure(target.id(), attempt.failedCheck().name(), false, now());
 				if (attempts + 1 == MAX_ATTEMPTS) {
-					store.fallbackAfterFailure(target.id(), attempt.failedCheck(), now());
 					tally.failed++;
-				} else {
-					mapper.recordFailure(target.id(), attempt.failedCheck().name(), false, now());
 				}
 			}
 		}
@@ -141,15 +143,16 @@ public class UpdateExplainService {
 	}
 
 	private Attempt tryOnce(UpdateExplainTarget target) {
-		counter.record();
 		String response = explainer.explain(SourceTablePreprocessor.toLlmInput(target.sourceText()), rules);
+		counter.record();
 		UpdateExplanationChecker.CheckOutcome outcome = checker.check(response, target.sourceText());
 		if (outcome instanceof UpdateExplanationChecker.CheckOutcome.Failed failed) {
 			return failedAttempt(target, failed.check());
 		}
 		UpdateExplanationChecker.CheckOutcome.Passed passed = (UpdateExplanationChecker.CheckOutcome.Passed)outcome;
+		UpdateExplainer.ReviewVerdict verdict = explainer.review(passed.explanation(), rules);
 		counter.record();
-		if (!explainer.review(passed.explanation(), rules).passed()) {
+		if (!verdict.passed()) {
 			return failedAttempt(target, UpdateCheck.REVIEW);
 		}
 		store.saveExplained(target.id(), passed.explanation(), model, rules.promptVersion(),
@@ -174,7 +177,7 @@ public class UpdateExplainService {
 	}
 
 	private LocalDateTime now() {
-		return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+		return LocalDateTime.ofInstant(clock.instant().truncatedTo(ChronoUnit.MICROS), ZoneOffset.UTC);
 	}
 
 	/** @param failedCheck 통과하면 {@code null} */

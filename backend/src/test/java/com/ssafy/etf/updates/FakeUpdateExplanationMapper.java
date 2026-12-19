@@ -115,12 +115,6 @@ class FakeUpdateExplanationMapper implements UpdateExplanationMapper {
 	}
 
 	@Override
-	public void deleteExplanation(long id) {
-		rows.get(id).explanation = null;
-		rows.get(id).promptVersion = null;
-	}
-
-	@Override
 	public int deleteSourceTextsPublishedOnOrBefore(LocalDate date) {
 		throw new UnsupportedOperationException("보관 정리는 DbTest가 본다");
 	}

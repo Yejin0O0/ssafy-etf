@@ -78,10 +78,6 @@ public interface UpdateExplanationMapper {
 		@Param("now")
 		LocalDateTime now);
 
-	void deleteExplanation(
-		@Param("id")
-		long id);
-
 	/** 발표일이 그날 이전(그날 포함)인 소식의 원문 발췌를 지운다 */
 	int deleteSourceTextsPublishedOnOrBefore(
 		@Param("date")
