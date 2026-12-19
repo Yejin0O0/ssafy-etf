@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.etf.updates.UpdateQueryMapper">
+
+	<!-- 화면에 보일 수 있는 소식(UPD-05 보충 '상태별 화면'). 해설 대기·숨김·지난 수집은 어디에도 보이지 않는다 -->
+	<sql id="visibleStatus">('EXPLAINED', 'FALLBACK')</sql>
+
+	<!-- 칼럼 순서는 UpdateViewRow 생성자 순서와 같다.
+	     superseded: 화면에 보일 수 있는 정정본이 이 소식을 정정했으면 목록에서 뺀다(최신 정정본만 보인다) -->
+	<sql id="viewColumns">
+		i.id, i.source, i.update_type, i.title, i.published_date, i.published_at, i.source_url, i.target_kind,
+		i.company_id, c.name AS company_name, c.market AS company_market, c.company_key, c.cik AS company_cik,
+		i.etf_ticker, e.name AS etf_name, IF(e.ticker IS NULL, NULL, e.listing_status = 'LISTED') AS etf_listed,
+		i.corrects_item_id, i.is_correction, i.status, x.content AS explanation_content, x.generator,
+		EXISTS (SELECT 1 FROM update_item k
+		        WHERE k.corrects_item_id = i.id AND k.status IN <include refid="visibleStatus"/>) AS superseded
+		FROM update_item i
+		LEFT JOIN update_company c ON c.id = i.company_id
+		LEFT JOIN etf e ON e.ticker = i.etf_ticker
+		LEFT JOIN update_explanation x ON x.update_item_id = i.id
+	</sql>
+
+	<select id="findVisibleBetween" resultType="com.ssafy.etf.updates.UpdateViewRow">
+		SELECT <include refid="viewColumns"/>
+		WHERE i.status IN <include refid="visibleStatus"/>
+		  AND i.published_date BETWEEN #{from} AND #{to}
+	</select>
+
+	<select id="findVisible" resultType="com.ssafy.etf.updates.UpdateViewRow">
+		SELECT <include refid="viewColumns"/>
+		WHERE i.id = #{id} AND i.status IN <include refid="visibleStatus"/>
+	</select>
+
+	<select id="findLatestCorrectionId" resultType="long">
+		SELECT id FROM update_item
+		WHERE corrects_item_id = #{id} AND status IN <include refid="visibleStatus"/>
+		ORDER BY published_date DESC, id DESC
+		LIMIT 1
+	</select>
+
+	<!-- 칼럼 순서는 UpdateCompany 생성자 순서와 같다 -->
+	<sql id="companyColumns">
+		id, market, company_key, corp_code, cik, name, is_target, needs_backfill
+	</sql>
+
+	<select id="findCompaniesByCiks" resultType="com.ssafy.etf.updates.UpdateCompany">
+		SELECT <include refid="companyColumns"/> FROM update_company
+		WHERE market = 'US' AND cik IN
+		<foreach collection="ciks" item="cik" open="(" separator="," close=")">#{cik}</foreach>
+	</select>
+
+	<select id="findCompaniesByKeys" resultType="com.ssafy.etf.updates.UpdateCompany">
+		SELECT <include refid="companyColumns"/> FROM update_company
+		WHERE FALSE
+		<if test="krKeys != null and !krKeys.isEmpty()">
+			OR (market = 'KR' AND company_key IN
+			<foreach collection="krKeys" item="key" open="(" separator="," close=")">#{key}</foreach>)
+		</if>
+		<if test="usKeys != null and !usKeys.isEmpty()">
+			OR (market = 'US' AND company_key IN
+			<foreach collection="usKeys" item="key" open="(" separator="," close=")">#{key}</foreach>)
+		</if>
+	</select>
+
+	<!-- 비중과 담은 ETF 수는 요청 때 공개된 구성종목으로 센다(UPD-03·UPD-04, ERD 9절). 상장폐지 ETF는 읽지 않는다(UPD-07 보충 '대상 기업').
+	     ETF가 담은 국내 ETF는 뺀다. 칼럼 순서는 UpdateHoldingWeightRow 생성자 순서와 같다 -->
+	<select id="findListedHoldings" resultType="com.ssafy.etf.updates.UpdateHoldingWeightRow">
+		SELECT h.ticker AS etf_ticker, e.name AS etf_name, h.code, h.market, h.weight
+		FROM etf_holding h
+		JOIN etf e ON e.ticker = h.ticker
+		WHERE e.listing_status = 'LISTED'
+		  AND h.is_cash_or_derivative = FALSE
+		  AND h.code IS NOT NULL
+		  AND UPPER(TRIM(h.code)) NOT IN (SELECT ticker FROM etf)
+		  AND (FALSE
+		<if test="etfTickers != null and !etfTickers.isEmpty()">
+			OR h.ticker IN
+			<foreach collection="etfTickers" item="ticker" open="(" separator="," close=")">#{ticker}</foreach>
+		</if>
+		<if test="krPrefixes != null and !krPrefixes.isEmpty()">
+			OR LEFT(UPPER(TRIM(h.code)), 5) IN
+			<foreach collection="krPrefixes" item="prefix" open="(" separator="," close=")">#{prefix}</foreach>
+		</if>
+		<if test="usCodes != null and !usCodes.isEmpty()">
+			OR REPLACE(UPPER(TRIM(h.code)), '.', '-') IN
+			<foreach collection="usCodes" item="code" open="(" separator="," close=")">#{code}</foreach>
+		</if>
+		  )
+	</select>
+
+	<!-- 칼럼 순서는 UpdateInterestEtfRow 생성자 순서와 같다 -->
+	<select id="findInterestEtfs" resultType="com.ssafy.etf.updates.UpdateInterestEtfRow">
+		SELECT i.etf_ticker AS ticker, e.name, e.listing_status = 'LISTED' AS listed
+		FROM interest_etf i
+		JOIN etf e ON e.ticker = i.etf_ticker
+		WHERE i.member_id = #{memberId}
+		ORDER BY i.created_at DESC, i.etf_ticker
+	</select>
+
+	<!-- 기준 시각(UPD-01): 가장 늦은 출처에 맞춘다 -->
+	<select id="findOldestLastSuccessAt" resultType="java.time.LocalDateTime">
+		SELECT MIN(last_success_at) FROM update_source_state
+	</select>
+</mapper>
