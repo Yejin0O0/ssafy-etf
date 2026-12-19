@@ -18,5 +18,7 @@ public enum BatchJob {
 	/** ETF 소식: DART 공시 수집. 하루 세 번 같은 행을 갱신한다 */
 	DART_COLLECT,
 	/** ETF 소식: SEC 공시 수집. DART 공시 수집 바로 뒤에 돈다 */
-	SEC_COLLECT
+	SEC_COLLECT,
+	/** ETF 소식: 기준금리(ECOS). 18:00 공시 수집 바로 뒤에 돈다 */
+	BOK_RATE
 }

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.etf.updates.TemplateUpdateMapper">
+
+	<!-- 템플릿 해설은 모델·프롬프트 버전·검사 결과를 비운다(ERD 9절) -->
+	<insert id="insertExplanation">
+		INSERT INTO update_explanation (update_item_id, content, generator, created_at)
+		VALUES (#{itemId}, #{content}, 'TEMPLATE', #{now})
+	</insert>
+
+	<!-- 상장폐지를 되돌린 ETF의 상장폐지 소식(data-pipeline.md 'ETF 소식 수집') -->
+	<update id="hideDelistingUpdates">
+		UPDATE update_item SET status = 'HIDDEN', updated_at = #{now}
+		WHERE source = 'ETF' AND update_type = 'DELISTING' AND etf_ticker = #{ticker} AND status &lt;&gt; 'HIDDEN'
+	</update>
+</mapper>

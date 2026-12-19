@@ -199,7 +199,7 @@ erDiagram
 | `update_explanation` | `update_item_id`(PK, FK → update_item), `content`(JSON), `generator`(`LLM`/`TEMPLATE`), `model`(NULL 허용), `prompt_version`(NULL 허용), `check_result`(JSON, NULL 허용), `created_at` | 소식 해설. `content`는 [해설 스키마](updates-content.md#5-해설-json-스키마)를 따른다. LLM 해설만 `model`·`prompt_version`·`check_result`를 채운다. 다시 만들면 덮어쓴다. 발표일에서 90일이 지나면 지운다 |
 | `etf_info_change` | `id`, `ticker`(FK → etf), `base_date`, `field`(`INDEX_NAME`/`NAME`), `before_value`, `after_value`, `created_at` | ETF 기본 정보 변경 이력. `etf_fee_change`와 같은 방식이다. 공개 트랜잭션에서 `index_name_krx` 또는 `name`이 공백 정리 뒤에도 바뀐 종목만 목표 거래일로 한 행 남긴다. 처음 공개되는 종목과 이전 값이 NULL인 경우는 남기지 않는다. 지우지 않는다 |
 | `update_source_state` | `source`(PK: `DART`/`SEC`/`BOK`/`ETF`), `last_success_at`, `last_success_date` | 출처별 마지막 성공 수집 시각과 그때 받은 마지막 날짜. 성공한 실행만 갱신한다(실패는 `batch_run_log`에만 남긴다). 이어 받기의 시작 날짜와 화면의 기준 시각(UPD-01: 출처별 `last_success_at` 중 가장 오래된 시각)에 쓴다. `ETF`는 공개(`DAILY_PUBLISH`) 성공 시각이다 |
-| `bok_rate_meeting` | `meeting_date`(PK), `statement_url`(NULL 허용) | 금통위 통화정책방향 결정회의 일정. 사람이 해마다 시드로 넣는다. `statement_url`은 그 결정의 한국은행 보도자료 링크이고, 나중에 사람이 채운다. `market_holiday`와 같이 시드로 관리한다 |
+| `bok_rate_meeting` | `meeting_date`(PK), `statement_url`(NULL 허용) | 금통위 통화정책방향 결정회의 일정. 사람이 해마다 시드로 넣는다. `statement_url`은 그 결정의 한국은행 보도자료 링크이고, 나중에 사람이 채운다. 시드 파일은 `backend/src/main/resources/updates/bok-rate-meeting.csv`이고 서버를 켤 때 넣는다(#350, [data-pipeline.md](data-pipeline.md#수집-범위와-이어-받기)) |
 
 `update_item`의 값:
 

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.etf.updates.BokRateMeetingMapper">
+
+	<!-- 칼럼 순서는 BokRateMeeting 생성자 순서와 같다 -->
+	<select id="findAll" resultType="com.ssafy.etf.updates.BokRateMeeting">
+		SELECT meeting_date, statement_url FROM bok_rate_meeting ORDER BY meeting_date
+	</select>
+
+	<!-- DB에서 사람이 채운 결정문 링크를 시드의 빈 값으로 지우지 않는다 -->
+	<insert id="upsertAll">
+		INSERT INTO bok_rate_meeting (meeting_date, statement_url)
+		VALUES
+		<foreach collection="meetings" item="meeting" separator=",">
+			(#{meeting.meetingDate}, #{meeting.statementUrl})
+		</foreach>
+		AS new
+		ON DUPLICATE KEY UPDATE statement_url = COALESCE(new.statement_url, bok_rate_meeting.statement_url)
+	</insert>
+
+	<delete id="deleteFutureExcept">
+		DELETE FROM bok_rate_meeting
+		WHERE meeting_date &gt; #{today}
+			AND meeting_date NOT IN
+			<foreach collection="meetings" item="meeting" open="(" separator="," close=")">
+				#{meeting.meetingDate}
+			</foreach>
+	</delete>
+
+	<!-- 기준금리 소식의 source_key는 결정일(YYYY-MM-DD)이다 -->
+	<update id="syncStatementUrls">
+		UPDATE update_item u
+		JOIN bok_rate_meeting m ON u.source = 'BOK' AND u.source_key = DATE_FORMAT(m.meeting_date, '%Y-%m-%d')
+		SET u.source_url = m.statement_url, u.updated_at = #{now}
+		WHERE m.statement_url IS NOT NULL AND u.source_url &lt;&gt; m.statement_url
+	</update>
+</mapper>

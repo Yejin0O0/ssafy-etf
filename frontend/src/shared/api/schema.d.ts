@@ -489,6 +489,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/batch/base-rate-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 기준금리 수동 수집
+         * @description ECOS 기준금리 일별 값을 받아 금통위 결정일의 인상·인하·동결 소식을 만든다. 처음 한 번은 전체, 그 뒤로는 마지막 성공 날짜부터 이어 받는다. 다른 ETF 소식 작업이 돌고 있으면 시작하지 않고 200에 accepted=false와 지금 돌고 있는 작업을 준다. 결과는 batch_run_log에 남는다. ADMIN만 부른다
+         */
+        post: operations["requestBaseRateCollection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/posts/{postId}": {
         parameters: {
             query?: never;
@@ -1397,7 +1417,7 @@ export interface components {
              * @example DART_COLLECT
              * @enum {string}
              */
-            job?: "KRX_DAILY" | "ETFRO_DAILY" | "KRX_BACKFILL" | "INITIAL_LOAD" | "RISK_CALC" | "DAILY_PUBLISH" | "EMBEDDING" | "UPDATE_COMPANY_SYNC" | "DART_COLLECT" | "SEC_COLLECT";
+            job?: "KRX_DAILY" | "ETFRO_DAILY" | "KRX_BACKFILL" | "INITIAL_LOAD" | "RISK_CALC" | "DAILY_PUBLISH" | "EMBEDDING" | "UPDATE_COMPANY_SYNC" | "DART_COLLECT" | "SEC_COLLECT" | "BOK_RATE";
             /**
              * Format: date-time
              * @description 그 작업의 시작 시각(한국 시각)
@@ -2288,7 +2308,7 @@ export interface components {
              * @example KRX_DAILY
              * @enum {string}
              */
-            job?: "KRX_DAILY" | "ETFRO_DAILY" | "KRX_BACKFILL" | "INITIAL_LOAD" | "RISK_CALC" | "DAILY_PUBLISH" | "EMBEDDING" | "UPDATE_COMPANY_SYNC" | "DART_COLLECT" | "SEC_COLLECT";
+            job?: "KRX_DAILY" | "ETFRO_DAILY" | "KRX_BACKFILL" | "INITIAL_LOAD" | "RISK_CALC" | "DAILY_PUBLISH" | "EMBEDDING" | "UPDATE_COMPANY_SYNC" | "DART_COLLECT" | "SEC_COLLECT" | "BOK_RATE";
             /**
              * Format: date
              * @description 기준일. 초기 적재는 적재 시작일
@@ -3682,6 +3702,53 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["BatchRunRequestResponse"];
+                };
+            };
+            /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description FORBIDDEN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    requestBaseRateCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 다른 ETF 소식 작업이 실행 중이라 시작하지 않음(accepted=false) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UpdateRunRequestResponse"];
+                };
+            };
+            /** @description 접수. 실행은 뒤에서 진행된다 */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UpdateRunRequestResponse"];
                 };
             };
             /** @description UNAUTHORIZED, AUTH_TOKEN_EXPIRED, AUTH_TOKEN_INVALID */
