@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.etf.updates.EtfChangeMapper">
+
+	<!--
+		ETF 자체 변화 (UPD-07 보충 '받는 유형', data-pipeline.md 'ETF 소식 수집'). 공개 트랜잭션(DailyPublishWriter) 안에서 부른다.
+		감지 select는 준비 테이블(etf_staging 등)을 공개 테이블로 옮기기 전에 불러, 공개 테이블에 남은 이전 값과 비교한다.
+		칼럼 순서는 EtfChangeRows의 생성자 순서와 같다.
+	-->
+
+	<select id="hasPublishState" resultType="boolean">
+		SELECT EXISTS (SELECT 1 FROM publish_state WHERE id = 1)
+	</select>
+
+	<!-- 공백 정리 비교와 NULL 처리는 EtfChangeUpdateService가 한다 -->
+	<select id="findInfoPairs" resultType="com.ssafy.etf.updates.EtfChangeRows$Info">
+		SELECT s.ticker, p.name AS before_name, s.name AS after_name, p.index_name_krx AS before_index,
+			s.index_name_krx AS after_index
+		FROM etf_staging s
+		JOIN etf p ON p.ticker = s.ticker
+		WHERE NOT (p.name &lt;=&gt; s.name AND p.index_name_krx &lt;=&gt; s.index_name_krx)
+		ORDER BY s.ticker
+	</select>
+
+	<select id="findNewListings" resultType="com.ssafy.etf.updates.EtfChangeRows$Listing">
+		SELECT s.ticker, s.name, s.listed_date
+		FROM etf_staging s
+		LEFT JOIN etf p ON p.ticker = s.ticker
+		WHERE p.ticker IS NULL AND s.listing_status = 'LISTED'
+		ORDER BY s.ticker
+	</select>
+
+	<select id="findNewDelistings" resultType="com.ssafy.etf.updates.EtfChangeRows$Delisting">
+		SELECT s.ticker, s.name, s.delisted_detected_on AS detected_on, s.delisted_on
+		FROM etf_staging s
+		JOIN etf p ON p.ticker = s.ticker
+		WHERE p.listing_status = 'LISTED' AND s.listing_status = 'DELISTED' AND s.delisted_detected_on IS NOT NULL
+		ORDER BY s.ticker
+	</select>
+
+	<select id="findRelisted" resultType="string">
+		SELECT s.ticker
+		FROM etf_staging s
+		JOIN etf p ON p.ticker = s.ticker
+		WHERE p.listing_status = 'DELISTED' AND s.listing_status = 'LISTED'
+		ORDER BY s.ticker
+	</select>
+
+	<!-- 처음 공개되는 종목의 분배금은 지난 분배금이 한꺼번에 나타난 것이라 넣지 않는다(공개 테이블 etf에 있는 종목만) -->
+	<select id="findNewDistributions" resultType="com.ssafy.etf.updates.EtfChangeRows$Distribution">
+		SELECT d.ticker, s.name, d.record_date, d.pay_date, d.amount_per_share
+		FROM etf_distribution_staging d
+		JOIN etf_staging s ON s.ticker = d.ticker
+		JOIN etf p ON p.ticker = d.ticker
+		LEFT JOIN etf_distribution pd ON pd.ticker = d.ticker AND pd.record_date = d.record_date
+		WHERE pd.ticker IS NULL AND d.amount_per_share IS NOT NULL
+		ORDER BY d.ticker, d.record_date
+	</select>
+
+	<!-- before_value IS NULL은 공개 테이블에 보수가 없던 종목(첫 공개 포함)이라 변경이 아니다(ERD 7절 etf_fee_change) -->
+	<select id="findFeeChanges" resultType="com.ssafy.etf.updates.EtfChangeRows$FeeChange">
+		SELECT c.ticker, e.name, CAST(c.before_value AS CHAR) AS before_value, CAST(c.after_value AS CHAR) AS after_value
+		FROM etf_fee_change c
+		JOIN etf e ON e.ticker = c.ticker
+		WHERE c.base_date = #{baseDate} AND c.before_value IS NOT NULL
+		ORDER BY c.ticker
+	</select>
+
+	<insert id="insertInfoChange">
+		INSERT INTO etf_info_change (ticker, base_date, field, before_value, after_value, created_at)
+		VALUES (#{ticker}, #{baseDate}, #{field}, #{beforeValue}, #{afterValue}, #{now})
+	</insert>
+</mapper>
